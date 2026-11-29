@@ -16,17 +16,17 @@ class DrinkDetail extends StatelessWidget {
   final String? editNotes;
   final ValueChanged<String?> onNotesChanged;
 
-  /// The drink shown while editing (the picked one, else the entry's).
-  final String? editDrinkName;
+  /// The drink picked while editing; null shows the entry's.
+  final Drink? picked;
 
   /// Whether the drink search is open under the drink row.
   final bool pickingDrink;
 
   /// Opens or closes the drink search.
-  final VoidCallback? onToggleDrinkPick;
+  final VoidCallback onToggleDrinkPick;
 
   /// A drink picked in the search.
-  final ValueChanged<Drink>? onDrinkPicked;
+  final ValueChanged<Drink> onDrinkPicked;
 
   static const drinkRowKey = Key('drink_detail_drink_row');
 
@@ -37,11 +37,14 @@ class DrinkDetail extends StatelessWidget {
     required this.amountController,
     this.editNotes,
     required this.onNotesChanged,
-    this.editDrinkName,
-    this.pickingDrink = false,
-    this.onToggleDrinkPick,
-    this.onDrinkPicked,
+    required this.picked,
+    required this.pickingDrink,
+    required this.onToggleDrinkPick,
+    required this.onDrinkPicked,
   });
+
+  /// The drink shown while editing (the picked one, else the entry's).
+  String get _drinkName => picked?.name ?? drink.drinkName;
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +62,7 @@ class DrinkDetail extends StatelessWidget {
           AppConstants.gap8,
           Semantics(
             button: true,
-            label: 'Getränk ändern, ${editDrinkName ?? drink.drinkName}',
+            label: 'Getränk ändern, $_drinkName',
             excludeSemantics: true,
             onTap: onToggleDrinkPick,
             child: ListTile(
@@ -68,7 +71,7 @@ class DrinkDetail extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppConstants.radiusSm),
                 side: const BorderSide(color: AppTheme.border),
               ),
-              title: Text(editDrinkName ?? drink.drinkName),
+              title: Text(_drinkName),
               trailing: Icon(
                 pickingDrink ? Icons.expand_less : Icons.expand_more,
               ),

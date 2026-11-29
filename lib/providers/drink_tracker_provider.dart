@@ -231,12 +231,14 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       _serverAmounts = fetched;
       _serverDay = day;
     }
-    final hidden = ref.read(hiddenEntryIdsProvider);
-    final pending = ref.read(pendingOutboxProvider);
+    final pending = [
+      for (final i in ref.read(pendingOutboxProvider))
+        if (i.type == DiaryEntryType.drink) i,
+    ];
     final deleting = {
-      ...hidden,
+      ...ref.read(hiddenEntryIdsProvider),
       for (final i in pending)
-        if (i.type == DiaryEntryType.drink && i.op == OutboxOp.delete) i.id,
+        if (i.op == OutboxOp.delete) i.id,
     };
     var server = 0;
     if (_serverDay == day) {
@@ -244,7 +246,9 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         if (!deleting.contains(id)) server += ml;
       }
     }
-    state = state.copyWith(dayTotal: server + _queuedMl(day, hidden));
+    state = state.copyWith(
+      dayTotal: server + _queuedMl(day, pending, deleting),
+    );
   }
 
   /// The ml queued in the outbox that the server's total of [day] (wall
@@ -252,40 +256,39 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   /// drinks: the new amount if the entry is now on the day, minus the old
   /// one (from the edit's display snapshot, the entry as it was) if it was.
   /// An edit without a snapshot counts nothing, and so does a drink in
-  /// [hidden]. A queued delete is left out of the server's drinks instead.
-  int _queuedMl(DateTime day, Set<String> hidden) {
-    bool? onDay(Object? trackedAt) {
-      if (trackedAt is! String) return null;
+  /// [deleting] (hidden or queued for delete: left out of the server's
+  /// drinks instead). [pending] are the drinks in the outbox.
+  int _queuedMl(DateTime day, List<OutboxItem> pending, Set<String> deleting) {
+    bool onDay(Object? trackedAt) {
+      if (trackedAt is! String) return false;
       try {
         return startOfDay(wallClockFromWire(trackedAt)) == day;
       } on FormatException {
-        return null; // Unreadable time: not counted.
+        return false; // Unreadable time: not counted.
       }
     }
 
     var total = 0;
-    for (final item in ref.read(pendingOutboxProvider)) {
-      if (item.type != DiaryEntryType.drink || hidden.contains(item.id)) {
-        continue;
-      }
+    for (final item in pending) {
+      if (deleting.contains(item.id)) continue;
       switch (item.op) {
         case OutboxOp.upsert:
           final amount = item.row['amount_ml'];
-          if (amount is int && onDay(item.row['tracked_at']) == true) {
-            total += amount;
-          }
+          if (amount is int && onDay(item.row['tracked_at'])) total += amount;
         case OutboxOp.update:
           final was = item.display;
           final oldAmount = was['amount_ml'];
           if (oldAmount is! int) continue;
-          final newAmount = item.row['amount_ml'] is int
-              ? item.row['amount_ml'] as int
-              : oldAmount;
-          if (onDay(was['tracked_at']) == true) total -= oldAmount;
-          if (onDay(item.row['tracked_at'] ?? was['tracked_at']) == true) {
+          final newAmount = switch (item.row['amount_ml']) {
+            final int ml => ml,
+            _ => oldAmount,
+          };
+          if (onDay(was['tracked_at'])) total -= oldAmount;
+          if (onDay(item.row['tracked_at'] ?? was['tracked_at'])) {
             total += newAmount;
           }
         case OutboxOp.delete:
+          // In [deleting]: skipped above.
           break;
       }
     }
@@ -308,14 +311,15 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   /// preselects its amount: see [_preselectAmount]. Completes with it.
   Future<void> toggleDrink(Drink drink) {
     if (state.selectedDrink?.id == drink.id) {
-      _amountIsPreselected = false;
-      state = state.copyWith(
-        selectedDrink: null,
-        selectedAmount: null,
-        customAmount: '',
-        suggestions: [],
-        isSearchOpen: false,
-        notes: null,
+      _setAmount(
+        null,
+        preselected: false,
+        on: state.copyWith(
+          selectedDrink: null,
+          suggestions: [],
+          isSearchOpen: false,
+          notes: null,
+        ),
       );
       return Future.value();
     }
@@ -344,6 +348,29 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   /// [_preselectAmount] and not chosen by the user.
   bool _amountIsPreselected = false;
 
+  /// Sets the amount to [ml] (null: none) with [customAmount] in the field,
+  /// [preselected] by the tracker or chosen by the user, on [on] (default:
+  /// the current state) in one update.
+  void _setAmount(
+    int? ml, {
+    required bool preselected,
+    String customAmount = '',
+    DrinkTrackerState? on,
+  }) {
+    _amountIsPreselected = preselected;
+    state = (on ?? state).copyWith(
+      selectedAmount: ml,
+      customAmount: customAmount,
+    );
+  }
+
+  /// The amount to preselect: [last] (the drink's latest amount) when the
+  /// form takes it, else [AppConstants.drinkGlassMl].
+  static int _preselectionOf(int? last) =>
+      last != null && DrinkHelpers.isValidAmount(last)
+      ? last
+      : AppConstants.drinkGlassMl;
+
   /// Selects the amount [drink] was entered with last, or
   /// [AppConstants.drinkGlassMl] (never entered, signed out, the lookup
   /// failed or its amount is one the form would refuse). An amount the user
@@ -368,35 +395,22 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       }
     }
     if (!canSet()) return;
-    final amount = last != null && DrinkHelpers.isValidAmount(last)
-        ? last
-        : AppConstants.drinkGlassMl;
-    _amountIsPreselected = true;
-    state = state.copyWith(selectedAmount: amount, customAmount: '');
+    _setAmount(_preselectionOf(last), preselected: true);
   }
 
-  void clearSelection() {
-    _amountIsPreselected = false;
-    state = state.copyWith(
-      selectedDrink: null,
-      selectedAmount: null,
-      customAmount: '',
-      notes: null,
-    );
-  }
+  void clearSelection() => _setAmount(
+    null,
+    preselected: false,
+    on: state.copyWith(selectedDrink: null, notes: null),
+  );
 
-  void selectAmount(int amount) {
-    _amountIsPreselected = false;
-    state = state.copyWith(selectedAmount: amount, customAmount: '');
-  }
+  void selectAmount(int amount) => _setAmount(amount, preselected: false);
 
-  void setCustomAmount(String value) {
-    _amountIsPreselected = false;
-    state = state.copyWith(
-      customAmount: value,
-      selectedAmount: DrinkHelpers.parseAmount(value),
-    );
-  }
+  void setCustomAmount(String value) => _setAmount(
+    DrinkHelpers.parseAmount(value),
+    preselected: false,
+    customAmount: value,
+  );
 
   /// Sets the entry's time; another day loads that day's total.
   void setTrackedAt(DateTime dt) {
@@ -440,13 +454,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     );
     // A drink without entries (or just restored): the glass.
     final keepsAmount = state.selectedAmount != null && !_amountIsPreselected;
-    if (!keepsAmount) {
-      _amountIsPreselected = true;
-      state = state.copyWith(
-        selectedAmount: AppConstants.drinkGlassMl,
-        customAmount: '',
-      );
-    }
+    if (!keepsAmount) _setAmount(_preselectionOf(null), preselected: true);
     return newDrink;
   }
 

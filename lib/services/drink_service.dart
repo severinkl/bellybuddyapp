@@ -74,14 +74,7 @@ class DrinkService {
   /// `created_at`) with its drink name, or null without entries.
   Future<DrinkEntry?> fetchLastEntry(String userId) async {
     try {
-      final data = await _client
-          .from('drink_entries')
-          .select('*, drinks(name)')
-          .eq('user_id', userId)
-          .order('tracked_at', ascending: false)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
+      final data = await _lastEntryRow(userId, columns: '*, drinks(name)');
       return data == null ? null : DrinkEntry.fromDbRow(data);
     } catch (e, st) {
       _log.error('fetchLastEntry failed', e, st);
@@ -93,20 +86,35 @@ class DrinkService {
   /// ties by latest `created_at`); null when the drink was never entered.
   Future<int?> fetchLastAmountFor(String userId, String drinkId) async {
     try {
-      final data = await _client
-          .from('drink_entries')
-          .select('amount_ml')
-          .eq('user_id', userId)
-          .eq('drink_id', drinkId)
-          .order('tracked_at', ascending: false)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
+      final data = await _lastEntryRow(
+        userId,
+        columns: 'amount_ml',
+        drinkId: drinkId,
+      );
       return (data?['amount_ml'] as num?)?.toInt();
     } catch (e, st) {
       _log.error('fetchLastAmountFor failed', e, st);
       rethrow;
     }
+  }
+
+  /// [columns] of [userId]'s newest entry (of [drinkId] when given; latest
+  /// `tracked_at`, ties by latest `created_at`); null without one.
+  Future<Map<String, dynamic>?> _lastEntryRow(
+    String userId, {
+    required String columns,
+    String? drinkId,
+  }) {
+    var query = _client
+        .from('drink_entries')
+        .select(columns)
+        .eq('user_id', userId);
+    if (drinkId != null) query = query.eq('drink_id', drinkId);
+    return query
+        .order('tracked_at', ascending: false)
+        .order('created_at', ascending: false)
+        .limit(1)
+        .maybeSingle();
   }
 
   /// Inserts a new user-owned drink and returns the created record.

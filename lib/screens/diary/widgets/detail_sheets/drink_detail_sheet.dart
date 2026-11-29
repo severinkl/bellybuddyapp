@@ -131,7 +131,7 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
         amountController: _amountController,
         editNotes: _notes,
         onNotesChanged: (v) => setState(() => _notes = v),
-        editDrinkName: _pickedDrink?.name,
+        picked: _pickedDrink,
         pickingDrink: _pickingDrink,
         onToggleDrinkPick: () => setState(() => _pickingDrink = !_pickingDrink),
         onDrinkPicked: (d) => setState(() {

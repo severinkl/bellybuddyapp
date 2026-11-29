@@ -60,7 +60,7 @@ class GutFeelingEditState {
     required ValueChanged<int> onEnergyChanged,
     required ValueChanged<int> onFocusChanged,
     required ValueChanged<int> onBodyFeelChanged,
-    ValueChanged<String?>? onNotesChanged,
+    required ValueChanged<String?> onNotesChanged,
   }) {
     return GutFeelingEditState(
       bloating: entry.bloating,
@@ -73,7 +73,7 @@ class GutFeelingEditState {
       focus: entry.focus,
       bodyFeel: entry.bodyFeel,
       notes: entry.notes,
-      onNotesChanged: onNotesChanged ?? (_) {},
+      onNotesChanged: onNotesChanged,
       onBloatingChanged: onBloatingChanged,
       onGasChanged: onGasChanged,
       onCrampsChanged: onCrampsChanged,

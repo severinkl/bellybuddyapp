@@ -42,6 +42,7 @@ GutFeelingEditState _editState(GutFeelingEntry gut) =>
       onEnergyChanged: (_) {},
       onFocusChanged: (_) {},
       onBodyFeelChanged: (_) {},
+      onNotesChanged: (_) {},
     );
 
 void main() {
