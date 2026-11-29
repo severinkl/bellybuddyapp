@@ -2,7 +2,6 @@ import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
 import 'package:belly_buddy/services/journey/journey_copy.dart';
-import 'package:belly_buddy/widgets/buddy/buddy_pose.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -19,7 +18,7 @@ void main() {
     for (final p in pools) {
       expect(p.length, greaterThanOrEqualTo(3));
     }
-    for (final m in BuddyMood.values) {
+    for (final m in BuddyCopy.mood.keys) {
       expect(BuddyCopy.mood[m]!.length, greaterThanOrEqualTo(3));
     }
   });

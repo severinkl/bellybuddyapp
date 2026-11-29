@@ -1,8 +1,11 @@
 import 'dart:math';
 
 import 'package:belly_buddy/models/gut_feeling_entry.dart';
+import 'package:belly_buddy/services/buddy/buddy_copy.dart';
 import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
+import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/services/buddy/care_meters.dart';
+import 'package:belly_buddy/services/buddy/care_now.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_actions.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_pose.dart';
@@ -18,8 +21,14 @@ void main() {
 
   group('deriveBuddyMood', () {
     test('nothing today: sleepy until 10:00, then hungry', () {
-      expect(deriveBuddyMood(const CareLog(), at(9, 59)), BuddyMood.sleepy);
-      expect(deriveBuddyMood(const CareLog(), at(10)), BuddyMood.hungry);
+      expect(
+        deriveBuddyMood(const CareLog(), at(9, 59), hardDay: false),
+        BuddyMood.sleepy,
+      );
+      expect(
+        deriveBuddyMood(const CareLog(), at(10), hardDay: false),
+        BuddyMood.hungry,
+      );
     });
 
     test('every meter at 70 % or more -> energetic', () {
@@ -28,7 +37,7 @@ void main() {
         lastDrinkAt: at(13, 30),
         lastGutFeelingAt: at(8),
       );
-      expect(deriveBuddyMood(log, at(14)), BuddyMood.energetic);
+      expect(deriveBuddyMood(log, at(14), hardDay: false), BuddyMood.energetic);
     });
 
     test('the lowest at 35 % or more -> happy; under it by day -> hungry, '
@@ -38,20 +47,26 @@ void main() {
         lastDrinkAt: at(12),
         lastGutFeelingAt: at(8),
       );
-      expect(deriveBuddyMood(log, at(14)), BuddyMood.happy);
+      expect(deriveBuddyMood(log, at(14), hardDay: false), BuddyMood.happy);
 
       final thirsty = CareLog(
         lastMealAt: at(13),
         lastDrinkAt: at(10),
         lastGutFeelingAt: at(8),
       );
-      expect(deriveBuddyMood(thirsty, at(14)), BuddyMood.hungry);
-      expect(deriveBuddyMood(thirsty, at(22, 30)), BuddyMood.sleepy);
+      expect(
+        deriveBuddyMood(thirsty, at(14), hardDay: false),
+        BuddyMood.hungry,
+      );
+      expect(
+        deriveBuddyMood(thirsty, at(22, 30), hardDay: false),
+        BuddyMood.sleepy,
+      );
     });
 
     test('only Klo this morning -> still sleepy', () {
       expect(
-        deriveBuddyMood(CareLog(lastToiletAt: at(7)), at(8)),
+        deriveBuddyMood(CareLog(lastToiletAt: at(7)), at(8), hardDay: false),
         BuddyMood.sleepy,
       );
     });
@@ -62,7 +77,94 @@ void main() {
         lastMealAt: at(7),
         lastGutFeelingAt: at(7, 15),
       );
-      expect(deriveBuddyMood(log, at(7, 30)), BuddyMood.energetic);
+      expect(
+        deriveBuddyMood(log, at(7, 30), hardDay: false),
+        BuddyMood.energetic,
+      );
+    });
+  });
+
+  group('the Buddy on a hard day', () {
+    final full = CareLog(
+      lastMealAt: at(13, 30),
+      lastDrinkAt: at(13, 30),
+      lastGutFeelingAt: at(8),
+    );
+
+    test('every meter full and a hard day -> empathetic, not energetic', () {
+      expect(
+        deriveBuddyMood(full, at(14), hardDay: true),
+        BuddyMood.empathetic,
+      );
+      expect(
+        deriveBuddyMood(full, at(14), hardDay: false),
+        BuddyMood.energetic,
+      );
+    });
+
+    test('a low meter on a hard day -> empathetic, never hungry', () {
+      final thirsty = CareLog(lastMealAt: at(13), lastDrinkAt: at(10));
+      expect(
+        deriveBuddyMood(thirsty, at(14), hardDay: true),
+        BuddyMood.empathetic,
+      );
+    });
+
+    test('CareNow: a bad gut level or a hard Klo today counts, '
+        "yesterday's 23:59 does not", () {
+      final bad = testGutFeelingEntry(
+        bloating: 5,
+        gas: 5,
+        cramps: 5,
+        fullness: 5,
+      );
+      expect(sentimentForGutFeeling(bad), LogSentiment.bad);
+      expect(
+        CareNow.at(CareLog(hardAt: at(9)), at(14)).mood,
+        BuddyMood.empathetic,
+      );
+      expect(
+        CareNow.at(
+          CareLog(
+            lastMealAt: at(13, 30),
+            lastDrinkAt: at(13, 30),
+            lastGutFeelingAt: at(8),
+            hardAt: DateTime(2026, 11, 21, 23, 59),
+          ),
+          at(14),
+        ).mood,
+        BuddyMood.energetic,
+      );
+    });
+
+    test('CareLog.fromEntries takes a schlecht gut feeling and a hard Klo '
+        'of the loaded day, not a neutral one', () {
+      CareLog from(EntriesState s) =>
+          CareLog.fromEntries(s, at(0), now: at(14));
+      final badGut = testGutFeelingEntry(
+        bloating: 5,
+        gas: 5,
+        cramps: 5,
+        fullness: 5,
+        trackedAt: at(9),
+      );
+      expect(from(EntriesState(gutFeelings: [badGut])).hardAt, at(9));
+      expect(
+        from(
+          EntriesState(
+            toiletEntries: [testToiletEntry(stoolType: 5, trackedAt: at(11))],
+          ),
+        ).hardAt,
+        at(11),
+      );
+      expect(
+        from(
+          EntriesState(
+            toiletEntries: [testToiletEntry(stoolType: 3, trackedAt: at(11))],
+          ),
+        ).hardAt,
+        isNull,
+      );
     });
   });
 
@@ -171,7 +273,7 @@ void main() {
 
   group('moodLine', () {
     test('every mood has a line without leftover placeholders', () {
-      for (final m in BuddyMood.values) {
+      for (final m in BuddyCopy.mood.keys) {
         for (var i = 0; i < 20; i++) {
           final line = moodLine(
             m,

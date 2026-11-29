@@ -260,7 +260,7 @@ void main() {
           now: DateTime(2030),
         );
         expect(log.anyOn(morning), isFalse);
-        expect(deriveBuddyMood(log, morning), BuddyMood.sleepy);
+        expect(deriveBuddyMood(log, morning, hardDay: false), BuddyMood.sleepy);
       },
     );
   });

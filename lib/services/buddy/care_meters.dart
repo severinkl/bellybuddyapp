@@ -3,6 +3,8 @@ import '../../providers/entries_provider.dart';
 import '../../models/gut_feeling_entry.dart';
 import '../../utils/date_format_utils.dart';
 import '../../utils/gut_feeling_rating.dart';
+import 'buddy_mood_logic.dart'
+    show LogSentiment, sentimentForGutFeeling, sentimentForToilet;
 import 'daily_care.dart';
 
 /// The needs that have a meter; Klo has none.
@@ -82,6 +84,7 @@ class CareLog {
     this.lastGutFeelingAt,
     this.lastToiletAt,
     this.lastGutFeelingLevel,
+    this.hardAt,
   });
 
   /// The log as [s] shows it at [day]: each need's latest entry of the
@@ -103,6 +106,16 @@ class CareLog {
     );
     final before = s.latestBefore;
     return CareLog(
+      hardAt: _latest([
+        for (final g in s.gutFeelings)
+          if (happened(g.trackedAt) &&
+              sentimentForGutFeeling(g) == LogSentiment.bad)
+            g.trackedAt,
+        for (final t in s.toiletEntries)
+          if (happened(t.trackedAt) &&
+              sentimentForToilet(t) == LogSentiment.bad)
+            t.trackedAt,
+      ], _self),
       lastMealAt: _latest([
         ...s.meals.map((e) => e.trackedAt).where(happened),
         ?before.meal,
@@ -133,6 +146,15 @@ class CareLog {
   /// The loaded day's latest Bauchgefühl.
   final GutFeelingRatingLevel? lastGutFeelingLevel;
 
+  /// The latest hard entry of the loaded day: a Bauchgefühl rated schlecht
+  /// ([sentimentForGutFeeling]) or a Klo of the bad kind
+  /// ([sentimentForToilet]). Whether it makes today a hard day is
+  /// [hardDayOn].
+  final DateTime? hardAt;
+
+  /// Whether a hard entry falls on [day]'s date.
+  bool hardDayOn(DateTime day) => hardAt != null && isSameDay(hardAt!, day);
+
   DateTime? lastAt(CareNeed need) => switch (need) {
     CareNeed.food => lastMealAt,
     CareNeed.drink => lastDrinkAt,
@@ -155,7 +177,8 @@ class CareLog {
       other.lastDrinkAt == lastDrinkAt &&
       other.lastGutFeelingAt == lastGutFeelingAt &&
       other.lastToiletAt == lastToiletAt &&
-      other.lastGutFeelingLevel == lastGutFeelingLevel;
+      other.lastGutFeelingLevel == lastGutFeelingLevel &&
+      other.hardAt == hardAt;
 
   @override
   int get hashCode => Object.hash(
@@ -164,6 +187,7 @@ class CareLog {
     lastGutFeelingAt,
     lastToiletAt,
     lastGutFeelingLevel,
+    hardAt,
   );
 }
 

@@ -68,11 +68,6 @@ class BuddyCopy {
       'Kribbelt irgendwie im Bauch. Bei dir auch?',
       'Puh, tief durchatmen – wir schaffen das.',
     ],
-    BuddyMood.sad: [
-      'Ich bin ein bisschen traurig heute …',
-      'Ich freu mich über jeden Eintrag, wann immer du magst.',
-      'Magst du mir erzählen, wie es dir geht?',
-    ],
     BuddyMood.inLove: [
       'Ich hab dich so lieb!',
       'Du bist mein Lieblingsmensch!',
