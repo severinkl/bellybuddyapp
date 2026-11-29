@@ -58,11 +58,13 @@ void main() {
   group('fetchLastAmountFor', () {
     test('delegates to drinkService.fetchLastAmountFor', () async {
       when(
-        () => drinkService.fetchLastAmountFor(any()),
+        () => drinkService.fetchLastAmountFor(any(), any()),
       ).thenAnswer((_) async => 330);
 
-      expect(await repo.fetchLastAmountFor('tee-id'), 330);
-      verify(() => drinkService.fetchLastAmountFor('tee-id')).called(1);
+      expect(await repo.fetchLastAmountFor('user-123', 'tee-id'), 330);
+      verify(
+        () => drinkService.fetchLastAmountFor('user-123', 'tee-id'),
+      ).called(1);
     });
   });
 

@@ -18,8 +18,8 @@ class DrinkRepository {
   Future<DrinkEntry?> fetchLastEntry(String userId) =>
       _drinkService.fetchLastEntry(userId);
 
-  Future<int?> fetchLastAmountFor(String drinkId) =>
-      _drinkService.fetchLastAmountFor(drinkId);
+  Future<int?> fetchLastAmountFor(String userId, String drinkId) =>
+      _drinkService.fetchLastAmountFor(userId, drinkId);
 
   Future<Drink> insertDrink(String name, {required String userId}) =>
       _drinkService.insertDrink(name, userId: userId);

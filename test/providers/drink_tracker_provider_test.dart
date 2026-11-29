@@ -38,7 +38,7 @@ void main() {
       () => mockDrinkRepo.fetchArchivedOwn(any()),
     ).thenAnswer((_) async => const []);
     when(
-      () => mockDrinkRepo.fetchLastAmountFor(any()),
+      () => mockDrinkRepo.fetchLastAmountFor(any(), any()),
     ).thenAnswer((_) async => null);
   });
 
@@ -210,7 +210,7 @@ void main() {
 
     test('selecting a drink preselects its last amount', () async {
       when(
-        () => mockDrinkRepo.fetchLastAmountFor('tee-id'),
+        () => mockDrinkRepo.fetchLastAmountFor(any(), 'tee-id'),
       ).thenAnswer((_) async => 330);
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
@@ -231,7 +231,7 @@ void main() {
 
     test('a failing lookup falls back to 250 ml', () async {
       when(
-        () => mockDrinkRepo.fetchLastAmountFor(any()),
+        () => mockDrinkRepo.fetchLastAmountFor(any(), any()),
       ).thenAnswer((_) async => throw Exception('offline'));
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
@@ -243,7 +243,7 @@ void main() {
 
     test('an amount the form would refuse falls back to 250 ml', () async {
       when(
-        () => mockDrinkRepo.fetchLastAmountFor(any()),
+        () => mockDrinkRepo.fetchLastAmountFor(any(), any()),
       ).thenAnswer((_) async => 0);
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
@@ -260,12 +260,21 @@ void main() {
       await notifier.toggleDrink(tee);
 
       expect(container.read(drinkTrackerProvider).selectedAmount, 250);
-      verifyNever(() => mockDrinkRepo.fetchLastAmountFor(any()));
+      verifyNever(() => mockDrinkRepo.fetchLastAmountFor(any(), any()));
+    });
+
+    test('the lookup is for the signed-in user', () async {
+      final container = makeContainer();
+      await container.read(drinkTrackerProvider.notifier).toggleDrink(tee);
+
+      verify(
+        () => mockDrinkRepo.fetchLastAmountFor(testUserId, 'tee-id'),
+      ).called(1);
     });
 
     test('another drink gets its own last amount', () async {
       when(
-        () => mockDrinkRepo.fetchLastAmountFor('tee-id'),
+        () => mockDrinkRepo.fetchLastAmountFor(any(), 'tee-id'),
       ).thenAnswer((_) async => 330);
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
@@ -278,7 +287,7 @@ void main() {
 
     test('an amount the user chose is kept', () async {
       when(
-        () => mockDrinkRepo.fetchLastAmountFor(any()),
+        () => mockDrinkRepo.fetchLastAmountFor(any(), any()),
       ).thenAnswer((_) async => 330);
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
@@ -292,7 +301,7 @@ void main() {
     test('an amount tapped while the lookup runs wins', () async {
       final answer = Completer<int?>();
       when(
-        () => mockDrinkRepo.fetchLastAmountFor(any()),
+        () => mockDrinkRepo.fetchLastAmountFor(any(), any()),
       ).thenAnswer((_) => answer.future);
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
@@ -308,7 +317,7 @@ void main() {
     test('a late answer for a deselected drink changes nothing', () async {
       final answer = Completer<int?>();
       when(
-        () => mockDrinkRepo.fetchLastAmountFor(any()),
+        () => mockDrinkRepo.fetchLastAmountFor(any(), any()),
       ).thenAnswer((_) => answer.future);
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
@@ -325,7 +334,7 @@ void main() {
 
     test('picking the selected drink in the search keeps its amount', () async {
       when(
-        () => mockDrinkRepo.fetchLastAmountFor(any()),
+        () => mockDrinkRepo.fetchLastAmountFor(any(), any()),
       ).thenAnswer((_) async => 330);
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
@@ -548,6 +557,9 @@ void main() {
         final state = container.read(drinkTrackerProvider);
         expect(state.allDrinks, contains(newDrink));
         expect(state.selectedDrink, equals(newDrink));
+        // A new drink has no last amount: the glass, without a lookup.
+        expect(state.selectedAmount, 250);
+        verifyNever(() => mockDrinkRepo.fetchLastAmountFor(any(), any()));
       },
     );
 

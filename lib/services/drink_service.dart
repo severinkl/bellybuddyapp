@@ -89,20 +89,20 @@ class DrinkService {
     }
   }
 
-  /// The amount (ml) of the newest entry of [drinkId] (latest `tracked_at`,
+  /// The amount (ml) [userId] entered [drinkId] with last (latest `tracked_at`,
   /// ties by latest `created_at`); null when the drink was never entered.
-  /// The row-level security scopes it to the signed-in user.
-  Future<int?> fetchLastAmountFor(String drinkId) async {
+  Future<int?> fetchLastAmountFor(String userId, String drinkId) async {
     try {
       final data = await _client
           .from('drink_entries')
           .select('amount_ml')
+          .eq('user_id', userId)
           .eq('drink_id', drinkId)
           .order('tracked_at', ascending: false)
           .order('created_at', ascending: false)
           .limit(1)
           .maybeSingle();
-      return data?['amount_ml'] as int?;
+      return (data?['amount_ml'] as num?)?.toInt();
     } catch (e, st) {
       _log.error('fetchLastAmountFor failed', e, st);
       rethrow;

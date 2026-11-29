@@ -309,11 +309,12 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         (state.selectedAmount == null || _amountIsPreselected);
     if (!canSet()) return;
     int? last;
-    if (ref.read(currentUserIdProvider) != null) {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId != null) {
       try {
         last = await ref
             .read(drinkRepositoryProvider)
-            .fetchLastAmountFor(drink.id);
+            .fetchLastAmountFor(userId, drink.id);
       } catch (e, st) {
         _log.error('failed to load the last amount', e, st);
       }
@@ -387,7 +388,15 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       suggestions: [],
       isSearchOpen: false,
     );
-    await _preselectAmount(newDrink);
+    // A drink without entries (or just restored): the glass.
+    final keepsAmount = state.selectedAmount != null && !_amountIsPreselected;
+    if (!keepsAmount) {
+      _amountIsPreselected = true;
+      state = state.copyWith(
+        selectedAmount: AppConstants.drinkGlassMl,
+        customAmount: '',
+      );
+    }
   }
 
   /// Takes an own [drink] off the lists; its entries stay in the diary.

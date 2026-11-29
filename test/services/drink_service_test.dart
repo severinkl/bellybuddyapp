@@ -291,10 +291,11 @@ void main() {
         'created_at', () async {
       final fb = stub({'amount_ml': 330});
 
-      final ml = await service.fetchLastAmountFor('tee-id');
+      final ml = await service.fetchLastAmountFor(testUserId, 'tee-id');
 
       expect(ml, 330);
       verifyInOrder([
+        () => fb.eq('user_id', testUserId),
         () => fb.eq('drink_id', 'tee-id'),
         () => fb.order('tracked_at', ascending: false),
         () => fb.order('created_at', ascending: false),
@@ -306,7 +307,13 @@ void main() {
     test('returns null for a drink never entered', () async {
       stub(null);
 
-      expect(await service.fetchLastAmountFor('tee-id'), isNull);
+      expect(await service.fetchLastAmountFor(testUserId, 'tee-id'), isNull);
+    });
+
+    test('reads a numeric amount that arrives as a double', () async {
+      stub({'amount_ml': 330.0});
+
+      expect(await service.fetchLastAmountFor(testUserId, 'tee-id'), 330);
     });
   });
 
