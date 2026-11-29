@@ -11,9 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/models/app_config.dart';
 import 'package:belly_buddy/models/data_share.dart';
 import 'package:belly_buddy/models/plus_status.dart';
 import 'package:belly_buddy/models/user_profile.dart';
+import 'package:belly_buddy/providers/app_config_provider.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
@@ -47,6 +49,12 @@ Override _plus(PlusStatus status) =>
 
 Override _switch(bool on) => paywallEnabledProvider.overrideWithValue(on);
 
+const _configOff = AppConfig(
+  minimum: '0.0.0',
+  latest: '0.0.0',
+  paywallEnabled: false,
+);
+
 BuddyStatus _status({int streak = 3, int? goal = 14, String name = 'Bruno'}) =>
     buddyStatus(name: name, goal: goal, streak: streak, todayCounted: true);
 
@@ -72,6 +80,7 @@ void main() {
     FakeViewPadding padding = FakeViewPadding.zero,
     bool paywall = false,
     bool sdk = true,
+    bool? preview,
     List<Override> extra = const [],
   }) async {
     final gateway = FakePurchasesGateway(available: sdk);
@@ -91,7 +100,15 @@ void main() {
         currentUserIdProvider.overrideWithValue('u1'),
         currentVersionProvider.overrideWith((_) async => '1.2.3'),
         shareServiceProvider.overrideWithValue(shareService),
-        _switch(paywall),
+        // [preview] set: the real switch (global off) with that preview.
+        if (preview == null)
+          _switch(paywall)
+        else ...[
+          appConfigProvider.overrideWith((_) async => _configOff),
+          profileProviderSeededWith(
+            testUserProfile(userId: 'u1', paywallPreview: preview),
+          ),
+        ],
         purchasesGatewayProvider.overrideWithValue(gateway),
         ...extra,
       ],
@@ -108,6 +125,7 @@ void main() {
           RoutePaths.shareCreate,
           RoutePaths.plus,
           RoutePaths.feedback,
+          RoutePaths.settingsNotifications,
         ]),
       ],
     );
@@ -231,6 +249,20 @@ void main() {
     testWidgets('switch off: no row', (tester) async {
       await pump(tester);
       expect(find.byKey(MeScreen.plusKey), findsNothing);
+    });
+
+    testWidgets('switch and preview off: no row', (tester) async {
+      await pump(tester, preview: false, extra: [_plus(PlusStatus.none)]);
+      expect(find.byKey(MeScreen.plusKey), findsNothing);
+    });
+
+    testWidgets('switch off, preview on: the row opens the paywall', (
+      tester,
+    ) async {
+      await pump(tester, preview: true, extra: [_plus(PlusStatus.none)]);
+      expect(rowText('Belly Buddy Plus'), findsOneWidget);
+      await tapRow(tester, MeScreen.plusKey);
+      expect(find.text('page:${RoutePaths.plus}'), findsOneWidget);
     });
 
     testWidgets('no SDK key in this build: no row (nothing can be bought)', (
@@ -1098,10 +1130,39 @@ void main() {
 
     Finder row() => find.byKey(MeScreen.remindersKey);
 
-    testWidgets('shows while they are off in the app; „Einschalten" asks the '
-        'OS and the row goes once they are on', (tester) async {
+    for (final (name, off) in [
+      ('every type', (UserProfile p) => p.withEveryTypeOff()),
+      (
+        "every type but the dietitian's (R-T5-25)",
+        (UserProfile p) =>
+            p.withEveryTypeOff().copyWith(dietitianTipPush: true),
+      ),
+      (
+        'the master',
+        (UserProfile p) => p.copyWith(notificationsEnabled: false),
+      ),
+    ]) {
+      testWidgets('$name off in the app: „Einschalten" opens the notification '
+          'centre, the OS is not asked', (tester) async {
+        os.permission = NotificationPermission.notDetermined;
+        await pumpWith(tester, off(testUserProfile().enableAll()));
+
+        expect(row(), findsOneWidget);
+        await tapRow(tester, MeScreen.remindersKey);
+
+        expect(
+          find.text('page:${RoutePaths.settingsNotifications}'),
+          findsOneWidget,
+        );
+        expect(os.requests, 0);
+        expect(os.settingsOpened, 0);
+      });
+    }
+
+    testWidgets('on in the app, the OS not asked yet: „Einschalten" asks the '
+        'OS and the row goes once they are allowed', (tester) async {
       os.permission = NotificationPermission.notDetermined;
-      await pumpWith(tester, testUserProfile().withNotifications(false));
+      await pumpWith(tester, testUserProfile().enableAll());
 
       expect(row(), findsOneWidget);
       expect(
@@ -1125,7 +1186,7 @@ void main() {
     testWidgets('shows while the OS doesn\'t allow them; denied for good, '
         '„Einschalten" opens the system settings', (tester) async {
       os.permission = NotificationPermission.denied;
-      await pumpWith(tester, testUserProfile().withNotifications(true));
+      await pumpWith(tester, testUserProfile().enableAll());
 
       expect(row(), findsOneWidget);
       await tapRow(tester, MeScreen.remindersKey);
@@ -1134,7 +1195,7 @@ void main() {
     });
 
     testWidgets('hidden while they are on', (tester) async {
-      await pumpWith(tester, testUserProfile().withNotifications(true));
+      await pumpWith(tester, testUserProfile().enableAll());
       expect(row(), findsNothing);
       expect(find.text('Erinnerungen sind aus'), findsNothing);
     });

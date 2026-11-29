@@ -89,6 +89,7 @@ List<Override> baseOverrides({
   FakeRecommendationRepository? tips,
   FakeUserRecipeRepository? userRecipes,
   FakePatternStatsService? patternStats,
+  FakeNotificationRepository? notifications,
   UpgradeDecision decision = UpgradeDecision.ok,
 }) => [
   authRepositoryProvider.overrideWithValue(auth ?? FakeAuthRepository()),
@@ -112,7 +113,7 @@ List<Override> baseOverrides({
   recipeRepositoryProvider.overrideWithValue(FakeRecipeRepository()),
   mealMediaRepositoryProvider.overrideWithValue(FakeMealMediaRepository()),
   notificationRepositoryProvider.overrideWithValue(
-    FakeNotificationRepository(),
+    notifications ?? FakeNotificationRepository(),
   ),
   knowledgeRepositoryProvider.overrideWithValue(FakeKnowledgeRepository()),
   patternStatsServiceProvider.overrideWithValue(

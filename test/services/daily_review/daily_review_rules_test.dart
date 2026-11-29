@@ -80,9 +80,10 @@ void main() {
       expect(reviewMinutesOf('09:00'), 16 * 60);
       expect(reviewMinutesOf('23:45'), 23 * 60 + 30);
       expect(reviewMinutesOf('19:30'), _t);
-      expect(reviewMinutesOf('abc'), _t);
-      expect(reviewMinutesOf(null), _t);
-      expect(reviewMinutesOf('25:00'), _t);
+      // Unparsable: the default, 20:00.
+      expect(reviewMinutesOf('abc'), 20 * 60);
+      expect(reviewMinutesOf(null), 20 * 60);
+      expect(reviewMinutesOf('25:00'), 20 * 60);
       expect(reviewMinutesOf('18:05:00'), 18 * 60 + 5);
     });
 

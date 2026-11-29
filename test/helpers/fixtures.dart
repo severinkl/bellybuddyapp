@@ -63,6 +63,7 @@ UserProfile testUserProfile({
   bool dailyReviewReminder = false,
   DateTime? registeredAt,
   bool registered = true,
+  bool paywallPreview = false,
 }) => UserProfile(
   userId: userId ?? testUserId,
   birthYear: birthYear ?? 1990,
@@ -91,6 +92,7 @@ UserProfile testUserProfile({
   dailyReviewTime: dailyReviewTime,
   dailyReviewReminder: dailyReviewReminder,
   registeredAt: registeredAt ?? (registered ? testRegisteredAt : null),
+  paywallPreview: paywallPreview,
 );
 
 MealEntry testMealEntry({
@@ -381,3 +383,17 @@ Insights lockedInsights({
   pick: const NothingYetPick(),
   journey: journey,
 );
+
+/// Every notification type off (the master as it is), as a user switching
+/// them off one by one.
+extension EveryNotificationTypeOff on UserProfile {
+  UserProfile withEveryTypeOff() => copyWith(
+    remindersEnabled: false,
+    dailySummaryEnabled: false,
+    pushEnabled: false,
+    dietitianTipPush: false,
+    testReminders: false,
+    weeklyRecapReminder: false,
+    dailyReviewReminder: false,
+  );
+}

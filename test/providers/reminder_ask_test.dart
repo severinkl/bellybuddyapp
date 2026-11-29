@@ -124,7 +124,10 @@ void main() {
     }) async {
       SharedPreferences.setMockInitialValues(prefs);
       final seeded =
-          withProfile ?? testUserProfile().withNotifications(remindersOn);
+          withProfile ??
+          (remindersOn
+              ? testUserProfile().enableAll()
+              : testUserProfile().withEveryTypeOff());
       profiles = FakeProfileRepository()..seedProfile(seeded);
       container = ProviderContainer.test(
         overrides: [
@@ -153,9 +156,13 @@ void main() {
     Future<bool> off() => container.read(remindersOffProvider.future);
 
     Future<bool> due() async {
+      // Closed right away: a test may pump another container.
       final sub = container.listen(reminderAskDueProvider, (_, _) {});
-      addTearDown(sub.close);
-      return container.read(reminderAskDueProvider.future);
+      try {
+        return await container.read(reminderAskDueProvider.future);
+      } finally {
+        sub.close();
+      }
     }
 
     setUp(() => os = FakeNotificationRepository());
@@ -220,32 +227,150 @@ void main() {
       });
     });
 
-    group('reminderAskDueProvider', () {
-      testWidgets('due while off, from the 2nd active day', (tester) async {
-        await pump(tester, activeDays: 2);
+    group('reminderAskProvider', () {
+      /// The user wants notifications and answered the opt-in (on another
+      /// device, or before a reinstall).
+      final known = testUserProfile().enableAll().copyWith(
+        notificationOptInAt: DateTime.utc(2026, 11, 1),
+      );
+
+      Future<ReminderAsk?> ask() async {
+        final sub = container.listen(reminderAskProvider, (_, _) {});
+        try {
+          return await container.read(reminderAskProvider.future);
+        } finally {
+          sub.close();
+        }
+      }
+
+      setUp(() => os.permission = NotificationPermission.notDetermined);
+
+      testWidgets('first run (no answer, never offered here): the opt-in, '
+          'right away, whatever the switches and the OS say', (tester) async {
+        for (final permission in NotificationPermission.values) {
+          os.permission = permission;
+          await pump(tester, activeDays: 0, prefs: const {});
+          expect(await ask(), ReminderAsk.optIn, reason: '$permission');
+          expect(await due(), isTrue);
+        }
+      });
+
+      testWidgets('reinstall: answered, wanted, the OS not asked yet → the '
+          'device ask, from the 2nd active day', (tester) async {
+        await pump(tester, withProfile: known, prefs: const {});
+        expect(await ask(), ReminderAsk.device);
         expect(await due(), isTrue);
+
+        await pump(tester, withProfile: known, activeDays: 1, prefs: const {});
+        expect(await ask(), isNull);
       });
 
-      testWidgets('not before the 2nd active day', (tester) async {
-        await pump(tester, activeDays: 1);
+      testWidgets('denied on this device: the device ask, too', (tester) async {
+        os.permission = NotificationPermission.denied;
+        await pump(tester, withProfile: known, prefs: const {});
+        expect(await ask(), ReminderAsk.device);
+      });
+
+      testWidgets('allowed on this device: no ask', (tester) async {
+        os.permission = NotificationPermission.granted;
+        await pump(tester, withProfile: known, activeDays: 30);
+        expect(await ask(), isNull);
         expect(await due(), isFalse);
       });
 
-      testWidgets('never while reminders are on', (tester) async {
-        await pump(tester, remindersOn: true, activeDays: 30);
-        expect(await due(), isFalse);
+      testWidgets('every type switched off, or the master off: no ask', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          withProfile: known.withEveryTypeOff(),
+          activeDays: 30,
+        );
+        expect(await ask(), isNull);
+
+        await pump(
+          tester,
+          withProfile: known.copyWith(notificationsEnabled: false),
+          activeDays: 30,
+        );
+        expect(await ask(), isNull);
+
+        // Only the dietitian's tips (R-T5-25): reads as all off.
+        await pump(
+          tester,
+          withProfile: known.withEveryTypeOff().copyWith(
+            dietitianTipPush: true,
+          ),
+          activeDays: 30,
+        );
+        expect(await ask(), isNull);
       });
 
-      testWidgets('not before the first offer (the onboarding step or the '
-          'one-time dialog) was made', (tester) async {
-        await pump(tester, prefs: const {});
-        expect(await due(), isFalse);
+      testWidgets('„Später" on the first run: no device ask for a week', (
+        tester,
+      ) async {
+        await pump(tester, activeDays: 30, prefs: const {});
+        expect(await ask(), ReminderAsk.optIn);
+
+        await markNotificationOptInOffered(widgetRef);
+        expect(await ask(), isNull);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getBool(AppConstants.keyNotificationModalShown), isTrue);
+        expect(
+          prefs.getString('${AppConstants.keyReminderAskedOnPrefix}u1'),
+          '2026-11-26',
+        );
+        expect(prefs.getInt('${AppConstants.keyReminderAsksPrefix}u1'), isNull);
+        // Nothing on the server: no switch, no marker.
+        expect(profiles.updateWrites, 0);
+        expect(profiles.optInWrites, 0);
+      });
+
+      testWidgets('a week after „Später" (still unanswered): the device ask', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          activeDays: 30,
+          withProfile: testUserProfile().enableAll(),
+          prefs: {
+            AppConstants.keyNotificationModalShown: true,
+            '${AppConstants.keyReminderAskedOnPrefix}u1': '2026-11-19',
+          },
+        );
+        expect(await ask(), ReminderAsk.device);
+      });
+
+      testWidgets('„Nicht auf diesem Handy": never again on this device, '
+          'nothing on the server', (tester) async {
+        await pump(tester, withProfile: known, activeDays: 30);
+        expect(await ask(), ReminderAsk.device);
+
+        await declineRemindersOnDevice(widgetRef);
+        expect(await ask(), isNull);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getBool(AppConstants.keyDeviceOptInDeclined), isTrue);
+        expect(profiles.updateWrites, 0);
+        expect(profiles.optInWrites, 0);
+        expect(profile(), known);
+
+        // Months later: still not.
+        await pump(
+          tester,
+          withProfile: known,
+          activeDays: 300,
+          prefs: {
+            AppConstants.keyNotificationModalShown: true,
+            AppConstants.keyDeviceOptInDeclined: true,
+          },
+        );
+        expect(await ask(), isNull);
       });
 
       testWidgets('an ask counts (in the prefs): not again the same day', (
         tester,
       ) async {
-        await pump(tester, activeDays: 7);
+        await pump(tester, withProfile: known, activeDays: 7);
         expect(await due(), isTrue);
 
         await recordReminderAsk(widgetRef);
@@ -258,39 +383,20 @@ void main() {
         );
       });
 
-      testWidgets('the first offer („Später" in the onboarding or the '
-          'dialog) holds him off for a week', (tester) async {
-        os
-          ..permission = NotificationPermission.notDetermined
-          ..grantOnRequest = false;
-        await pump(tester, activeDays: 30, prefs: const {});
-        expect(await due(), isFalse); // not offered yet
-
-        await postponeReminders(widgetRef);
-        expect(await due(), isFalse);
-        final prefs = await SharedPreferences.getInstance();
-        expect(prefs.getBool(AppConstants.keyNotificationModalShown), isTrue);
-        expect(
-          prefs.getString('${AppConstants.keyReminderAskedOnPrefix}u1'),
-          '2026-11-26',
-        );
-        expect(prefs.getInt('${AppConstants.keyReminderAsksPrefix}u1'), isNull);
-      });
-
-      testWidgets('so does the offer declined in the OS dialog', (
+      testWidgets('the opt-in declined in the OS dialog holds him off', (
         tester,
       ) async {
-        os
-          ..permission = NotificationPermission.notDetermined
-          ..grantOnRequest = false;
+        os.grantOnRequest = false;
         await pump(tester, activeDays: 30, prefs: const {});
 
         expect(await enableReminders(widgetRef), isFalse);
-        expect(await due(), isFalse);
+        expect(await ask(), isNull);
       });
 
-      testWidgets('and a switch-off in Einstellungen', (tester) async {
-        await pump(tester, activeDays: 30);
+      testWidgets('so does a switch-off in Einstellungen (without counting)', (
+        tester,
+      ) async {
+        await pump(tester, withProfile: known, activeDays: 30);
         expect(await due(), isTrue);
 
         await holdOffReminderAsks(widgetRef);
@@ -299,24 +405,12 @@ void main() {
         expect(prefs.getInt('${AppConstants.keyReminderAsksPrefix}u1'), isNull);
       });
 
-      testWidgets('a week after it, he may ask', (tester) async {
-        await pump(
-          tester,
-          activeDays: 30,
-          prefs: {
-            AppConstants.keyNotificationModalShown: true,
-            '${AppConstants.keyReminderAskedOnPrefix}u1': '2026-11-19',
-          },
-        );
-        expect(await due(), isTrue);
-      });
-
       testWidgets('after the 4th ask, never again', (tester) async {
         await pump(
           tester,
+          withProfile: known,
           activeDays: 30,
           prefs: {
-            AppConstants.keyNotificationModalShown: true,
             '${AppConstants.keyReminderAsksPrefix}u1': 4,
             '${AppConstants.keyReminderAskedOnPrefix}u1': '2025-01-01',
           },
@@ -327,33 +421,52 @@ void main() {
       testWidgets('the asks are counted per user', (tester) async {
         await pump(
           tester,
+          withProfile: known,
           prefs: {
-            AppConstants.keyNotificationModalShown: true,
             '${AppConstants.keyReminderAsksPrefix}other': 4,
             '${AppConstants.keyReminderAskedOnPrefix}other': '2026-11-26',
           },
         );
         expect(await due(), isTrue);
       });
+
+      testWidgets('allowed in the Settings app meanwhile: no ask once back', (
+        tester,
+      ) async {
+        await pump(tester, withProfile: known, activeDays: 30);
+        final sub = container.listen(reminderAskProvider, (_, _) {});
+        addTearDown(sub.close);
+        expect(await ask(), ReminderAsk.device);
+
+        os.permission = NotificationPermission.granted;
+        returnFromBackground();
+        await tester.pump();
+        expect(await ask(), isNull);
+      });
     });
 
     group('turnOnReminders', () {
-      testWidgets('never asked: the OS dialog, allowed → every notification '
-          'on', (tester) async {
+      testWidgets('never asked: the OS dialog, allowed → the first answer '
+          'turns „Neue Tipps" on', (tester) async {
         os.permission = NotificationPermission.notDetermined;
         await pump(tester);
 
         expect(await turnOnReminders(widgetRef), RemindersTurnOn.on);
         expect(os.requests, 1);
         expect(os.settingsOpened, 0);
+        expect(profile()!.pushEnabled, isTrue);
         expect(profile()!.anyNotificationOn, isTrue);
       });
 
-      testWidgets('the OS allows them, the profile has them off: on without '
-          'a dialog', (tester) async {
+      testWidgets('the OS allows them, the profile has them off: no dialog; '
+          'the first answer turns them on, meals and evening being off '
+          '(R-T5-16)', (tester) async {
         await pump(tester);
         expect(await turnOnReminders(widgetRef), RemindersTurnOn.on);
+        expect(os.requests, 1);
+        expect(profile()!.pushEnabled, isTrue);
         expect(profile()!.remindersEnabled, isTrue);
+        expect(profile()!.dailySummaryEnabled, isTrue);
       });
 
       testWidgets('the dialog declined: stays off, no settings', (
@@ -410,8 +523,8 @@ void main() {
         expect(os.requests, 0);
       });
 
-      testWidgets('allowed in the settings: back in the app, every '
-          'notification turns on', (tester) async {
+      testWidgets('allowed in the settings: back in the app, the first '
+          'answer turns „Neue Tipps" on', (tester) async {
         os.permission = NotificationPermission.denied;
         await pump(tester);
         await turnOnReminders(widgetRef);

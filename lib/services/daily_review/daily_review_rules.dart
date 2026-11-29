@@ -46,7 +46,8 @@ ReviewDay? openReviewDay({
   return null;
 }
 
-/// 'HH:MM' → minutes, clamped to the allowed range; unparsable → 19:30.
+/// 'HH:MM' → minutes, clamped to the allowed range; unparsable → the
+/// default ([AppConstants.dailyReviewDefaultTime]).
 int reviewMinutesOf(String? time) {
   int parse(String t) {
     final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(t.trim());

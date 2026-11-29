@@ -62,11 +62,4 @@ abstract final class DailyReviewCopy {
   /// The Buddy's hero line while the card waits below.
   static const String cueLine =
       'Magst du kurz auf deinen Tag schauen? Er wartet gleich unter mir. 🌙';
-
-  static String notificationBody(String? buddyName) {
-    final name = buddyName?.trim() ?? '';
-    return name.isEmpty
-        ? '🌙 Dein Tagesrückblick ist da.'
-        : '🌙 $name hat auf deinen Tag geschaut. Dein Tagesrückblick ist da.';
-  }
 }

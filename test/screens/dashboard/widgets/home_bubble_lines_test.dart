@@ -51,8 +51,8 @@ List<String> _homeLines() {
     BuddyCopy.streakThanks(streak),
     BuddyWelcomeNotifier.line,
     JourneyCopy.firstTipStarted,
-    // His ask for reminders (its sheet's line) and his thanks once on.
-    BuddyCopy.remindersAsk,
+    // His device ask (its sheet's line) and his thanks once on.
+    BuddyCopy.deviceOptInAsk,
     BuddyCopy.remindersOn,
     for (final announcement in BuddyAnnouncement.values)
       for (final weeklyTipsOn in [true, false])

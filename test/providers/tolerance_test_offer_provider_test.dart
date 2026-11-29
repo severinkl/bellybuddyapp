@@ -18,9 +18,8 @@ import 'package:belly_buddy/providers/notification_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_offer_provider.dart';
-import 'package:belly_buddy/providers/tolerance_test_provider.dart';
-import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
+import 'package:belly_buddy/services/insights/test_copy.dart';
 import 'package:belly_buddy/services/pattern_stats_service.dart';
 
 import '../helpers/fakes.dart';
@@ -463,55 +462,11 @@ void main() {
     });
   });
 
-  group('ToleranceTestReminders', () {
-    test('schedules the reintro and result days only with the permission; '
-        'cancel cancels', () async {
-      final os = FakeNotificationRepository();
-      final reminders = ToleranceTestReminders(os);
-      final t = _test();
-
-      expect(await reminders.schedule(t), isTrue);
-      expect(
-        os.testReminders.single.reintroBody,
-        'Ab heute darf Zwiebel wieder auf den Teller – ich schau, wie\'s '
-        'deinem Bauch damit geht.',
-      );
-      expect(os.testReminders.single.reintroDay, DateTime(2026, 12, 6));
-      expect(os.testReminders.single.resultDay, DateTime(2026, 12, 9));
-
-      os.permission = NotificationPermission.notDetermined;
-      expect(await reminders.schedule(t), isFalse);
-      os.permission = NotificationPermission.denied;
-      await reminders.schedule(t);
-      expect(os.testReminders, hasLength(1));
-      expect(os.requests, 0, reason: 'no new ask');
-
-      await reminders.cancel();
-      expect(os.testReminderCancels, 1);
-    });
-
-    test('a group\'s reintro notification reads as its foods', () async {
-      final os = FakeNotificationRepository();
-      final group = ToleranceTestView(
-        id: 'g1',
-        subject: _fruktane,
-        origin: 'proposed',
-        status: 'active',
-        phase: TestPhase.leaveOut,
-        startsOn: DateTime(2026, 12, 1),
-        leaveOutDays: 5,
-        reintroDays: 3,
-        dayIndex: 1,
-        days: const [],
-      );
-
-      await ToleranceTestReminders(os).schedule(group);
-
-      expect(
-        os.testReminders.single.reintroBody,
-        'Ab heute dürfen Lebensmittel mit Fruktanen wieder auf den Teller – '
-        'ich schau, wie\'s deinem Bauch damit geht.',
-      );
-    });
+  test('a group\'s reintro notification reads as its foods', () {
+    expect(
+      TestCopy.reintroNotification(_fruktane),
+      'Ab heute dürfen Lebensmittel mit Fruktanen wieder auf den Teller – '
+      'ich schau, wie\'s deinem Bauch damit geht.',
+    );
   });
 }

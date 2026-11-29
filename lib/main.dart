@@ -15,7 +15,6 @@ import 'firebase_options.dart';
 import 'providers/core_providers.dart';
 import 'providers/pending_route_provider.dart';
 import 'services/notification_service.dart';
-import 'services/profile_service.dart';
 import 'router/app_router.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
@@ -50,7 +49,7 @@ void main() async {
       log.debug('notification tapped → $route');
       container.read(routerProvider).go(route);
     },
-    profileService: container.read(profileServiceProvider),
+    client: container.read(supabaseClientProvider),
     getUserId: () => container.read(currentUserIdProvider),
   );
 

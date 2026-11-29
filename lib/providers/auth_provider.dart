@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../repositories/auth_repository.dart';
+import '../repositories/notification_repository.dart';
 import '../services/outbox/outbox.dart';
 import '../services/share_secrets_store.dart';
 import '../utils/logger.dart';
@@ -131,6 +132,24 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     await ref.read(plusProvider.notifier).forgetDevice();
   }
 
+  /// At most this long the sign-out waits for this device's push token to
+  /// go ([_clearPushToken]).
+  static const tokenClearTimeout = Duration(seconds: 5);
+
+  /// Removes this device's push token while still signed in (it needs the
+  /// session), for [tokenClearTimeout] at most: a dead network never holds
+  /// „Abmelden" back longer. Never throws.
+  Future<void> _clearPushToken() async {
+    try {
+      await ref
+          .read(notificationRepositoryProvider)
+          .clearToken()
+          .timeout(tokenClearTimeout);
+    } catch (e) {
+      _log.error('removing the push token failed', e);
+    }
+  }
+
   @override
   AsyncValue<void> build() => const AsyncValue.data(null);
 
@@ -190,6 +209,7 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     final userId = ref.read(currentUserIdProvider);
     try {
       if (discardUnsent) await _clearOutbox(userId);
+      await _clearPushToken();
       await _deliberately(_repo.signOut);
       await _clearShareSecrets(userId);
       state = const AsyncValue.data(null);

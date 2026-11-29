@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,6 +13,7 @@ import 'package:belly_buddy/models/data_share.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/services/share_secrets_store.dart';
 
+import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
@@ -21,6 +24,28 @@ import 'package:belly_buddy/services/outbox/outbox_item.dart';
 import '../helpers/fakes.dart';
 import '../helpers/mocks.dart';
 import '../helpers/riverpod_helpers.dart';
+
+/// A token removal that never answers (a dead network).
+class _HangingTokenClear extends FakeNotificationRepository {
+  @override
+  Future<void> clearToken() {
+    tokenClears++;
+    return Completer<void>().future;
+  }
+}
+
+/// A token removal that runs [onClear] first (to see what is already gone).
+class _SpyTokenClear extends FakeNotificationRepository {
+  _SpyTokenClear(this.onClear);
+
+  final Future<void> Function() onClear;
+
+  @override
+  Future<void> clearToken() async {
+    await onClear();
+    tokenClears++;
+  }
+}
 
 void main() {
   late MockAuthRepository mockRepo;
@@ -125,6 +150,56 @@ void main() {
 
       final state = container.read(authNotifierProvider);
       expect(state, isA<AsyncData<void>>());
+    });
+
+    test("removes this device's push token while still signed in", () async {
+      final notifications = FakeNotificationRepository();
+      int? clearsAtSignOut;
+      when(() => mockRepo.signOut()).thenAnswer((_) async {
+        clearsAtSignOut = notifications.tokenClears;
+      });
+      final container = createContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(mockRepo),
+          notificationRepositoryProvider.overrideWithValue(notifications),
+        ],
+      );
+
+      await container.read(authNotifierProvider.notifier).signOut();
+
+      expect(clearsAtSignOut, 1);
+    });
+
+    testWidgets('a token removal that hangs holds the sign-out back '
+        '${AuthNotifier.tokenClearTimeout.inSeconds} s at most', (
+      tester,
+    ) async {
+      final notifications = _HangingTokenClear();
+      when(() => mockRepo.signOut()).thenAnswer((_) async {});
+      final container = createContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(mockRepo),
+          notificationRepositoryProvider.overrideWithValue(notifications),
+        ],
+      );
+
+      var done = false;
+      unawaited(
+        container
+            .read(authNotifierProvider.notifier)
+            .signOut()
+            .then((_) => done = true),
+      );
+      await tester.pump(
+        AuthNotifier.tokenClearTimeout - const Duration(milliseconds: 1),
+      );
+      expect(done, isFalse);
+      verifyNever(() => mockRepo.signOut());
+
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(done, isTrue);
+      verify(() => mockRepo.signOut()).called(1);
+      expect(notifications.tokenClears, 1);
     });
 
     test('error → state becomes AsyncError and rethrows', () async {
@@ -385,7 +460,9 @@ void main() {
     setUp(() => root = Directory.systemTemp.createTempSync('auth_outbox'));
     tearDown(() => root.deleteSync(recursive: true));
 
-    Future<ProviderContainer> seeded() async {
+    Future<ProviderContainer> seeded({
+      List<Override> overrides = const [],
+    }) async {
       SharedPreferences.setMockInitialValues({});
       await Outbox(root, 'u1').add(
         OutboxItem(
@@ -411,6 +488,7 @@ void main() {
           authRepositoryProvider.overrideWithValue(mockRepo),
           currentUserIdProvider.overrideWithValue('u1'),
           outboxRootProvider.overrideWith((ref) async => root),
+          ...overrides,
         ],
       );
     }
@@ -431,6 +509,33 @@ void main() {
       await c.read(authNotifierProvider.notifier).signOut();
       expect((await Outbox(root, 'u1').items()).single.id, 't1');
       expect((await MealDraftStore(root, 'u1').load())!.title, 'Mittag');
+    });
+
+    test('„Abmelden" choosing discard: the outbox goes, then the push '
+        'token, then the sign-out', () async {
+      List<OutboxItem>? outboxAtTokenClear;
+      final notifications = _SpyTokenClear(() async {
+        outboxAtTokenClear = await Outbox(root, 'u1').items();
+      });
+      int? clearsAtSignOut;
+      List<OutboxItem>? outboxAtSignOut;
+      when(() => mockRepo.signOut()).thenAnswer((_) async {
+        clearsAtSignOut = notifications.tokenClears;
+        outboxAtSignOut = await Outbox(root, 'u1').items();
+      });
+      final c = await seeded(
+        overrides: [
+          notificationRepositoryProvider.overrideWithValue(notifications),
+        ],
+      );
+
+      await c.read(authNotifierProvider.notifier).signOut(discardUnsent: true);
+
+      expect(outboxAtTokenClear, isEmpty);
+      expect(clearsAtSignOut, 1);
+      expect(outboxAtSignOut, isEmpty);
+      expect(await MealDraftStore(root, 'u1').load(), isNull);
+      expect((await Outbox(root, 'u2').items()).single.id, 't2');
     });
 
     test('stay after a failed deletion, still signed in', () async {

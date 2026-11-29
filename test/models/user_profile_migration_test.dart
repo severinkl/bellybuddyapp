@@ -11,7 +11,7 @@ void main() {
       expect(profile.moodReminderTimes, ['20:00']);
       expect(profile.fcmToken, isNull);
       expect(profile.lastInactivityNudge, isNull);
-      expect(profile.mealReminderTimes, ['18:00']);
+      expect(profile.mealReminderTimes, ['12:30', '18:30']);
     });
 
     test('fromJson with legacy int mealReminderTimes', () {
