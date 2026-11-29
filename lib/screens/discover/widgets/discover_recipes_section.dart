@@ -5,6 +5,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/my_recipe_item.dart';
 import '../../../models/user_recipe.dart';
+import '../../../providers/why_line_provider.dart';
 import '../../../services/recipes/recipe_fit.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../recipes/widgets/add_recipe_chooser_sheet.dart';
@@ -90,10 +91,13 @@ class DiscoverRecipesSection extends StatelessWidget {
           [] => const DiscoverNote('Noch keine Rezepte.'),
           final fits => _CardRow([
             for (final fit in fits)
-              RecipeCollectionCard(
-                recipe: fit.recipe,
-                badge: fit.badge,
-                onTap: () => onOpenRecipe(fit.recipe.id),
+              Consumer(
+                builder: (_, ref, _) => RecipeCollectionCard(
+                  recipe: fit.recipe,
+                  badge: fit.badge,
+                  why: ref.watch(recipeWhyProvider)(fit),
+                  onTap: () => onOpenRecipe(fit.recipe.id),
+                ),
               ),
           ]),
         },

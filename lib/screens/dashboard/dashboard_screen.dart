@@ -27,6 +27,7 @@ import '../../providers/tutorial_provider.dart';
 import 'widgets/buddy_hero.dart';
 import 'widgets/daily_review_card.dart';
 import 'widgets/draft_row.dart';
+import '../patterns/widgets/finding_next_steps.dart';
 import 'widgets/insight_card.dart';
 import 'widgets/journey_reward_line.dart';
 import 'widgets/test_day_card.dart';
@@ -276,6 +277,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     insights: ref.watch(insightsProvider),
                     journey: ref.watch(journeyProvider),
                     pick: ref.watch(learnedInsightPickProvider),
+                    nextSteps: homeNextSteps(
+                      ref.watch(learnedInsightPickProvider),
+                    ),
                     journeyReward:
                         ref.watch(
                           journeyRewardLineProvider.select(

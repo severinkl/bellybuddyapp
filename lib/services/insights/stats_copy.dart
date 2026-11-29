@@ -47,6 +47,25 @@ class StatsCopy {
     StatLevel.calm => 'unauffällig',
   };
 
+  /// What a level's badge means, after it („auffällig: war an …"; spec §9,
+  /// Susi to confirm); „deutlich auffällig" reads like „auffällig".
+  static String badgeExplain(StatLevel level) => switch (level) {
+    StatLevel.strong ||
+    StatLevel.noticed => 'war an schweren Tagen deutlich öfter dabei',
+    StatLevel.unsure => 'noch zu wenige Tage für eine Aussage',
+    StatLevel.calm => 'kein Unterschied zu anderen Tagen',
+  };
+
+  /// The badges the sheet explains, in this order.
+  static const explainedLevels = [
+    StatLevel.noticed,
+    StatLevel.unsure,
+    StatLevel.calm,
+  ];
+
+  /// The sheet's heading over the badges.
+  static const badgesHeading = 'Die Hinweise';
+
   /// „nach 7 von 10 Tagen mit Zwiebel ein schwerer Tag · ohne: 2 von 31".
   /// A shown item has E ≥ 4, so always „Tagen".
   static String rowLine(StatItem i) =>

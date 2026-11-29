@@ -27,6 +27,7 @@ import 'widgets/test_phase_dots.dart';
 import 'widgets/insight_calendar.dart';
 import 'widgets/patterns_plus_locked.dart';
 import 'widgets/test_reminders_off_line.dart';
+import '../../widgets/common/fodmap_info_sheet.dart';
 import 'widgets/test_result_actions.dart';
 
 /// The `extra` of `/patterns/test` that asks for something new to test
@@ -380,6 +381,7 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
         ],
       ),
     ),
+    const FodmapInfoLink(),
   ];
 
   static const _strongStyle = TextStyle(

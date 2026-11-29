@@ -1,12 +1,14 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../models/ingredient_suggestion_group.dart';
 import '../../providers/ingredient_suggestion_provider.dart';
 import '../../providers/learned_record_provider.dart';
 import '../../providers/plus_provider.dart';
+import '../../providers/why_line_provider.dart';
 import '../../services/alternatives/alternative_ranking.dart';
 import '../../services/plus/plus_copy.dart';
 import '../../widgets/common/bb_async_state.dart';
@@ -98,6 +100,7 @@ class _IngredientSuggestionsScreenState
     final state = ref.watch(ingredientSuggestionProvider);
     final plusLocked = ref.watch(plusLockedProvider);
     final learned = ref.watch(learnedFoodsProvider);
+    final whyOf = ref.watch(alternativeWhyProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Alternativen')),
@@ -221,6 +224,7 @@ class _IngredientSuggestionsScreenState
                             ),
                             child: SuggestionCard(
                               group: group,
+                              why: whyOf(group.ingredientName),
                               onTap: () => _openDetail(group),
                               onDismiss: () {
                                 ref

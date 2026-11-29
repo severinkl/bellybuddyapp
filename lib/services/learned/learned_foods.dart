@@ -136,6 +136,12 @@ class LearnedFoods {
     return _avoidedFoods.any(food.isSame);
   }
 
+  /// [LearnedRecord.onAvoidList] for [name], or an avoided ingredient that
+  /// is the same food: the user's own avoid list, not their intolerances.
+  bool onAvoidList(String name) =>
+      record.onAvoidList(ingredientKey(name), highGroups: groupsOf(name)) ||
+      _avoidedFoods.any(FoodName(name).isSame);
+
   /// Whether [name] is the running test's food: its ingredient (the same
   /// food), or for a group test an ingredient with that high group.
   bool inRunningTest(String name) {

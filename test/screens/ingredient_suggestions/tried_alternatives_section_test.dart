@@ -5,6 +5,7 @@ import 'package:riverpod/src/internals.dart' show Override;
 
 import 'package:belly_buddy/models/alternative_choice.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
+import 'package:belly_buddy/screens/ingredient_suggestions/widgets/alternative_feedback_sheet.dart';
 import 'package:belly_buddy/screens/ingredient_suggestions/ingredient_suggestions_screen.dart';
 import 'package:belly_buddy/screens/ingredient_suggestions/widgets/tried_alternatives_section.dart';
 import 'package:belly_buddy/services/alternative_choice_service.dart';
@@ -35,6 +36,8 @@ class _Service implements AlternativeChoiceService {
   _Service(this.rows);
   final List<Map<String, dynamic>> rows;
   bool failDelete = false;
+  bool failUpsert = false;
+  final upserts = <(String, String, AlternativeChoiceKind)>[];
 
   @override
   Future<List<Map<String, dynamic>>> fetch(String userId) async => rows;
@@ -45,7 +48,16 @@ class _Service implements AlternativeChoiceService {
     required String ingredientId,
     required String replacementId,
     required AlternativeChoiceKind kind,
-  }) => throw UnimplementedError();
+  }) async {
+    upserts.add((ingredientId, replacementId, kind));
+    if (failUpsert) throw Exception('offline');
+    final old = rows.firstWhere(
+      (r) =>
+          r['ingredient_id'] == ingredientId &&
+          r['replacement_ingredient_id'] == replacementId,
+    );
+    return {...old, 'choice': kind.db};
+  }
 
   @override
   Future<void> delete(String id) async {
@@ -159,6 +171,52 @@ void main() {
 
       expect(find.text('Probiere ich'), findsOneWidget);
       expect(find.text('Lauch statt Knoblauch'), findsOneWidget);
+    });
+
+    testWidgets('a tried row\'s answers: „Passt für mich" stores it and the '
+        'row leaves „Probiere ich"', (tester) async {
+      final service = _Service(_rows);
+      await _pumpSection(tester, service);
+
+      await tester.tap(find.byKey(TriedAlternativesSection.fitsKey('c1')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(service.upserts, [
+        ('i-Knoblauch', 'r-Lauch', AlternativeChoiceKind.fits),
+      ]);
+      expect(find.text('Lauch statt Knoblauch'), findsNothing);
+      expect(
+        find.text('Frühlingszwiebel (grün) statt Zwiebel'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('„Passt nicht für mich" likewise; a failed write says so and '
+        'the row stays', (tester) async {
+      final service = _Service(_rows)..failUpsert = true;
+      await _pumpSection(tester, service);
+
+      await tester.tap(find.byKey(TriedAlternativesSection.skipKey('c1')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(service.upserts.single.$3, AlternativeChoiceKind.skip);
+      expect(find.text(AlternativeVerdictCopy.failed), findsOneWidget);
+      expect(find.text('Lauch statt Knoblauch'), findsOneWidget);
+    });
+
+    testWidgets('the answers are 48-point targets', (tester) async {
+      await _pumpSection(tester, _Service(_rows));
+      for (final key in [
+        TriedAlternativesSection.fitsKey('c1'),
+        TriedAlternativesSection.skipKey('c1'),
+      ]) {
+        expect(
+          tester.getSize(find.byKey(key)).height,
+          greaterThanOrEqualTo(48),
+        );
+      }
     });
   });
 }

@@ -53,6 +53,10 @@ import 'package:belly_buddy/screens/dashboard/widgets/streak_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/test_offer_sheet.dart';
 import 'package:belly_buddy/screens/patterns/tolerance_test_screen.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/weekly_tips_offer_sheet.dart';
+import 'package:belly_buddy/models/alternative_choice.dart';
+import 'package:belly_buddy/models/replacement_ingredient.dart';
+import 'package:belly_buddy/providers/alternative_choices_provider.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/tried_follow_up_sheet.dart';
 import 'package:belly_buddy/services/app_version_service.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
 import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
@@ -4930,6 +4934,140 @@ void main() {
       expect(find.byType(BottomSheet), findsNothing);
     });
   });
+
+  group('the „Probiere ich" follow-up', () {
+    final kiwi = AlternativeChoice(
+      id: 'c1',
+      ingredientId: 'i-banane',
+      ingredientName: 'Banane',
+      replacementId: 'r-kiwi',
+      replacementName: 'Kiwi',
+      kind: AlternativeChoiceKind.tryIt,
+      createdAt: DateTime.utc(2026, 11, 18, 9),
+    );
+
+    String key(BuddyAnnouncement kind, String suffix) =>
+        '${AppConstants.keyBuddyAnnouncedPrefix}u1_${kind.name}_$suffix';
+
+    BuddyStatus pending({List<BuddyAnnouncement> before = const []}) => _status(
+      announcements: [...before, BuddyAnnouncement.triedFollowUp],
+      announcementKeys: {
+        for (final a in before) a: key(a, 'x'),
+        BuddyAnnouncement.triedFollowUp: key(
+          BuddyAnnouncement.triedFollowUp,
+          'i-banane_r-kiwi',
+        ),
+      },
+    );
+
+    late _RecordingChoices choices;
+
+    Future<void> pumpFollowUp(WidgetTester tester) async {
+      choices = _RecordingChoices([kiwi]);
+      await pumpHero(
+        tester,
+        extra: [
+          plusLockedProvider.overrideWithValue(false),
+          alternativeChoicesProvider.overrideWith(() => choices),
+        ],
+      );
+      await tick(tester);
+    }
+
+    testWidgets('plays as a sheet: „Du hast Kiwi statt Banane probiert. Wie '
+        'war\'s?"; „Passt für mich" stores it', (tester) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFollowUp(tester);
+
+      expect(controller(tester).currentAction, BuddyAction.wave);
+      await afterWave(tester);
+      expect(find.byType(TriedFollowUpSheet), findsOneWidget);
+      expect(
+        find.text('Du hast Kiwi statt Banane probiert. Wie war\'s?'),
+        findsWidgets,
+      );
+
+      await closeOffer(tester, TriedFollowUpSheet.fitsKey);
+      expect(find.byType(TriedFollowUpSheet), findsNothing);
+      expect(choices.chosen, [
+        ('i-banane', 'r-kiwi', AlternativeChoiceKind.fits),
+      ]);
+      expect(buddy.shown, [BuddyAnnouncement.triedFollowUp]);
+    });
+
+    testWidgets('„Weiß noch nicht" stores nothing and counts as asked', (
+      tester,
+    ) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFollowUp(tester);
+      await afterWave(tester);
+
+      await closeOffer(tester, TriedFollowUpSheet.notYetKey);
+      expect(find.byType(TriedFollowUpSheet), findsNothing);
+      expect(choices.chosen, isEmpty);
+      expect(buddy.shown, [BuddyAnnouncement.triedFollowUp]);
+    });
+
+    testWidgets('after another sheet this visit it waits for the next visit '
+        '(one sheet per visit)', (tester) async {
+      journey = true;
+      rewards = const JourneyRewards(
+        earnedDay: 1,
+        picks: {1: RecipePick(id: 'r1', title: 'Apfel-Reis')},
+      );
+      buddy = _FakeBuddy(
+        () => pending(before: const [BuddyAnnouncement.journeyReward]),
+      );
+      await pumpFollowUp(tester);
+
+      await afterCelebration(tester);
+      expect(find.byType(JourneyDaySheet), findsOneWidget);
+      await closeOffer(tester, JourneyDaySheet.laterKey);
+      await advance(tester, const Duration(seconds: 6));
+      expect(find.byType(TriedFollowUpSheet), findsNothing);
+      expect(buddy.shown, [BuddyAnnouncement.journeyReward]);
+
+      // Status updates this visit don't take it up again.
+      buddy.push(buddy.state.value!.copyWith());
+      await tester.pump();
+      await advance(tester, const Duration(seconds: 3));
+      expect(find.byType(TriedFollowUpSheet), findsNothing);
+
+      visible.value = false;
+      await tester.pump();
+      visible.value = true;
+      await tester.pump();
+      await tick(tester);
+      await afterWave(tester);
+      expect(find.byType(TriedFollowUpSheet), findsOneWidget);
+    });
+
+    testWidgets('answered meanwhile (no longer „Probiere ich"): withdrawn, '
+        'no sheet', (tester) async {
+      buddy = _FakeBuddy(pending);
+      choices = _RecordingChoices([
+        AlternativeChoice(
+          id: 'c1',
+          ingredientId: 'i-banane',
+          ingredientName: 'Banane',
+          replacementId: 'r-kiwi',
+          replacementName: 'Kiwi',
+          kind: AlternativeChoiceKind.fits,
+          createdAt: DateTime.utc(2026, 11, 18, 9),
+        ),
+      ]);
+      await pumpHero(
+        tester,
+        extra: [
+          plusLockedProvider.overrideWithValue(false),
+          alternativeChoicesProvider.overrideWith(() => choices),
+        ],
+      );
+      await tick(tester);
+      await afterWave(tester);
+      expect(find.byType(TriedFollowUpSheet), findsNothing);
+    });
+  });
 }
 
 /// Preferences whose first read waits for [gate] (a slow device).
@@ -4960,4 +5098,27 @@ class _SeededStats extends PatternStatsNotifier {
 
   @override
   Future<PatternStats?> build() async => _value;
+}
+
+/// The choices [initial]; [choose] records and stores (a „Probiere ich"
+/// answered leaves the list as kind changes).
+class _RecordingChoices extends AlternativeChoicesNotifier {
+  _RecordingChoices(this.initial);
+
+  final List<AlternativeChoice> initial;
+  final chosen = <(String, String, AlternativeChoiceKind)>[];
+
+  @override
+  Future<List<AlternativeChoice>> build() async => initial;
+
+  @override
+  Future<bool> choose({
+    required String ingredientId,
+    required String ingredientName,
+    required ReplacementIngredient replacement,
+    required AlternativeChoiceKind kind,
+  }) async {
+    chosen.add((ingredientId, replacement.id, kind));
+    return true;
+  }
 }

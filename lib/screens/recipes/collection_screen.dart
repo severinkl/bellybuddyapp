@@ -7,6 +7,7 @@ import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../models/recipe.dart';
 import '../../providers/recipe_collection_provider.dart';
+import '../../providers/why_line_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../router/route_names.dart';
 import '../../services/recipes/recipe_copy.dart';
@@ -80,6 +81,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   }
 
   Widget _buildList(RankedRecipes ranked) {
+    final whyOf = ref.watch(recipeWhyProvider);
     // Without the table there is nothing to filter by.
     final fitsOnly = _fitsOnly && ranked.checked;
     final fits = filterRecipes(
@@ -172,6 +174,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
               child: RecipeListTile(
                 recipe: fit.recipe,
                 badge: fit.badge,
+                why: whyOf(fit),
                 onTap: () => unawaited(context.openRecipe(fit.recipe.id)),
               ),
             ),

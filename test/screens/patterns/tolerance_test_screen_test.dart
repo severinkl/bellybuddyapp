@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:belly_buddy/widgets/common/fodmap_info_sheet.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -681,6 +682,16 @@ void main() {
       find.byType(ToleranceTestScreen, skipOffstage: false),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the group picker explains the groups: „Was heißt das?"', (
+    tester,
+  ) async {
+    await _pump(tester, _stats());
+    await tester.ensureVisible(find.byKey(FodmapInfoLink.linkKey));
+    await tester.tap(find.byKey(FodmapInfoLink.linkKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(FodmapInfoSheet), findsOneWidget);
   });
 
   testWidgets('a finished test shows its result with both notes; unclear '

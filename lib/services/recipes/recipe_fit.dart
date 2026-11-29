@@ -127,6 +127,9 @@ class RecipeFit {
 
   final RecipeLearned _learned;
 
+  /// What was learned, as the lines were judged with.
+  RecipeLearned get learned => _learned;
+
   /// The profile's diet (`vegan`, `vegetarisch`) when the recipe doesn't
   /// fit it ([fitsDiet]); null when it does or none is set. Such a recipe
   /// is never „Passt zu dir" and its clean lines get no ✓.
@@ -258,6 +261,15 @@ class UserIntolerances {
 
   /// The FODMAP keys the user's intolerances cover; none while unchecked.
   Set<String> get fodmapGroups => {for (final r in _named) ...r.rule.fodmaps};
+
+  /// The first of the user's intolerances (profile order) whose rule
+  /// covers one of the FODMAP [groups]; null without one.
+  String? coveringGroups(Set<String> groups) {
+    for (final r in _named) {
+      if (r.rule.fodmaps.any(groups.contains)) return r.name;
+    }
+    return null;
+  }
 
   /// The user's rules, in profile order; intolerances missing from the
   /// table hit nothing. All of them decide which lines are kritisch.

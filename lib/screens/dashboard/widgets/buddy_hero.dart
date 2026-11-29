@@ -52,6 +52,7 @@ import 'journey_day_sheet.dart';
 import 'reminders_ask_sheet.dart';
 import 'streak_sheet.dart';
 import 'test_offer_sheet.dart';
+import 'tried_follow_up_sheet.dart';
 import 'tutorial/tutorial_keys.dart';
 import 'weekly_tips_offer_sheet.dart';
 
@@ -78,6 +79,7 @@ enum _Cue {
   testDone(BuddyAnnouncement.testDone),
   remindersAsk(null, endsInSheet: true),
   testOffer(BuddyAnnouncement.testOffer, endsInSheet: true),
+  triedFollowUp(BuddyAnnouncement.triedFollowUp, endsInSheet: true),
   dailyReview(null),
   ratingAsk(null);
 
@@ -106,6 +108,7 @@ _Cue _cueFor(BuddyAnnouncement a) => switch (a) {
   BuddyAnnouncement.testOffer => _Cue.testOffer,
   BuddyAnnouncement.testReintro => _Cue.testReintro,
   BuddyAnnouncement.testDone => _Cue.testDone,
+  BuddyAnnouncement.triedFollowUp => _Cue.triedFollowUp,
 };
 
 /// The Buddy at the top of the dashboard: the Buddy inside the [CareRing]
@@ -236,6 +239,9 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// update would queue it, and its end the mood line, again and again).
   bool _testOfferHeldBack = false;
 
+  /// The „Probiere ich" follow-up likewise ([_testOfferHeldBack]).
+  bool _triedFollowUpHeldBack = false;
+
   /// The Buddy refresh of the latest log ([BuddyEventsNotifier.lastRefresh]).
   Future<void>? _logRefresh;
 
@@ -345,6 +351,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (visible) {
       _visitSheetCuePlayed = false;
       _testOfferHeldBack = false;
+      _triedFollowUpHeldBack = false;
       _dailyReviewVisitDay = null;
       _afterFrame(() {
         _consumeEvent();
@@ -551,7 +558,8 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     final fresh = [
       for (final a in status.announcements)
         if (!_taken.contains(a) &&
-            !(a == BuddyAnnouncement.testOffer && _testOfferHeldBack))
+            !(a == BuddyAnnouncement.testOffer && _testOfferHeldBack) &&
+            !(a == BuddyAnnouncement.triedFollowUp && _triedFollowUpHeldBack))
           a,
     ];
     if (fresh.isEmpty) return;
@@ -812,14 +820,19 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       _testOfferHeldBack = true;
       return _endUnshown();
     }
+    if (cue == _Cue.triedFollowUp &&
+        (_sheetCuePlayed || _visitSheetCuePlayed)) {
+      _triedFollowUpHeldBack = true;
+      return _endUnshown();
+    }
     // Counts as played only once said ([_playDailyReview]).
     if (cue == _Cue.dailyReview) return unawaited(_playDailyReview());
     // The test offer counts as a sheet only once its sheet opens
     // ([_offerTest]): ended unshown, the cues after it still come.
-    if (cue.endsInSheet && cue != _Cue.testOffer) _noteSheetCue(cue);
+    if (cue.endsInSheet && !_countsWhenShown(cue)) _noteSheetCue(cue);
     // The test cues count as played only once said or shown
     // ([_sayTestLine], [_offerTest]): ended unshown, his line still comes.
-    if (!_isTestCue(cue)) _cuePlayed = true;
+    if (!_isTestCue(cue) && !_countsWhenShown(cue)) _cuePlayed = true;
     switch (cue) {
       case _Cue.welcome:
         _say(_welcome);
@@ -857,6 +870,8 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         _sayTestLine(cue);
       case _Cue.testOffer:
         _playThen(BuddyAction.wave, _offerTest);
+      case _Cue.triedFollowUp:
+        _playThen(BuddyAction.wave, _askTriedFollowUp);
       case _Cue.remindersAsk:
         _playThen(BuddyAction.wave, _askForReminders);
       case _Cue.dailyReview:
@@ -865,6 +880,11 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         _playRatingAsk();
     }
   }
+
+  /// The sheet cues that count as a sheet and as played only once their
+  /// sheet opens: the test offer and the „Probiere ich" follow-up.
+  static bool _countsWhenShown(_Cue cue) =>
+      cue == _Cue.testOffer || cue == _Cue.triedFollowUp;
 
   static bool _isTestCue(_Cue cue) =>
       cue == _Cue.testOffer || cue == _Cue.testReintro || cue == _Cue.testDone;
@@ -1086,6 +1106,22 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         ),
       );
     }
+    _nextCue();
+  }
+
+  /// After the wave: his question how a „Probiere ich" alternative went
+  /// ([followUpTried]), then continues; waits like every cue's sheet
+  /// ([_deferSheet]). The pair answered meanwhile: withdrawn; not known by
+  /// now (the choices loading): it ends unshown and comes again.
+  Future<void> _askTriedFollowUp() async {
+    if (_deferSheet(_askTriedFollowUp)) return;
+    if (!_stillApplies(_playing)) return _nextCue();
+    final choice = ref.read(pendingTriedFollowUpProvider);
+    if (choice == null) return _endUnshown();
+    _noteSheetCue(_Cue.triedFollowUp);
+    _cuePlayed = true;
+    await followUpTried(context, ref, choice: choice);
+    if (!mounted) return;
     _nextCue();
   }
 

@@ -84,6 +84,13 @@ class LearnedRecord {
         _toleratedRecently('group', highGroups.single, today);
   }
 
+  /// Whether the avoid list („Meide ich gerade") has the ingredient or one
+  /// of its [highGroups]; the profile's intolerances aside ([avoided]
+  /// counts them too).
+  bool onAvoidList(String ingredientKey, {required Set<String> highGroups}) =>
+      _avoided.containsKey(('ingredient', ingredientKey)) ||
+      highGroups.any((g) => _avoided.containsKey(('group', g)));
+
   /// Whether the user avoids it: the avoid list has the ingredient or any of
   /// its [highGroups], or one of its [highGroups] is a FODMAP group of the
   /// user's intolerances.

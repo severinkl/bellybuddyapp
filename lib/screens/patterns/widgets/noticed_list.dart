@@ -8,10 +8,12 @@ import '../../../providers/learned_record_provider.dart';
 import '../../../services/insights/insight_copy.dart';
 import '../../../services/learned/learned_foods.dart';
 import '../../../widgets/common/bb_card.dart';
+import 'finding_next_steps.dart';
 
 /// „Fällt mir auf": a row per item, the „noch unsicher" ones last with
 /// their badge, one a tolerated test quiets muted with its „getestet"
-/// badge ([quietBadge]); or that nothing stands out yet.
+/// badge ([quietBadge]); or that nothing stands out yet. Every row not
+/// quieted leads somewhere: [FindingNextSteps] under it.
 class NoticedList extends ConsumerWidget {
   const NoticedList({super.key, required this.noticed});
 
@@ -29,7 +31,17 @@ class NoticedList extends ConsumerWidget {
               spacing: AppConstants.spacing12,
               children: [
                 for (final n in noticed)
-                  _NoticedRow(n, tested: quietBadge(n, learned)),
+                  if (quietBadge(n, learned) case final tested?)
+                    _NoticedRow(n, tested: tested)
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: AppConstants.spacingSm,
+                      children: [
+                        _NoticedRow(n),
+                        FindingNextSteps(name: n.name),
+                      ],
+                    ),
               ],
             ),
     );

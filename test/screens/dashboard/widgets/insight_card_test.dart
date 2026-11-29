@@ -29,12 +29,14 @@ Future<GoRouter> _pump(
   String? line,
   bool scrolling = true,
   InsightPick? pick,
+  Widget? nextSteps,
 }) async {
   final card = InsightCard(
     insights: insights,
     journey: journey,
     journeyReward: journeyReward,
     pick: pick,
+    nextSteps: nextSteps,
   );
   const padding = EdgeInsets.all(AppConstants.spacingLg);
   final router = GoRouter(
@@ -631,4 +633,36 @@ void main() {
     );
     expect(find.textContaining('Zwiebel'), findsNothing);
   });
+
+  group('next steps', () {
+    const steps = Key('steps');
+    Widget stepsButton() => TextButton(
+      key: steps,
+      onPressed: () {},
+      child: const Text('Alternativen'),
+    );
+
+    testWidgets('unlocked: under the pick, its own button (a tap on it does '
+        'not open Muster)', (tester) async {
+      final router = await _pump(tester, _noticed(), nextSteps: stepsButton());
+      expect(find.byKey(steps), findsOneWidget);
+      await tester.tap(find.byKey(steps));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/');
+      // The pick itself still opens Muster.
+      await tester.tap(find.text(InsightCopyProbe.zwiebelHeadline));
+      await tester.pumpAndSettle();
+      expect(find.text('page:${RoutePaths.patterns}'), findsOneWidget);
+    });
+
+    testWidgets('locked: never shown', (tester) async {
+      await _pump(tester, _locked(3, 1), nextSteps: stepsButton());
+      expect(find.byKey(steps), findsNothing);
+    });
+  });
+}
+
+/// The Zwiebel pick's headline as the card says it.
+abstract final class InsightCopyProbe {
+  static const zwiebelHeadline = 'Zwiebel war an 4 von 5 schweren Tagen dabei.';
 }

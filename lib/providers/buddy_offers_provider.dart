@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/alternative_choice.dart';
 import '../services/journey/journey_rules.dart';
 import '../utils/settled_value.dart';
 import 'buddy_provider.dart';
@@ -9,6 +10,7 @@ import 'journey_rewards_provider.dart';
 import 'profile_provider.dart';
 import 'recommendation_provider.dart';
 import 'tolerance_test_offer_provider.dart';
+import 'tried_follow_up_provider.dart';
 
 /// The flag suffix of the announcements offered once per user, ever:
 /// [BuddyAnnouncement.weeklyTipsOffer], [BuddyAnnouncement.firstTipOffer],
@@ -60,13 +62,16 @@ final firstTipOfferDueProvider = Provider<bool>((ref) {
 ///   once per subject ([testOfferSuffix]);
 /// - `testReintro` on a test's first reintroduction day
 ///   ([testReintroDueProvider]) and `testDone` while its result is shown
-///   ([testDoneDueProvider]), once per test.
+///   ([testDoneDueProvider]), once per test;
+/// - `triedFollowUp` while a „Probiere ich" pair is due
+///   ([triedFollowUpDueProvider]), once per pair ([triedFollowUpSuffix]).
 final buddyOffersProvider = Provider<Map<BuddyAnnouncement, String>>((ref) {
   final set = ref.watch(unseenTipSetProvider);
   final day = ref.watch(journeyRewardAnnouncementProvider);
   final testOffer = ref.watch(toleranceTestOfferDueProvider);
   final reintro = ref.watch(testReintroDueProvider);
   final done = ref.watch(testDoneDueProvider);
+  final tried = ref.watch(triedFollowUpDueProvider).value;
   return {
     if (set != null) BuddyAnnouncement.tipsArrived: set.id,
     if (day != null)
@@ -84,6 +89,8 @@ final buddyOffersProvider = Provider<Map<BuddyAnnouncement, String>>((ref) {
     if (reintro != null)
       BuddyAnnouncement.testReintro: testReintroSuffix(reintro),
     if (done != null) BuddyAnnouncement.testDone: testDoneSuffix(done),
+    if (tried != null)
+      BuddyAnnouncement.triedFollowUp: triedFollowUpSuffix(tried),
   };
 });
 
@@ -105,8 +112,9 @@ final buddyOffersProvider = Provider<Map<BuddyAnnouncement, String>>((ref) {
 /// for it, the rewards gone), it doesn't celebrate for nothing. A test
 /// offer applies while its subject is still the one to offer, its stats
 /// loading included ([testOfferStillApplies]); a test line while its
-/// condition holds for its test ([testLineStillApplies]). The others
-/// always apply.
+/// condition holds for its test ([testLineStillApplies]); a follow-up
+/// while its pair is still „Probiere ich" ([triedFollowUpStillApplies]).
+/// The others always apply.
 final offerStillAppliesProvider = Provider.family<bool, BuddyAnnouncement>(
   (ref, announcement) => switch (announcement) {
     BuddyAnnouncement.tipsArrived => ref.watch(unseenTipSetProvider) != null,
@@ -131,6 +139,10 @@ final offerStillAppliesProvider = Provider.family<bool, BuddyAnnouncement>(
       done: true,
       suffix: _pendingSuffix(ref, announcement),
     ),
+    BuddyAnnouncement.triedFollowUp => triedFollowUpStillApplies(
+      ref,
+      suffix: _pendingSuffix(ref, announcement),
+    ),
     BuddyAnnouncement.saverUsed ||
     BuddyAnnouncement.streakBroken ||
     BuddyAnnouncement.saverEarned ||
@@ -138,6 +150,14 @@ final offerStillAppliesProvider = Provider.family<bool, BuddyAnnouncement>(
     BuddyAnnouncement.firstTipFailed => true,
   },
 );
+
+/// The „Probiere ich" choice of the pending follow-up
+/// ([BuddyAnnouncement.triedFollowUp]); null while none is pending or its
+/// pair is no longer „Probiere ich".
+final pendingTriedFollowUpProvider = Provider<AlternativeChoice?>((ref) {
+  final suffix = _pendingSuffix(ref, BuddyAnnouncement.triedFollowUp);
+  return suffix == null ? null : triedChoiceOf(ref, suffix);
+});
 
 /// The flag suffix of the pending [kind] (its flag is
 /// `<prefix><userId>_<kind>_<suffix>`); null while none is pending.

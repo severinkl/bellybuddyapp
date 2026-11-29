@@ -94,6 +94,13 @@ class RecipeLearned {
       if (_hasGroup(line, key)) value,
   ];
 
+  /// The avoid list's entries by name („Zwiebel", „Fruktane"), each with
+  /// whether it is a FODMAP group.
+  List<({String name, bool group})> get avoidList => [
+    for (final a in _avoidedFoods) (name: a.name, group: false),
+    for (final name in _avoidedGroups.values) (name: name, group: true),
+  ];
+
   /// Whether the findings flag [line] (no ✓).
   bool flagged(RecipeIngredient line) {
     if (_learned.record.quiet(

@@ -36,6 +36,7 @@ class InsightCard extends StatelessWidget {
     this.journey,
     this.journeyReward,
     this.pick,
+    this.nextSteps,
   });
 
   static const cardKey = Key('insight_card');
@@ -53,9 +54,20 @@ class InsightCard extends StatelessWidget {
   /// The unlocked card's pick with what was learned; null: [Insights.pick].
   final InsightPick? pick;
 
+  /// Under an unlocked card, outside „Muster ansehen": where its finding
+  /// leads ([Testen] [Alternativen]); none when null.
+  final Widget? nextSteps;
+
   static const _padding = EdgeInsets.fromLTRB(
     AppConstants.spacingMd,
     AppConstants.spacing14,
+    AppConstants.spacingMd,
+    AppConstants.spacingMd,
+  );
+
+  static const _stepsPadding = EdgeInsets.fromLTRB(
+    AppConstants.spacingMd,
+    0,
     AppConstants.spacingMd,
     AppConstants.spacingMd,
   );
@@ -105,6 +117,25 @@ class InsightCard extends StatelessWidget {
     );
 
     const round = BorderRadius.all(Radius.circular(AppConstants.radiusRound));
+    final steps = value.unlocked ? nextSteps : null;
+    if (steps != null) {
+      return card(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            patternsButton(
+              tappable(
+                _Unlocked(pick ?? value.pick),
+                const BorderRadius.vertical(
+                  top: Radius.circular(AppConstants.radiusRound),
+                ),
+              ),
+            ),
+            Padding(padding: _stepsPadding, child: steps),
+          ],
+        ),
+      );
+    }
     if (value.unlocked || journey != true) {
       return patternsButton(
         card(

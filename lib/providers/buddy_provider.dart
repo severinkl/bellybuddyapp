@@ -54,7 +54,9 @@ final buddyClockProvider = Provider<DateTime Function()>(
 /// - `testReintro` once per test (`<id>_reintro`): his line on the first
 ///   reintroduction day;
 /// - `testDone` once per test (`<id>_done`): his line once the result is
-///   there.
+///   there;
+/// - `triedFollowUp` once per pair (`<ingredientId>_<replacementId>`): his
+///   question how a „Probiere ich" alternative went, in a sheet.
 enum BuddyAnnouncement {
   saverUsed,
   streakBroken,
@@ -69,6 +71,7 @@ enum BuddyAnnouncement {
   testOffer,
   testReintro,
   testDone,
+  triedFollowUp,
 }
 
 /// The signed-in user's Buddy after today's streak evaluation.

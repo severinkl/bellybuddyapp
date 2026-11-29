@@ -379,6 +379,27 @@ class TestCopy {
     TestSubject('group', 'mannitol', 'Mannit'),
   ];
 
+  /// What each FODMAP group is, in plain words, after its name („Fruktane
+  /// stecken z. B. …"), by FODMAP key (spec §9; Susi to confirm).
+  static const groupExplain = {
+    'fructans': 'stecken z. B. in Weizen, Roggen, Zwiebel und Knoblauch.',
+    'gos':
+        'stecken vor allem in Hülsenfrüchten wie Linsen, Kichererbsen und '
+        'Bohnen.',
+    'lactose': 'ist Milchzucker, z. B. in Milch, Joghurt und Frischkäse.',
+    'fructose': 'ist Fruchtzucker, z. B. in Äpfeln, Mango und Honig.',
+    'sorbitol':
+        'ist ein Zuckeralkohol, z. B. in Steinobst und zuckerfreiem '
+        'Kaugummi.',
+    'mannitol': 'ist ein Zuckeralkohol, z. B. in Pilzen und Blumenkohl.',
+  };
+
+  /// The „Was heißt das?" sheet's title and its button's label.
+  static const whatMeans = 'Was heißt das?';
+
+  /// The sheet's heading over the six groups.
+  static const groupsHeading = 'Die FODMAP-Gruppen';
+
   static bool _isGroup(TestSubject s) => s.kind == 'group';
 
   static String _mit(TestSubject s) =>

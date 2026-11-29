@@ -5,24 +5,32 @@ import 'package:material_ui/material_ui.dart';
 import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/learned_record_provider.dart';
+import 'package:belly_buddy/providers/tolerance_test_provider.dart';
+import 'package:belly_buddy/screens/patterns/widgets/finding_next_steps.dart';
 import 'package:belly_buddy/screens/patterns/widgets/noticed_list.dart';
 import 'package:belly_buddy/services/learned/learned_foods.dart';
 
 import '../../../helpers/learned_fixtures.dart';
 
-Future<void> _pump(WidgetTester tester, LearnedFoods learned) =>
-    tester.pumpWidget(
-      ProviderScope(
-        overrides: [learnedFoodsProvider.overrideWithValue(learned)],
-        child: MaterialApp(
-          home: Scaffold(
-            body: NoticedList(
-              noticed: [learnedNoticed('Zwiebel'), learnedNoticed('Knoblauch')],
-            ),
-          ),
+Future<void> _pump(
+  WidgetTester tester,
+  LearnedFoods learned, {
+  bool canTest = false,
+}) => tester.pumpWidget(
+  ProviderScope(
+    overrides: [
+      learnedFoodsProvider.overrideWithValue(learned),
+      canOfferTestProvider.overrideWithValue(canTest),
+    ],
+    child: MaterialApp(
+      home: Scaffold(
+        body: NoticedList(
+          noticed: [learnedNoticed('Zwiebel'), learnedNoticed('Knoblauch')],
         ),
       ),
-    );
+    ),
+  ),
+);
 
 TextStyle? _style(WidgetTester tester, String start) =>
     tester.widget<Text>(find.textContaining(start).first).style;
@@ -45,5 +53,33 @@ void main() {
     await _pump(tester, LearnedFoods.none);
     expect(find.textContaining('getestet'), findsNothing);
     expect(_style(tester, 'Zwiebel ·'), AppTheme.bodyStyle);
+  });
+
+  testWidgets('every row not quieted leads somewhere: [Testen] while a test '
+      'may be offered, [Alternativen] always', (tester) async {
+    await _pump(
+      tester,
+      learnedFoods(tested: [learnedTest(learnedFructans, TestOutcome.better)]),
+      canTest: true,
+    );
+    // Garlic is still flagged: both steps.
+    expect(find.byKey(FindingNextSteps.testKey('Knoblauch')), findsOneWidget);
+    expect(
+      find.byKey(FindingNextSteps.alternativesKey('Knoblauch')),
+      findsOneWidget,
+    );
+    // Onion is quiet (tested, kein Problem): no steps.
+    expect(find.byKey(FindingNextSteps.testKey('Zwiebel')), findsNothing);
+    expect(
+      find.byKey(FindingNextSteps.alternativesKey('Zwiebel')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('no test may be offered (one running, Plus locked): only '
+      '[Alternativen]', (tester) async {
+    await _pump(tester, LearnedFoods.none);
+    expect(find.text(NextStepCopy.test), findsNothing);
+    expect(find.text(NextStepCopy.alternatives), findsNWidgets(2));
   });
 }
