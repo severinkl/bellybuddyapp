@@ -139,7 +139,11 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
     final hasActions = widget.actions != null && widget.actions!.isNotEmpty;
     if (widget.autoClose && !hasActions) {
       _autoCloseTimer = Timer(AppConstants.successAutoCloseDuration, () {
-        if (mounted && !MediaQuery.accessibleNavigationOf(context)) {
+        // A back gesture may already be popping the page's route: closing
+        // again would pop the route below it.
+        if (mounted &&
+            ModalRoute.of(context)?.isCurrent != false &&
+            !MediaQuery.accessibleNavigationOf(context)) {
           widget.onDismissed();
         }
       });
@@ -161,6 +165,13 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
     Future.delayed(const Duration(milliseconds: 250), () {
       if (mounted) _textController.forward();
     });
+  }
+
+  @override
+  void deactivate() {
+    // Leaving the tree (or moved within it): no late close.
+    _autoCloseTimer?.cancel();
+    super.deactivate();
   }
 
   @override

@@ -251,6 +251,51 @@ void main() {
       expect(dismissed, 0);
     });
 
+    testWidgets(
+      'a back gesture before the time: the timer does not pop the route below',
+      (tester) async {
+        final navKey = GlobalKey<NavigatorState>();
+        var pops = 0;
+        final observer = _PopCounter(() => pops++);
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: navKey,
+            navigatorObservers: [observer],
+            home: const Scaffold(body: Text('Start')),
+          ),
+        );
+        navKey.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Tracker')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        navKey.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (context) => Scaffold(
+              body: BbSuccessOverlay(
+                message: 'Gespeichert!',
+                onDismissed: () => Navigator.of(context).pop(),
+                illustration: illustration,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 2300));
+
+        // The system back / iOS swipe starts popping the overlay's route…
+        navKey.currentState!.pop();
+        expect(pops, 1);
+        // …and the auto-close time passes while it animates out.
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+
+        expect(pops, 1);
+        expect(find.text('Tracker'), findsOneWidget);
+      },
+    );
+
     testWidgets('autoClose: false stays until tapped', (tester) async {
       var dismissed = 0;
       await _pumpOverlay(
@@ -461,4 +506,13 @@ void main() {
       );
     });
   });
+}
+
+class _PopCounter extends NavigatorObserver {
+  _PopCounter(this.onPop);
+
+  final VoidCallback onPop;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => onPop();
 }
