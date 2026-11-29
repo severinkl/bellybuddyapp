@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../utils/practice_code.dart';
+import '../../../widgets/scanner/scanner_scrim_label.dart';
 
 /// Opens the scanner; the practice code it read, or null when closed.
 typedef PracticeCodeScan = Future<String?> Function(BuildContext context);
@@ -105,14 +106,9 @@ class _PracticeCodeScannerState extends State<PracticeCodeScanner> {
               right: AppConstants.spacingMd,
               bottom: AppConstants.spacingLg,
               child: SafeArea(
-                child: Text(
+                child: ScannerScrimLabel(
                   PracticeCodeScanner.rejectedLine,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: AppTheme.fontSizeBodyLG,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
+                  fontSize: AppTheme.fontSizeBodyLG,
                 ),
               ),
             ),

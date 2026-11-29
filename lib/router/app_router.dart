@@ -214,6 +214,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: RoutePaths.me,
                 name: RouteNames.me,
                 builder: (context, state) => const MeScreen(),
+                routes: [
+                  // „Feedback geben", over the bottom bar.
+                  GoRoute(
+                    path: 'feedback',
+                    name: RouteNames.feedback,
+                    parentNavigatorKey: navigatorKey,
+                    builder: (context, state) => const FeedbackScreen(),
+                  ),
+                ],
               ),
             ],
           ),
@@ -343,6 +352,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: RoutePaths.patterns,
         name: RouteNames.patterns,
         builder: (context, state) => const PatternsScreen(),
+      ),
+      // The Verträglichkeits-Test (Plus, gated on the page itself).
+      GoRoute(
+        path: RoutePaths.toleranceTest,
+        name: RouteNames.toleranceTest,
+        builder: (context, state) => ToleranceTestScreen(extra: state.extra),
       ),
       // Day 7's celebration; the Buddy pushes it when the patterns unlock.
       GoRoute(

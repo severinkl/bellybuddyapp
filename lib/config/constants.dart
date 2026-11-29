@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 class AppConstants {
   AppConstants._();
 
+  // Share of the screen height a scrolling list may take beside other content.
+  static const double listMaxHeightFraction = 0.3;
+
   // Spacing
   static const double spacing2 = 2.0;
   static const double spacingXs = 4.0;
@@ -50,9 +53,19 @@ class AppConstants {
   static const double iconBadgeLg = 48.0;
   static const double iconBadgeXl = 56.0;
 
-  /// The smallest tap target (Apple's 44 pt).
-  static const double minTapTarget = 44.0;
+  /// The smallest tap target (Android's 48 dp; covers Apple's 44 pt).
+  static const double minTapTarget = 48.0;
   static const Size minTapSize = Size(minTapTarget, minTapTarget);
+
+  /// The product scanner's preview: width to height, and the frame's inset
+  /// (wide and low like a barcode, clear of the hint line at the bottom).
+  static const double scannerAspectRatio = 4 / 3;
+  static const EdgeInsets scanFrameInset = EdgeInsets.fromLTRB(
+    spacingXl,
+    spacingXl,
+    spacingXl,
+    spacingXxl + spacingMd,
+  );
 
   /// The relief breathing pacer's circle: smallest (empty lungs) and
   /// largest (full) diameter.
@@ -89,6 +102,7 @@ class AppConstants {
 
   // Border widths
   static const double borderWidthSm = 0.5;
+  static const double borderWidthDefault = 1.0;
   static const double borderWidthMd = 1.5;
   static const double borderWidthLg = 2.0;
 
@@ -239,6 +253,11 @@ class AppConstants {
   static const double progressDayDotSize = 6.0;
   static const double progressEmptyBuddySize = 120.0;
 
+  // Verträglichkeits-Test: a test day's dot and its marker for a day that
+  // was not kept („nicht eingehalten" / „nicht gegessen")
+  static const double testDayDotSize = 32.0;
+  static const double testDayMarkerSize = 10.0;
+
   // „Beschwerden pro Woche": a symptom's bar row, the gap between its bars,
   // the hollow marker of a week without means (and its outline), the least
   // height of a bar so a mean of 1 stays visible
@@ -262,6 +281,9 @@ class AppConstants {
   // most steps and characters a recipe's steps may have
   static const double recipePageImageAspect = 16 / 9;
   static const double recipeCardImageAspect = 1.1;
+
+  /// Meine Rezepte: a card's width / its least height in the two-column grid.
+  static const double recipeGridCardAspect = 0.78;
   static const double recipeListThumbSize = 88.0;
   static const double recipeMarkSize = 24.0;
   static const double recipeNeutralDotSize = 6.0;
@@ -308,6 +330,10 @@ class AppConstants {
   /// In a success-page slot shorter than this, the charging circle and
   /// „Tag n" stand side by side, so the Buddy keeps a body below them.
   static const double logSuccessHeroStackedMinHeight = 320.0;
+
+  /// The least a success page's hero (illustration) gets when the page's
+  /// texts need more than the screen (large text): the page then scrolls.
+  static const double successHeroMinHeight = 160.0;
 
   // Buddy onboarding (/buddy-onboarding): stage (bubble slot + Buddy) and
   // progress dots
@@ -357,12 +383,22 @@ class AppConstants {
   static const double mascotSizeSm = 80.0;
   static const double mascotSizeMd = 96.0;
   static const double mascotSizeLg = 160.0;
+  static const double splashLogoSize = 96.0;
 
   // Divider
   static const double dividerThickness = 0.5;
 
   // Opacity
   static const double disabledOpacity = 0.4;
+
+  /// The picture of an alternative that does not fit („Passt nicht für
+  /// mich"); its name stays readable.
+  static const double skippedAlternativeOpacity = 0.45;
+
+  // Alternative tiles in the suggestion detail
+  static const double alternativeTileWidth = 80.0;
+  static const double alternativeTileHeight = 100.0;
+  static const double alternativeTileImage = 56.0;
 
   // Spinner
   static const double spinnerSize = 20.0;
@@ -371,9 +407,18 @@ class AppConstants {
   // counter doubles as a visible limit so the user isn't surprised.
   static const int dislikeCommentMaxLength = 1000;
 
+  /// Longest feedback message, in characters a person sees.
+  static const int feedbackMaxLength = 2000;
+
+  /// Longest feedback message in Unicode code points; mirrors core's
+  /// `MESSAGE_MAX_CODE_POINTS`. A character a person sees can be several
+  /// code points (a skin-toned family is 11), so this caps the field too.
+  static const int feedbackMaxCodePoints = 16000;
+
   // External URLs
-  static const String feedbackFormUrl =
-      'https://us20.list-manage.com/survey?u=526bdf1360ec4bf225504e006&id=d47032793c&attribution=false';
+
+  /// The public Belly Buddy site, linked in the invite text.
+  static const String inviteUrl = 'https://bellybuddy.at';
 
   /// Where the password-reset email link lands: the reset-password page of the
   /// Belly Buddy web app, where the user sets the new password.
@@ -383,6 +428,13 @@ class AppConstants {
   /// Public privacy policy (Datenschutzerklärung) of the Belly Buddy web app.
   static const String privacyPolicyUrl =
       'https://app.bellybuddy.at/datenschutz';
+
+  /// The text „Freund:innen einladen" shares: it describes the app, not the
+  /// sender, so forwarding it reveals nothing about their health.
+  static const String inviteShareText =
+      'Schau dir mal Belly Buddy an: Damit schreibst du auf, was du isst und '
+      'wie es deinem Bauch geht, und ein kleiner Buddy begleitet dich dabei. '
+      '$inviteUrl';
 
   /// Terms of use (Nutzungsbedingungen) of Belly Buddy Plus on the web app.
   static const String termsUrl =
@@ -404,12 +456,27 @@ class AppConstants {
   /// `<connectUrl>/c/<code>`.
   static const String connectUrl = 'https://connect.bellybuddy.at';
 
+  /// Open Food Facts, where scanned and searched product data comes from.
+  static const String offHomeUrl = 'https://world.openfoodfacts.org';
+
+  /// The Open Food Facts page of the product [barcode] (the attribution).
+  static String offProductUrl(String barcode) => '$offHomeUrl/product/$barcode';
+
+  /// Where a user adds the unknown product [barcode] to Open Food Facts.
+  static String offAddProductUrl(String barcode) =>
+      '$offHomeUrl/cgi/product.pl?type=search_or_add&action=display'
+      '&code=$barcode';
+
+  /// The Open Database License Open Food Facts' data is under.
+  static const String odblLicenseUrl =
+      'https://opendatacommons.org/licenses/odbl/1-0/';
+
   /// Version of the privacy policy the health-data consent refers to. Bump it
   /// when the policy changes materially: every user whose stored
   /// `profiles.privacy_policy_version` differs is sent through the consent
   /// gate again. It equals core's `PRIVACY_POLICY_VERSION` (the public page's
   /// „Stand") and moves with it.
-  static const String privacyPolicyVersion = '2026-12-01';
+  static const String privacyPolicyVersion = '2026-12-15';
 
   /// The myfodmap blog feed behind Wissen, how long a fetched copy counts as
   /// fresh, and how long a fetch may take.
@@ -450,6 +517,27 @@ class AppConstants {
 
   /// Days between two store rating requests, at least.
   static const int ratingAskMinDays = 90;
+
+  /// Prefix of the day whose daily review was closed
+  /// (`daily_review_closed_<userId>`, yyyy-MM-dd).
+  static const String keyDailyReviewClosedPrefix = 'daily_review_closed_';
+
+  /// Prefix of the review day the Buddy's review line was said for
+  /// (`daily_review_said_<userId>`, yyyy-MM-dd).
+  static const String keyDailyReviewSaidPrefix = 'daily_review_said_';
+
+  /// Until this hour (local) yesterday's review stays open.
+  static const int dailyReviewCarryOverHour = 11;
+
+  /// Days (ending with the review day) in which meals count as recent.
+  static const int dailyReviewRecentDays = 14;
+
+  /// Default time from which the daily review shows (HH:MM).
+  static const String dailyReviewDefaultTime = '19:30';
+
+  /// Bounds of the review time, in minutes since midnight (16:00 to 23:30).
+  static const int dailyReviewEarliestMinutes = 16 * 60;
+  static const int dailyReviewLatestMinutes = 23 * 60 + 30;
 
   /// Whether the Ich row „Mit Berater:in teilen" was tapped once (a bool, on
   /// the device, not per user): its „Neu" badge is gone after that.
@@ -521,6 +609,7 @@ class AppConstants {
 
   // Shadow
   static const double shadowBlurSm = 8.0;
+  static const Offset shadowOffsetSm = Offset(0, 2);
 
   // Button
   static const double buttonHeight = 56.0;
@@ -554,9 +643,18 @@ class AppConstants {
   // Animation durations
   static const Duration animFast = Duration(milliseconds: 150);
   static const Duration animNormal = Duration(milliseconds: 200);
+
+  /// A folded section opening or closing (e.g. „Passwort ändern").
+  static const Duration animDisclosure = Duration(milliseconds: 250);
   static const Duration animMedium = Duration(milliseconds: 300);
   static const Duration animSlow = Duration(milliseconds: 500);
   static const Duration animSlower = Duration(milliseconds: 600);
+
+  /// A slider mascot's bounce when it becomes the active end.
+  static const Duration mascotBounceDuration = Duration(milliseconds: 400);
+
+  /// A paged tab switch (the Bauchgefühl/Stimmung pages).
+  static const Duration pageSwitchDuration = Duration(milliseconds: 350);
 
   // Asset paths
   static const String appIconPath = 'assets/images/app-icon.png';
@@ -620,8 +718,58 @@ class AppConstants {
 
   // Symptom options: kSymptomOptions in symptom_options.dart.
 
-  // Drink sizes
-  static const List<int> drinkSizes = [250, 330, 500, 1000];
+  // Drinks screen
+  static const double drinkTileMinHeight = 84;
+  static const double vesselTileMinHeight = 96;
+  static const double drinkTileIconSize = 28;
+  static const double drinkRowIconSize = 26;
+  static const double drinkGlyphStroke = 1.8;
+  static const int drinkGlassMl = 250;
+  static const int glassMeterMaxGlasses = 48;
+  static const Size glassMeterGlassSize = Size(22, 28);
+  static const int drinkTileCount = 5;
+
+  /// Drinks shown when there is no history to build the one-tap drinks
+  /// from (signed out, or no Wasser, recents or starters in the catalogue).
+  static const int drinkFallbackCount = 11;
+  static const double dashLengthSm = 3;
+  static const double dashGapSm = 3;
+
+  /// Columns of the drink tile grid at normal text sizes.
+  static const int drinkGridColumns = 3;
+
+  /// Text scale from which the drinks screen grids use two columns.
+  static const double drinkGridLargeTextScale = 1.5;
+
+  /// Whether [context]'s text is scaled to [drinkGridLargeTextScale] or
+  /// more (the drinks screen's large-text layouts).
+  static bool isLargeText(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(1) >= drinkGridLargeTextScale;
+
+  /// Columns of those grids at that text scale.
+  static const int drinkGridLargeTextColumns = 2;
+
+  /// Width of the „Andere Menge" field on the drinks screen.
+  static const double customAmountFieldWidth = 180;
+
+  /// Lines the hint under that field may wrap onto.
+  static const int customAmountHintMaxLines = 4;
+
+  /// The scroll padding of that field at text scale 1: like
+  /// [fieldWithHintScrollPadding], with room for its hint wrapping onto
+  /// three lines in the narrow field. The bottom grows with the text scale.
+  static final EdgeInsets customAmountScrollPadding = fieldWithHintScrollPadding
+      .copyWith(bottom: 96);
+
+  /// Catalogue names (matched case-insensitively) that fill the one-tap
+  /// drinks of a user with little history.
+  static const List<String> starterDrinkNames = [
+    'Wasser',
+    'Kaffee',
+    'Pfefferminztee',
+    'Schwarzer Tee',
+    'Apfelsaftschorle',
+  ];
 
   // Gut feeling symptom labels
   static const List<String> gutFeelingSymptoms = [

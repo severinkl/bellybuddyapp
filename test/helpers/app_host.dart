@@ -25,6 +25,7 @@ import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
 import 'package:belly_buddy/router/app_router.dart';
+import 'package:belly_buddy/services/pattern_stats_service.dart';
 
 import 'fakes.dart';
 import 'fixtures.dart';
@@ -74,15 +75,20 @@ FakeBuddyRepository onboardedBuddyRepository() => FakeBuddyRepository()
 
 /// Every repository the real router's screens reach, faked: signed in
 /// ([auth]), [testUserProfile] ([profiles]), an onboarded Buddy
-/// ([buddies]), no entries ([entries]), one seen tip set ([tips]), and the
-/// upgrade [decision].
+/// ([buddies]), one entry of each kind ([entries]), no own recipes
+/// ([userRecipes]), one seen tip set ([tips]), a not-ready pattern
+/// comparison unless [patternStats] says otherwise, and the upgrade
+/// [decision].
 List<Override> baseOverrides({
   FakeAuthRepository? auth,
   FakeProfileRepository? profiles,
   FakeBuddyRepository? buddies,
   FakeEntryRepository? entries,
+  FakeDrinkRepository? drinks,
   FakeIngredientRepository? ingredients,
   FakeRecommendationRepository? tips,
+  FakeUserRecipeRepository? userRecipes,
+  FakePatternStatsService? patternStats,
   UpgradeDecision decision = UpgradeDecision.ok,
 }) => [
   authRepositoryProvider.overrideWithValue(auth ?? FakeAuthRepository()),
@@ -93,20 +99,25 @@ List<Override> baseOverrides({
     buddies ?? onboardedBuddyRepository(),
   ),
   entryRepositoryProvider.overrideWithValue(entries ?? FakeEntryRepository()),
-  drinkRepositoryProvider.overrideWithValue(FakeDrinkRepository()),
+  drinkRepositoryProvider.overrideWithValue(drinks ?? FakeDrinkRepository()),
   ingredientRepositoryProvider.overrideWithValue(
     ingredients ?? FakeIngredientRepository(),
   ),
   recommendationRepositoryProvider.overrideWithValue(
     tips ?? FakeRecommendationRepository(),
   ),
-  userRecipeRepositoryProvider.overrideWithValue(FakeUserRecipeRepository()),
+  userRecipeRepositoryProvider.overrideWithValue(
+    userRecipes ?? FakeUserRecipeRepository(),
+  ),
   recipeRepositoryProvider.overrideWithValue(FakeRecipeRepository()),
   mealMediaRepositoryProvider.overrideWithValue(FakeMealMediaRepository()),
   notificationRepositoryProvider.overrideWithValue(
     FakeNotificationRepository(),
   ),
   knowledgeRepositoryProvider.overrideWithValue(FakeKnowledgeRepository()),
+  patternStatsServiceProvider.overrideWithValue(
+    patternStats ?? FakePatternStatsService(),
+  ),
   upgradeDecisionProvider.overrideWith((_) => Future.value(decision)),
   // Tests run as debug builds, whose preview would show „Ruhe für den
   // Bauch" everywhere; tests that want it override reliefEnabledProvider.
@@ -118,11 +129,12 @@ List<Override> baseOverrides({
 /// [BellyBuddyApp], and loading the profile on start when signed in,
 /// without the splash overlay. With [followAuth] it also loads the profile
 /// on sign-in and resets it on sign-out, listening after the router like
-/// the app.
+/// the app. Text is scaled by [textScale] ([germanRouterApp]).
 class AppTestHost extends ConsumerStatefulWidget {
-  const AppTestHost({super.key, this.followAuth = false});
+  const AppTestHost({super.key, this.followAuth = false, this.textScale = 1});
 
   final bool followAuth;
+  final double textScale;
 
   @override
   ConsumerState<AppTestHost> createState() => _AppTestHostState();
@@ -148,6 +160,6 @@ class _AppTestHostState extends ConsumerState<AppTestHost> {
         signedIn ? profile.fetchProfile() : profile.reset();
       });
     }
-    return germanRouterApp(router);
+    return germanRouterApp(router, textScale: widget.textScale);
   }
 }

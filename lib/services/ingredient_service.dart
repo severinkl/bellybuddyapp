@@ -1,8 +1,12 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/ingredient_search_result.dart';
 import '../providers/core_providers.dart';
 import '../utils/logger.dart';
+import '../utils/wall_clock.dart';
+import 'entry_query_service.dart';
 
 export '../models/ingredient_search_result.dart';
 
@@ -13,28 +17,29 @@ class IngredientService {
 
   static const _log = AppLogger('IngredientService');
 
-  /// Ingredients whose name contains [query] (ignoring case), best matches
-  /// first ([IngredientSearchResult.rank]): at most [limit].
-  ///
-  /// Two queries, so the best matches are never cut off by the limit: the
-  /// names starting with [query] (alphabetically, so an exact match comes
-  /// first) and a wider set of names containing it.
+  /// Ingredients matching [query] by their name or one of their other
+  /// names, best matches first ([IngredientSearchResult.rank]): at most
+  /// [limit]. `search_ingredients` (core) finds them; each result keeps the
+  /// word that matched ([IngredientSearchResult.matchedName]).
   Future<List<IngredientSearchResult>> search(
     String query, {
     int limit = 10,
     required String? userId,
   }) async {
     try {
-      final rows = await Future.wait([
-        _searchRows('$query%', limit),
-        _searchRows('%$query%', limit * _containsFactor),
-      ]);
+      final rows = await _client.rpc(
+        'search_ingredients',
+        // A small margin: the own row wins over a shared one found under the
+        // same word, and that may drop rows after the server's limit.
+        params: {'p_query': query, 'p_limit': min(limit + 5, 50)},
+      );
       return IngredientSearchResult.rank(
         [
-          for (final e in rows.expand((r) => r))
+          for (final e in (rows as List).cast<Map<String, dynamic>>())
             IngredientSearchResult(
               id: e['id'] as String,
               name: e['name'] as String,
+              matchedName: e['matched_name'] as String,
               isOwn: e['added_by_user_id'] == userId,
             ),
         ],
@@ -46,18 +51,6 @@ class IngredientService {
       rethrow;
     }
   }
-
-  /// How many more rows the contains query fetches than are shown, so the
-  /// ranking has enough to choose from.
-  static const _containsFactor = 3;
-
-  Future<List<Map<String, dynamic>>> _searchRows(String pattern, int limit) =>
-      _client
-          .from('ingredients')
-          .select('id, name, added_by_user_id')
-          .ilike('name', pattern)
-          .order('name', ascending: true)
-          .limit(limit);
 
   /// Adds [name] to the catalog as the user's own ingredient, unless the
   /// user can read it already (own or shared): `ensure_ingredient` (core
@@ -89,6 +82,7 @@ class IngredientService {
           .from('ingredient_suggestions')
           .select(
             'id, detected_ingredient_id, helptext, meal_id, seen_at, dismissed_at, '
+            'created_at, '
             'ingredients!ingredient_suggestions_detected_ingredient_id_fkey(id, name, image_url)',
           )
           .eq('user_id', userId)
@@ -107,7 +101,10 @@ class IngredientService {
       return await _client
           .from('ingredient_suggestion_replacements')
           .select('suggestion_id, ingredients(id, name, image_url)')
-          .inFilter('suggestion_id', suggestionIds);
+          .inFilter('suggestion_id', suggestionIds)
+          // Rows of one transaction share created_at: id keeps the order stable.
+          .order('created_at')
+          .order('id');
     } catch (e, st) {
       _log.error('fetchReplacements failed', e, st);
       rethrow;
@@ -125,6 +122,27 @@ class IngredientService {
           .inFilter('id', mealIds);
     } catch (e, st) {
       _log.error('fetchMealDetails failed', e, st);
+      rethrow;
+    }
+  }
+
+  /// The user's meals (`id, tracked_at, ingredients`) with `tracked_at`
+  /// since [since] (wall clock), page by page ([fetchPagedSince]), for
+  /// ranking the alternatives.
+  Future<List<Map<String, dynamic>>> fetchMealsSince(
+    String userId,
+    DateTime since,
+  ) async {
+    try {
+      return await fetchPagedSince(
+        _client,
+        'meal_entries',
+        'id, tracked_at, ingredients',
+        userId,
+        wallClockToWire(since),
+      );
+    } catch (e, st) {
+      _log.error('fetchMealsSince failed', e, st);
       rethrow;
     }
   }

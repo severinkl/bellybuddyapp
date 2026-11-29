@@ -1,6 +1,5 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
@@ -8,6 +7,7 @@ import '../models/user_profile.dart';
 import '../services/local_notification_service.dart';
 import '../services/push_notification_service.dart';
 import '../utils/logger.dart';
+import '../utils/url_utils.dart';
 
 /// Abstract interface for scheduling/cancelling local notifications.
 /// Inject this into [NotificationRepository] to enable testability.
@@ -27,6 +27,26 @@ abstract class NotificationScheduler {
   });
 
   Future<void> cancelMoodReminders();
+
+  /// The daily review's evening notice: once, today at [hour]:[minute].
+  Future<void> scheduleDailyReview({
+    required int hour,
+    required int minute,
+    required String timezone,
+    String? buddyName,
+  });
+
+  Future<void> cancelDailyReview();
+
+  /// The tolerance test's reminders: 09:00 on [reintroDay] and [resultDay].
+  Future<void> scheduleTestReminders({
+    required String reintroBody,
+    required DateTime reintroDay,
+    required DateTime resultDay,
+    required String timezone,
+  });
+
+  Future<void> cancelTestReminders();
 
   Future<void> cancelAll();
 }
@@ -64,6 +84,40 @@ class LocalNotificationScheduler implements NotificationScheduler {
       LocalNotificationService.cancelMoodReminders();
 
   @override
+  Future<void> scheduleDailyReview({
+    required int hour,
+    required int minute,
+    required String timezone,
+    String? buddyName,
+  }) => LocalNotificationService.scheduleDailyReview(
+    hour: hour,
+    minute: minute,
+    timezone: timezone,
+    buddyName: buddyName,
+  );
+
+  @override
+  Future<void> cancelDailyReview() =>
+      LocalNotificationService.cancelDailyReview();
+
+  @override
+  Future<void> scheduleTestReminders({
+    required String reintroBody,
+    required DateTime reintroDay,
+    required DateTime resultDay,
+    required String timezone,
+  }) => LocalNotificationService.scheduleTestReminders(
+    reintroBody: reintroBody,
+    reintroDay: reintroDay,
+    resultDay: resultDay,
+    timezone: timezone,
+  );
+
+  @override
+  Future<void> cancelTestReminders() =>
+      LocalNotificationService.cancelTestReminders();
+
+  @override
   Future<void> cancelAll() => LocalNotificationService.cancelAll();
 }
 
@@ -85,12 +139,6 @@ enum NotificationPermission {
 class NotificationRepository {
   final NotificationScheduler _scheduler;
   static const _log = AppLogger('NotificationRepository');
-
-  /// The iOS Settings page of the app (`UIApplication.openSettingsURLString`).
-  static const _iosAppSettingsUrl = 'app-settings:';
-
-  /// Android's way to the app's notification settings (`MainActivity`).
-  static const _androidSettings = MethodChannel('belly_buddy/app_settings');
 
   NotificationRepository(this._scheduler);
 
@@ -129,6 +177,39 @@ class NotificationRepository {
       'push=${profile.pushEnabled}',
     );
   }
+
+  /// Schedules the daily review's evening notice once, today at
+  /// [hour]:[minute] in the device time zone (replacing a pending one).
+  Future<void> scheduleDailyReview({
+    required int hour,
+    required int minute,
+    String? buddyName,
+  }) => _scheduler.scheduleDailyReview(
+    hour: hour,
+    minute: minute,
+    timezone: tz.local.name,
+    buddyName: buddyName,
+  );
+
+  /// Cancels the daily review's pending evening notice.
+  Future<void> cancelDailyReview() => _scheduler.cancelDailyReview();
+
+  /// Schedules the tolerance test's reminders (09:00 on [reintroDay] and
+  /// [resultDay], wall-clock dates) in the device time zone, replacing
+  /// pending ones.
+  Future<void> scheduleTestReminders({
+    required String reintroBody,
+    required DateTime reintroDay,
+    required DateTime resultDay,
+  }) => _scheduler.scheduleTestReminders(
+    reintroBody: reintroBody,
+    reintroDay: reintroDay,
+    resultDay: resultDay,
+    timezone: tz.local.name,
+  );
+
+  /// Cancels the tolerance test's reminders.
+  Future<void> cancelTestReminders() => _scheduler.cancelTestReminders();
 
   Future<void> cancelAll() => _scheduler.cancelAll();
 
@@ -181,11 +262,11 @@ class NotificationRepository {
     try {
       return switch (defaultTargetPlatform) {
         TargetPlatform.iOS => await launchUrl(
-          Uri.parse(_iosAppSettingsUrl),
+          Uri.parse(appSettingsUrl),
           mode: LaunchMode.externalApplication,
         ),
         TargetPlatform.android =>
-          await _androidSettings.invokeMethod<bool>(
+          await appSettingsChannel.invokeMethod<bool>(
                 'openNotificationSettings',
               ) ??
               false,

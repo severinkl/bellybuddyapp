@@ -8,25 +8,34 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/types.dart';
 
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/journey_rewards.dart';
 import 'package:belly_buddy/models/meal_entry.dart';
+import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/recommendation.dart';
+import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/models/user_profile.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/buddy_welcome_provider.dart';
+import 'package:belly_buddy/providers/daily_review_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/first_tip_provider.dart';
 import 'package:belly_buddy/providers/home_cover_provider.dart';
 import 'package:belly_buddy/providers/journey_provider.dart';
 import 'package:belly_buddy/providers/journey_rewards_provider.dart';
 import 'package:belly_buddy/providers/notification_provider.dart';
+import 'package:belly_buddy/providers/pattern_stats_provider.dart';
+import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/providers/recommendation_provider.dart';
+import 'package:belly_buddy/providers/buddy_offers_provider.dart';
+import 'package:belly_buddy/providers/tolerance_test_offer_provider.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
@@ -40,12 +49,17 @@ import 'package:belly_buddy/screens/dashboard/widgets/journey_day_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_reward_list_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/reminders_ask_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/streak_sheet.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/test_offer_sheet.dart';
+import 'package:belly_buddy/screens/patterns/tolerance_test_screen.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/weekly_tips_offer_sheet.dart';
 import 'package:belly_buddy/services/app_version_service.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
 import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
+import 'package:belly_buddy/services/daily_review/daily_review_copy.dart';
+import 'package:belly_buddy/services/daily_review/daily_review_rules.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
+import 'package:belly_buddy/services/insights/test_copy.dart';
 import 'package:belly_buddy/services/journey/journey_copy.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
 import 'package:belly_buddy/widgets/buddy/buddy.dart';
@@ -172,6 +186,7 @@ BuddyStatus _status({
   announcementKeys: announcementKeys,
 );
 
+const _halfSecond = Duration(milliseconds: 500);
 const _saverUsedLine = 'Puh! Dein Streak-Saver hat uns gestern gerettet 🛡';
 const _streakBrokenLine = 'Neuer Anlauf — ich bin dabei!';
 const _saverEarnedLine = 'Du hast einen Streak-Saver verdient! 🛡';
@@ -181,6 +196,16 @@ const _sheetTitle = 'Dein Streak';
 const _rewardsButton = Key('open_rewards');
 const _logButton = Key('open_log_sheet');
 const _pickTitle = 'Neues Streak-Ziel';
+
+/// An open daily review of [day] with one meal.
+DailyReview _review(DateTime day) => DailyReview(
+  day: ReviewDay(day, yesterday: false),
+  meals: 1,
+  lastGut: null,
+  alternative: null,
+  alternativeLocked: false,
+  extras: const [],
+);
 
 /// The first tip's failure line while the weekly tips are off (the hero's
 /// default here).
@@ -219,6 +244,14 @@ void main() {
   /// Whether Home lets his bubble show (false while its tour is up).
   late bool showsBubble;
 
+  /// The open daily review ([dailyReviewProvider]); switchable once pumped
+  /// ([reviewSwitch]).
+  late DailyReview? review;
+  late NotifierProvider<Switchable<DailyReview?>, DailyReview?> reviewSwitch;
+
+  /// The extra the test page (`/patterns/test`) was pushed with.
+  Object? testPageExtra;
+
   // The hero's bubble and actions need ticking Buddies.
   tickBuddiesInTests();
 
@@ -236,6 +269,8 @@ void main() {
     opener = RecordingUrlOpener();
     redirectUnlocked = false;
     showsBubble = true;
+    review = null;
+    testPageExtra = null;
   });
 
   tearDown(() {
@@ -254,6 +289,9 @@ void main() {
     weeklyTipsSwitch = NotifierProvider<Switchable<bool?>, bool?>(
       () => Switchable(weeklyTips),
     );
+    reviewSwitch = NotifierProvider<Switchable<DailyReview?>, DailyReview?>(
+      () => Switchable(review),
+    );
     final container = ProviderContainer.test(
       overrides: [
         buddyClockProvider.overrideWithValue(() => now),
@@ -268,6 +306,7 @@ void main() {
         journeyRewardsSeededWith(rewards),
         firstTipProvider.overrideWith(() => firstTip),
         recipeRepositoryProvider.overrideWithValue(FakeRecipeRepository()),
+        dailyReviewProvider.overrideWith((ref) => ref.watch(reviewSwitch)),
         ...extra,
       ],
     );
@@ -339,6 +378,13 @@ void main() {
         GoRoute(
           path: RoutePaths.diary,
           builder: (_, _) => const Scaffold(body: Text('diary-page')),
+        ),
+        GoRoute(
+          path: RoutePaths.toleranceTest,
+          builder: (_, state) {
+            testPageExtra = state.extra;
+            return const Scaffold(body: Text('test-page'));
+          },
         ),
         ...stubRoutes([
           RoutePaths.mealTracker,
@@ -1077,6 +1123,33 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       expect(buddy.shown, [BuddyAnnouncement.saverUsed]);
     });
+
+    for (final (navigation, hold) in [(true, 8), (false, 4)]) {
+      testWidgets('with accessibleNavigation a cue line stays 8 s, without it '
+          '4 s (${navigation ? 'on' : 'off'}: $hold s)', (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(accessibleNavigation: navigation);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        buddy = _FakeBuddy(
+          () => _status(announcements: const [BuddyAnnouncement.saverUsed]),
+        );
+        await pumpHero(tester);
+        await tick(tester);
+        final c = controller(tester);
+        expect(c.bubble, _saverUsedLine);
+
+        // Just before its hold ends: still up, still pending.
+        await advance(tester, Duration(seconds: hold) - _halfSecond);
+        expect(c.bubble, _saverUsedLine);
+        expect(buddy.shown, isEmpty);
+
+        await advance(tester, _halfSecond * 2);
+        expect(c.bubble, isNot(_saverUsedLine));
+        expect(buddy.shown, [BuddyAnnouncement.saverUsed]);
+      });
+    }
 
     testWidgets('a status update while an announcement plays does not '
         'replay it', (tester) async {
@@ -3669,6 +3742,202 @@ void main() {
       expect(find.byType(RemindersAskSheet), findsOneWidget);
     });
   });
+  group('the Buddy\'s line to the daily review', () {
+    const saidKey = '${AppConstants.keyDailyReviewSaidPrefix}u1';
+
+    setUp(() {
+      review = _review(DateTime(2026, 11, 22));
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    Future<String?> saidOn() async =>
+        (await SharedPreferences.getInstance()).getString(saidKey);
+
+    /// Leaves Home and comes back.
+    Future<void> revisit(WidgetTester tester) async {
+      visible.value = false;
+      await tester.pump();
+      visible.value = true;
+      await tester.pump();
+      await tick(tester);
+    }
+
+    /// Advances [d] and collects every line the hero's Buddy said meanwhile
+    /// (a sheet over Home may hold a Buddy of its own).
+    Future<List<String>> said(WidgetTester tester, Duration d) async {
+      final lines = <String>[];
+      const step = Duration(milliseconds: 50);
+      for (var t = Duration.zero; t < d; t += step) {
+        await tester.pump(step);
+        final line = tester
+            .widget<AnimatedBuddy>(
+              find.byType(AnimatedBuddy, skipOffstage: false).first,
+            )
+            .controller
+            .bubble;
+        if (line != null && (lines.isEmpty || lines.last != line)) {
+          lines.add(line);
+        }
+      }
+      return lines;
+    }
+
+    testWidgets('review open: the Buddy says the line once; a second Home '
+        'visit the same evening: silent', (tester) async {
+      await pumpHero(tester);
+      await tick(tester);
+      expect(controller(tester).bubble, DailyReviewCopy.cueLine);
+      expect(await saidOn(), '2026-11-22');
+
+      // Held like an announcement line.
+      await advance(tester, const Duration(seconds: 3));
+      expect(controller(tester).bubble, DailyReviewCopy.cueLine);
+      await advance(tester, const Duration(seconds: 2));
+
+      await revisit(tester);
+      expect(
+        await said(tester, const Duration(seconds: 6)),
+        isNot(contains(DailyReviewCopy.cueLine)),
+      );
+    });
+
+    testWidgets('the reminders ask and a day\'s reward are due: each plays '
+        'on its own visit first; the line waits and is said on the third', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        AppConstants.keyNotificationModalShown: true,
+      });
+      journey = true;
+      rewards = const JourneyRewards(
+        earnedDay: 1,
+        picks: {1: RecipePick(id: 'r1', title: 'Apfel-Reis')},
+      );
+      buddy = _FakeBuddy(
+        () => _status(announcements: const [BuddyAnnouncement.journeyReward]),
+      );
+      final profile = testUserProfile().withNotifications(false);
+      await pumpHero(
+        tester,
+        extra: [
+          notificationRepositoryProvider.overrideWithValue(
+            FakeNotificationRepository(),
+          ),
+          profileRepositoryProvider.overrideWithValue(
+            FakeProfileRepository()..seedProfile(profile),
+          ),
+          profileProviderSeededWith(profile),
+          insightsProviderSeededWith(lockedInsights(activeDays: 2)),
+        ],
+      );
+      await tick(tester);
+
+      // The reward first.
+      await afterCelebration(tester);
+      expect(find.byType(JourneyDaySheet), findsOneWidget);
+      await closeOffer(tester, JourneyDaySheet.laterKey);
+
+      // After the reward's sheet neither the reminders ask nor the line
+      // follow this visit.
+      var lines = await said(tester, const Duration(seconds: 6));
+      expect(lines, isNot(contains(DailyReviewCopy.cueLine)));
+      expect(find.byType(RemindersAskSheet), findsNothing);
+      expect(await saidOn(), isNull);
+
+      // Next visit: the reminders ask, ahead of the line, which waits again.
+      await revisit(tester);
+      await afterWave(tester);
+      expect(find.byType(RemindersAskSheet), findsOneWidget);
+      await closeOffer(tester, RemindersAskSheet.laterKey);
+      lines = await said(tester, const Duration(seconds: 6));
+      expect(lines, isNot(contains(DailyReviewCopy.cueLine)));
+      expect(await saidOn(), isNull);
+
+      // Next visit: nothing else due, the line.
+      await revisit(tester);
+      expect(controller(tester).bubble, DailyReviewCopy.cueLine);
+      expect(await saidOn(), '2026-11-22');
+    });
+
+    testWidgets('„Neue Tipps" (no sheet) is due: it plays first, then the '
+        'line', (tester) async {
+      unseenTipSet = testRecommendation();
+      buddy = _FakeBuddy(
+        () => _status(announcements: const [BuddyAnnouncement.tipsArrived]),
+      );
+      await pumpHero(tester);
+      await tick(tester);
+      expect(controller(tester).bubble, _tipsArrivedLine);
+      expect(await saidOn(), isNull);
+
+      final lines = await said(tester, const Duration(seconds: 6));
+      expect(lines, [_tipsArrivedLine, DailyReviewCopy.cueLine]);
+      expect(await saidOn(), '2026-11-22');
+    });
+
+    testWidgets('the review closes while the line waits: nothing said, '
+        'nothing recorded', (tester) async {
+      unseenTipSet = testRecommendation();
+      buddy = _FakeBuddy(
+        () => _status(announcements: const [BuddyAnnouncement.tipsArrived]),
+      );
+      final container = await pumpHero(tester);
+      await tick(tester);
+      expect(controller(tester).bubble, _tipsArrivedLine);
+
+      container.read(reviewSwitch.notifier).set(null);
+      await tester.pump();
+      final lines = await said(tester, const Duration(seconds: 8));
+      expect(lines, isNot(contains(DailyReviewCopy.cueLine)));
+      expect(await saidOn(), isNull);
+    });
+
+    testWidgets('the next evening: said again', (tester) async {
+      SharedPreferences.setMockInitialValues({saidKey: '2026-11-21'});
+      final container = await pumpHero(tester);
+      await tick(tester);
+      expect(controller(tester).bubble, DailyReviewCopy.cueLine);
+      expect(await saidOn(), '2026-11-22');
+      await advance(tester, const Duration(seconds: 5));
+
+      // Home left open into the next evening's review.
+      container
+          .read(reviewSwitch.notifier)
+          .set(_review(DateTime(2026, 11, 23)));
+      await tester.pump();
+      await tick(tester);
+      expect(controller(tester).bubble, DailyReviewCopy.cueLine);
+      expect(await saidOn(), '2026-11-23');
+    });
+
+    testWidgets('said for this review day already: silent', (tester) async {
+      SharedPreferences.setMockInitialValues({saidKey: '2026-11-22'});
+      await pumpHero(tester);
+      expect(
+        await said(tester, const Duration(seconds: 6)),
+        isNot(contains(DailyReviewCopy.cueLine)),
+      );
+    });
+
+    testWidgets('the line is the visit\'s greeting: no mood line is said '
+        'before it (none replaced within a frame)', (tester) async {
+      await pumpHero(tester);
+      await tick(tester);
+      expect(controller(tester).bubble, DailyReviewCopy.cueLine);
+      expect(controller(tester).bubbleId, 1, reason: 'one line said');
+    });
+
+    testWidgets('said already: the mood greeting comes instead', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({saidKey: '2026-11-22'});
+      await pumpHero(tester);
+      await tick(tester);
+      final greeting = controller(tester).bubble;
+      expect(greeting, isNotNull);
+      expect(greeting, isNot(DailyReviewCopy.cueLine));
+    });
+  });
   group('the rating request after „Muster frei!"', () {
     late FakeRatingLauncher launcher;
     late FakeAppVersionService version;
@@ -4056,6 +4325,69 @@ void main() {
       expect(launcher.requests, 1);
     });
 
+    testWidgets('the review line is due: it plays first, the request follows '
+        'once it is said', (tester) async {
+      celebratedBefore();
+      review = _review(DateTime(2026, 11, 22));
+      await pumpRating(tester);
+      await tick(tester);
+      expect(controller(tester).bubble, DailyReviewCopy.cueLine);
+      expect(controller(tester).currentAction, isNot(BuddyAction.celebrate));
+      expect(launcher.requests, 0);
+
+      await advance(tester, const Duration(seconds: 4));
+      await tick(tester);
+      await afterCelebration(tester);
+      expect(launcher.requests, 1);
+    });
+
+    testWidgets('the review opens during the celebration, its said-check '
+        'still running: no request over the coming line', (tester) async {
+      celebratedBefore();
+      await pumpRating(tester);
+      await tick(tester);
+      expect(controller(tester).currentAction, BuddyAction.celebrate);
+
+      // From here on the preferences answer only once [gate] completes.
+      final gate = Completer<void>();
+      final data = {
+        for (final k in (await SharedPreferences.getInstance()).getKeys())
+          'flutter.$k': (await SharedPreferences.getInstance()).get(k)!,
+      };
+      SharedPreferencesStorePlatform.instance = _SlowPrefs(gate, data);
+      SharedPreferences.resetStatic();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(BuddyHero)),
+      );
+      container
+          .read(reviewSwitch.notifier)
+          .set(_review(DateTime(2026, 11, 22)));
+      await tester.pump();
+      await tick(tester);
+
+      await afterCelebration(tester);
+      expect(launcher.requests, 0);
+
+      gate.complete();
+      await tester.pump();
+      await tick(tester);
+      expect(controller(tester).bubble, DailyReviewCopy.cueLine);
+      expect(launcher.requests, 0);
+    });
+
+    testWidgets('the review line was said already: the request is not held '
+        'back', (tester) async {
+      celebratedBefore({
+        '${AppConstants.keyDailyReviewSaidPrefix}u1': '2026-11-22',
+      });
+      review = _review(DateTime(2026, 11, 22));
+      await pumpRating(tester);
+      await tick(tester);
+      await afterCelebration(tester);
+      expect(launcher.requests, 1);
+    });
+
     testWidgets('already asked in this version: never queued', (tester) async {
       celebratedBefore({
         '${AppConstants.keyRatingAskedVersionPrefix}u1': '1.3.0',
@@ -4081,4 +4413,396 @@ void main() {
       expect(await recorded(), (null, null));
     });
   });
+
+  group('the Verträglichkeits-Test cues', () {
+    const zwiebel = TestSubject('ingredient', 'zwiebel', 'Zwiebel');
+    const fruktane = TestSubject('group', 'fructans', 'Fruktane');
+
+    String key(BuddyAnnouncement kind, String suffix) =>
+        '${AppConstants.keyBuddyAnnouncedPrefix}u1_${kind.name}_$suffix';
+
+    ToleranceTestView testView({
+      TestSubject subject = zwiebel,
+      TestPhase phase = TestPhase.reintro,
+      int dayIndex = 6,
+      String status = 'active',
+      TestResult? result,
+    }) => ToleranceTestView(
+      id: 't1',
+      subject: subject,
+      origin: 'proposed',
+      status: status,
+      phase: phase,
+      startsOn: DateTime(2026, 11, 17),
+      leaveOutDays: 5,
+      reintroDays: 3,
+      dayIndex: dayIndex,
+      days: const [],
+      result: result,
+    );
+
+    /// The hero with loaded pattern stats ([stats]) and Plus open; the
+    /// offer due for [zwiebel] unless [offerDue] is false.
+    Future<ProviderContainer> pumpWithStats(
+      WidgetTester tester, {
+      PatternStats? stats,
+      bool offerDue = true,
+    }) {
+      final s =
+          stats ??
+          const PatternStats(
+            windowDays: 90,
+            ratedDays: 41,
+            hardDays: 9,
+            ready: true,
+            proposal: zwiebel,
+          );
+      return pumpHero(
+        tester,
+        extra: [
+          plusLockedProvider.overrideWithValue(false),
+          patternStatsProvider.overrideWith(() => _SeededStats(s)),
+          toleranceTestOfferDueProvider.overrideWithValue(
+            offerDue ? zwiebel : null,
+          ),
+        ],
+      );
+    }
+
+    BuddyStatus offerPending({List<BuddyAnnouncement> before = const []}) =>
+        _status(
+          announcements: [...before, BuddyAnnouncement.testOffer],
+          announcementKeys: {
+            for (final a in before) a: key(a, 'x'),
+            BuddyAnnouncement.testOffer: key(
+              BuddyAnnouncement.testOffer,
+              'ingredient_zwiebel',
+            ),
+          },
+        );
+
+    testWidgets('the offer plays as a sheet when nothing else played', (
+      tester,
+    ) async {
+      buddy = _FakeBuddy(offerPending);
+      await pumpWithStats(tester);
+      await tick(tester);
+
+      expect(controller(tester).currentAction, BuddyAction.wave);
+      await afterWave(tester);
+      expect(find.byType(TestOfferSheet), findsOneWidget);
+      expect(find.text(TestCopy.offerTitle), findsWidgets);
+      expect(
+        find.text(
+          'An schweren Tagen war oft Zwiebel dabei. Wollen wir testen, ob '
+          'dein Bauch ohne besser klarkommt? 5 Tage ohne, dann 3 Tage mit.',
+        ),
+        findsOneWidget,
+      );
+      expect(buddy.shown, isEmpty);
+    });
+
+    testWidgets('after a reward sheet in the same run the offer ends unshown '
+        'and plays on the next visit', (tester) async {
+      journey = true;
+      rewards = const JourneyRewards(
+        earnedDay: 1,
+        picks: {1: RecipePick(id: 'r1', title: 'Apfel-Reis')},
+      );
+      buddy = _FakeBuddy(
+        () => offerPending(before: const [BuddyAnnouncement.journeyReward]),
+      );
+      await pumpWithStats(tester);
+      await tick(tester);
+
+      await afterCelebration(tester);
+      expect(find.byType(JourneyDaySheet), findsOneWidget);
+      await closeOffer(tester, JourneyDaySheet.laterKey);
+
+      // The reward's flag lands (a status update): still no offer.
+      await advance(tester, const Duration(seconds: 6));
+      expect(find.byType(TestOfferSheet), findsNothing);
+      expect(buddy.shown, [BuddyAnnouncement.journeyReward]);
+      expect(
+        buddy.state.value!.announcements,
+        contains(BuddyAnnouncement.testOffer),
+      );
+
+      // Further status updates this visit neither take it up again nor
+      // make him say his mood line each time.
+      await advance(tester, const Duration(seconds: 6));
+      expect(controller(tester).bubble, isNull);
+      for (var i = 0; i < 3; i++) {
+        buddy.push(buddy.state.value!.copyWith());
+        await tester.pump();
+        await tick(tester);
+        expect(controller(tester).bubble, isNull);
+        expect(controller(tester).currentAction, isNot(BuddyAction.wave));
+      }
+      await advance(tester, const Duration(seconds: 2));
+      expect(find.byType(TestOfferSheet), findsNothing);
+
+      // Next visit: the offer.
+      visible.value = false;
+      await tester.pump();
+      visible.value = true;
+      await tester.pump();
+      await tick(tester);
+      await afterWave(tester);
+      expect(find.byType(TestOfferSheet), findsOneWidget);
+    });
+
+    testWidgets('„Ansehen" opens /patterns/test with the subject; „Später" '
+        'closes', (tester) async {
+      buddy = _FakeBuddy(offerPending);
+      await pumpWithStats(tester);
+      await tick(tester);
+      await afterWave(tester);
+
+      await closeOffer(tester, TestOfferSheet.openKey);
+      await tester.pumpAndSettle();
+      expect(location(), RoutePaths.toleranceTest);
+      expect(testPageExtra, isA<ToleranceTestProposed>());
+      expect((testPageExtra! as ToleranceTestProposed).subject, zwiebel);
+      expect(buddy.shown, [BuddyAnnouncement.testOffer]);
+    });
+
+    testWidgets('„Später" closes the offer and counts it as shown', (
+      tester,
+    ) async {
+      buddy = _FakeBuddy(offerPending);
+      await pumpWithStats(tester);
+      await tick(tester);
+      await afterWave(tester);
+
+      await closeOffer(tester, TestOfferSheet.laterKey);
+      expect(find.byType(TestOfferSheet), findsNothing);
+      expect(location(), RoutePaths.dashboard);
+      expect(buddy.shown, [BuddyAnnouncement.testOffer]);
+    });
+
+    testWidgets('an offer not due right now (stats reloading) stays pending', (
+      tester,
+    ) async {
+      buddy = _FakeBuddy(offerPending);
+      await pumpWithStats(tester, offerDue: false);
+      await tick(tester);
+      await afterWave(tester);
+
+      expect(find.byType(TestOfferSheet), findsNothing);
+      expect(buddy.shown, isEmpty);
+    });
+
+    testWidgets('an offer ending unshown because his ask for reminders is due '
+        'leaves the stage to that ask', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      buddy = _FakeBuddy(offerPending);
+      await pumpHero(
+        tester,
+        extra: [
+          plusLockedProvider.overrideWithValue(false),
+          patternStatsProvider.overrideWith(
+            () => _SeededStats(
+              const PatternStats(
+                windowDays: 90,
+                ratedDays: 41,
+                hardDays: 9,
+                ready: true,
+                proposal: zwiebel,
+              ),
+            ),
+          ),
+          // The ask is due, so no subject is due right now.
+          toleranceTestOfferDueProvider.overrideWithValue(null),
+          reminderAskDueProvider.overrideWith((ref) async => true),
+        ],
+      );
+      await tick(tester);
+      await afterWave(tester);
+      expect(find.byType(TestOfferSheet), findsNothing);
+      await afterWave(tester);
+      await afterWave(tester);
+      expect(find.byType(RemindersAskSheet), findsOneWidget);
+      expect(buddy.shown, isEmpty);
+    });
+
+    testWidgets('a test line ending unshown (its name unknown) still lets '
+        'him say his line', (tester) async {
+      buddy = _FakeBuddy(
+        () => _status(
+          announcements: const [BuddyAnnouncement.testReintro],
+          announcementKeys: {
+            BuddyAnnouncement.testReintro: key(
+              BuddyAnnouncement.testReintro,
+              't1_reintro',
+            ),
+          },
+        ),
+      );
+      await pumpHero(
+        tester,
+        extra: [
+          plusLockedProvider.overrideWithValue(false),
+          offerStillAppliesProvider.overrideWith((ref, _) => true),
+          testLineSubjectProvider.overrideWithValue(null),
+        ],
+      );
+      await tick(tester);
+      await tick(tester);
+      expect(controller(tester).bubble, isNotNull);
+      expect(buddy.shown, isEmpty);
+    });
+
+    testWidgets('reintro and done are lines, never sheets', (tester) async {
+      final pending = _status(
+        announcements: const [BuddyAnnouncement.testReintro],
+        announcementKeys: {
+          BuddyAnnouncement.testReintro: key(
+            BuddyAnnouncement.testReintro,
+            't1_reintro',
+          ),
+        },
+      );
+      final c = await pumpWithStats(
+        tester,
+        offerDue: false,
+        stats: PatternStats(
+          windowDays: 90,
+          ratedDays: 41,
+          hardDays: 9,
+          ready: true,
+          test: testView(),
+        ),
+      );
+      // As in the app: the stats load (the completer keeps them), the
+      // offer arrives once they did.
+      c.listen(patternStatsProvider, (_, _) {});
+      await tester.pump();
+      buddy.push(pending);
+      await tester.pump();
+      await tick(tester);
+      expect(
+        controller(tester).bubble,
+        'Ab heute darf Zwiebel wieder auf den Teller. Trag abends dein '
+        'Bauchgefühl ein!',
+      );
+      expect(find.byType(BottomSheet), findsNothing);
+      await advance(tester, const Duration(seconds: 5));
+      expect(buddy.shown, [BuddyAnnouncement.testReintro]);
+    });
+
+    testWidgets('a group\'s reintro line reads as its foods', (tester) async {
+      final pending = _status(
+        announcements: const [BuddyAnnouncement.testReintro],
+        announcementKeys: {
+          BuddyAnnouncement.testReintro: key(
+            BuddyAnnouncement.testReintro,
+            't1_reintro',
+          ),
+        },
+      );
+      final c = await pumpWithStats(
+        tester,
+        offerDue: false,
+        stats: PatternStats(
+          windowDays: 90,
+          ratedDays: 41,
+          hardDays: 9,
+          ready: true,
+          test: testView(subject: fruktane),
+        ),
+      );
+      // As in the app: the stats load (the completer keeps them), the
+      // offer arrives once they did.
+      c.listen(patternStatsProvider, (_, _) {});
+      await tester.pump();
+      buddy.push(pending);
+      await tester.pump();
+      await tick(tester);
+      expect(
+        controller(tester).bubble,
+        'Ab heute dürfen Lebensmittel mit Fruktanen wieder auf den Teller. '
+        'Trag abends dein Bauchgefühl ein!',
+      );
+      expect(find.byType(BottomSheet), findsNothing);
+      await advance(tester, const Duration(seconds: 5));
+      expect(buddy.shown, [BuddyAnnouncement.testReintro]);
+    });
+
+    testWidgets('done: its line', (tester) async {
+      final pending = _status(
+        announcements: const [BuddyAnnouncement.testDone],
+        announcementKeys: {
+          BuddyAnnouncement.testDone: key(
+            BuddyAnnouncement.testDone,
+            't1_done',
+          ),
+        },
+      );
+      final c = await pumpWithStats(
+        tester,
+        offerDue: false,
+        stats: PatternStats(
+          windowDays: 90,
+          ratedDays: 41,
+          hardDays: 9,
+          ready: true,
+          test: testView(
+            status: 'completed',
+            phase: TestPhase.done,
+            dayIndex: 9,
+            result: const TestResult(
+              goodWithout: 4,
+              countedWithout: 5,
+              goodWith: 1,
+              countedWith: 3,
+              outcome: TestOutcome.worse,
+            ),
+          ),
+        ),
+      );
+      // As in the app: the stats load (the completer keeps them), the
+      // offer arrives once they did.
+      c.listen(patternStatsProvider, (_, _) {});
+      await tester.pump();
+      buddy.push(pending);
+      await tester.pump();
+      await tick(tester);
+      expect(
+        controller(tester).bubble,
+        'Dein Test ist fertig – schau mal in die Muster.',
+      );
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+  });
+}
+
+/// Preferences whose first read waits for [gate] (a slow device).
+class _SlowPrefs extends InMemorySharedPreferencesStore {
+  _SlowPrefs(this.gate, Map<String, Object> data) : super.withData(data);
+
+  final Completer<void> gate;
+
+  @override
+  Future<Map<String, Object>> getAll() async {
+    await gate.future;
+    return super.getAll();
+  }
+
+  @override
+  Future<Map<String, Object>> getAllWithParameters(
+    GetAllParameters parameters,
+  ) async {
+    await gate.future;
+    return super.getAllWithParameters(parameters);
+  }
+}
+
+/// Pattern stats loaded with [_value].
+class _SeededStats extends PatternStatsNotifier {
+  _SeededStats(this._value);
+  final PatternStats _value;
+
+  @override
+  Future<PatternStats?> build() async => _value;
 }

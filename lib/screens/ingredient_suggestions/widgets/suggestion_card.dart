@@ -1,10 +1,11 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shimmer/shimmer.dart';
 import '../../../config/app_theme.dart';
 import '../../../models/ingredient_suggestion_group.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../config/constants.dart';
+import '../../../utils/reduced_motion.dart';
 import '../../../utils/url_utils.dart';
 import 'ingredient_placeholder.dart';
 
@@ -22,6 +23,8 @@ class SuggestionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The skipped ones („Passt nicht für mich") are left out.
+    final replacements = group.visibleReplacements;
     return Dismissible(
       key: Key(group.ingredientId),
       direction: DismissDirection.endToStart,
@@ -35,9 +38,13 @@ class SuggestionCard extends StatelessWidget {
         ),
         child: const Icon(Icons.close, color: AppTheme.mutedForeground),
       ),
-      child: GestureDetector(
-        onTap: onTap,
+      // Swiping is not the only way: a screen reader offers „Ausblenden".
+      child: Semantics(
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Ausblenden'): onDismiss,
+        },
         child: BbCard(
+          onTap: onTap,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -111,16 +118,16 @@ class SuggestionCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if (group.replacements.isNotEmpty) ...[
+              if (replacements.isNotEmpty) ...[
                 AppConstants.gap12,
                 SizedBox(
                   height: 44,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    itemCount: group.replacements.length,
+                    itemCount: replacements.length,
                     separatorBuilder: (c, i) => const SizedBox(width: 8),
                     itemBuilder: (context, index) {
-                      final repl = group.replacements[index];
+                      final repl = replacements[index];
                       return Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -143,15 +150,17 @@ class SuggestionCard extends StatelessWidget {
                                   width: 24,
                                   height: 24,
                                   fit: BoxFit.cover,
-                                  placeholder: (_, _) => Shimmer.fromColors(
-                                    baseColor: AppTheme.muted,
-                                    highlightColor: AppTheme.background,
-                                    child: Container(
-                                      width: 24,
-                                      height: 24,
-                                      color: AppTheme.muted,
-                                    ),
-                                  ),
+                                  placeholder: (context, _) =>
+                                      ReducedMotion.shimmer(
+                                        context,
+                                        baseColor: AppTheme.muted,
+                                        highlightColor: AppTheme.background,
+                                        child: Container(
+                                          width: 24,
+                                          height: 24,
+                                          color: AppTheme.muted,
+                                        ),
+                                      ),
                                   errorWidget: (_, _, _) =>
                                       const IngredientPlaceholder(size: 24),
                                 ),
@@ -194,7 +203,8 @@ class _IngredientAvatar extends StatelessWidget {
           width: 48,
           height: 48,
           fit: BoxFit.cover,
-          placeholder: (_, _) => Shimmer.fromColors(
+          placeholder: (context, _) => ReducedMotion.shimmer(
+            context,
             baseColor: AppTheme.muted,
             highlightColor: AppTheme.background,
             child: Container(

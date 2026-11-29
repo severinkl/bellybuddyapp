@@ -72,6 +72,7 @@ dependencies:
 
   # Store subscriptions (Belly Buddy Plus); only revenuecat_gateway.dart imports it
   purchases_flutter: ^11.0.4
+  device_info_plus: ^13.3.0
 
 dev_dependencies:
   sentry_dart_plugin: ^3.6.0
@@ -81,6 +82,7 @@ dev_dependencies:
   mocktail: ^1.0.5
   fake_async: ^1.3.3
   riverpod: ^3.5.0
+  shared_preferences_platform_interface: ^2.4.2
   integration_test:
     sdk: flutter
 

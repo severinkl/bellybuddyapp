@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +7,10 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:belly_buddy/models/meal_entry.dart';
 import 'package:belly_buddy/models/meal_prefill.dart';
+import 'package:belly_buddy/models/product.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/diary_provider.dart';
+import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
@@ -415,8 +418,12 @@ void main() {
         ),
       ).thenAnswer((_) async {});
 
-      // triggerSuggestionRefresh is void (fire-and-forget)
-      when(() => mockMealMediaRepo.triggerSuggestionRefresh()).thenReturn(null);
+      when(
+        () => mockMealMediaRepo.refreshSuggestions(),
+      ).thenAnswer((_) async => 0);
+      when(
+        () => mockIngredientRepo.fetchSuggestionGroups(any()),
+      ).thenAnswer((_) async => []);
 
       final container = makeContainer();
       final notifier = container.read(mealTrackerProvider.notifier);
@@ -448,7 +455,12 @@ void main() {
         ),
       ).thenAnswer((_) async {});
 
-      when(() => mockMealMediaRepo.triggerSuggestionRefresh()).thenReturn(null);
+      when(
+        () => mockMealMediaRepo.refreshSuggestions(),
+      ).thenAnswer((_) async => 0);
+      when(
+        () => mockIngredientRepo.fetchSuggestionGroups(any()),
+      ).thenAnswer((_) async => []);
 
       final container = makeContainer();
       await container.read(mealTrackerProvider.notifier).save();
@@ -465,21 +477,119 @@ void main() {
       ).called(1);
     });
 
-    test('calls triggerSuggestionRefresh after save', () async {
-      when(
-        () => mockEntryRepo.insertEntry(
-          any(),
-          any(),
-          userId: any(named: 'userId'),
-        ),
-      ).thenAnswer((_) async {});
+    void stubInsert() => when(
+      () =>
+          mockEntryRepo.insertEntry(any(), any(), userId: any(named: 'userId')),
+    ).thenAnswer((_) async {});
 
-      when(() => mockMealMediaRepo.triggerSuggestionRefresh()).thenReturn(null);
+    test('save: refreshSuggestions is called once, then fetchSuggestions once '
+        'it completes', () async {
+      stubInsert();
+      final refresh = Completer<int>();
+      when(
+        () => mockMealMediaRepo.refreshSuggestions(),
+      ).thenAnswer((_) => refresh.future);
+      when(
+        () => mockIngredientRepo.fetchSuggestionGroups(any()),
+      ).thenAnswer((_) async => []);
 
       final container = makeContainer();
       await container.read(mealTrackerProvider.notifier).save();
 
-      verify(() => mockMealMediaRepo.triggerSuggestionRefresh()).called(1);
+      // The success screen does not wait for the refresh.
+      expect(container.read(mealTrackerProvider).showSuccess, isTrue);
+      verify(() => mockMealMediaRepo.refreshSuggestions()).called(1);
+      verifyNever(() => mockIngredientRepo.fetchSuggestionGroups(any()));
+
+      refresh.complete(0);
+      await pumpEventQueue();
+
+      verify(
+        () => mockIngredientRepo.fetchSuggestionGroups(testUserId),
+      ).called(1);
+    });
+
+    test('the suggestions are rebuilt during the refresh (sign-out): the '
+        'refetch goes to the new notifier', () async {
+      stubInsert();
+      final refresh = Completer<int>();
+      when(
+        () => mockMealMediaRepo.refreshSuggestions(),
+      ).thenAnswer((_) => refresh.future);
+      when(
+        () => mockIngredientRepo.fetchSuggestionGroups(any()),
+      ).thenAnswer((_) async => []);
+
+      final container = makeContainer();
+      container.read(ingredientSuggestionProvider);
+      await container.read(mealTrackerProvider.notifier).save();
+      container.invalidate(ingredientSuggestionProvider);
+
+      refresh.complete(0);
+      await pumpEventQueue();
+
+      verify(
+        () => mockIngredientRepo.fetchSuggestionGroups(testUserId),
+      ).called(1);
+      expect(container.read(ingredientSuggestionProvider).value, isEmpty);
+    });
+
+    test(
+      'refreshSuggestions throws: logged, the success state is set, no fetch',
+      () async {
+        stubInsert();
+        when(
+          () => mockMealMediaRepo.refreshSuggestions(),
+        ).thenAnswer((_) async => throw Exception('offline'));
+
+        final container = makeContainer();
+        await container.read(mealTrackerProvider.notifier).save();
+        await pumpEventQueue();
+
+        final state = container.read(mealTrackerProvider);
+        expect(state.showSuccess, isTrue);
+        expect(state.isSaving, isFalse);
+        verify(() => mockMealMediaRepo.refreshSuggestions()).called(1);
+        verifyNever(() => mockIngredientRepo.fetchSuggestionGroups(any()));
+      },
+    );
+
+    test('create mode stores savedMealId; edit mode does not', () async {
+      stubInsert();
+      when(
+        () => mockMealMediaRepo.refreshSuggestions(),
+      ).thenAnswer((_) async => 0);
+      when(
+        () => mockIngredientRepo.fetchSuggestionGroups(any()),
+      ).thenAnswer((_) async => []);
+
+      final created = makeContainer();
+      await created.read(mealTrackerProvider.notifier).save();
+      final inserted = verify(
+        () => mockEntryRepo.insertEntry(
+          captureAny(),
+          captureAny(),
+          userId: testUserId,
+        ),
+      ).captured.whereType<Map<String, dynamic>>().single;
+      expect(created.read(mealTrackerProvider).savedMealId, inserted['id']);
+
+      final edited = createContainer(
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),
+          mealMediaRepositoryProvider.overrideWithValue(
+            FakeMealMediaRepository(),
+          ),
+          ingredientRepositoryProvider.overrideWithValue(
+            FakeIngredientRepository(),
+          ),
+          currentUserIdProvider.overrideWithValue(testUserId),
+        ],
+      );
+      final notifier = edited.read(mealTrackerProvider.notifier)
+        ..seed(testMealEntry(id: 'meal-42'));
+      await notifier.save();
+      expect(edited.read(mealTrackerProvider).savedMealId, isNull);
     });
   });
 
@@ -528,6 +638,129 @@ void main() {
         seeded.copyWith(ingredients: ['Nudeln', 'Speck']).hasUnsavedChanges,
         isTrue,
       );
+    });
+  });
+
+  group('MealTrackerNotifier.applyProduct', () {
+    ProductPrefill product(
+      List<ProductIngredient> ingredients, {
+      String title = 'Haferflocken Zart',
+    }) => ProductPrefill(
+      barcode: '4000000000000',
+      title: title,
+      ingredients: ingredients,
+    );
+
+    setUp(() {
+      when(
+        () =>
+            mockIngredientRepo.insertIfNew(any(), userId: any(named: 'userId')),
+      ).thenAnswer((_) async {});
+    });
+
+    test(
+      'empty tracker: title becomes the product name, ingredients in order',
+      () {
+        final container = makeContainer();
+        container
+            .read(mealTrackerProvider.notifier)
+            .applyProduct(
+              product(const [
+                ProductIngredient(name: 'Hafer'),
+                ProductIngredient(name: 'Wasser', ingredientId: 'i-2'),
+              ]),
+            );
+        final state = container.read(mealTrackerProvider);
+        expect(state.title, 'Haferflocken Zart');
+        expect(state.ingredients, ['Hafer', 'Wasser']);
+      },
+    );
+
+    test(
+      'own title kept; ingredients appended without case-insensitive duplicates',
+      () {
+        final container = makeContainer();
+        final notifier = container.read(mealTrackerProvider.notifier)
+          ..setTitle('Mein Frühstück')
+          ..addIngredient('hafer');
+        notifier.applyProduct(
+          product(const [
+            ProductIngredient(name: 'Hafer'),
+            ProductIngredient(name: 'Wasser'),
+            ProductIngredient(name: ' wasser '),
+            ProductIngredient(name: '  '),
+          ]),
+        );
+        final state = container.read(mealTrackerProvider);
+        expect(state.title, 'Mein Frühstück');
+        expect(state.ingredients, ['hafer', 'Wasser']);
+      },
+    );
+
+    test('photo bytes, imageUrl, trackedAt and notes are untouched', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..setImage(Uint8List.fromList([1, 2, 3]), 'a.jpg')
+        ..setNotes('Notiz')
+        ..setTrackedAt(DateTime(2026, 5, 1, 8, 0));
+      notifier.applyProduct(product(const [ProductIngredient(name: 'Hafer')]));
+      final state = container.read(mealTrackerProvider);
+      expect(state.imageBytes, Uint8List.fromList([1, 2, 3]));
+      expect(state.imageFileName, 'a.jpg');
+      expect(state.notes, 'Notiz');
+      expect(state.trackedAt, DateTime(2026, 5, 1, 8, 0));
+
+      final seeded = makeContainer();
+      final n2 = seeded.read(mealTrackerProvider.notifier)
+        ..seed(testMealEntry(imageUrl: 'https://example.com/x.jpg'));
+      n2.applyProduct(product(const [ProductIngredient(name: 'Hafer')]));
+      expect(
+        seeded.read(mealTrackerProvider).imageUrl,
+        'https://example.com/x.jpg',
+      );
+    });
+
+    test(
+      'names without ingredientId go through the autocomplete provider; names with an id do not',
+      () {
+        final container = makeContainer();
+        container
+            .read(mealTrackerProvider.notifier)
+            .applyProduct(
+              product(const [
+                ProductIngredient(name: 'Hafer'),
+                ProductIngredient(name: 'Wasser', ingredientId: 'i-2'),
+              ]),
+            );
+        verify(
+          () => mockIngredientRepo.insertIfNew('Hafer', userId: testUserId),
+        ).called(1);
+        verifyNever(
+          () => mockIngredientRepo.insertIfNew(
+            'Wasser',
+            userId: any(named: 'userId'),
+          ),
+        );
+      },
+    );
+
+    test('a product without ingredients only sets the title', () {
+      final container = makeContainer();
+      container
+          .read(mealTrackerProvider.notifier)
+          .applyProduct(product(const []));
+      final state = container.read(mealTrackerProvider);
+      expect(state.title, 'Haferflocken Zart');
+      expect(state.ingredients, isEmpty);
+    });
+
+    test('edit mode: applying makes the state dirty', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..seed(testMealEntry(ingredients: ['Reis']));
+      expect(container.read(mealTrackerProvider).isDirty, isFalse);
+      notifier.applyProduct(product(const [ProductIngredient(name: 'Hafer')]));
+      expect(container.read(mealTrackerProvider).isDirty, isTrue);
     });
   });
 }

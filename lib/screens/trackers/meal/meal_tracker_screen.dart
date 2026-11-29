@@ -8,6 +8,7 @@ import '../../../models/meal_prefill.dart';
 import '../../../models/user_recipe.dart';
 import '../../../providers/entries_provider.dart';
 import '../../../providers/ingredient_autocomplete_provider.dart';
+import '../../../providers/ingredient_suggestion_provider.dart';
 import '../../../providers/meal_tracker_provider.dart';
 import '../../../providers/user_recipes_provider.dart';
 import '../../../router/navigation_extensions.dart';
@@ -18,14 +19,17 @@ import '../../../utils/date_format_utils.dart';
 import '../../../utils/logger.dart';
 import '../../../utils/save_helper.dart';
 import '../../../widgets/buddy/log_success_hero.dart';
+import '../../../widgets/common/bb_success_overlay.dart' show BbPillAction;
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/editable_app_bar_title.dart';
+import '../../../widgets/common/flagged_ingredients_line.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../../../widgets/common/ingredient_search.dart';
 import '../entry_logger.dart';
 import 'widgets/meal_image_section.dart';
 import 'widgets/meal_title_sheet.dart';
+import 'widgets/product_finder_sheet.dart';
 import 'widgets/recipe_selector_sheet.dart';
 
 const _log = AppLogger('MealTrackerScreen');
@@ -61,6 +65,7 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
 
   static const drinkTrackerButtonKey = Key('drink_tracker_button');
   static const mealTrackerTitleKey = Key('meal_tracker_title');
+  static const productButtonKey = Key('meal_tracker_product_button');
   static const mealEditSaveKey = Key('meal_tracker_save_button');
 
   @override
@@ -229,7 +234,9 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             ? null
             : LogSuccessHero(moment: moment, foodImageBytes: state.imageBytes),
         successActions: [
-          GestureDetector(
+          ?_flaggedIngredients(state.savedMealId),
+          BbPillAction(
+            shrinkWrap: true,
             onTap: () => _logDrinkAfterMeal(state.trackedAt),
             child: const Row(
               mainAxisSize: MainAxisSize.min,
@@ -242,7 +249,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
                 SizedBox(width: AppConstants.spacingSm),
                 Text(
                   'Trinken eintragen',
-                  style: TextStyle(color: AppTheme.info),
+                  style: TextStyle(color: AppTheme.infoText),
                 ),
               ],
             ),
@@ -253,6 +260,22 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             : null,
         onSuccessDismissed: _dismissSuccess,
         body: _buildBody(state),
+      ),
+    );
+  }
+
+  /// The quiet line naming the just-saved meal's flagged ingredients, once
+  /// they arrive; nothing before (no spinner, no placeholder).
+  Widget? _flaggedIngredients(String? mealId) {
+    if (mealId == null) return null;
+    final groups = ref.watch(mealSuggestionGroupsProvider(mealId));
+    if (groups.isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppConstants.spacingSm),
+      child: FlaggedIngredientsLine(
+        names: [for (final g in groups) g.ingredientName],
+        onOpen: () => context.push(RoutePaths.ingredientSuggestions),
+        centered: true,
       ),
     );
   }
@@ -426,6 +449,15 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             },
           ),
           AppConstants.gap16,
+          OutlinedButton.icon(
+            key: MealTrackerScreen.productButtonKey,
+            onPressed: state.isAnalyzing || state.isSaving
+                ? null
+                : _openProductFinder,
+            icon: const Icon(Icons.qr_code_scanner),
+            label: const Text('Barcode scannen oder suchen'),
+          ),
+          AppConstants.gap16,
           Consumer(
             builder: (context, ref, _) {
               final ingredients = ref.watch(mealTrackerProvider).ingredients;
@@ -454,7 +486,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             label: const Text('Trinken eintragen'),
             style: OutlinedButton.styleFrom(
               backgroundColor: Colors.white,
-              foregroundColor: AppTheme.info,
+              foregroundColor: AppTheme.infoText,
               side: const BorderSide(color: AppTheme.info),
             ),
           ),
@@ -469,6 +501,12 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         ],
       ),
     );
+  }
+
+  Future<void> _openProductFinder() async {
+    final product = await showProductFinderSheet(context);
+    if (product == null || !mounted) return;
+    ref.read(mealTrackerProvider.notifier).applyProduct(product);
   }
 
   Future<void> _openRecipeSelector() async {

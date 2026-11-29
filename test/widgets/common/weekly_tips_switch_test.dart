@@ -83,7 +83,8 @@ void main() {
     expect(
       find.text(
         'Dafür schicke ich deine Einträge der letzten Wochen, die Muster '
-        'daraus und deine Bewertungen meiner Tipps an unseren KI-Dienst.',
+        'daraus, deine Tests, die Alternativen, die nicht zu dir passen, und '
+        'deine Bewertungen meiner Tipps an unseren KI-Dienst.',
       ),
       findsOneWidget,
     );

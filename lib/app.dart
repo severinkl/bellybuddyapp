@@ -8,6 +8,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'config/app_localizations.dart';
 import 'config/app_theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/daily_review_reminder_provider.dart';
 import 'providers/diary_provider.dart';
 import 'providers/discover_news_provider.dart';
 import 'providers/entries_provider.dart';
@@ -17,6 +18,7 @@ import 'providers/profile_provider.dart';
 import 'providers/recommendation_provider.dart';
 import 'providers/upgrade_gate_provider.dart';
 import 'providers/user_recipes_provider.dart';
+import 'providers/tolerance_test_provider.dart';
 import 'router/app_router.dart';
 import 'screens/splash/splash_screen.dart';
 import 'providers/pending_route_provider.dart';
@@ -128,6 +130,9 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
 
     // Activate notification sync provider
     ref.watch(notificationSyncProvider);
+    ref.watch(dailyReviewReminderSyncProvider);
+    // Completes a tolerance test that is over (`phase: done`) on first sight.
+    ref.watch(toleranceTestCompleterProvider);
     // Keeps the tips and the Alternativen loaded (sign-in, foreground).
     ref.watch(discoverNewsProvider);
 

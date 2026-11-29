@@ -9,11 +9,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../config/constants.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/buddy_events_provider.dart';
 import '../../../providers/buddy_offers_provider.dart';
 import '../../../providers/buddy_provider.dart';
 import '../../../providers/buddy_welcome_provider.dart';
 import '../../../providers/care_log_provider.dart';
+import '../../../providers/daily_review_provider.dart';
 import '../../../providers/entries_provider.dart';
 import '../../../providers/home_cover_provider.dart';
 import '../../../providers/journey_provider.dart';
@@ -22,12 +24,15 @@ import '../../../providers/notification_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/rating_provider.dart';
 import '../../../providers/today_provider.dart';
+import '../../../providers/tolerance_test_offer_provider.dart';
 import '../../../router/route_names.dart';
 import '../../../router/tracker_routes.dart';
 import '../../../services/buddy/buddy_copy.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/buddy/care_now.dart';
 import '../../../services/buddy/daily_care.dart';
+import '../../../services/daily_review/daily_review_copy.dart';
+import '../../../services/insights/test_copy.dart';
 import '../../../services/journey/journey_copy.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/logger.dart';
@@ -37,6 +42,7 @@ import '../../../widgets/buddy/need_icon.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/weekly_tips_switch.dart';
 import '../../buddy/streak_goal_picker.dart';
+import '../../patterns/tolerance_test_screen.dart';
 import 'care_ring.dart';
 import 'home_flame.dart';
 import 'home_streak_badge.dart';
@@ -44,13 +50,15 @@ import 'journey_reward_actions.dart';
 import 'journey_day_sheet.dart';
 import 'reminders_ask_sheet.dart';
 import 'streak_sheet.dart';
+import 'test_offer_sheet.dart';
 import 'tutorial/tutorial_keys.dart';
 import 'weekly_tips_offer_sheet.dart';
 
 /// Lines the hero plays one after another: the onboarding's welcome (ahead
 /// of all others), the follow-up after a log, the [BuddyAnnouncement]s,
-/// his ask for reminders while they are off ([reminderAskDueProvider]) and,
-/// last, the store's rating request ([ratingAskDueProvider]).
+/// his ask for reminders while they are off ([reminderAskDueProvider]), his
+/// line pointing to the open daily review ([dailyReviewProvider]) and, last,
+/// the store's rating request ([ratingAskDueProvider]).
 enum _Cue {
   welcome(null),
   followUp(null),
@@ -64,7 +72,11 @@ enum _Cue {
   journeyReward(BuddyAnnouncement.journeyReward, endsInSheet: true),
   patternsUnlocked(BuddyAnnouncement.patternsUnlocked, endsInSheet: true),
   firstTipFailed(BuddyAnnouncement.firstTipFailed),
+  testReintro(BuddyAnnouncement.testReintro),
+  testDone(BuddyAnnouncement.testDone),
   remindersAsk(null, endsInSheet: true),
+  testOffer(BuddyAnnouncement.testOffer, endsInSheet: true),
+  dailyReview(null),
   ratingAsk(null);
 
   const _Cue(this.announcement, {this.endsInSheet = false});
@@ -74,7 +86,7 @@ enum _Cue {
 
   /// Whether the cue ends in a sheet or page (the new goal, the weekly-tips
   /// or first-tip offer, a day's reward, „Muster frei!", the ask for
-  /// reminders).
+  /// reminders, the test offer).
   final bool endsInSheet;
 }
 
@@ -89,6 +101,9 @@ _Cue _cueFor(BuddyAnnouncement a) => switch (a) {
   BuddyAnnouncement.journeyReward => _Cue.journeyReward,
   BuddyAnnouncement.patternsUnlocked => _Cue.patternsUnlocked,
   BuddyAnnouncement.firstTipFailed => _Cue.firstTipFailed,
+  BuddyAnnouncement.testOffer => _Cue.testOffer,
+  BuddyAnnouncement.testReintro => _Cue.testReintro,
+  BuddyAnnouncement.testDone => _Cue.testDone,
 };
 
 /// The Buddy at the top of the dashboard: the Buddy inside the [CareRing]
@@ -198,6 +213,14 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// for reminders doesn't follow it (it comes on a later visit of Home).
   bool _sheetCuePlayed = false;
 
+  /// His line to the daily review is being checked, queued or waiting on
+  /// stage (until said or ended).
+  bool _dailyReviewQueued = false;
+
+  /// The review day whose line was taken up this visit of Home: it is not
+  /// queued again before the next visit (also when it was skipped).
+  DateTime? _dailyReviewVisitDay;
+
   /// The store's rating request is queued or on stage.
   bool _ratingAskQueued = false;
 
@@ -205,6 +228,11 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// („Muster frei!" aside: coming back from it is the moment): the rating
   /// request waits for a later visit.
   bool _visitSheetCuePlayed = false;
+
+  /// The test offer ended unshown after another sheet this visit: it stays
+  /// pending but is not taken up again before the next visit (a status
+  /// update would queue it, and its end the mood line, again and again).
+  bool _testOfferHeldBack = false;
 
   /// The Buddy refresh of the latest log ([BuddyEventsNotifier.lastRefresh]).
   Future<void>? _logRefresh;
@@ -240,6 +268,10 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
 
   /// `TickerMode` of the hero (false until the first dependency update).
   bool _visible = false;
+
+  /// A screen reader is on (`MediaQuery.accessibleNavigationOf`, read in
+  /// [didChangeDependencies]).
+  bool _screenReader = false;
 
   /// A cue's sheet or page (the new goal, the weekly-tips offer, a day's
   /// reward, „Muster frei!") that came due while the hero was hidden or
@@ -290,11 +322,15 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     ref.listenManual(ratingAskDueProvider, (_, due) {
       if (_isRatingDue(due)) _afterFrame(_queueRatingAsk);
     }, fireImmediately: true);
+    ref.listenManual(dailyReviewProvider, (_, review) {
+      if (review != null) _afterFrame(_queueDailyReview);
+    }, fireImmediately: true);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _screenReader = MediaQuery.accessibleNavigationOf(context);
     final router = GoRouter.maybeOf(context);
     if (router != _router) {
       _router?.routerDelegate.removeListener(_onRoute);
@@ -306,11 +342,14 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     _visible = visible;
     if (visible) {
       _visitSheetCuePlayed = false;
+      _testOfferHeldBack = false;
+      _dailyReviewVisitDay = null;
       _afterFrame(() {
         _consumeEvent();
         _takeAnnouncements();
         _maybeGreet();
         _queueRemindersAsk();
+        _queueDailyReview();
         _queueRatingAsk();
         _resume();
       });
@@ -442,7 +481,9 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   }
 
   /// The first mood line, once the Buddy status is known and the hero is
-  /// visible. A pending welcome or announcements greet instead.
+  /// visible. A pending welcome or announcements greet instead, and so does
+  /// his line to the daily review: while it may still come this visit the
+  /// greeting waits ([_queueDailyReview] greets once it is not coming).
   void _maybeGreet() => _whenVisible(() {
     if (_takeWelcome()) {
       if (!_cueRunning) _nextCue();
@@ -452,9 +493,18 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     final buddy = ref.read(buddyProvider);
     if (buddy.isLoading && !buddy.hasValue) return; // first load running
     if (buddy.value?.announcements.isNotEmpty ?? false) return;
+    if (_dailyReviewMayCome) return;
     _greeted = true;
     _sayMoodLine();
   });
+
+  /// A review is open whose line is not decided yet this visit: being
+  /// checked, or not taken up yet ([_queueDailyReview]).
+  bool get _dailyReviewMayCome {
+    final day = ref.read(dailyReviewProvider)?.day.day;
+    if (day == null || ref.read(currentUserIdProvider) == null) return false;
+    return _dailyReviewQueued || _dailyReviewVisitDay != day;
+  }
 
   /// Takes the onboarding's pending welcome ([buddyWelcomeProvider]) ahead
   /// of every queued cue: it greets, and a log's follow-up or the
@@ -478,6 +528,8 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (status != null && status.announcements.isNotEmpty) {
       _afterFrame(_takeAnnouncements);
     }
+    // After the announcements, which come first.
+    _afterFrame(_queueDailyReview);
   }
 
   /// Remembers that today already counts, unless a log's follow-up is still
@@ -496,7 +548,9 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (status == null) return;
     final fresh = [
       for (final a in status.announcements)
-        if (!_taken.contains(a)) a,
+        if (!_taken.contains(a) &&
+            !(a == BuddyAnnouncement.testOffer && _testOfferHeldBack))
+          a,
     ];
     if (fresh.isEmpty) return;
     _taken.addAll(fresh);
@@ -519,6 +573,40 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     _enqueue(const [_Cue.remindersAsk]);
   });
 
+  /// Queues his line to the open daily review ([dailyReviewProvider]),
+  /// after whatever is queued already, unless it was taken up this visit
+  /// or said for that review day ([dailyReviewSaidOn]); it plays once Home
+  /// is free. It waits for the Buddy status (the announcements go first).
+  /// Not queued after all: the rating request may come.
+  void _queueDailyReview() => _whenVisible(() {
+    final status = ref.read(buddyProvider);
+    if (status.isLoading && !status.hasValue) return; // first load running
+    final day = ref.read(dailyReviewProvider)?.day.day;
+    final userId = ref.read(currentUserIdProvider);
+    if (day == null ||
+        userId == null ||
+        _dailyReviewQueued ||
+        _dailyReviewVisitDay == day) {
+      return;
+    }
+    _dailyReviewQueued = true;
+    _dailyReviewVisitDay = day;
+    unawaited(() async {
+      final said = await dailyReviewSaidOn(userId, day);
+      if (!mounted) return;
+      if (!said && _visible) {
+        // The line greets instead ([_maybeGreet]); ended unsaid, the queue
+        // says the mood line ([_nextCue]).
+        _greeted = true;
+        _enqueue(const [_Cue.dailyReview]);
+      } else {
+        _dailyReviewQueued = false;
+        _maybeGreet();
+        _afterFrame(_queueRatingAsk);
+      }
+    }());
+  });
+
   /// Whether [due] says the rating request is due: settled and true (an
   /// error or a check still running is not due).
   static bool _isRatingDue(AsyncValue<bool> due) =>
@@ -535,13 +623,15 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// Whether the Buddy may ask the store for a rating now (rule 4 of the
   /// rating prompt and Home's tour): nothing else is queued or on stage, no
   /// cue of this visit ended in a sheet, his ask for reminders is known not
-  /// to be due and the tour isn't up ([BuddyHero.showsBubble]).
+  /// to be due, his line to the daily review isn't coming and the tour
+  /// isn't up ([BuddyHero.showsBubble]).
   bool get _ratingAskFits =>
       _cues.isEmpty &&
       _playing == null &&
       !_cueRunning &&
       !_visitSheetCuePlayed &&
       !_remindersAskQueued &&
+      !_dailyReviewQueued &&
       _remindersSettledNotDue &&
       widget.showsBubble;
 
@@ -652,15 +742,25 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
 
   // --- Cue queue --------------------------------------------------------------
 
-  void _say(String line) => _speak(line, duration: _cueLineDuration);
+  /// [_cueLineDuration], twice as long while a screen reader is on (a slow
+  /// listener keeps up with the next line).
+  Duration get _lineHold => _cueLineDuration * (_screenReader ? 2 : 1);
 
+  void _say(String line) => _speak(line, duration: _lineHold);
+
+  /// Adds [cues] at the queue's end; those ahead of his line to the daily
+  /// review by priority ([_Cue] order) go before it, if it is still waiting.
   void _enqueue(Iterable<_Cue> cues) {
+    final reviewWaits =
+        cues.any((c) => c.index < _Cue.dailyReview.index) &&
+        _cues.remove(_Cue.dailyReview);
     _cues.addAll(cues);
+    if (reviewWaits) _cues.add(_Cue.dailyReview);
     _takeWelcome();
     if (!_cueRunning) _nextCue();
   }
 
-  void _holdStage() => _cueTimer = Timer(_cueLineDuration, _nextCue);
+  void _holdStage() => _cueTimer = Timer(_lineHold, _nextCue);
 
   void _nextCue() {
     _cueTimer?.cancel();
@@ -701,11 +801,20 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (!_stillApplies(cue)) return _nextCue();
     // Never a second sheet right after another's: it comes another time.
     if (cue == _Cue.remindersAsk && _sheetCuePlayed) return _endRemindersAsk();
-    if (cue.endsInSheet) _sheetCuePlayed = true;
-    if (cue.endsInSheet && cue != _Cue.patternsUnlocked) {
-      _visitSheetCuePlayed = true;
+    // The test offer likewise, also after a sheet earlier this visit; held
+    // back until the next visit ([_testOfferHeldBack]).
+    if (cue == _Cue.testOffer && (_sheetCuePlayed || _visitSheetCuePlayed)) {
+      _testOfferHeldBack = true;
+      return _endUnshown();
     }
-    _cuePlayed = true;
+    // Counts as played only once said ([_playDailyReview]).
+    if (cue == _Cue.dailyReview) return unawaited(_playDailyReview());
+    // The test offer counts as a sheet only once its sheet opens
+    // ([_offerTest]): ended unshown, the cues after it still come.
+    if (cue.endsInSheet && cue != _Cue.testOffer) _noteSheetCue(cue);
+    // The test cues count as played only once said or shown
+    // ([_sayTestLine], [_offerTest]): ended unshown, his line still comes.
+    if (!_isTestCue(cue)) _cuePlayed = true;
     switch (cue) {
       case _Cue.welcome:
         _say(_welcome);
@@ -739,11 +848,27 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         _playThen(BuddyAction.celebrate, _openPatternsUnlocked);
       case _Cue.firstTipFailed:
         _sayAnnouncement(cue);
+      case _Cue.testReintro || _Cue.testDone:
+        _sayTestLine(cue);
+      case _Cue.testOffer:
+        _playThen(BuddyAction.wave, _offerTest);
       case _Cue.remindersAsk:
         _playThen(BuddyAction.wave, _askForReminders);
+      case _Cue.dailyReview:
+        break; // played above
       case _Cue.ratingAsk:
         _playRatingAsk();
     }
+  }
+
+  static bool _isTestCue(_Cue cue) =>
+      cue == _Cue.testOffer || cue == _Cue.testReintro || cue == _Cue.testDone;
+
+  /// [cue] ends in a sheet or page this run ([_sheetCuePlayed]) and visit
+  /// ([_visitSheetCuePlayed]; „Muster frei!" aside).
+  void _noteSheetCue(_Cue cue) {
+    _sheetCuePlayed = true;
+    if (cue != _Cue.patternsUnlocked) _visitSheetCuePlayed = true;
   }
 
   /// Says [cue]'s announcement ([BuddyCopy.announcementLine]) and holds
@@ -754,6 +879,18 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         cue.announcement!,
         weeklyTipsOn: ref.read(weeklyTipsEnabledProvider) == true,
       )!,
+    );
+    _holdStage();
+  }
+
+  /// Says a test line (spec §5.5) naming the stats' test, holding the
+  /// stage; its name unknown by now, it ends unshown (comes again).
+  void _sayTestLine(_Cue cue) {
+    final subject = ref.read(testLineSubjectProvider);
+    if (subject == null) return _endUnshown();
+    _cuePlayed = true;
+    _say(
+      cue == _Cue.testDone ? TestCopy.doneLine : TestCopy.reintroLine(subject),
     );
     _holdStage();
   }
@@ -922,6 +1059,33 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     );
   }
 
+  /// After the wave: his offer of a Verträglichkeits-Test
+  /// ([TestOfferSheet]) of the due subject ([toleranceTestOfferDueProvider]),
+  /// then continues; waits like every cue's sheet ([_deferSheet]).
+  /// „Ansehen" opens the test page with the subject as proposed; either
+  /// answer (or a dismissal) counts as shown. Withdrawn by now: none; not
+  /// due right now (the stats reloading, his ask for reminders due): it
+  /// stays pending and comes again ([_endUnshown]).
+  Future<void> _offerTest() async {
+    if (_deferSheet(_offerTest)) return;
+    if (!_stillApplies(_playing)) return _nextCue();
+    final subject = ref.read(toleranceTestOfferDueProvider);
+    if (subject == null) return _endUnshown();
+    _noteSheetCue(_Cue.testOffer);
+    _cuePlayed = true;
+    final open = await showTestOfferSheet(context, subject: subject);
+    if (!mounted) return;
+    if (open) {
+      unawaited(
+        context.push(
+          RoutePaths.toleranceTest,
+          extra: ToleranceTestProposed(subject),
+        ),
+      );
+    }
+    _nextCue();
+  }
+
   /// After the wave: his ask for reminders while they are off
   /// ([RemindersAskSheet]), counted as one ask ([recordReminderAsk]) as it
   /// opens, whatever the answer; waits like every cue's sheet
@@ -961,6 +1125,44 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     _nextCue();
   }
 
+  /// His line to the daily review: checks again that a review is open and
+  /// its line not said yet; skipped for this visit after another cue's
+  /// sheet or page ([_sheetCuePlayed]). Then says it, holding the stage
+  /// like an announcement line, and records it as said
+  /// ([recordDailyReviewSaid]). Home covered by then: back to the queue's
+  /// front, said once Home is free again ([_resume]).
+  Future<void> _playDailyReview() async {
+    final userId = ref.read(currentUserIdProvider);
+    final day = ref.read(dailyReviewProvider)?.day.day;
+    if (_sheetCuePlayed || userId == null || day == null) {
+      return _endDailyReview();
+    }
+    final said = await dailyReviewSaidOn(userId, day);
+    if (!mounted) return;
+    if (said ||
+        ref.read(currentUserIdProvider) != userId ||
+        ref.read(dailyReviewProvider)?.day.day != day) {
+      return _endDailyReview();
+    }
+    if (!_homeFree) {
+      _playing = null;
+      _cueRunning = false;
+      _cues.addFirst(_Cue.dailyReview);
+      return;
+    }
+    _cuePlayed = true;
+    _dailyReviewQueued = false;
+    _say(DailyReviewCopy.cueLine);
+    _holdStage();
+    unawaited(recordDailyReviewSaid(userId, day));
+  }
+
+  /// His line to the daily review ends unsaid; the queue goes on.
+  void _endDailyReview() {
+    _dailyReviewQueued = false;
+    _nextCue();
+  }
+
   /// The store's rating request: checks again whether it is due (it may
   /// have waited while Home was covered) and still fits; then the Buddy
   /// celebrates, his bubble down and saying nothing, and the store is asked
@@ -972,13 +1174,15 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   }
 
   /// Whether the rating request on stage may go on: Home is free, the tour
-  /// isn't up, nothing queued behind it and it is still due. Not
+  /// isn't up, nothing queued behind it, his line to the daily review isn't
+  /// coming (its check may still run) and it is still due. Not
   /// [_ratingAskFits]: the cue itself is on stage ([_playing],
   /// [_cueRunning]) and was queued after the visit's checks.
   bool get _ratingAskPlayable =>
       _homeFree &&
       widget.showsBubble &&
       _cues.isEmpty &&
+      !_dailyReviewQueued &&
       _isRatingDue(ref.read(ratingAskDueProvider));
 
   /// After the celebration: the store's own rating dialog (which it may not

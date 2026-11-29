@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
+import '../models/product.dart';
 import '../providers/core_providers.dart';
 import '../repositories/meal_media_repository.dart';
 import '../utils/date_format_utils.dart';
+import '../utils/logger.dart';
 import 'diary_provider.dart';
 import 'entries_provider.dart';
+import 'ingredient_suggestion_provider.dart';
 import 'ingredient_autocomplete_provider.dart';
 
 /// Placeholder title written to state when the user hasn't given the meal
@@ -33,6 +36,10 @@ class MealTrackerState {
   /// offer "Als Rezept speichern" with the correct image.
   final String? savedImageUrl;
 
+  /// The id of the meal that was just saved (create-mode only), so the
+  /// success screen can show its flagged ingredients; null until then.
+  final String? savedMealId;
+
   MealTrackerState({
     this.seed,
     this.imageUrl,
@@ -46,6 +53,7 @@ class MealTrackerState {
     this.notes,
     DateTime? trackedAt,
     this.savedImageUrl,
+    this.savedMealId,
   }) : trackedAt = trackedAt ?? DateTime.now();
 
   /// True only in edit mode when any seeded field has been modified.
@@ -104,6 +112,8 @@ class MealTrackerState {
     bool clearImageBytes = false,
     String? savedImageUrl,
     bool clearSavedImageUrl = false,
+    String? savedMealId,
+    bool clearSavedMealId = false,
   }) {
     return MealTrackerState(
       seed: seed ?? this.seed,
@@ -122,11 +132,14 @@ class MealTrackerState {
       savedImageUrl: clearSavedImageUrl
           ? null
           : (savedImageUrl ?? this.savedImageUrl),
+      savedMealId: clearSavedMealId ? null : (savedMealId ?? this.savedMealId),
     );
   }
 }
 
 class MealTrackerNotifier extends Notifier<MealTrackerState> {
+  static const _log = AppLogger('MealTracker');
+
   @override
   MealTrackerState build() => MealTrackerState(trackedAt: DateTime.now());
 
@@ -165,7 +178,8 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   void setTrackedAt(DateTime dt) => state = state.copyWith(trackedAt: dt);
 
   @visibleForTesting
-  void markShowSuccess() => state = state.copyWith(showSuccess: true);
+  void markShowSuccess({String? savedMealId}) =>
+      state = state.copyWith(showSuccess: true, savedMealId: savedMealId);
 
   void setImage(Uint8List bytes, String fileName) {
     // Clear the remote URL so UI reading state.imageUrl doesn't render the
@@ -204,9 +218,36 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
 
   void addIngredient(String name) {
     final trimmed = name.trim();
-    if (trimmed.isEmpty || state.ingredients.contains(trimmed)) return;
+    final key = trimmed.toLowerCase();
+    if (trimmed.isEmpty ||
+        state.ingredients.any((i) => i.trim().toLowerCase() == key)) {
+      return;
+    }
     state = state.copyWith(ingredients: [...state.ingredients, trimmed]);
     ref.read(ingredientAutocompleteProvider.notifier).addIngredient(trimmed);
+  }
+
+  /// Applies a looked-up product: its name becomes the title while the title
+  /// is still the default, and its ingredients not yet present
+  /// (case-insensitive) are appended in order. Names core did not match to
+  /// the catalogue also go to the user's own ingredient list, as typing does.
+  /// Photo, date and notes are left alone.
+  void applyProduct(ProductPrefill product) {
+    final seen = state.ingredients.map((i) => i.toLowerCase()).toSet();
+    final added = <String>[];
+    final unmatched = <String>[];
+    for (final ingredient in product.ingredients) {
+      final name = ingredient.name.trim();
+      if (name.isEmpty || !seen.add(name.toLowerCase())) continue;
+      added.add(name);
+      if (ingredient.ingredientId == null) unmatched.add(name);
+    }
+    state = state.copyWith(
+      title: state.title == kDefaultMealTitle ? product.title : null,
+      ingredients: [...state.ingredients, ...added],
+    );
+    final autocomplete = ref.read(ingredientAutocompleteProvider.notifier);
+    unmatched.forEach(autocomplete.addIngredient);
   }
 
   void removeIngredient(String name) {
@@ -257,8 +298,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         );
       }
 
-      // Fire and forget
-      ref.read(mealMediaRepositoryProvider).triggerSuggestionRefresh();
+      _refreshSuggestions();
 
       // showSuccess is the create-mode "nice job" screen. Edit mode pops
       // instead — the screen listens to isSaving transitions and pops.
@@ -269,11 +309,34 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         showSuccess: existingSeed == null,
         savedImageUrl: existingSeed == null ? resolvedImageUrl : null,
         clearSavedImageUrl: existingSeed != null,
+        savedMealId: existingSeed == null ? meal.id : null,
+        clearSavedMealId: existingSeed != null,
       );
     } catch (e) {
       state = state.copyWith(isSaving: false);
       rethrow;
     }
+  }
+
+  /// Has the server look at the meal in the background and, once it is
+  /// done (whatever it created), loads the suggestions again, so the
+  /// success screen and the diary show the meal's flagged ingredients.
+  /// Never blocks the save; a failure is only logged.
+  void _refreshSuggestions() {
+    ref
+        .read(mealMediaRepositoryProvider)
+        .refreshSuggestions()
+        // Read after the (long) wait: the suggestions may have been rebuilt
+        // (a sign-out) meanwhile.
+        .then((_) async {
+          if (!ref.mounted) return;
+          await ref
+              .read(ingredientSuggestionProvider.notifier)
+              .fetchSuggestions();
+        })
+        .catchError((Object e, StackTrace st) {
+          _log.error('refreshSuggestions failed', e, st);
+        });
   }
 }
 
