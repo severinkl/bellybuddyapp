@@ -157,14 +157,22 @@ class MealTrackerState {
 class MealTrackerNotifier extends Notifier<MealTrackerState> {
   static const _log = AppLogger('MealTracker');
 
+  /// Counts photo changes and analyses; an analysis whose number is no longer
+  /// current (photo removed, replaced or analysed again) is dropped.
+  int _analysisGeneration = 0;
+
   @override
   MealTrackerState build() => MealTrackerState(trackedAt: DateTime.now());
 
   /// Reset to fresh state — call when opening the tracker screen
-  void reset() => state = MealTrackerState(trackedAt: DateTime.now());
+  void reset() {
+    _analysisGeneration++;
+    state = MealTrackerState(trackedAt: DateTime.now());
+  }
 
   /// Seed the state from an existing meal for edit mode.
   void seed(MealEntry meal) {
+    _analysisGeneration++;
     state = MealTrackerState(
       seed: meal,
       title: meal.title,
@@ -200,6 +208,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       state = state.copyWith(showSuccess: true, savedMealId: savedMealId);
 
   void setImage(Uint8List bytes, String fileName) {
+    _analysisGeneration++;
     // Clear the remote URL so UI reading state.imageUrl doesn't render the
     // stale seed image under the new local preview. save() re-derives the
     // URL from the upload.
@@ -212,7 +221,9 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   }
 
   void clearImage() {
+    _analysisGeneration++;
     state = state.copyWith(
+      isAnalyzing: false,
       clearImageBytes: true,
       clearImageUrl: true,
       analysisOutcome: AnalysisOutcome.none,
@@ -223,6 +234,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// A failure or an empty result is not thrown but kept in
   /// [MealTrackerState.analysisOutcome]; the photo stays for a retry.
   Future<void> analyzeImage(Uint8List bytes, String filename) async {
+    final generation = ++_analysisGeneration;
     state = state.copyWith(
       isAnalyzing: true,
       analysisOutcome: AnalysisOutcome.none,
@@ -231,6 +243,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       final result = await ref
           .read(mealMediaRepositoryProvider)
           .analyzeMealImage(bytes, filename);
+      if (!ref.mounted || generation != _analysisGeneration) return;
 
       final rawIngredients = result['ingredients'] as List?;
       final merged = MealHelpers.mergeAnalysis(
@@ -257,6 +270,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       );
     } catch (e, st) {
       _log.error('photo analysis failed', e, st);
+      if (!ref.mounted || generation != _analysisGeneration) return;
       state = state.copyWith(
         isAnalyzing: false,
         analysisOutcome: AnalysisOutcome.failed,
@@ -306,7 +320,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       if (ingredient.ingredientId == null) unmatched.add(name);
     }
     state = state.copyWith(
-      title: state.title == kDefaultMealTitle ? product.title : null,
+      title: state.title.trim() == kDefaultMealTitle ? product.title : null,
       ingredients: [...state.ingredients, ...added],
       analysisOutcome: added.isEmpty ? null : AnalysisOutcome.none,
     );

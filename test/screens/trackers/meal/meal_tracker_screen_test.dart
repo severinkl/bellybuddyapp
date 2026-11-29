@@ -320,6 +320,21 @@ final _png = base64Decode(
   '60e6kgAAAABJRU5ErkJggg==',
 );
 
+/// Answers the n-th analysis when [answers] n completes.
+class _QueuedMediaRepository extends FakeMealMediaRepository {
+  final answers = <Completer<Map<String, dynamic>>>[];
+
+  @override
+  Future<Map<String, dynamic>> analyzeMealImage(
+    Uint8List bytes,
+    String filename,
+  ) {
+    final c = Completer<Map<String, dynamic>>();
+    answers.add(c);
+    return c.future;
+  }
+}
+
 void _explainTests() {
   group('MealTrackerScreen explains itself', () {
     Future<ProviderContainer> pump(
@@ -404,6 +419,45 @@ void _explainTests() {
       notifier.addIngredient('Reis');
       await tester.pump();
       expect(find.byKey(MealTrackerScreen.analysisNoteKey), findsNothing);
+    });
+
+    testWidgets('a photo removed during its failing analysis leaves no retry', (
+      tester,
+    ) async {
+      final media = _HangingMediaRepository();
+      final container = await pump(tester, media);
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..setImage(_png, 'a.png');
+      final analysis = notifier.analyzeImage(_png, 'a.png');
+      notifier.clearImage();
+      media.answer.completeError(Exception('late'));
+      await analysis;
+      await tester.pump();
+      final state = container.read(mealTrackerProvider);
+      expect(state.analysisOutcome, AnalysisOutcome.none);
+      expect(state.isAnalyzing, isFalse);
+      expect(find.byKey(MealTrackerScreen.analysisRetryKey), findsNothing);
+    });
+
+    testWidgets('a result for a replaced photo is dropped', (tester) async {
+      final media = _QueuedMediaRepository();
+      final container = await pump(tester, media);
+      final notifier = container.read(mealTrackerProvider.notifier);
+      final first = notifier.analyzeImage(_png, 'a.png');
+      final second = notifier.analyzeImage(_png, 'b.png');
+      media.answers[1].complete({
+        'title': 'Neu',
+        'ingredients': ['Reis'],
+      });
+      await second;
+      media.answers[0].complete({
+        'title': 'Alt',
+        'ingredients': ['Brot'],
+      });
+      await first;
+      final state = container.read(mealTrackerProvider);
+      expect(state.ingredients, ['Reis']);
+      expect(state.title, 'Neu');
     });
 
     testWidgets('a merged analysis tells how many ingredients were added', (

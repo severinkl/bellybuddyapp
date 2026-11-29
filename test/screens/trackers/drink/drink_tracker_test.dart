@@ -116,6 +116,29 @@ void main() {
     });
   });
 
+  group('DrinkTrackerScreen reload', () {
+    testWidgets('a failed reload keeps the drinks and shows no error', (
+      tester,
+    ) async {
+      final repo = _FlakyDrinkRepository()..failing = false;
+      await tester.pumpWithProviders(
+        const DrinkTrackerScreen(),
+        overrides: _overrides(drinkRepo: repo),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DrinkTrackerScreen)),
+        listen: false,
+      );
+      repo.failing = true;
+      await container.read(drinkTrackerProvider.notifier).loadDrinks();
+      await tester.pump();
+      expect(container.read(drinkTrackerProvider).loadFailed, isFalse);
+      expect(container.read(drinkTrackerProvider).allDrinks, isNotEmpty);
+      expect(find.byKey(DrinkTrackerScreen.loadErrorKey), findsNothing);
+    });
+  });
+
   group('DrinkTrackerScreen', () {
     testWidgets('title „Was hast du getrunken?" without emoji', (tester) async {
       await tester.pumpWithProviders(

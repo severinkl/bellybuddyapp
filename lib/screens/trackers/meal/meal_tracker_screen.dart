@@ -510,9 +510,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             isLoading: state.isSaving,
             onPressed: _canSave(state) ? _save : null,
           ),
-          if (state.ingredients.isEmpty &&
-              !state.isAnalyzing &&
-              !state.isSaving) ...[
+          if (!_canSave(state) && !state.isAnalyzing && !state.isSaving) ...[
             AppConstants.gap8,
             const Text(
               MealTrackerScreen.saveHint,
