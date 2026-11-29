@@ -43,7 +43,7 @@ class EntryWriter {
     required PhotoUpload upload,
     required String? userId,
     required Future<Outbox?> Function() outbox,
-    required bool Function(String id) isQueued,
+    required Future<bool> Function(String id) isQueued,
     required Future<void> Function() onQueued,
     required void Function() requestFlush,
   }) : _repo = repo,
@@ -58,7 +58,7 @@ class EntryWriter {
   final PhotoUpload _upload;
   final String? _userId;
   final Future<Outbox?> Function() _outbox;
-  final bool Function(String id) _isQueued;
+  final Future<bool> Function(String id) _isQueued;
   final Future<void> Function() _onQueued;
   final void Function() _requestFlush;
 
@@ -102,8 +102,8 @@ class EntryWriter {
     final userId = _userId;
     if (userId == null) throw StateError('entry write without a user');
     final ext = photoExt ?? 'jpg';
-    if (_isQueued(id)) {
-      await _queue(type, op, id, row, photo: photo, photoExt: ext);
+    if (await _isQueued(id) &&
+        await _queue(type, op, id, row, photo: photo, photoExt: ext)) {
       _requestFlush();
       return WriteResult.queued;
     }
@@ -117,13 +117,17 @@ class EntryWriter {
       await send(_repo, userId, type, op, id, sendRow);
       return WriteResult.sent;
     } catch (e) {
-      if (!isNetworkFailure(e)) rethrow;
-      await _queue(type, op, id, sendRow, photo: photo, photoExt: ext);
+      if (!isNetworkFailure(e) ||
+          !await _queue(type, op, id, sendRow, photo: photo, photoExt: ext)) {
+        rethrow;
+      }
       return WriteResult.queued;
     }
   }
 
-  Future<void> _queue(
+  /// Adds the write to the outbox; false when there is none (no documents
+  /// directory, as in tests).
+  Future<bool> _queue(
     DiaryEntryType type,
     OutboxOp op,
     String id,
@@ -132,7 +136,7 @@ class EntryWriter {
     String? photoExt,
   }) async {
     final outbox = await _outbox();
-    if (outbox == null) throw StateError('no outbox without a user');
+    if (outbox == null) return false;
     await outbox.add(
       OutboxItem(
         id: id,
@@ -145,18 +149,28 @@ class EntryWriter {
       photo: photo,
     );
     await _onQueued();
+    return true;
   }
 
   /// Sends one write to the server. The repository strips fields from the
-  /// map it gets, so it gets a copy.
+  /// map it gets, so it gets a copy. A [replay] of an insert overwrites a
+  /// row with its id: an earlier try may have arrived (its answer lost)
+  /// before edits were coalesced into the queued insert.
   static Future<void> send(
     EntryRepository repo,
     String userId,
     DiaryEntryType type,
     OutboxOp op,
     String id,
-    Map<String, dynamic> row,
-  ) => switch (op) {
+    Map<String, dynamic> row, {
+    bool replay = false,
+  }) => switch (op) {
+    OutboxOp.upsert when replay => repo.insertEntry(
+      entryTableFor[type.name]!,
+      {...row, 'id': id},
+      userId: userId,
+      overwrite: true,
+    ),
     OutboxOp.upsert => repo.insertEntry(entryTableFor[type.name]!, {
       ...row,
       'id': id,

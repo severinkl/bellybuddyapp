@@ -6,7 +6,7 @@ import 'package:belly_buddy/repositories/entry_repository.dart';
 
 /// A server for the outbox tests: entry rows by table and id, with the
 /// semantics the app relies on. An insert is an upsert ignoring duplicates
-/// (the id kept), an update of a missing row changes nothing, a delete
+/// (the id kept; with `overwrite` merging into the row), an update of a missing row changes nothing, a delete
 /// removes the row. Every call is recorded; [offline] fails every call with
 /// a [SocketException], [nextErrors] fails the next calls in order.
 class FakeEntryServer implements EntryRepository {
@@ -26,13 +26,19 @@ class FakeEntryServer implements EntryRepository {
   /// While set, every write waits for it before it runs.
   Completer<void>? hold;
 
+  /// Completes once a write is waiting on [hold].
+  final held = Completer<void>();
+
   Map<String, dynamic>? row(String table, String id) => tables[table]?[id];
   int rowCount(String table) => tables[table]?.length ?? 0;
 
   Future<void> _gate(String call) async {
     calls.add(call);
     final h = hold;
-    if (h != null) await h.future;
+    if (h != null) {
+      if (!held.isCompleted) held.complete();
+      await h.future;
+    }
     if (offline) throw const SocketException('offline');
     if (nextErrors.isNotEmpty) throw nextErrors.removeAt(0);
   }
@@ -42,11 +48,17 @@ class FakeEntryServer implements EntryRepository {
     String table,
     Map<String, dynamic> data, {
     required String userId,
+    bool overwrite = false,
   }) async {
     final id = data['id'] as String;
     await _gate('insert $table $id');
     final rows = tables.putIfAbsent(table, () => {});
-    rows.putIfAbsent(id, () => {...data, 'user_id': userId});
+    final row = {...data, 'user_id': userId};
+    if (overwrite) {
+      rows[id] = {...?rows[id], ...row};
+    } else {
+      rows.putIfAbsent(id, () => row);
+    }
     if (landThenTimeOut) {
       landThenTimeOut = false;
       throw TimeoutException('lost answer');
@@ -90,7 +102,18 @@ class FakePhotoUploads {
   bool offline = false;
   final List<({String userId, Uint8List bytes, String extension})> uploads = [];
 
+  /// While set, every upload waits for it (after taking the bytes).
+  Completer<void>? hold;
+
+  /// Completes once an upload is waiting on [hold].
+  final held = Completer<void>();
+
   Future<String> call(String userId, Uint8List bytes, String extension) async {
+    final h = hold;
+    if (h != null) {
+      if (!held.isCompleted) held.complete();
+      await h.future;
+    }
     if (offline) throw const SocketException('offline');
     uploads.add((userId: userId, bytes: bytes, extension: extension));
     return '$userId/${uploads.length}.$extension';

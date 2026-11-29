@@ -55,7 +55,7 @@ void main() {
       upload: uploads.call,
       userId: 'u1',
       outbox: () async => outbox,
-      isQueued: queued.contains,
+      isQueued: (id) async => queued.contains(id),
       onQueued: refresh,
       requestFlush: () => unawaited(runner.flush()),
     );
@@ -68,12 +68,21 @@ void main() {
     upload: uploads.call,
     userId: 'u1',
     outbox: () async => outbox,
-    isQueued: (id) => queued.contains(id),
+    isQueued: (id) async => queued.contains(id),
     onQueued: () async {
       queued = {for (final i in await outbox.items()) i.id};
     },
     requestFlush: () {},
   );
+
+  List<String> photoFiles() {
+    final dir = Directory('${root.path}/u1');
+    if (!dir.existsSync()) return [];
+    return [
+      for (final f in dir.listSync())
+        if (f.path.endsWith('.photo')) f.path,
+    ];
+  }
 
   Map<String, dynamic> toilet(String id, {int stool = 4}) => {
     'id': id,
@@ -151,6 +160,24 @@ void main() {
     expect(await outbox.items(), isEmpty);
   });
 
+  test('the insert arrived but timed out, then an offline edit: '
+      'the replay carries the edit, one row', () async {
+    final w = liveWriter();
+    server.landThenTimeOut = true;
+    await w.upsert(DiaryEntryType.toilet, toilet('t1'));
+    server.offline = true;
+    await w.update(DiaryEntryType.toilet, 't1', {'stool_type': 6});
+    server.offline = false;
+
+    await runner.flush();
+
+    expect(server.rowCount('toilet_entries'), 1);
+    final row = server.row('toilet_entries', 't1')!;
+    expect(row['stool_type'], 6);
+    expect(row['tracked_at'], '2026-11-29T23:30:00.000Z');
+    expect(await outbox.items(), isEmpty);
+  });
+
   test('a network failure stops the run; the item stays', () async {
     server.offline = true;
     await writer.upsert(DiaryEntryType.toilet, toilet('a'));
@@ -211,6 +238,7 @@ void main() {
 
   group('photos', () {
     final photo = Uint8List.fromList([7, 8, 9]);
+    final newer = Uint8List.fromList([4, 5, 6]);
 
     Future<void> queueMealWithPhoto() async {
       uploads.offline = true;
@@ -247,13 +275,96 @@ void main() {
       final item = (await outbox.items()).single;
       expect(item.photoPath, isNull);
       expect(item.row['image_url'], 'u1/1.png');
-      expect(File('${root.path}/u1/m1.photo').existsSync(), isFalse);
+      expect(photoFiles(), isEmpty);
 
       server.offline = false;
       await runner.flush();
 
       expect(uploads.uploads, hasLength(1));
       expect(server.row('meal_entries', 'm1')!['image_url'], 'u1/1.png');
+      expect(await outbox.items(), isEmpty);
+    });
+
+    test('a photo replaced while the old one uploads survives and is sent '
+        'next', () async {
+      await queueMealWithPhoto();
+      final w = liveWriter();
+      queued = {'m1'};
+      uploads.hold = Completer<void>();
+
+      final run = runner.flush();
+      await uploads.held.future;
+      await w.update(
+        DiaryEntryType.meal,
+        'm1',
+        {'title': 'Reis mit Ei'},
+        photo: newer,
+        photoExt: 'jpg',
+      );
+      final h = uploads.hold!;
+      uploads.hold = null;
+      h.complete();
+      await run;
+
+      final waiting = (await outbox.items()).single;
+      expect(await File(waiting.photoPath!).readAsBytes(), newer);
+      expect(server.calls, isEmpty);
+
+      await runner.flush();
+
+      expect(uploads.uploads.map((u) => u.bytes), [photo, newer]);
+      final row = server.row('meal_entries', 'm1')!;
+      expect(row['image_url'], 'u1/2.jpg');
+      expect(row['title'], 'Reis mit Ei');
+      expect(await outbox.items(), isEmpty);
+      expect(photoFiles(), isEmpty);
+    });
+
+    test(
+      'a delete while the photo uploads goes through on the next pass',
+      () async {
+        await queueMealWithPhoto();
+        final w = liveWriter();
+        queued = {'m1'};
+        uploads.hold = Completer<void>();
+
+        final run = runner.flush();
+        await uploads.held.future;
+        await w.delete(DiaryEntryType.meal, 'm1');
+        final h = uploads.hold!;
+        uploads.hold = null;
+        h.complete();
+        await run;
+        await runner.flush();
+
+        expect(server.calls, ['delete meal_entries m1']);
+        expect(server.rowCount('meal_entries'), 0);
+        expect(await outbox.items(), isEmpty);
+        expect(photoFiles(), isEmpty);
+      },
+    );
+
+    test('a delete before the photo is read: skipped, then sent', () async {
+      await queueMealWithPhoto();
+      final item = (await outbox.items()).single;
+      // The photo vanishes as the delete coalesces in (a delete on an
+      // insert on its way keeps a delete).
+      outbox.beginSend('m1');
+      await outbox.add(
+        OutboxItem(
+          id: 'm1',
+          type: DiaryEntryType.meal,
+          op: OutboxOp.delete,
+          row: const {},
+          queuedAt: DateTime.now().toUtc(),
+        ),
+      );
+      outbox.endSend('m1');
+      expect(File(item.photoPath!).existsSync(), isFalse);
+
+      await runner.flush();
+
+      expect(server.calls, ['delete meal_entries m1']);
       expect(await outbox.items(), isEmpty);
     });
   });
@@ -331,7 +442,7 @@ void main() {
       server.hold = Completer<void>();
 
       final first = runner.flush();
-      await pumpEventQueue();
+      await server.held.future;
       server.offline = true;
       final h = server.hold!;
       server.hold = null;
@@ -354,7 +465,7 @@ void main() {
       server.hold = Completer<void>();
 
       final run = runner.flush();
-      await pumpEventQueue();
+      await server.held.future;
       final h = server.hold!;
       server.hold = null;
       await w.update(DiaryEntryType.toilet, 't1', {'stool_type': 7});
@@ -374,7 +485,7 @@ void main() {
       server.hold = Completer<void>();
 
       final run = runner.flush();
-      await pumpEventQueue();
+      await server.held.future;
       final h = server.hold!;
       server.hold = null;
       await w.delete(DiaryEntryType.toilet, 't1');
@@ -388,6 +499,38 @@ void main() {
   });
 
   group('providers', () {
+    test(
+      'items queued in an earlier session count from the first write',
+      () async {
+        server.offline = true;
+        await writer.upsert(DiaryEntryType.toilet, toilet('t1'));
+        server.offline = false;
+        server.calls.clear();
+
+        final c = createContainer(
+          overrides: [
+            outboxRootProvider.overrideWith((ref) async => root),
+            entryRepositoryProvider.overrideWithValue(server),
+            SwitchableUserId('u1').override,
+          ],
+        );
+        server.hold = Completer<void>();
+        final result = await c
+            .read(entriesProvider.notifier)
+            .updateToiletById('t1', stoolType: 2);
+
+        expect(result, WriteResult.queued);
+        expect(server.calls, isEmpty);
+        final item = (await outbox.items()).single;
+        expect(item.op, OutboxOp.upsert);
+        expect(item.row['stool_type'], 2);
+        server.hold!.complete();
+        server.hold = null;
+        await c.read(outboxRunnerProvider).flush();
+        expect(server.row('toilet_entries', 't1')!['stool_type'], 2);
+      },
+    );
+
     test('an offline save is pending until a flush sends it', () async {
       final users = SwitchableUserId('u1');
       final c = createContainer(
@@ -419,7 +562,6 @@ void main() {
       final edit = c
           .read(entriesProvider.notifier)
           .updateToiletById('t1', stoolType: 6);
-      await pumpEventQueue();
       expect(await edit, WriteResult.queued);
       server.hold!.complete();
       server.hold = null;

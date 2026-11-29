@@ -25,6 +25,7 @@ class _DayEntryRepository extends FakeEntryRepository {
     String table,
     Map<String, dynamic> data, {
     required String userId,
+    bool overwrite = false,
   }) async {
     await super.insertEntry(table, data, userId: userId);
     if (table == entryTableFor['toilet']) {

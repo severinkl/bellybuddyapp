@@ -33,7 +33,7 @@ void main() {
       upload: uploads.call,
       userId: 'u1',
       outbox: () async => outbox,
-      isQueued: (id) => false,
+      isQueued: (id) async => false,
       onQueued: () async => queuedSignals++,
       requestFlush: () => flushRequests++,
     );
@@ -134,7 +134,7 @@ void main() {
         upload: uploads.call,
         userId: 'u1',
         outbox: () async => outbox,
-        isQueued: (id) => id == 't1',
+        isQueued: (id) async => id == 't1',
         onQueued: () async => queuedSignals++,
         requestFlush: () => flushRequests++,
       );
@@ -215,7 +215,7 @@ void main() {
       upload: uploads.call,
       userId: null,
       outbox: () async => null,
-      isQueued: (_) => false,
+      isQueued: (_) async => false,
       onQueued: () async {},
       requestFlush: () {},
     );

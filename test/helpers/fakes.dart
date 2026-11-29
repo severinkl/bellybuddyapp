@@ -495,6 +495,7 @@ class FakeEntryRepository implements EntryRepository {
     String table,
     Map<String, dynamic> data, {
     required String userId,
+    bool overwrite = false,
   }) async {
     if (insertFailures > 0) {
       insertFailures--;

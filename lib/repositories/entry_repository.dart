@@ -81,13 +81,14 @@ class EntryRepository {
     since: ProgressRules.windowStart(startOfDay(now.toLocal())),
   );
 
-  /// Inserts [data] under its client `id`, idempotently (see
-  /// [EntryCrudService.insert]).
+  /// Inserts [data] under its client `id`, idempotently; with [overwrite]
+  /// a row with that id takes [data] (see [EntryCrudService.insert]).
   Future<void> insertEntry(
     String table,
     Map<String, dynamic> data, {
     required String userId,
-  }) => _crudService.insert(table, data, userId: userId);
+    bool overwrite = false,
+  }) => _crudService.insert(table, data, userId: userId, overwrite: overwrite);
 
   Future<void> updateEntry(
     String table,

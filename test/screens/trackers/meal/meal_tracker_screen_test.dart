@@ -125,6 +125,7 @@ class _HangingEntryRepository extends FakeEntryRepository {
     String table,
     Map<String, dynamic> data, {
     required String userId,
+    bool overwrite = false,
   }) async {
     await answer.future;
     return super.insertEntry(table, data, userId: userId);

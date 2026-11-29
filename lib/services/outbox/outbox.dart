@@ -42,11 +42,13 @@ class Outbox {
     final index = list.indexWhere((e) => e.id == item.id);
     String? photoToDelete;
 
+    // A new name for every photo: one replaced while the runner uploads
+    // the old one is told apart from it ([setImageUrl]).
+    final newPhotoPath = photo != null ? _photoFile(item.id) : null;
     if (photo != null) {
       await _dir.create(recursive: true);
-      await File(_photoFile(item.id)).writeAsBytes(photo, flush: true);
+      await File(newPhotoPath!).writeAsBytes(photo, flush: true);
     }
-    final newPhotoPath = photo != null ? _photoFile(item.id) : null;
 
     if (index < 0) {
       list.add(item.copyWith(photoPath: newPhotoPath ?? item.photoPath));
@@ -72,6 +74,7 @@ class Outbox {
         // A write after a queued delete is not expected; the newest wins.
         list[index] = item.copyWith(photoPath: newPhotoPath ?? item.photoPath);
       } else {
+        if (newPhotoPath != null) photoToDelete = old.photoPath;
         final upsert = old.op == OutboxOp.upsert || item.op == OutboxOp.upsert;
         list[index] = old.copyWith(
           type: item.type,
@@ -103,13 +106,27 @@ class Outbox {
 
   void endSend(String id) => _sending.remove(id);
 
-  /// Puts the uploaded photo's [url] into the item's row as `image_url` and
-  /// drops the photo file, so a later failure does not upload it again.
-  /// Returns the updated item, or null when it is gone.
-  Future<OutboxItem?> setImageUrl(String id, String url) => _locked(() async {
+  /// The item queued for [id] now, if any.
+  Future<OutboxItem?> item(String id) => _locked(() async {
+    for (final e in await _read()) {
+      if (e.id == id) return e;
+    }
+    return null;
+  });
+
+  /// Puts the [url] of the photo uploaded from [uploadedPath] into the
+  /// item's row as `image_url` and drops the photo file, so a later failure
+  /// does not upload it again. Returns the updated item, or null when the
+  /// item is gone or no longer has that photo (a newer one came, or it was
+  /// deleted): then it is left alone for the next pass.
+  Future<OutboxItem?> setImageUrl(
+    String id,
+    String url, {
+    required String uploadedPath,
+  }) => _locked(() async {
     final list = await _read();
     final index = list.indexWhere((e) => e.id == id);
-    if (index < 0) return null;
+    if (index < 0 || list[index].photoPath != uploadedPath) return null;
     final old = list[index];
     final updated = OutboxItem(
       id: old.id,
@@ -198,7 +215,8 @@ class Outbox {
     if (await _dir.exists()) await _dir.delete(recursive: true);
   });
 
-  String _photoFile(String id) => '${_dir.path}/$id.photo';
+  String _photoFile(String id) =>
+      '${_dir.path}/$id-${DateTime.now().microsecondsSinceEpoch}.photo';
 
   Future<void> _deletePhoto(String? path) async {
     if (path == null) return;

@@ -71,6 +71,26 @@ void main() {
       },
     );
 
+    test('with overwrite, a row with the id takes the fields', () async {
+      final queryBuilder = stubUpsert('meal_entries');
+
+      final data = <String, dynamic>{'id': 'client-id', 'title': 'Test'};
+      await service.insert(
+        'meal_entries',
+        data,
+        userId: testUserId,
+        overwrite: true,
+      );
+
+      verify(
+        () => queryBuilder.upsert(
+          data,
+          onConflict: 'id',
+          ignoreDuplicates: false,
+        ),
+      ).called(1);
+    });
+
     test('removes created_at before inserting', () async {
       stubUpsert('meal_entries');
 

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -12,6 +12,7 @@ import '../services/outbox/outbox.dart';
 import '../services/outbox/outbox_item.dart';
 import '../services/outbox/outbox_runner.dart';
 import '../utils/date_format_utils.dart';
+import '../utils/logger.dart';
 import '../utils/wall_clock.dart';
 import 'core_providers.dart';
 import 'diary_provider.dart';
@@ -20,40 +21,64 @@ import 'ingredient_suggestion_provider.dart';
 
 export '../services/outbox/entry_writer.dart' show WriteResult;
 
-/// Where the outboxes live: `<documents>/outbox`, one directory per user.
-/// Tests override it with a temporary directory.
-final outboxRootProvider = FutureProvider<Directory>((ref) async {
+/// Finds the outboxes' root: `<documents>/outbox`. Tests set it (see
+/// `test/flutter_test_config.dart`) to find none, as the documents
+/// directory never answers inside a widget test; a test of the outbox
+/// overrides [outboxRootProvider] with a temporary directory.
+@visibleForTesting
+Future<Directory?> Function() resolveOutboxRoot = () async {
   final docs = await getApplicationDocumentsDirectory();
   return Directory('${docs.path}/outbox');
-}, retry: (_, _) => null);
+};
 
-/// The signed-in user's outbox; null when signed out. One instance per
-/// user, so its writes stay in order.
+/// Where the outboxes live, one directory per user; null: none (tests).
+final outboxRootProvider = FutureProvider<Directory?>(
+  (ref) => resolveOutboxRoot(),
+  retry: (_, _) => null,
+);
+
+/// The signed-in user's outbox; null when signed out (or without a root).
+/// One instance per user, so its writes stay in order.
 final outboxProvider = FutureProvider<Outbox?>((ref) async {
   final userId = ref.watch(currentUserIdProvider);
   if (userId == null) return null;
   final root = await ref.watch(outboxRootProvider.future);
-  return Outbox(root, userId);
+  return root == null ? null : Outbox(root, userId);
 }, retry: (_, _) => null);
 
-/// The signed-in user's queued items, in queue order. Loaded by
-/// [PendingOutboxNotifier.refresh], which runs after every write that
-/// queued and after every flush (a flush at app start loads it); empty
-/// until then and after a sign-out.
+/// The signed-in user's queued items, in queue order. Read from the device
+/// once per user as it is created ([ready]), and again by [refresh] after
+/// every write that queued and every flush; empty when signed out.
 class PendingOutboxNotifier extends Notifier<List<OutboxItem>> {
+  static const _log = AppLogger('PendingOutbox');
+
+  Future<void> _ready = Future.value();
+
+  /// Completes once this user's queued items were read from the device;
+  /// a write awaits it before it decides whether the entry is queued.
+  Future<void> get ready => _ready;
+
   @override
   List<OutboxItem> build() {
     ref.watch(currentUserIdProvider);
+    _ready = refresh();
     return const [];
   }
 
   Future<void> refresh() async {
-    final outbox = await ref.read(outboxProvider.future);
-    final items = outbox == null ? const <OutboxItem>[] : await outbox.items();
-    if (!ref.mounted || outbox?.userId != ref.read(currentUserIdProvider)) {
-      return;
+    try {
+      final outbox = await ref.read(outboxProvider.future);
+      final items = outbox == null
+          ? const <OutboxItem>[]
+          : await outbox.items();
+      if (!ref.mounted || outbox?.userId != ref.read(currentUserIdProvider)) {
+        return;
+      }
+      state = items;
+    } catch (e) {
+      // No content in the log: only the kind of failure.
+      _log.warn('queued items unreadable (${e.runtimeType})');
     }
-    state = items;
   }
 }
 
@@ -76,6 +101,12 @@ Future<String> _uploadMealPhoto(
     .read(mealMediaRepositoryProvider)
     .uploadMealImage(userId: userId, fileBytes: bytes, extension: extension);
 
+const _log = AppLogger('Outbox');
+
+Future<void> _refreshPending(Ref ref) async {
+  if (ref.mounted) await ref.read(pendingOutboxProvider.notifier).refresh();
+}
+
 /// Every entry write goes through it (see [EntryWriter]).
 final entryWriterProvider = Provider<EntryWriter>(
   (ref) => EntryWriter(
@@ -83,9 +114,19 @@ final entryWriterProvider = Provider<EntryWriter>(
     upload: (userId, bytes, ext) => _uploadMealPhoto(ref, userId, bytes, ext),
     userId: ref.watch(currentUserIdProvider),
     outbox: () => ref.read(outboxProvider.future),
-    isQueued: (id) => ref.read(pendingEntryIdsProvider).contains(id),
-    onQueued: () => ref.read(pendingOutboxProvider.notifier).refresh(),
-    requestFlush: () => unawaited(ref.read(outboxRunnerProvider).flush()),
+    isQueued: (id) async {
+      await ref.read(pendingOutboxProvider.notifier).ready;
+      return ref.mounted && ref.read(pendingEntryIdsProvider).contains(id);
+    },
+    onQueued: () => _refreshPending(ref),
+    requestFlush: () => unawaited(
+      ref
+          .read(outboxRunnerProvider)
+          .flush()
+          .catchError(
+            (Object e) => _log.warn('flush failed (${e.runtimeType})'),
+          ),
+    ),
   ),
 );
 
@@ -97,8 +138,10 @@ final outboxRunnerProvider = Provider<OutboxRunner>(
     repo: ref.watch(entryRepositoryProvider),
     upload: (userId, bytes, ext) => _uploadMealPhoto(ref, userId, bytes, ext),
     outbox: () => ref.read(outboxProvider.future),
-    currentUserId: () => ref.read(currentUserIdProvider),
-    onChanged: () => ref.read(pendingOutboxProvider.notifier).refresh(),
+    // Gone (signed out, the app closed): another user's or none; the pass
+    // stops.
+    currentUserId: () => ref.mounted ? ref.read(currentUserIdProvider) : null,
+    onChanged: () => _refreshPending(ref),
     onSent: (sent) {
       if (!ref.mounted) return;
       ref.read(entriesProvider.notifier).announceReplayed();

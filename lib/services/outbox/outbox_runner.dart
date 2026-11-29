@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../../models/diary_entry.dart';
 import '../../repositories/entry_repository.dart';
@@ -12,7 +13,8 @@ import 'outbox_item.dart';
 ///
 /// Per item: its photo is uploaded first and the path kept in the item
 /// (the photo file dropped), then the row is inserted, changed or deleted,
-/// then the item is removed. A network failure ends the run there (the
+/// then the item is removed. A replayed insert overwrites a row with its
+/// id (an earlier try may have arrived before edits coalesced into it). A network failure ends the run there (the
 /// item stays, nothing counted); any other error counts an attempt on the
 /// item and the run goes on with the next. Items keep being retried; after
 /// [warnAfterAttempts] failed attempts that is logged once (type, kind of
@@ -63,9 +65,16 @@ class OutboxRunner {
   Future<void> _pass(Outbox outbox) async {
     final sent = <OutboxItem>[];
     try {
-      for (final item in await outbox.items()) {
+      for (final queued in await outbox.items()) {
         if (_currentUserId() != outbox.userId) break;
-        outbox.beginSend(item.id);
+        outbox.beginSend(queued.id);
+        // Read again once marked: a write coalesced since the list was read
+        // is in it, and every later one knows the item is on its way.
+        final item = await outbox.item(queued.id);
+        if (item == null) {
+          outbox.endSend(queued.id);
+          continue;
+        }
         try {
           final done = await _send(outbox, item);
           if (done != null) sent.add(done);
@@ -88,14 +97,26 @@ class OutboxRunner {
     }
   }
 
-  /// Sends [item]; returns it as sent, or null when it went meanwhile.
+  /// Sends [item]; returns it as sent, or null when its photo changed or
+  /// it went meanwhile (left for the pass the change asked for).
   Future<OutboxItem?> _send(Outbox outbox, OutboxItem item) async {
     var current = item;
     final photoPath = item.photoPath;
     if (photoPath != null) {
-      final bytes = await File(photoPath).readAsBytes();
+      final Uint8List bytes;
+      try {
+        bytes = await File(photoPath).readAsBytes();
+      } on FileSystemException {
+        // Replaced or deleted meanwhile; otherwise the photo is lost.
+        if ((await outbox.item(item.id))?.photoPath != photoPath) return null;
+        rethrow;
+      }
       final url = await _upload(outbox.userId, bytes, item.photoExt ?? 'jpg');
-      final updated = await outbox.setImageUrl(item.id, url);
+      final updated = await outbox.setImageUrl(
+        item.id,
+        url,
+        uploadedPath: photoPath,
+      );
       if (updated == null) return null;
       current = updated;
     }
@@ -106,6 +127,7 @@ class OutboxRunner {
       current.op,
       current.id,
       current.row,
+      replay: true,
     );
     await outbox.markSent(current);
     return current;

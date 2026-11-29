@@ -11,18 +11,21 @@ class EntryCrudService {
   EntryCrudService(this._client);
 
   /// Inserts the row under its client `id`; a row with that id already
-  /// there is left as it is (a replayed insert whose first try arrived).
+  /// there is left as it is (an insert tried again whose first try
+  /// arrived), or with [overwrite] gets the row's fields (the outbox's
+  /// replay, which may carry edits made since).
   Future<void> insert(
     String table,
     Map<String, dynamic> data, {
     required String userId,
+    bool overwrite = false,
   }) async {
     data['user_id'] = userId;
     data.remove('created_at');
     try {
       await _client
           .from(table)
-          .upsert(data, onConflict: 'id', ignoreDuplicates: true);
+          .upsert(data, onConflict: 'id', ignoreDuplicates: !overwrite);
     } catch (e, st) {
       _log.error('insert into $table failed', e, st);
       rethrow;
