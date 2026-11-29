@@ -145,13 +145,15 @@ const _log = AppLogger('DetailSheet');
 /// Deletes [entry] from its detail sheet (whose [context] it is) without
 /// asking: the sheet closes, the entry leaves Home and the diary at once
 /// ([EntriesNotifier.hideForDelete]) and „Eintrag gelöscht." offers
-/// „Rückgängig" for five seconds. Once the SnackBar has gone without it,
+/// „Rückgängig" for five seconds (with a screen reader until it is closed,
+/// [showUndoSnackOn]). Once the SnackBar has gone without it,
 /// the delete is made, once ([EntriesNotifier.commitDelete]; one that waits
 /// in the outbox says so, [showIfQueued]); a failure is shown and brings
 /// the entry back. Everything needed later is kept now: the sheet, and
 /// perhaps the diary, are gone by then.
 void deleteWithUndo(BuildContext context, DiaryEntry entry) {
   final messenger = BbSheetMessenger.pageOf(context);
+  final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
   final entries = ProviderScope.containerOf(
     context,
     listen: false,
@@ -161,6 +163,7 @@ void deleteWithUndo(BuildContext context, DiaryEntry entry) {
   showUndoSnackOn(
     messenger,
     message: 'Eintrag gelöscht.',
+    accessibleNavigation: accessibleNavigation,
     onUndo: () async => entries.restore(entry.id),
     onClosedWithoutUndo: () async {
       try {

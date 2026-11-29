@@ -19,13 +19,17 @@ void main() {
     return tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger));
   }
 
-  void show(ScaffoldMessengerState messenger, [String message = 'Weg.']) =>
-      showUndoSnackOn(
-        messenger,
-        message: message,
-        onUndo: () async => undos++,
-        onClosedWithoutUndo: () => closedWithoutUndo++,
-      );
+  void show(
+    ScaffoldMessengerState messenger, [
+    String message = 'Weg.',
+    bool accessibleNavigation = false,
+  ]) => showUndoSnackOn(
+    messenger,
+    message: message,
+    accessibleNavigation: accessibleNavigation,
+    onUndo: () async => undos++,
+    onClosedWithoutUndo: () => closedWithoutUndo++,
+  );
 
   testWidgets('goes after five seconds, although it has an action', (
     tester,
@@ -68,4 +72,68 @@ void main() {
     expect(find.text('Zweiter.'), findsOneWidget);
     expect(closedWithoutUndo, 1);
   });
+
+  testWidgets('with a screen reader it stays until „Rückgängig" is reached', (
+    tester,
+  ) async {
+    show(await pumpHost(tester), 'Weg.', true);
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('Weg.'), findsOneWidget);
+    expect(closedWithoutUndo, 0);
+
+    await tester.tap(find.text('Rückgängig'));
+    await tester.pumpAndSettle();
+    expect(undos, 1);
+    expect(closedWithoutUndo, 0);
+  });
+
+  testWidgets('with a screen reader, swiped away it is closed without undo', (
+    tester,
+  ) async {
+    show(await pumpHost(tester), 'Weg.', true);
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.text('Weg.'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(find.text('Weg.'), findsNothing);
+    expect(closedWithoutUndo, 1);
+    expect(undos, 0);
+  });
+
+  for (final (navigation, stays) in [(true, true), (false, false)]) {
+    testWidgets('showUndoSnack reads the screen reader from its context '
+        '(${navigation ? 'on: stays' : 'off: goes after 5 s'})', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(accessibleNavigation: navigation);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showUndoSnack(
+                  context,
+                  message: 'Eingetragen.',
+                  onUndo: () async => undos++,
+                ),
+                child: const Text('go'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Eingetragen.'), stays ? findsOneWidget : findsNothing);
+    });
+  }
 }

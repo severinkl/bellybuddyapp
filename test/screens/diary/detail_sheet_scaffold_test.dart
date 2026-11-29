@@ -142,6 +142,24 @@ void main() {
     verifyNever(() => repo.deleteByType(any(), any()));
   });
 
+  testWidgets('with a screen reader the SnackBar stays until closed, then '
+      'the delete is made', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await openSheet(tester);
+    await tapDelete(tester);
+
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('Eintrag gelöscht.'), findsOneWidget);
+    verifyNever(() => repo.deleteByType(any(), any()));
+
+    await tester.drag(find.text('Eintrag gelöscht.'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    verify(() => repo.deleteByType('toilet', 't1')).called(1);
+  });
+
   testWidgets('swiped away, the SnackBar makes the delete, once', (
     tester,
   ) async {
