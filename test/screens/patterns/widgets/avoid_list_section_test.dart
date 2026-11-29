@@ -200,10 +200,10 @@ void main() {
     GoRouter.of(tester.element(find.byType(AvoidListSection))).go('/other');
     await tester.pumpAndSettle();
     final retry = find.text(ErrorCopy.retryShort);
-    if (retry.evaluate().isNotEmpty) {
-      await tester.tap(retry);
-      await tester.pumpAndSettle();
-    }
+    expect(find.byType(AvoidListSection), findsNothing);
+    expect(retry, findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(avoided.removed, ['a']);
   });

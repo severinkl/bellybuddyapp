@@ -878,10 +878,9 @@ void main() {
       expect(avoidBtn, findsNothing);
     });
 
-    testWidgets('leaving the page while storing: no error', (tester) async {
-      final avoided = _FakeAvoided()
-        ..gate = Completer<void>()
-        ..ok = false;
+    testWidgets('„Nochmal" from the snack after leaving the page: no error, '
+        'no second avoid', (tester) async {
+      final avoided = _FakeAvoided()..ok = false;
       await _pump(
         tester,
         finished(TestOutcome.worse),
@@ -889,14 +888,19 @@ void main() {
         avoided: avoided,
       );
       await tester.tap(avoidBtn);
-      await tester.pump();
+      await tester.pumpAndSettle();
+      final retry = find.text(ErrorCopy.retryShort);
+      expect(retry, findsOneWidget);
       GoRouter.of(
         tester.element(find.byType(ToleranceTestScreen)),
       ).go(RoutePaths.patterns);
       await tester.pumpAndSettle();
-      avoided.gate!.complete();
+      expect(find.byType(ToleranceTestScreen), findsNothing);
+      expect(retry, findsOneWidget);
+      await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(avoided.calls, hasLength(1));
     });
 
     testWidgets('avoid buttons are 48 high', (tester) async {
