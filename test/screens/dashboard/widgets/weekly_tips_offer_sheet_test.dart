@@ -10,8 +10,9 @@ const _line =
     'Ich seh schon erste Muster! Magst du jeden Montag Tipps von mir? ✨';
 const _body =
     'In den Einstellungen kannst du sie einschalten. Dafür schicke ich deine '
-    'Einträge der letzten Wochen, die Muster daraus und deine Bewertungen '
-    'meiner Tipps an unseren KI-Dienst.';
+    'Einträge der letzten Wochen, die Muster daraus, deine Tests, die '
+    'Alternativen, die nicht zu dir passen, und deine Bewertungen meiner '
+    'Tipps an unseren KI-Dienst.';
 
 void main() {
   /// A page whose „open" button opens the sheet; each result goes to

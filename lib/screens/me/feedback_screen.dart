@@ -230,7 +230,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                       Expanded(
                         child: Text(
                           'Bitte schreib hier keine Gesundheitsdaten '
-                          'hinein, die du nicht teilen möchtest.',
+                          'hinein, etwa zu Beschwerden oder Medikamenten.',
                           style: TextStyle(
                             fontSize: AppTheme.fontSizeCaptionLG,
                             color: AppTheme.mutedForeground,

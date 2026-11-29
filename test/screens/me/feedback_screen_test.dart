@@ -191,8 +191,8 @@ void main() {
     expect(find.text('Keine Tagebuch- oder Gesundheitsdaten.'), findsOneWidget);
     expect(
       find.text(
-        'Bitte schreib hier keine Gesundheitsdaten hinein, die du nicht '
-        'teilen möchtest.',
+        'Bitte schreib hier keine Gesundheitsdaten hinein, etwa zu '
+        'Beschwerden oder Medikamenten.',
       ),
       findsOneWidget,
     );
