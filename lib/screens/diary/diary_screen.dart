@@ -22,6 +22,7 @@ class DiaryScreen extends ConsumerStatefulWidget {
   static const previousDayKey = Key('diary_previous_day');
   static const nextDayKey = Key('diary_next_day');
   static const totalsKey = Key('diary_day_totals');
+  static const loadFailedKey = Key('diary_load_failed');
 
   @override
   ConsumerState<DiaryScreen> createState() => _DiaryScreenState();
@@ -223,15 +224,21 @@ class _DiaryBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final entriesAsync = ref.watch(diaryEntriesProvider(date));
     final pending = ref.watch(pendingEntryIdsProvider);
+    // Only the entries waiting on the phone show: the day did not load.
+    final loadFailed = ref
+        .watch(diaryEntriesProvider(date).notifier)
+        .loadFailed;
+    final loadFailedMessage = ErrorCopy.loadFailed(
+      'Deine Einträge',
+      plural: true,
+    );
 
     return RefreshIndicator(
       color: AppTheme.primary,
       onRefresh: () async => ref.invalidate(diaryEntriesProvider(date)),
       child: entriesAsync.when(
         loading: () => const BbLoadingState(message: 'Einträge laden...'),
-        error: (e, _) => BbErrorState(
-          message: ErrorCopy.loadFailed('Deine Einträge', plural: true),
-        ),
+        error: (e, _) => BbErrorState(message: loadFailedMessage),
         data: (entries) {
           if (entries.isEmpty) {
             return Center(
@@ -267,14 +274,37 @@ class _DiaryBody extends ConsumerWidget {
               ),
             );
           }
-          // The totals head the list, when there is something to count.
+          // The totals head the list, when there is something to count;
+          // above them the note that the day did not load.
           final totals = DiaryHelpers.dayTotals(entries);
-          final head = totals == null ? 0 : 1;
+          final note = loadFailed ? 1 : 0;
+          final head = note + (totals == null ? 0 : 1);
           return ListView.builder(
             padding: AppConstants.paddingMd,
             itemCount: entries.length + head,
             itemBuilder: (context, index) {
-              if (totals != null && index == 0) {
+              if (loadFailed && index == 0) {
+                return Row(
+                  key: DiaryScreen.loadFailedKey,
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          loadFailedMessage,
+                          style: AppTheme.captionMutedStyle,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          ref.invalidate(diaryEntriesProvider(date)),
+                      child: const Text(ErrorCopy.retry),
+                    ),
+                  ],
+                );
+              }
+              if (totals != null && index == note) {
                 return Padding(
                   padding: const EdgeInsets.only(
                     bottom: AppConstants.spacingSm,

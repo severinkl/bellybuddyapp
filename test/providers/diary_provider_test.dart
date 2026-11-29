@@ -252,6 +252,20 @@ void main() {
       final entries = await c.read(diaryEntriesProvider(date).future);
 
       expect(entries.map((e) => e.id), ['t-new']);
+      // The diary says the day itself did not load.
+      expect(c.read(diaryEntriesProvider(date).notifier).loadFailed, isTrue);
+
+      // Once nothing waits any more, the failure shows.
+      push(c, const []);
+      expect(c.read(diaryEntriesProvider(date)).error, isA<SocketException>());
+    });
+
+    test('a day that loaded is not marked failed', () async {
+      final c = makePendingContainer(const []);
+      c.listen(diaryEntriesProvider(date), (_, _) {});
+      await c.read(diaryEntriesProvider(date).future);
+
+      expect(c.read(diaryEntriesProvider(date).notifier).loadFailed, isFalse);
     });
 
     test('the fetch fails with nothing queued: an error', () async {

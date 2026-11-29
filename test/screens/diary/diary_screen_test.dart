@@ -10,6 +10,7 @@ import 'package:belly_buddy/providers/diary_provider.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/services/outbox/outbox_item.dart';
 import 'package:belly_buddy/screens/diary/diary_screen.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
@@ -126,6 +127,23 @@ void main() {
 
       expect(find.text('Klo'), findsOneWidget);
       expect(find.text(DiaryEntryCard.pendingLabel), findsOneWidget);
+      // Above it, the note that the day did not load, with a retry.
+      expect(find.byKey(DiaryScreen.loadFailedKey), findsOneWidget);
+      expect(
+        find.text(ErrorCopy.loadFailed('Deine Einträge', plural: true)),
+        findsOneWidget,
+      );
+      expect(find.text(ErrorCopy.retry), findsOneWidget);
+    });
+
+    testWidgets('a day that loaded shows no load-failed note', (tester) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(DiaryScreen.loadFailedKey), findsNothing);
     });
 
     testWidgets('shows empty state message when no entries', (tester) async {
