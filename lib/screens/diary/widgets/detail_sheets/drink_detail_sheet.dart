@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../widgets/common/bb_sheet_messenger.dart';
 import '../../../../providers/diary_provider.dart';
 import '../../../../providers/entries_provider.dart';
+import '../../../../services/outbox/entry_writer.dart' show WriteResult;
 import '../../../../utils/drink_helpers.dart';
 import '../../../../utils/save_helper.dart';
 import 'detail_sheet_scaffold.dart';
@@ -58,17 +60,21 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
     final drink = widget.data.drink;
     setState(() => _saving = true);
     final movedTo = _trackedAt == drink.trackedAt ? null : _trackedAt;
+    final messenger = BbSheetMessenger.pageOf(context);
+    WriteResult? result;
     final ok = await saveWithFeedback(context, () async {
-      await widget.parentRef
+      result = await widget.parentRef
           .read(entriesProvider.notifier)
           .updateDrinkById(
             widget.entry.id,
             amountMl: _amountMl!,
             notes: drink.notes,
             trackedAt: movedTo,
+            current: drink,
           );
       refreshDiaryDays(widget.parentRef, movedTo: movedTo);
     });
+    if (ok) showIfQueued(messenger, result!);
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);
@@ -94,10 +100,11 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
       onSavePressed: _amountMl == null ? null : _save,
       onTrackedAtChanged: (dt) => setState(() => _trackedAt = dt),
       onDelete: () async {
-        await widget.parentRef
+        final result = await widget.parentRef
             .read(entriesProvider.notifier)
             .deleteByType(widget.entry.type.name, widget.entry.id);
         refreshDiaryDays(widget.parentRef);
+        return result;
       },
       content: DrinkDetail(
         drink: widget.data.drink,

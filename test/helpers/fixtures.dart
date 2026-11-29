@@ -63,6 +63,7 @@ UserProfile testUserProfile({
   bool dailyReviewReminder = false,
   DateTime? registeredAt,
   bool registered = true,
+  bool paywallPreview = false,
 }) => UserProfile(
   userId: userId ?? testUserId,
   birthYear: birthYear ?? 1990,
@@ -91,6 +92,7 @@ UserProfile testUserProfile({
   dailyReviewTime: dailyReviewTime,
   dailyReviewReminder: dailyReviewReminder,
   registeredAt: registeredAt ?? (registered ? testRegisteredAt : null),
+  paywallPreview: paywallPreview,
 );
 
 MealEntry testMealEntry({

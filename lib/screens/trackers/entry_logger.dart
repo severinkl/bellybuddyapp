@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' show VoidCallback;
 import '../../providers/buddy_events_provider.dart';
 import '../../providers/buddy_provider.dart';
 import '../../providers/log_moment.dart';
+import '../../providers/outbox_provider.dart' show WriteResult;
 import '../../services/buddy/buddy_mood_logic.dart';
 import '../../services/buddy/log_moment.dart';
 import '../../utils/date_format_utils.dart';
@@ -19,6 +20,14 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// Home showed the needs then ([captureLogMoment]).
   LogMoment? logMoment;
 
+  /// Whether the latest new entry waits in the outbox instead of being on
+  /// the server; its success page then says so ([savedOnPhoneNote]).
+  bool queued = false;
+
+  /// The success sub-line to show: null (the page's own) unless the entry
+  /// waits on the phone.
+  String? get savedOnPhoneNote => queued ? ErrorCopy.savedOnPhone : null;
+
   /// Logs a new entry of [kind] at [trackedAt] (a Bauchgefühl felt
   /// [gutFeeling]): captures its [logMoment], runs [save] (a failure shows
   /// the error SnackBar, see [saveWithFeedback]) and, once the entry is
@@ -33,7 +42,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     required DateTime trackedAt,
     LogSentiment sentiment = LogSentiment.good,
     GutFeelingRatingLevel? gutFeeling,
-    required Future<void> Function() save,
+    required Future<WriteResult?> Function() save,
     bool Function()? stored,
     VoidCallback? onRetry,
   }) async {
@@ -49,7 +58,11 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       sentiment: sentiment,
       gutFeeling: gutFeeling,
     );
-    final saved = await saveWithFeedback(context, save, onRetry: onRetry);
+    WriteResult? result;
+    final saved = await saveWithFeedback(context, () async {
+      result = await save();
+    }, onRetry: onRetry);
+    if (saved && mounted) setState(() => queued = result == WriteResult.queued);
     if (!saved || !mounted || !(stored?.call() ?? true)) return false;
     ref
         .read(buddyEventsProvider.notifier)

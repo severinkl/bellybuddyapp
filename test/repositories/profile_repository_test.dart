@@ -373,6 +373,37 @@ void main() {
     });
   });
 
+  group('Paywall-Vorschau (paywall_preview)', () {
+    test('create and update never send paywall_preview', () async {
+      final profile = testUserProfile(paywallPreview: true);
+      when(() => authService.detectAuthMethod()).thenReturn('email');
+      when(() => profileService.upsert(any())).thenAnswer((_) async {});
+      when(() => profileService.update(any(), any())).thenAnswer((_) async {});
+
+      await repo.createProfile('user-123', profile);
+      await repo.updateProfile('user-123', profile);
+
+      final upserted =
+          verify(() => profileService.upsert(captureAny())).captured.single
+              as Map<String, dynamic>;
+      final updated =
+          verify(
+                () => profileService.update('user-123', captureAny()),
+              ).captured.single
+              as Map<String, dynamic>;
+      expect(upserted.containsKey('paywall_preview'), isFalse);
+      expect(updated.containsKey('paywall_preview'), isFalse);
+    });
+
+    test('fromJson reads it; a missing key means off', () {
+      expect(
+        UserProfile.fromJson({'paywall_preview': true}).paywallPreview,
+        isTrue,
+      );
+      expect(UserProfile.fromJson({}).paywallPreview, isFalse);
+    });
+  });
+
   group('weekly tips opt-in', () {
     test('create and update never send weekly_tips_enabled', () async {
       final profile = testUserProfile(weeklyTipsEnabled: true);

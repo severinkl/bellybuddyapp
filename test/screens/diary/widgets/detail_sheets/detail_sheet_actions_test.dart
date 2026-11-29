@@ -1,15 +1,20 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/screens/diary/widgets/diary_detail_sheets.dart';
+import 'package:belly_buddy/services/outbox/entry_writer.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/utils/diary_helpers.dart';
 import 'package:belly_buddy/widgets/common/bb_button.dart';
 import 'package:belly_buddy/widgets/common/date_time_chips.dart';
@@ -22,6 +27,33 @@ import '../../../../helpers/riverpod_helpers.dart';
 DiaryEntry _entryOf(DiaryEntryType type) => DiaryHelpers.buildEntries(
   testEntryQueryResult(gutFeelings: [testGutFeelingEntry(cramps: 1)]),
 ).firstWhere((e) => e.type == type);
+
+/// Puts every edit and delete into the outbox, as offline.
+class _OfflineWriter implements EntryWriter {
+  /// The display snapshot of the last edit.
+  Map<String, dynamic>? display;
+
+  @override
+  Future<WriteResult> update(
+    DiaryEntryType type,
+    String id,
+    Map<String, dynamic> row, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+    Map<String, dynamic> display = const {},
+  }) async {
+    this.display = display;
+    return WriteResult.queued;
+  }
+
+  @override
+  Future<WriteResult> delete(DiaryEntryType type, String id) async =>
+      WriteResult.queued;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   late MockEntryRepository repo;
@@ -36,7 +68,11 @@ void main() {
     when(() => repo.updateEntry(any(), any(), any())).thenAnswer((_) async {});
   });
 
-  Future<void> openSheet(WidgetTester tester, DiaryEntry entry) async {
+  Future<void> openSheet(
+    WidgetTester tester,
+    DiaryEntry entry, {
+    List<Override> overrides = const [],
+  }) async {
     await tester.pumpWithProviders(
       Scaffold(
         body: Consumer(
@@ -49,6 +85,7 @@ void main() {
       overrides: [
         entryRepositoryProvider.overrideWithValue(repo),
         currentUserIdProvider.overrideWithValue(testUserId),
+        ...overrides,
       ],
     );
     await tester.tap(find.text('öffnen'));
@@ -136,6 +173,66 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Eintrag löschen'), findsOneWidget);
+    });
+  });
+
+  group('offline', () {
+    final offline = [entryWriterProvider.overrideWithValue(_OfflineWriter())];
+
+    testWidgets('a queued delete closes the sheet and says it waits', (
+      tester,
+    ) async {
+      await openSheet(
+        tester,
+        _entryOf(DiaryEntryType.toilet),
+        overrides: offline,
+      );
+
+      await tapDelete(tester);
+      await tester.tap(find.text('Löschen'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Eintrag löschen'), findsNothing);
+      // A plain note, not the offline error: it may be online and only
+      // follow a write still queued.
+      expect(find.text(ErrorCopy.savedOnPhone), findsOneWidget);
+      expect(find.text(ErrorCopy.offline), findsNothing);
+    });
+
+    testWidgets('a queued edit closes the sheet and says it waits', (
+      tester,
+    ) async {
+      final writer = _OfflineWriter();
+      final entry = _entryOf(DiaryEntryType.toilet);
+      await openSheet(
+        tester,
+        entry,
+        overrides: [entryWriterProvider.overrideWithValue(writer)],
+      );
+      await tester.tap(find.byIcon(Icons.edit));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Speichern'));
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Speichern'), findsNothing);
+      expect(find.text(ErrorCopy.savedOnPhone), findsOneWidget);
+      expect(find.text(ErrorCopy.offline), findsNothing);
+      // The whole entry goes along to show it (a move to another day).
+      expect(writer.display?['id'], entry.id);
+      expect(writer.display?['tracked_at'], isA<String>());
+    });
+
+    testWidgets('a delete that was sent shows nothing', (tester) async {
+      await openSheet(tester, _entryOf(DiaryEntryType.toilet));
+
+      await tapDelete(tester);
+      await tester.tap(find.text('Löschen'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(ErrorCopy.offline), findsNothing);
+      expect(find.text(ErrorCopy.savedOnPhone), findsNothing);
     });
   });
 

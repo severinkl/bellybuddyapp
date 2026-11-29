@@ -1,11 +1,16 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/diary_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
 import 'package:belly_buddy/screens/diary/diary_screen.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
@@ -16,6 +21,7 @@ import 'package:belly_buddy/screens/diary/widgets/diary_entry_card.dart';
 import '../../helpers/app_lifecycle.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
+import '../../helpers/outbox_fakes.dart';
 import '../../helpers/riverpod_helpers.dart';
 
 List<Override> _overrides() => [
@@ -57,6 +63,87 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Testmahlzeit'), findsOneWidget);
+    });
+
+    testWidgets('an entry waiting in the outbox shows, marked', (tester) async {
+      final now = DateTime.now();
+      final toilet = testToiletEntry(
+        id: 't-pending',
+        trackedAt: DateTime(now.year, now.month, now.day, 0, 30),
+      );
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: [
+          ..._emptyOverrides(),
+          pendingOutboxProvider.overrideWith(
+            () => FakePendingOutbox([
+              OutboxItem(
+                id: toilet.id,
+                type: DiaryEntryType.toilet,
+                op: OutboxOp.upsert,
+                row: toilet.toJson(),
+                queuedAt: now.toUtc(),
+              ),
+            ]),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Klo'), findsOneWidget);
+      expect(find.text(DiaryEntryCard.pendingLabel), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
+    });
+
+    testWidgets('offline, the day fails to load: the entry waiting in the '
+        'outbox still shows', (tester) async {
+      final now = DateTime.now();
+      final toilet = testToiletEntry(
+        id: 't-pending',
+        trackedAt: DateTime(now.year, now.month, now.day, 0, 30),
+      );
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(
+            FakeEntryRepository()
+              ..fetchForDateError = const SocketException('Failed host lookup'),
+          ),
+          currentUserIdProvider.overrideWithValue('test-user'),
+          pendingOutboxProvider.overrideWith(
+            () => FakePendingOutbox([
+              OutboxItem(
+                id: toilet.id,
+                type: DiaryEntryType.toilet,
+                op: OutboxOp.upsert,
+                row: toilet.toJson(),
+                queuedAt: now.toUtc(),
+              ),
+            ]),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Klo'), findsOneWidget);
+      expect(find.text(DiaryEntryCard.pendingLabel), findsOneWidget);
+      // Above it, the note that the day did not load, with a retry.
+      expect(find.byKey(DiaryScreen.loadFailedKey), findsOneWidget);
+      expect(
+        find.text(ErrorCopy.loadFailed('Deine Einträge', plural: true)),
+        findsOneWidget,
+      );
+      expect(find.text(ErrorCopy.retry), findsOneWidget);
+    });
+
+    testWidgets('a day that loaded shows no load-failed note', (tester) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(DiaryScreen.loadFailedKey), findsNothing);
     });
 
     testWidgets('shows empty state message when no entries', (tester) async {

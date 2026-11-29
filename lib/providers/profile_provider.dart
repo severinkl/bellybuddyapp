@@ -128,6 +128,8 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
           registeredAt: profile.registeredAt ?? markers?.registeredAt,
           notificationOptInAt:
               profile.notificationOptInAt ?? markers?.notificationOptInAt,
+          // Server-only: the loaded value wins over an older copy's.
+          paywallPreview: markers?.paywallPreview ?? profile.paywallPreview,
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,14 +7,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/care_log_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
+import 'package:belly_buddy/providers/diary_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
+import 'package:belly_buddy/utils/date_format_utils.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/mocks.dart';
+import '../helpers/outbox_fakes.dart';
 import '../helpers/riverpod_helpers.dart';
 
 void main() {
@@ -283,7 +290,7 @@ void main() {
       when(
         () => mockRepo.updateEntry(any(), any(), any()),
       ).thenAnswer((_) async {});
-      when(() => mockRepo.deleteEntry(any(), any())).thenAnswer((_) async {});
+      when(() => mockRepo.deleteByType(any(), any())).thenAnswer((_) async {});
     });
 
     /// A container with [day] loaded once.
@@ -470,13 +477,13 @@ void main() {
   });
 
   group('EntriesNotifier.deleteMeal', () {
-    test('delegates to repo.deleteEntry', () async {
-      when(() => mockRepo.deleteEntry(any(), any())).thenAnswer((_) async {});
+    test('delegates to repo.deleteByType', () async {
+      when(() => mockRepo.deleteByType(any(), any())).thenAnswer((_) async {});
 
       final container = makeContainer();
       await container.read(entriesProvider.notifier).deleteMeal('meal-1');
 
-      verify(() => mockRepo.deleteEntry(any(), 'meal-1')).called(1);
+      verify(() => mockRepo.deleteByType('meal', 'meal-1')).called(1);
     });
   });
 
@@ -528,6 +535,30 @@ void main() {
       verify(
         () => mockRepo.insertEntry(any(), any(), userId: testUserId),
       ).called(1);
+    });
+
+    test('sends the client id, so a replay is one row', () async {
+      when(
+        () => mockRepo.insertEntry(any(), any(), userId: any(named: 'userId')),
+      ).thenAnswer((_) async {});
+      final entry = testDrinkEntry();
+
+      final container = makeContainer();
+      final result = await container
+          .read(entriesProvider.notifier)
+          .addDrinkEntry(entry);
+
+      expect(result, WriteResult.sent);
+      final row =
+          verify(
+                () => mockRepo.insertEntry(
+                  'drink_entries',
+                  captureAny(),
+                  userId: testUserId,
+                ),
+              ).captured.single
+              as Map;
+      expect(row['id'], entry.id);
     });
   });
 
@@ -715,7 +746,6 @@ void main() {
       when(
         () => mockRepo.updateEntry(any(), any(), any()),
       ).thenAnswer((_) async {});
-      when(() => mockRepo.deleteEntry(any(), any())).thenAnswer((_) async {});
       when(() => mockRepo.deleteByType(any(), any())).thenAnswer((_) async {});
     });
 
@@ -846,6 +876,314 @@ void main() {
       expect(state.drinks, isEmpty);
       expect(state.isLoading, isFalse);
       expect(state.error, isNull);
+    });
+  });
+
+  group('EntriesNotifier shows the entries waiting in the outbox', () {
+    final day = DateTime(2026, 3, 25);
+    final queuedAt = DateTime.utc(2026, 3, 25, 12);
+
+    OutboxItem queuedMeal(String id, DateTime at) => OutboxItem(
+      id: id,
+      type: DiaryEntryType.meal,
+      op: OutboxOp.upsert,
+      row: testMealEntry(id: id, trackedAt: at).toJson(),
+      queuedAt: queuedAt,
+    );
+
+    void push(ProviderContainer c, List<OutboxItem> items) =>
+        (c.read(pendingOutboxProvider.notifier) as FakePendingOutbox).push(
+          items,
+        );
+
+    ProviderContainer makePendingContainer(List<OutboxItem> initial) {
+      // careLogProvider's minute needs the binding.
+      TestWidgetsFlutterBinding.ensureInitialized();
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer((_) async => testEntryQueryResult(meals: []));
+      return createContainer(
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(mockRepo),
+          currentUserIdProvider.overrideWithValue(testUserId),
+          pendingOutboxProvider.overrideWith(() => FakePendingOutbox(initial)),
+        ],
+      );
+    }
+
+    test(
+      'a pending meal of the day is in the state; the meters count it',
+      () async {
+        final c = makePendingContainer([
+          queuedMeal('m-pending', DateTime(2026, 3, 25, 9, 15)),
+          queuedMeal('m-other-day', DateTime(2026, 3, 24, 20)),
+        ]);
+        c.listen(careLogProvider, (_, _) {});
+
+        await c.read(entriesProvider.notifier).loadEntries(day);
+
+        expect(c.read(entriesProvider).meals.map((m) => m.id), ['m-pending']);
+        expect(
+          c.read(careLogProvider).lastMealAt,
+          DateTime(2026, 3, 25, 9, 15),
+        );
+      },
+    );
+
+    test('a change of the outbox re-merges without fetching again', () async {
+      final c = makePendingContainer(const []);
+      await c.read(entriesProvider.notifier).loadEntries(day);
+      expect(c.read(entriesProvider).meals, isEmpty);
+
+      push(c, [queuedMeal('m1', DateTime(2026, 3, 25, 8))]);
+      expect(c.read(entriesProvider).meals.single.id, 'm1');
+
+      push(c, const []);
+      expect(c.read(entriesProvider).meals, isEmpty);
+      verify(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).called(1);
+    });
+
+    test('a sent entry stays in view until the refetch', () async {
+      final c = makePendingContainer(const []);
+      await c.read(entriesProvider.notifier).loadEntries(day);
+      final meal = queuedMeal('m1', DateTime(2026, 3, 25, 8));
+      push(c, [meal]);
+
+      // The runner announces what it sent, then the queue shrinks; the
+      // server answers the same until the day is fetched again.
+      c.read(outboxSentProvider.notifier).announce([meal]);
+      push(c, const []);
+
+      expect(c.read(entriesProvider).meals.single.id, 'm1');
+    });
+
+    test('a sent edit keeps its values until the refetch', () async {
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer(
+        (_) async => testEntryQueryResult(
+          meals: [testMealEntry(id: 'm1', title: 'Alt')],
+        ),
+      );
+      final c = createContainer(
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(mockRepo),
+          currentUserIdProvider.overrideWithValue(testUserId),
+          pendingOutboxProvider.overrideWith(() => FakePendingOutbox()),
+        ],
+      );
+      await c.read(entriesProvider.notifier).loadEntries(day);
+      final edit = OutboxItem(
+        id: 'm1',
+        type: DiaryEntryType.meal,
+        op: OutboxOp.update,
+        row: const {'title': 'Neu'},
+        queuedAt: queuedAt,
+      );
+      push(c, [edit]);
+      expect(c.read(entriesProvider).meals.single.title, 'Neu');
+
+      c.read(outboxSentProvider.notifier).announce([edit]);
+      push(c, const []);
+
+      expect(c.read(entriesProvider).meals.single.title, 'Neu');
+    });
+
+    test('after a failed load a pending meal of the day is in the state; '
+        'the meters count it', () async {
+      final c = makePendingContainer([
+        queuedMeal('m-pending', DateTime(2026, 3, 25, 9, 15)),
+      ]);
+      c.listen(careLogProvider, (_, _) {});
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenThrow(const SocketException('Failed host lookup: core'));
+
+      await expectLater(
+        c.read(entriesProvider.notifier).loadEntries(day),
+        throwsA(isA<SocketException>()),
+      );
+
+      final state = c.read(entriesProvider);
+      expect(state.error, isA<SocketException>());
+      expect(state.meals.map((m) => m.id), ['m-pending']);
+      expect(c.read(careLogProvider).lastMealAt, DateTime(2026, 3, 25, 9, 15));
+
+      push(c, [
+        queuedMeal('m-pending', DateTime(2026, 3, 25, 9, 15)),
+        queuedMeal('m2', DateTime(2026, 3, 25, 10)),
+      ]);
+      expect(c.read(entriesProvider).meals, hasLength(2));
+    });
+
+    test('a failed reload of the same day keeps its entries', () async {
+      final c = makePendingContainer(const []);
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer(
+        (_) async => testEntryQueryResult(meals: [testMealEntry(id: 'm1')]),
+      );
+      await c.read(entriesProvider.notifier).loadEntries(day);
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenThrow(const SocketException('Failed host lookup: core'));
+
+      await expectLater(
+        c.read(entriesProvider.notifier).loadEntries(day),
+        throwsA(isA<SocketException>()),
+      );
+
+      expect(c.read(entriesProvider).meals.single.id, 'm1');
+    });
+
+    test('before the first load a pending entry shows nothing', () {
+      final c = makePendingContainer([
+        queuedMeal('m1', DateTime(2026, 3, 25, 8)),
+      ]);
+      c.read(entriesProvider);
+
+      push(c, [queuedMeal('m2', DateTime(2026, 3, 25, 9))]);
+
+      expect(c.read(entriesProvider).meals, isEmpty);
+    });
+  });
+
+  group('offline writes show with what the outbox keeps to show them', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('entries_display'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    /// Offline for writes; [days] answers the day fetches (others empty).
+    ProviderContainer offlineContainer(Map<DateTime, EntryQueryResult> days) {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer(
+        (inv) async =>
+            days[startOfDay(inv.namedArguments[#date] as DateTime)] ??
+            EntryQueryResult.empty,
+      );
+      const offline = SocketException('Failed host lookup: core');
+      when(
+        () => mockRepo.insertEntry(
+          any(),
+          any(),
+          userId: any(named: 'userId'),
+          overwrite: any(named: 'overwrite'),
+        ),
+      ).thenThrow(offline);
+      when(() => mockRepo.updateEntry(any(), any(), any())).thenThrow(offline);
+      return createContainer(
+        overrides: [
+          outboxRootProvider.overrideWith((ref) async => root),
+          entryRepositoryProvider.overrideWithValue(mockRepo),
+          currentUserIdProvider.overrideWithValue(testUserId),
+        ],
+      );
+    }
+
+    test('an entry moved Monday → Tuesday offline leaves Monday and shows '
+        'on Tuesday', () async {
+      final monday = DateTime(2026, 3, 23);
+      final tuesday = DateTime(2026, 3, 24);
+      final toilet = testToiletEntry(
+        id: 't1',
+        trackedAt: DateTime(2026, 3, 23, 8),
+        stoolType: 3,
+      );
+      final c = offlineContainer({
+        monday: testEntryQueryResult(
+          meals: [],
+          toiletEntries: [toilet],
+          gutFeelings: [],
+          drinks: [],
+        ),
+      });
+      final notifier = c.read(entriesProvider.notifier);
+      await notifier.loadEntries(monday);
+
+      final result = await notifier.updateToiletById(
+        't1',
+        stoolType: 6,
+        trackedAt: DateTime(2026, 3, 24, 9),
+        current: toilet,
+      );
+      expect(result, WriteResult.queued);
+      // What is sent holds only the changed fields.
+      expect(
+        (await c.read(
+          outboxProvider.future,
+        ))!.items().then((items) => items.single.row.keys.toSet()),
+        completion({'stool_type', 'tracked_at'}),
+      );
+
+      await notifier.loadEntries(monday);
+      expect(c.read(entriesProvider).toiletEntries, isEmpty);
+      expect(await c.read(diaryEntriesProvider(monday).future), isEmpty);
+
+      await notifier.loadEntries(tuesday);
+      final shown = c.read(entriesProvider).toiletEntries.single;
+      expect(shown.id, 't1');
+      expect(shown.stoolType, 6);
+      expect(shown.trackedAt, DateTime(2026, 3, 24, 9));
+      final diary = await c.read(diaryEntriesProvider(tuesday).future);
+      expect(diary.single.id, 't1');
+    });
+
+    test('a drink logged offline shows with its name', () async {
+      final day = DateTime(2026, 3, 25);
+      final c = offlineContainer({});
+      final notifier = c.read(entriesProvider.notifier);
+      await notifier.loadEntries(day);
+
+      await notifier.addDrinkEntry(
+        testDrinkEntry(
+          id: 'd1',
+          trackedAt: DateTime(2026, 3, 25, 10),
+          drinkName: 'Tee',
+        ),
+      );
+
+      expect(c.read(entriesProvider).drinks.single.drinkName, 'Tee');
+      final diary = await c.read(diaryEntriesProvider(day).future);
+      expect((diary.single.data as DrinkDiaryData).drink.drinkName, 'Tee');
+      // The name is only shown: the row sent has none.
+      final item = (await (await c.read(
+        outboxProvider.future,
+      ))!.items()).single;
+      expect(item.row.containsKey('drinks'), isFalse);
+      expect(item.display['drinks'], {'name': 'Tee'});
     });
   });
 }

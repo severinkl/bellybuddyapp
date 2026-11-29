@@ -24,6 +24,14 @@ class EntryQueryResult {
     required this.gutFeelings,
     required this.drinks,
   });
+
+  /// No entries.
+  static const empty = EntryQueryResult(
+    meals: [],
+    toiletEntries: [],
+    gutFeelings: [],
+    drinks: [],
+  );
 }
 
 /// When the user last logged a meal, a drink, a Bauchgefühl (and, when

@@ -4,8 +4,9 @@ import 'package:uuid/uuid.dart';
 import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
 import '../models/product.dart';
-import '../providers/core_providers.dart';
+import '../providers/outbox_provider.dart' show WriteResult;
 import '../repositories/meal_media_repository.dart';
+import '../services/outbox/entry_writer.dart' show isNetworkFailure;
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/meal_helpers.dart';
@@ -15,8 +16,9 @@ import 'ingredient_suggestion_provider.dart';
 import 'ingredient_autocomplete_provider.dart';
 
 /// What the last photo analysis came to: nothing yet (or something was added
-/// since), it failed, or it found no ingredients.
-enum AnalysisOutcome { none, failed, empty }
+/// since), it failed, it failed for want of a network ([isNetworkFailure]),
+/// or it found no ingredients.
+enum AnalysisOutcome { none, failed, offline, empty }
 
 class MealTrackerState {
   final MealEntry? seed; // null = create; non-null = edit
@@ -198,6 +200,29 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     );
   }
 
+  /// Restores a new meal kept as a draft (`MealDraftStore`). It is not
+  /// analysed again on its own: a photo without ingredients offers the
+  /// analysis again ([AnalysisOutcome.failed], its retry).
+  void restoreDraft(MealTrackerState draft) {
+    _analysisGeneration++;
+    _photoTitle = null;
+    state = MealTrackerState(
+      title: draft.title,
+      ingredients: List.of(draft.ingredients),
+      notes: draft.notes,
+      trackedAt: draft.trackedAt,
+      imageUrl: draft.imageUrl,
+      imageBytes: draft.imageBytes,
+      imageFileName: draft.imageFileName,
+      analysisOutcome:
+          draft.imageBytes != null &&
+              draft.imageFileName != null &&
+              draft.ingredients.isEmpty
+          ? AnalysisOutcome.failed
+          : AnalysisOutcome.none,
+    );
+  }
+
   /// Pre-fills the tracker from a recipe (create-mode only).
   /// Clears any locally-picked image bytes/name so they don't leak into a
   /// subsequent save; sets the recipe's remote image URL instead.
@@ -292,7 +317,9 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       if (!ref.mounted || generation != _analysisGeneration) return;
       state = state.copyWith(
         isAnalyzing: false,
-        analysisOutcome: AnalysisOutcome.failed,
+        analysisOutcome: isNetworkFailure(e)
+            ? AnalysisOutcome.offline
+            : AnalysisOutcome.failed,
       );
     }
   }
@@ -353,22 +380,18 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     );
   }
 
-  Future<void> save() async {
+  /// Stores the meal. A new photo goes to the writer with the meal (it is
+  /// uploaded first, or kept with the meal in the outbox while offline).
+  /// Returns whether the meal was sent or waits on the phone.
+  Future<WriteResult> save() async {
     state = state.copyWith(isSaving: true);
     try {
       final existingSeed = state.seed;
 
       String? resolvedImageUrl = state.imageUrl;
-      if (state.imageBytes != null && state.imageFileName != null) {
-        final ext = state.imageFileName!.split('.').last;
-        resolvedImageUrl = await ref
-            .read(mealMediaRepositoryProvider)
-            .uploadMealImage(
-              userId: ref.read(currentUserIdProvider)!,
-              fileBytes: state.imageBytes!,
-              extension: ext,
-            );
-      }
+      final photo = state.imageBytes;
+      final fileName = state.imageFileName;
+      final hasPhoto = photo != null && fileName != null;
 
       final meal = MealEntry(
         id: existingSeed?.id ?? const Uuid().v4(),
@@ -378,12 +401,24 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         imageUrl: resolvedImageUrl,
         notes: state.notes,
       );
-
-      if (existingSeed == null) {
-        await ref.read(entriesProvider.notifier).addMeal(meal);
-      } else {
-        await ref.read(entriesProvider.notifier).updateMeal(meal);
-      }
+      void onUploaded(String url) => resolvedImageUrl = url;
+      final photoExt = hasPhoto ? fileName.split('.').last : null;
+      final entries = ref.read(entriesProvider.notifier);
+      final result = existingSeed == null
+          ? await entries.addMeal(
+              meal,
+              photo: hasPhoto ? photo : null,
+              photoExt: photoExt,
+              onUploaded: onUploaded,
+            )
+          : await entries.updateMeal(
+              meal,
+              photo: hasPhoto ? photo : null,
+              photoExt: photoExt,
+              onUploaded: onUploaded,
+            );
+      // A photo that waits in the outbox has no URL yet.
+      if (result == WriteResult.queued && hasPhoto) resolvedImageUrl = null;
 
       // Invalidate affected diary days (new date always; old date too if it moved).
       final newDay = startOfDay(state.trackedAt);
@@ -395,7 +430,9 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         );
       }
 
-      _refreshSuggestions();
+      if (result == WriteResult.sent) {
+        refreshIngredientSuggestionsAfterMeal(ref);
+      }
 
       // showSuccess is the create-mode "nice job" screen. Edit mode pops
       // instead — the screen listens to isSaving transitions and pops.
@@ -409,31 +446,11 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         savedMealId: existingSeed == null ? meal.id : null,
         clearSavedMealId: existingSeed != null,
       );
+      return result;
     } catch (e) {
       state = state.copyWith(isSaving: false);
       rethrow;
     }
-  }
-
-  /// Has the server look at the meal in the background and, once it is
-  /// done (whatever it created), loads the suggestions again, so the
-  /// success screen and the diary show the meal's flagged ingredients.
-  /// Never blocks the save; a failure is only logged.
-  void _refreshSuggestions() {
-    ref
-        .read(mealMediaRepositoryProvider)
-        .refreshSuggestions()
-        // Read after the (long) wait: the suggestions may have been rebuilt
-        // (a sign-out) meanwhile.
-        .then((_) async {
-          if (!ref.mounted) return;
-          await ref
-              .read(ingredientSuggestionProvider.notifier)
-              .fetchSuggestions();
-        })
-        .catchError((Object e, StackTrace st) {
-          _log.error('refreshSuggestions failed', e, st);
-        });
   }
 }
 

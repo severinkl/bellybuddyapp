@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../widgets/common/bb_sheet_messenger.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../providers/diary_provider.dart';
+import '../../../../services/outbox/entry_writer.dart' show WriteResult;
 import '../../../../utils/date_format_utils.dart';
 import '../../../../utils/save_helper.dart';
 import '../../../../widgets/common/bb_button.dart';
@@ -27,8 +29,9 @@ class DetailSheetScaffold extends StatefulWidget {
   final ValueChanged<DateTime>? onTrackedAtChanged;
 
   /// Deletes the entry. The sheet asks first, keeps open while it runs and
-  /// closes once it succeeded; a failure is shown and the sheet stays.
-  final Future<void> Function() onDelete;
+  /// closes once it succeeded (a delete that waits in the outbox says so,
+  /// [showIfQueued]); a failure is shown and the sheet stays.
+  final Future<WriteResult> Function() onDelete;
   final Widget content;
 
   const DetailSheetScaffold({
@@ -75,11 +78,14 @@ class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
     );
     if (confirmed != true || !mounted) return;
     setState(() => _deleting = true);
+    final messenger = BbSheetMessenger.pageOf(context);
+    WriteResult? result;
     final ok = await saveWithFeedback(
       context,
-      widget.onDelete,
+      () async => result = await widget.onDelete(),
       errorMessage: ErrorCopy.actionFailed('Löschen'),
     );
+    if (ok) showIfQueued(messenger, result!);
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);
@@ -178,6 +184,20 @@ class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Says that an edit or delete from a detail sheet waits on the phone
+/// ([ErrorCopy.savedOnPhone], a plain note, not an error: it may be online
+/// and only follow a write still queued) when it does; the sheet closes
+/// without other feedback. [messenger] is the page's
+/// ([BbSheetMessenger.pageOf]), so the SnackBar stays once the sheet is
+/// gone.
+void showIfQueued(ScaffoldMessengerState messenger, WriteResult result) {
+  if (result == WriteResult.queued) {
+    messenger.showSnackBar(
+      const SnackBar(content: Text(ErrorCopy.savedOnPhone)),
     );
   }
 }

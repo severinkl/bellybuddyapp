@@ -8,6 +8,7 @@ import 'package:belly_buddy/providers/buddy_onboarding_gate_provider.dart';
 import 'package:belly_buddy/providers/buddy_welcome_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/upgrade_gate_provider.dart';
+import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/auth/auth_screen.dart';
@@ -542,7 +543,8 @@ void main() {
       );
       expect(_currentPath(container), RoutePaths.buddyOnboarding);
 
-      await auth.signOut();
+      // „Abmelden" (a sign-out the server made would open the sign-in).
+      await container.read(authNotifierProvider.notifier).signOut();
       await tester.pumpAndSettle();
       expect(_currentPath(container), RoutePaths.welcome);
 

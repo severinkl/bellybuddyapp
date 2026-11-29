@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
+import '../providers/meal_tracker_provider.dart' show MealTrackerState;
 import '../providers/auth_provider.dart';
 import '../providers/buddy_onboarding_gate_provider.dart';
 import '../providers/health_consent_provider.dart';
@@ -22,6 +23,8 @@ import 'route_names.dart';
 class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
     ref.listen(isAuthenticatedProvider, (_, _) => notifyListeners());
+    // Also keeps it listening from the start, for every sign-out.
+    ref.listen(signedOutByServerProvider, (_, _) => notifyListeners());
     ref.listen(hardGateActiveProvider, (_, _) => notifyListeners());
     ref.listen(registrationRequiredProvider, (_, _) => notifyListeners());
     ref.listen(registrationInProgressProvider, (_, _) => notifyListeners());
@@ -82,6 +85,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (!isAuthenticated) {
+        // Signed out by the server: straight to the sign-in, which says so
+        // (its back button dismisses the message).
+        if (ref.read(signedOutByServerProvider) &&
+            path != RoutePaths.auth &&
+            path != RoutePaths.registration) {
+          return RoutePaths.auth;
+        }
         // Allow unauthenticated users on welcome, auth, registration
         if (isAuthRoute || path == RoutePaths.registration) return null;
         return RoutePaths.welcome;
@@ -262,6 +272,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           }
           if (extra is DateTime) {
             return MealTrackerScreen(initialDate: extra);
+          }
+          // Home's draft row: the kept draft.
+          if (extra is MealTrackerState) {
+            return MealTrackerScreen(draft: extra);
           }
           return const MealTrackerScreen();
         },

@@ -20,7 +20,18 @@ class DiaryEntryCard extends StatelessWidget {
   final DiaryEntry entry;
   final VoidCallback onTap;
 
-  const DiaryEntryCard({super.key, required this.entry, required this.onTap});
+  /// Waiting in the outbox: marked „noch nicht gesendet" with a cloud, a
+  /// meal without its photo (it may not be uploaded yet).
+  final bool pending;
+
+  const DiaryEntryCard({
+    super.key,
+    required this.entry,
+    required this.onTap,
+    this.pending = false,
+  });
+
+  static const pendingLabel = 'noch nicht gesendet';
 
   Color get _color => switch (entry.type) {
     DiaryEntryType.meal => AppTheme.primary,
@@ -30,7 +41,7 @@ class DiaryEntryCard extends StatelessWidget {
   };
 
   Widget get _leadingWidget {
-    if (entry.data case MealDiaryData(:final meal)) {
+    if (entry.data case MealDiaryData(:final meal) when !pending) {
       if (meal.imageUrl != null) {
         return MealThumbnail(imageUrl: meal.imageUrl!);
       }
@@ -109,6 +120,7 @@ class DiaryEntryCard extends StatelessWidget {
                       color: AppTheme.mutedForeground,
                     ),
                   ),
+                  if (pending) const _PendingMarker(),
                 ],
               ),
             ),
@@ -122,6 +134,33 @@ class DiaryEntryCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// „noch nicht gesendet" with a small cloud: the entry waits on the phone.
+class _PendingMarker extends StatelessWidget {
+  const _PendingMarker();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.cloud_off_outlined,
+          size: AppConstants.iconSizeXs,
+          color: AppTheme.mutedForeground,
+        ),
+        SizedBox(width: AppConstants.spacingXs),
+        Text(
+          DiaryEntryCard.pendingLabel,
+          style: TextStyle(
+            fontSize: AppTheme.fontSizeCaption,
+            color: AppTheme.mutedForeground,
+          ),
+        ),
+      ],
     );
   }
 }

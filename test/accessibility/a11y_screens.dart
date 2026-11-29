@@ -14,7 +14,12 @@ import 'package:belly_buddy/models/insight_rules.dart';
 import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
+import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/meal_draft_provider.dart';
+import 'package:belly_buddy/providers/meal_tracker_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
 import 'package:belly_buddy/providers/feedback_context_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/relief_provider.dart';
@@ -31,6 +36,7 @@ import 'package:belly_buddy/services/share_service.dart';
 import '../helpers/app_host.dart';
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
+import '../helpers/outbox_fakes.dart';
 import '../helpers/purchases_fakes.dart';
 import '../helpers/riverpod_helpers.dart';
 import '../helpers/share_fakes.dart';
@@ -116,6 +122,30 @@ DateTime _today(int hour) =>
     DateTime(a11yNow.year, a11yNow.month, a11yNow.day, hour);
 
 // -- Seeds ------------------------------------------------------------------
+
+/// Offline: a Klo entry waiting in the outbox and a kept meal draft.
+List<Override> _offlineSeed() => [
+  pendingOutboxProvider.overrideWith(
+    () => FakePendingOutbox([
+      OutboxItem(
+        id: 't-pending',
+        type: DiaryEntryType.toilet,
+        op: OutboxOp.upsert,
+        row: testToiletEntry(id: 't-pending', trackedAt: _today(11)).toJson(),
+        queuedAt: a11yNow.toUtc(),
+      ),
+    ]),
+  ),
+  mealDraftStoreProvider.overrideWith(
+    (ref) async => FakeMealDraftStore(
+      MealTrackerState(
+        title: 'Frühstück',
+        ingredients: const ['Hafer'],
+        trackedAt: _today(8),
+      ),
+    ),
+  ),
+];
 
 List<Override> _signedOut() =>
     baseOverrides(auth: FakeAuthRepository(signedIn: false));
@@ -488,6 +518,11 @@ const a11yScreens = <A11yScreen>[
     RoutePaths.dashboard,
     base: _deviceOptInBase,
     cue: true,
+  ),
+  A11yScreen(
+    'Home (offline: ein Eintrag wartet, ein Entwurf)',
+    RoutePaths.dashboard,
+    seed: _offlineSeed,
   ),
   A11yScreen('Tagebuch', RoutePaths.diary, base: _diaryBase),
   A11yScreen('Entdecken', RoutePaths.discover),
