@@ -66,6 +66,24 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     await ref.read(plusProvider.notifier).forgetDevice();
   }
 
+  /// At most this long the sign-out waits for this device's push token to
+  /// go ([_clearPushToken]).
+  static const tokenClearTimeout = Duration(seconds: 5);
+
+  /// Removes this device's push token while still signed in (it needs the
+  /// session), for [tokenClearTimeout] at most: a dead network never holds
+  /// „Abmelden" back longer. Never throws.
+  Future<void> _clearPushToken() async {
+    try {
+      await ref
+          .read(notificationRepositoryProvider)
+          .clearToken()
+          .timeout(tokenClearTimeout);
+    } catch (e) {
+      _log.error('removing the push token failed', e);
+    }
+  }
+
   @override
   AsyncValue<void> build() => const AsyncValue.data(null);
 
@@ -121,9 +139,7 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     state = const AsyncValue.loading();
     final userId = ref.read(currentUserIdProvider);
     try {
-      // While still signed in: removing this device's token needs the
-      // session. Never throws.
-      await ref.read(notificationRepositoryProvider).clearToken();
+      await _clearPushToken();
       await _repo.signOut();
       await _clearShareSecrets(userId);
       state = const AsyncValue.data(null);

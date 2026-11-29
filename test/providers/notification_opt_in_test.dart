@@ -187,10 +187,13 @@ void main() {
       await tester.pump();
     }
 
+    /// The old build offered the opt-in on this device.
     const offered = {AppConstants.keyNotificationModalShown: true};
 
-    testWidgets('an existing user (offered on this device) whose device '
-        'allows them: recorded once, no switch written', (tester) async {
+    testWidgets('an existing user (offered on this device by the old build) '
+        'whose device allows them: recorded once, no switch written', (
+      tester,
+    ) async {
       await pump(tester, prefs: offered);
       await listen(tester);
 
@@ -227,6 +230,48 @@ void main() {
       expect(profiles.optInWrites, 0);
     });
 
+    testWidgets('„Später" on this build, then a restart with the OS allowing '
+        'them: still not answered', (tester) async {
+      await pump(tester);
+      await listen(tester); // first start: not an existing user
+      await postponeReminders(widgetRef);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(AppConstants.keyNotificationModalShown), isTrue);
+
+      // The next cold start, with the prefs as they are now.
+      final kept = {for (final k in prefs.getKeys()) k: prefs.get(k)!};
+      await pump(tester, prefs: kept);
+      await listen(tester);
+
+      expect(profiles.optInWrites, 0);
+      expect(profile().notificationOptInAt, isNull);
+    });
+
+    testWidgets('another account signing in on this device later is not the '
+        'existing user', (tester) async {
+      await pump(tester, prefs: offered);
+      await listen(tester);
+      expect(profiles.optInWrites, 1);
+      final prefs = await SharedPreferences.getInstance();
+      final kept = {for (final k in prefs.getKeys()) k: prefs.get(k)!};
+
+      final other = wishes.copyWith(userId: 'other-user');
+      SharedPreferences.setMockInitialValues(kept);
+      profiles = FakeProfileRepository()..seedProfile(other);
+      container = ProviderContainer.test(
+        overrides: [
+          currentUserIdProvider.overrideWithValue('other-user'),
+          notificationRepositoryProvider.overrideWithValue(os),
+          profileRepositoryProvider.overrideWithValue(profiles),
+          profileProviderSeededWith(other),
+        ],
+      );
+      addTearDown(container.dispose);
+      await listen(tester);
+
+      expect(profiles.optInWrites, 0);
+    });
+
     testWidgets('already answered: nothing', (tester) async {
       await pump(
         tester,
@@ -237,6 +282,34 @@ void main() {
       );
       await listen(tester);
       expect(profiles.optInWrites, 0);
+    });
+  });
+
+  group('pushTokenRegistrationProvider', () {
+    test('a sign-in registers the token; a sign-out does not', () async {
+      final user = SwitchableUserId(null);
+      final c = ProviderContainer.test(
+        overrides: [
+          user.override,
+          notificationRepositoryProvider.overrideWithValue(os),
+        ],
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(pushTokenRegistrationProvider, (_, _) {});
+      addTearDown(sub.close);
+      expect(os.tokenRegistrations, 0);
+
+      user.set(c, testUserId);
+      await pumpEventQueue();
+      expect(os.tokenRegistrations, 1);
+
+      user.set(c, null);
+      await pumpEventQueue();
+      expect(os.tokenRegistrations, 1);
+
+      user.set(c, 'other-user');
+      await pumpEventQueue();
+      expect(os.tokenRegistrations, 2);
     });
   });
 }

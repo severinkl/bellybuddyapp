@@ -101,10 +101,13 @@ Future<void> postponeReminders(WidgetRef ref) =>
 /// First start of this build for an existing user whose device allows
 /// notifications already: records the opt-in as answered
 /// ([ProfileNotifier.markNotificationOptIn]) without writing a switch.
-/// Existing means the opt-in was offered on this device before
-/// ([AppConstants.keyNotificationModalShown]); a new user whose OS allows
-/// them by default answers the opt-in first (which turns „Neue Tipps" on).
-/// Runs whenever a profile without the marker loads; idempotent.
+/// Existing means the old build had offered the opt-in on this device
+/// ([AppConstants.keyNotificationModalShown]) when this build first loaded
+/// a profile without the marker, and it is that profile's user: a snapshot
+/// taken once ([AppConstants.keyNotificationOptInExistingUser]), so a
+/// „Später" on this build (which sets the offer, too) or another account
+/// on the device is never taken for an answer. Runs whenever a profile
+/// without the marker loads; idempotent.
 final notificationOptInMarkerProvider = Provider<void>((ref) {
   final pending = ref.watch(
     profileProvider.select((s) {
@@ -113,15 +116,25 @@ final notificationOptInMarkerProvider = Provider<void>((ref) {
     }),
   );
   if (pending == null) return;
-  unawaited(_markExistingOptIn(ref));
+  unawaited(_markExistingOptIn(ref, pending));
 });
 
-Future<void> _markExistingOptIn(Ref ref) async {
+Future<void> _markExistingOptIn(Ref ref, String userId) async {
   try {
     final prefs = await SharedPreferences.getInstance();
-    if (!(prefs.getBool(AppConstants.keyNotificationModalShown) ?? false)) {
-      return;
+    var existing = prefs.getString(
+      AppConstants.keyNotificationOptInExistingUser,
+    );
+    if (existing == null) {
+      final offered =
+          prefs.getBool(AppConstants.keyNotificationModalShown) ?? false;
+      existing = offered ? userId : '';
+      await prefs.setString(
+        AppConstants.keyNotificationOptInExistingUser,
+        existing,
+      );
     }
+    if (existing != userId) return;
     final permission = await ref
         .read(notificationRepositoryProvider)
         .permissionStatus();
@@ -131,6 +144,16 @@ Future<void> _markExistingOptIn(Ref ref) async {
     _log.error('recording the notification opt-in failed', e, st);
   }
 }
+
+/// Registers this device's push token whenever a user signs in (or
+/// another one does); a session restored at launch is registered by
+/// `PushNotificationService.initialize`. Never throws.
+final pushTokenRegistrationProvider = Provider<void>((ref) {
+  ref.listen<String?>(currentUserIdProvider, (previous, next) {
+    if (next == null || next == previous) return;
+    unawaited(ref.read(notificationRepositoryProvider).registerToken());
+  });
+});
 
 /// Remembers that the reminder opt-in was offered
 /// ([AppConstants.keyNotificationModalShown]), so the dashboard's opt-in

@@ -242,11 +242,13 @@ void main() {
       verifyNever(() => client.from(any()));
     });
 
-    test('a failing delete is logged, never thrown', () async {
+    test('a failing delete is logged, never thrown, and fcm_token is '
+        'cleared all the same', () async {
       when(() => tokens.delete()).thenThrow(Exception('offline'));
       await init();
 
       await expectLater(PushNotificationService.clearToken(), completes);
+      verify(() => updated.eq('fcm_token', 'token-a')).called(1);
     });
   });
 }

@@ -507,6 +507,13 @@ class AppConstants {
   // SharedPreferences keys
   static const String keyNotificationModalShown = 'notification_modal_shown';
 
+  /// The user whose opt-in counts as answered by the old build on this
+  /// device (the one signed in when this build first loaded a profile
+  /// without `notification_opt_in_at`, if the old build had offered the
+  /// opt-in here); '' for none. Taken once, on the device.
+  static const String keyNotificationOptInExistingUser =
+      'notification_opt_in_existing_user';
+
   /// Prefix of how often the Buddy asked again for reminders, per user and
   /// device (`reminder_asks_<userId>`, an int; see `reminderAskDueProvider`).
   static const String keyReminderAsksPrefix = 'reminder_asks_';

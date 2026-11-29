@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -9,8 +11,20 @@ import 'package:belly_buddy/models/data_share.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/services/share_secrets_store.dart';
 
+import 'package:belly_buddy/repositories/notification_repository.dart';
+
+import '../helpers/fakes.dart';
 import '../helpers/mocks.dart';
 import '../helpers/riverpod_helpers.dart';
+
+/// A token removal that never answers (a dead network).
+class _HangingTokenClear extends FakeNotificationRepository {
+  @override
+  Future<void> clearToken() {
+    tokenClears++;
+    return Completer<void>().future;
+  }
+}
 
 void main() {
   late MockAuthRepository mockRepo;
@@ -115,6 +129,56 @@ void main() {
 
       final state = container.read(authNotifierProvider);
       expect(state, isA<AsyncData<void>>());
+    });
+
+    test("removes this device's push token while still signed in", () async {
+      final notifications = FakeNotificationRepository();
+      int? clearsAtSignOut;
+      when(() => mockRepo.signOut()).thenAnswer((_) async {
+        clearsAtSignOut = notifications.tokenClears;
+      });
+      final container = createContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(mockRepo),
+          notificationRepositoryProvider.overrideWithValue(notifications),
+        ],
+      );
+
+      await container.read(authNotifierProvider.notifier).signOut();
+
+      expect(clearsAtSignOut, 1);
+    });
+
+    testWidgets('a token removal that hangs holds the sign-out back '
+        '${AuthNotifier.tokenClearTimeout.inSeconds} s at most', (
+      tester,
+    ) async {
+      final notifications = _HangingTokenClear();
+      when(() => mockRepo.signOut()).thenAnswer((_) async {});
+      final container = createContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(mockRepo),
+          notificationRepositoryProvider.overrideWithValue(notifications),
+        ],
+      );
+
+      var done = false;
+      unawaited(
+        container
+            .read(authNotifierProvider.notifier)
+            .signOut()
+            .then((_) => done = true),
+      );
+      await tester.pump(
+        AuthNotifier.tokenClearTimeout - const Duration(milliseconds: 1),
+      );
+      expect(done, isFalse);
+      verifyNever(() => mockRepo.signOut());
+
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(done, isTrue);
+      verify(() => mockRepo.signOut()).called(1);
+      expect(notifications.tokenClears, 1);
     });
 
     test('error → state becomes AsyncError and rethrows', () async {
