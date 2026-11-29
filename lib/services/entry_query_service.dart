@@ -144,8 +144,9 @@ class EntryQueryService {
   }
 
   /// The `tracked_at` of the latest meal, drink and Bauchgefühl before
-  /// [before], with [withToilet] also the latest Klo entry's. Its string is the one [fetchEntriesForDateRange] starts a
-  /// day at, so a day and the latest entries before it meet without a gap.
+  /// [before], with [withToilet] also the latest Klo entry's. Its string is
+  /// the one [fetchEntriesForDateRange] starts a day at, so a day and the
+  /// latest entries before it meet without a gap.
   Future<LatestEntries> fetchLatestBefore({
     required String userId,
     required DateTime before,
