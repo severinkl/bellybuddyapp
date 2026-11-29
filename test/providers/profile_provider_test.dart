@@ -207,7 +207,7 @@ void main() {
       expect(container.read(profileProvider).value, isNull);
     });
 
-    test('null userId → throws and state becomes AsyncError', () async {
+    test('null userId → throws, the state reads as signed out', () async {
       final container = makeContainer(userId: null);
       final notifier = container.read(profileProvider.notifier);
 
@@ -217,7 +217,39 @@ void main() {
       );
 
       final state = container.read(profileProvider);
-      expect(state, isA<AsyncError<UserProfile?>>());
+      expect(state, const AsyncData<UserProfile?>(null));
+    });
+
+    test('a failed upsert rethrows and reads the profile again', () async {
+      // The sign-in's read is still on its way when the upsert fails.
+      final signInRead = Completer<UserProfile?>();
+      final trigger = testUserProfile(registered: false);
+      var reads = 0;
+      when(() => mockRepo.getProfile(any())).thenAnswer((_) {
+        reads++;
+        return reads == 1 ? signInRead.future : Future.value(trigger);
+      });
+      when(
+        () => mockRepo.createProfile(any(), any()),
+      ).thenThrow(Exception('upsert failed'));
+      final container = makeContainer();
+      final notifier = container.read(profileProvider.notifier);
+
+      final signInFetch = notifier.fetchProfile();
+      await expectLater(
+        notifier.completeRegistration(testUserProfile(registered: false)),
+        throwsException,
+      );
+      await pumpEventQueue();
+
+      expect(reads, 2);
+      expect(container.read(profileProvider), AsyncData<UserProfile?>(trigger));
+      expect(notifier.loadedFor, testUserId);
+
+      // The older read answering late changes nothing.
+      signInRead.complete(null);
+      await signInFetch;
+      expect(container.read(profileProvider), AsyncData<UserProfile?>(trigger));
     });
   });
 

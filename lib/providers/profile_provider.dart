@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/constants.dart';
@@ -72,7 +74,7 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
   /// health consent (the draft's, else the loaded profile's current one)
   /// with the current policy version, and `registered_at` now, then a
   /// fresh read. Reads started before it change nothing once they answer.
-  /// Rethrows on failure.
+  /// Rethrows on failure, after starting a fresh read.
   Future<void> completeRegistration(UserProfile draft) async {
     _fetchGeneration++;
     try {
@@ -99,9 +101,10 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
             ),
           );
       await fetchProfile();
-    } catch (e, st) {
+    } catch (e) {
       _log.error('completeRegistration', e);
-      state = AsyncValue.error(e, st);
+      // The reads it superseded no longer answer: read the profile anew.
+      unawaited(fetchProfile());
       rethrow;
     }
   }
