@@ -100,9 +100,12 @@ void main() {
       expect(careAgo(_t(20, 0, 22), now), 'gestern');
       expect(careAgo(_t(14, 0, 20), now), 'vor 3 Tagen');
     });
-    test('careAgo of a later time today', () {
-      expect(careAgo(_t(18), now), 'um 18:00');
-      expect(careAgo(_t(9, 5).add(const Duration(hours: 10)), now), 'um 19:05');
+    test('one rule: a time after now or under 10 min ago is gerade eben', () {
+      expect(careAgo(_t(14, 3), now), 'gerade eben');
+      expect(careAgo(_t(14, 5), now), 'gerade eben');
+      expect(careAgo(_t(14), now), 'gerade eben');
+      expect(careAgo(_t(13, 51), now), 'gerade eben');
+      expect(careAgo(_t(13, 50), now), 'vor 10 Min');
     });
     test('across midnight', () {
       expect(careAgo(_t(23, 50, 22), _t(0, 30)), 'vor 40 Min');
@@ -364,7 +367,10 @@ void main() {
         'eingetragen für 18:30, Mittel',
       );
       // Klo's line under its bubble stays short.
-      expect(CareCopy.looLine(CareLog(lastToiletAt: _t(18)), now), 'um 18:00');
+      expect(
+        CareCopy.looLine(CareLog(lastToiletAt: _t(18)), now),
+        'gerade eben',
+      );
     });
     test('spoken Bauchgefühl names how it was', () {
       expect(

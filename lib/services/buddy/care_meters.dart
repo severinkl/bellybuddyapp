@@ -53,10 +53,11 @@ double meterLevel(DateTime? last, DateTime now, Duration drain) {
   return (1 - (1 - floor) * awake / drain.inMicroseconds).clamp(floor, 1.0);
 }
 
-/// „vor 3 Std", „gestern" … for [last] seen from [now].
+/// „vor 3 Std", „gestern" … for [last] seen from [now]; „gerade eben" for
+/// anything after [now] or under 10 min before it.
 String careAgo(DateTime last, DateTime now) {
-  if (last.isAfter(now)) return 'um ${formatTime(last)}';
   final diff = now.difference(last);
+  // A time up to 5 min ahead is allowed, so it reads like a fresh one.
   if (diff < const Duration(minutes: 10)) return 'gerade eben';
   if (diff < const Duration(hours: 1)) return 'vor ${diff.inMinutes} Min';
   final days = startOfDay(now).difference(startOfDay(last));
