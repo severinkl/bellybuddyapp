@@ -539,6 +539,29 @@ void main() {
       expect(state.selectedDrink, archived);
       expect(state.allDrinks, contains(archived));
     });
+
+    test('a failed archive lookup still adds the drink', () async {
+      final mate = testDrink(
+        id: 'new-id',
+        name: 'Mate',
+        addedByUserId: testUserId,
+      );
+      when(
+        () => mockDrinkRepo.fetchArchivedOwn(any()),
+      ).thenAnswer((_) async => throw Exception('db error'));
+      when(
+        () => mockDrinkRepo.insertDrink(any(), userId: any(named: 'userId')),
+      ).thenAnswer((_) async => mate);
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      await notifier.createDrink('Mate');
+
+      verify(
+        () => mockDrinkRepo.insertDrink('Mate', userId: testUserId),
+      ).called(1);
+      expect(container.read(drinkTrackerProvider).selectedDrink, mate);
+    });
   });
 
   group('DrinkTrackerNotifier.saveLast', () {

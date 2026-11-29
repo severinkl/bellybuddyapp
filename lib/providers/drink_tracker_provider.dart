@@ -279,9 +279,15 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     if (userId == null) return;
     final repo = ref.read(drinkRepositoryProvider);
     final wanted = name.trim().toLowerCase();
-    final archived = (await repo.fetchArchivedOwn(
-      userId,
-    )).where((d) => d.name.trim().toLowerCase() == wanted).firstOrNull;
+    Drink? archived;
+    try {
+      archived = (await repo.fetchArchivedOwn(
+        userId,
+      )).where((d) => d.name.trim().toLowerCase() == wanted).firstOrNull;
+    } catch (e, st) {
+      // Without the lookup, nothing counts as archived: the drink is added.
+      _log.error('archived drink lookup failed', e, st);
+    }
     final Drink newDrink;
     if (archived != null) {
       await repo.restoreDrink(archived.id);

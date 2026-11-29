@@ -14,14 +14,16 @@ class DrinkService {
 
   static const _log = AppLogger('DrinkService');
 
+  /// A drink with its synonyms and category icon, as [Drink.fromDbRow] reads it.
+  static const _columns =
+      '*, drink_synonyms(name), '
+      'drink_categories(catalog_categories(drink_icon, position))';
+
   Future<List<Drink>> fetchAll() async {
     try {
       final data = await _client
           .from('drinks')
-          .select(
-            '*, drink_synonyms(name), '
-            'drink_categories(catalog_categories(drink_icon, position))',
-          )
+          .select(_columns)
           .isFilter('archived_at', null)
           .order('name');
       return data.map((e) => Drink.fromDbRow(e)).toList();
@@ -111,7 +113,7 @@ class DrinkService {
     try {
       final data = await _client
           .from('drinks')
-          .select()
+          .select(_columns)
           .eq('added_by_user_id', userId)
           .not('archived_at', 'is', null);
       return data.map((e) => Drink.fromDbRow(e)).toList();

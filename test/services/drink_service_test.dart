@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:belly_buddy/models/drink_icon.dart';
 import 'package:belly_buddy/services/drink_service.dart';
 
 import '../helpers/fixtures.dart';
@@ -370,6 +371,42 @@ void main() {
       expect(result.single.name, 'Mate');
       verify(() => fb.eq('added_by_user_id', testUserId)).called(1);
       verify(() => fb.not('archived_at', 'is', null)).called(1);
+    });
+
+    test('fetchArchivedOwn selects the synonyms and category icon', () async {
+      final fb = mockSelectRows(
+        client,
+        table: 'drinks',
+        rows: [
+          {
+            ..._drinkRow(id: 'a', name: 'Mate', addedByUserId: testUserId),
+            'drink_synonyms': [
+              {'name': 'Yerba Mate'},
+            ],
+            'drink_categories': [
+              {
+                'catalog_categories': {'drink_icon': 'can', 'position': 1},
+              },
+            ],
+          },
+        ],
+      );
+      when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
+      when(() => fb.not(any(), any(), any())).thenAnswer((_) => fb);
+
+      final qb = client.from('drinks');
+
+      final result = await service.fetchArchivedOwn(testUserId);
+
+      final columns =
+          verify(() => qb.select(captureAny())).captured.single as String;
+      expect(columns, contains('drink_synonyms(name)'));
+      expect(
+        columns,
+        contains('drink_categories(catalog_categories(drink_icon, position))'),
+      );
+      expect(result.single.synonyms, ['Yerba Mate']);
+      expect(result.single.categoryIcon, DrinkIcon.can);
     });
   });
 }
