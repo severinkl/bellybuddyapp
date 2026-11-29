@@ -2645,6 +2645,31 @@ void main() {
       });
     });
 
+    testWidgets('thanked, then undone (today no longer counts): the next '
+        'real entry is thanked again', (tester) async {
+      final container = await pumpHero(tester);
+      await advance(tester, const Duration(seconds: 5)); // greeting gone
+
+      emit(container, LogSentiment.good);
+      buddy.push(_status(streak: 5, todayCounted: true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tick(tester);
+      expect(controller(tester).bubble, 'Danke! 🔥 5 Tage');
+
+      // „Rückgängig": the delete's reload says today counts no more.
+      buddy.push(_status(streak: 4));
+      await advance(tester, const Duration(seconds: 6));
+
+      emit(container, LogSentiment.good);
+      buddy.push(_status(streak: 5, todayCounted: true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tick(tester);
+      expect(controller(tester).bubble, 'Danke! 🔥 5 Tage');
+      await tester.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('a slow refresh: the follow-up waits for it and thanks', (
       tester,
     ) async {

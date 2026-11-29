@@ -529,6 +529,12 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   void _onStatus(AsyncValue<BuddyStatus?> next) {
     if (next.isLoading && !next.hasValue) return; // first load still running
     final status = next.value;
+    // Today no longer counts (its entry undone): the next one is thanked.
+    if (status != null &&
+        !status.todayCounted &&
+        _countedDay == startOfDay(_now())) {
+      _countedDay = null;
+    }
     _noteCountedIfIdle(status);
     _maybeGreet();
     if (status != null && status.announcements.isNotEmpty) {
