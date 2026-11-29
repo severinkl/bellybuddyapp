@@ -2566,7 +2566,8 @@ void main() {
             gutFeelings: [
               for (final row in repo.inserted)
                 if (!repo.deleted.any((d) => d.$2 == row['id']))
-                  GutFeelingEntry.fromJson(row),
+                  // Saved at the real clock; this Home runs at [now].
+                  GutFeelingEntry.fromJson(row).copyWith(trackedAt: now),
             ],
           );
         final container = await pumpHero(

@@ -5,6 +5,7 @@ import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../helpers/fakes.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
+import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:belly_buddy/widgets/buddy/need_icon.dart';
 import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -168,6 +169,26 @@ void main() {
       await tester.tap(find.text('Rückgängig'));
       await tester.pumpAndSettle();
       expect(entries.deleted, [('gutFeeling', saved['id'])]);
+    });
+
+    testWidgets('saves at the moment of the tap, not when the sheet opened', (
+      tester,
+    ) async {
+      final entries = FakeEntryRepository();
+      await _pump(tester, day: _now, entries: entries);
+      final before = DateTime.now();
+      await tester.tap(find.byKey(LogSheet.allGoodChipKey));
+      await tester.pumpAndSettle();
+
+      final at = wallClockFromWire(
+        entries.inserted.single['tracked_at'] as String,
+      );
+      expect(at, isNot(_now));
+      expect(
+        at.difference(before).inSeconds.abs(),
+        lessThanOrEqualTo(60),
+        reason: '$at',
+      );
     });
 
     testWidgets('is not offered for another day', (tester) async {

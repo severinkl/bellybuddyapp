@@ -56,14 +56,15 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
   CareNeed? get suggested => widget.suggested;
   bool _saving = false;
 
-  /// „Alles gut" at [LogSheet.now]; the sheet closes once it is saved (the
+  /// „Alles gut" at the moment of the tap (the sheet may have been open a
+  /// while since [LogSheet.now]); the sheet closes once it is saved (the
   /// undo SnackBar shows on the screen below).
   Future<void> _allGood() async {
     if (_saving) return;
     HapticService.selection();
     _saving = true;
     final navigator = Navigator.of(context);
-    final logged = await logAllGood(widget.now);
+    final logged = await logAllGood(buildTrackedAt(null));
     if (!mounted) return;
     _saving = false;
     if (logged) navigator.pop();
