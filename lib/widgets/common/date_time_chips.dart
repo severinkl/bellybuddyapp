@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../utils/date_format_utils.dart';
-import '../../utils/error_copy.dart';
 import 'bb_tap_area.dart';
 
 class DateTimeChips extends StatelessWidget {
@@ -31,7 +30,6 @@ class DateTimeChips extends StatelessWidget {
     );
     if (date != null && context.mounted) {
       _change(
-        context,
         DateTime(date.year, date.month, date.day, value.hour, value.minute),
       );
     }
@@ -44,22 +42,14 @@ class DateTimeChips extends StatelessWidget {
     );
     if (time != null && context.mounted) {
       _change(
-        context,
         DateTime(value.year, value.month, value.day, time.hour, time.minute),
       );
     }
   }
 
-  /// Passes [picked] on, unless it lies in the future: then the error is
-  /// shown and the previous time stays.
-  void _change(BuildContext context, DateTime picked) {
-    final error = futureTimeError(picked, DateTime.now());
-    if (error != null) {
-      showErrorSnack(context, error);
-      return;
-    }
-    onChanged(picked);
-  }
+  /// Passes [picked] on, stopped at now.
+  void _change(DateTime picked) =>
+      onChanged(clampToNow(picked, DateTime.now()));
 
   @override
   Widget build(BuildContext context) {

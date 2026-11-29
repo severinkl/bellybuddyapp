@@ -206,3 +206,9 @@ String? futureTimeError(DateTime trackedAt, DateTime now) =>
     trackedAt.isAfter(now.add(AppConstants.futureEntryTolerance))
     ? futureTimeMessage
     : null;
+
+/// [picked] unless it is later than [now]: then [now] to the minute (a
+/// picker stops at now).
+DateTime clampToNow(DateTime picked, DateTime now) => picked.isAfter(now)
+    ? DateTime(now.year, now.month, now.day, now.hour, now.minute)
+    : picked;

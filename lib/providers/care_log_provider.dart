@@ -8,7 +8,8 @@ import 'minute_provider.dart';
 
 /// When each need was last logged, as the day [entriesProvider] holds and
 /// the entries before it show (before the first load, today by the Buddy's
-/// clock; entries later than the current minute are left out). Home's meters derive from it ([careNowProvider]).
+/// clock; entries too far ahead to be saved are left out, see
+/// [CareLog.fromEntries]). Home's meters derive from it ([careNowProvider]).
 final careLogProvider = Provider<CareLog>((ref) {
   final entries = ref.watch(entriesProvider);
   return CareLog.fromEntries(

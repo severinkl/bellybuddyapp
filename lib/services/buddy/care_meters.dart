@@ -85,14 +85,16 @@ class CareLog {
   });
 
   /// The log as [s] shows it at [day]: each need's latest entry of the
-  /// .latestBefore]). Klo has only the loaded day's. Entries later than
-  /// [now] have not happened yet and are left out.
+  /// .latestBefore]). Klo has only the loaded day's. Entries more than
+  /// the save tolerance ahead of [now] ([futureTimeError]) have not happened
+  /// yet and are left out; a just-saved one counts although [now] is
+  /// truncated to the minute.
   factory CareLog.fromEntries(
     EntriesState s,
     DateTime day, {
     required DateTime now,
   }) {
-    bool happened(DateTime t) => !t.isAfter(now);
+    bool happened(DateTime t) => futureTimeError(t, now) == null;
     final todaysGutFeeling = _latest(
       s.gutFeelings.where(
         (g) => isSameDay(g.trackedAt, day) && happened(g.trackedAt),

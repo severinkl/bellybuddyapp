@@ -84,7 +84,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
 
     // A drink or amount chosen is something to lose (a saved one is not).
     return DiscardGuard(
-      dirty: !showSuccess && (drink != null || amount != null),
+      dirty: _ready && !showSuccess && (drink != null || amount != null),
       child: TrackerScreenScaffold(
         trackerKey: DrinkTrackerScreen.trackerKey,
         title: 'Was hast du getrunken?',

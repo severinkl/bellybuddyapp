@@ -149,6 +149,26 @@ void main() {
       expect(find.text('home-sentinel'), findsOneWidget);
     });
 
+    testWidgets('a time in the future is refused and not saved', (
+      tester,
+    ) async {
+      final entries = FakeEntryRepository();
+      await _pump(
+        tester,
+        DrinkTrackerScreen(initialTrackedAt: _tomorrow),
+        entries: entries,
+      );
+      await tester.tap(find.byKey(QuickDrinkGrid.tileKey('water-id')));
+      await tester.pump();
+      await tester.tap(find.text('330 ml'));
+      await tester.pump();
+      await tester.tap(find.byKey(DrinkTrackerScreen.saveKey));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(futureTimeMessage), findsOneWidget);
+      expect(entries.inserted, isEmpty);
+    });
+
     testWidgets('back after choosing a drink asks', (tester) async {
       await _pump(tester, const DrinkTrackerScreen());
       await tester.tap(find.byKey(QuickDrinkGrid.tileKey('water-id')));

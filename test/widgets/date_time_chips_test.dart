@@ -93,5 +93,48 @@ void main() {
       }
       handle.dispose();
     });
+
+    testWidgets('a time picked later than now is clamped to now', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final tomorrow = DateTime(now.year, now.month, now.day + 1, 10);
+      DateTime? changed;
+      await tester.pumpWithProviders(
+        Scaffold(
+          body: DateTimeChips(value: tomorrow, onChanged: (v) => changed = v),
+        ),
+      );
+      await tester.tap(find.text('10:00'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(changed, isNotNull);
+      expect(changed!.isAfter(DateTime.now()), isFalse);
+      expect(changed!.difference(now).inMinutes.abs(), lessThanOrEqualTo(1));
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a date changed to today keeps no time later than now', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final late = DateTime(now.year, now.month, now.day, 23, 59);
+      DateTime? changed;
+      await tester.pumpWithProviders(
+        Scaffold(
+          body: DateTimeChips(value: late, onChanged: (v) => changed = v),
+        ),
+      );
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(changed, isNotNull);
+      expect(changed!.isAfter(DateTime.now()), isFalse);
+      expect(find.byType(SnackBar), findsNothing);
+    });
   });
 }

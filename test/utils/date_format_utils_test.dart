@@ -346,4 +346,20 @@ void main() {
       );
     });
   });
+
+  group('clampToNow', () {
+    final now = DateTime(2026, 11, 23, 12, 0, 30);
+
+    test('a later time today becomes now, to the minute', () {
+      expect(
+        clampToNow(DateTime(2026, 11, 23, 18), now),
+        DateTime(2026, 11, 23, 12),
+      );
+    });
+
+    test('an earlier time stays', () {
+      final t = DateTime(2026, 11, 22, 23, 30);
+      expect(clampToNow(t, now), t);
+    });
+  });
 }

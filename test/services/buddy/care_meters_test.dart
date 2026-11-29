@@ -112,6 +112,20 @@ void main() {
   group('CareLog.fromEntries', () {
     final day = DateTime(2026, 11, 23);
 
+    test('a drink saved at 12:00:30 counts at the minute 12:00', () {
+      final log = CareLog.fromEntries(
+        EntriesState(
+          day: day,
+          drinks: [
+            testDrinkEntry(trackedAt: DateTime(2026, 11, 23, 12, 0, 30)),
+          ],
+        ),
+        day,
+        now: _t(12),
+      );
+      expect(log.lastDrinkAt, DateTime(2026, 11, 23, 12, 0, 30));
+    });
+
     test('a meal at 23:00 while it is 12:00 does not fill the food meter', () {
       final now = _t(12);
       final log = CareLog.fromEntries(

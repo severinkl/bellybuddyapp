@@ -1,4 +1,5 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'package:belly_buddy/utils/date_format_utils.dart';
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart' as model;
 import 'package:belly_buddy/models/meal_entry.dart';
 import 'dart:async';
@@ -808,6 +809,32 @@ void main() {
       expect(find.text('Änderungen verwerfen?'), findsNothing);
       expect(find.byType(MealTrackerScreen), findsNothing);
       expect(find.text('home-sentinel'), findsOneWidget);
+    });
+
+    testWidgets('saving an edit with a time in the future is refused', (
+      tester,
+    ) async {
+      final meal = _seededMeal();
+      await _pumpEditScreen(
+        tester,
+        mealId: 'meal-42',
+        overrides: defaultOverrides(meal),
+      );
+      ProviderScope.containerOf(
+            tester.element(find.byType(MealTrackerScreen)),
+            listen: false,
+          )
+          .read(mealTrackerProvider.notifier)
+          .setTrackedAt(DateTime.now().add(const Duration(days: 1)));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Speichern'));
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(futureTimeMessage), findsOneWidget);
+      expect(find.byType(MealTrackerScreen), findsOneWidget);
+      // An edit that saved would have closed the screen.
     });
 
     testWidgets('back with no unsaved changes pops silently', (tester) async {
