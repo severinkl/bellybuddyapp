@@ -20,9 +20,9 @@ const _aiSentences = [
   'Fotos und Beschreibungen deiner Mahlzeiten werden von einem KI-Dienst '
       '(Anthropic, USA) analysiert.',
   'Wenn du die wöchentlichen Tipps einschaltest, gehen deine Einträge der '
-      'letzten Wochen, die Muster daraus, deine Verträglichkeits-Tests, die '
-      'Alternativen, die du abgelehnt hast, und deine Bewertungen der '
-      'bisherigen Tipps an diesen KI-Dienst.',
+      'letzten Wochen, die Muster daraus mit dem Vergleich der letzten 90 '
+      'Tage, deine Verträglichkeits-Tests, die Alternativen, die du abgelehnt '
+      'hast, und deine Bewertungen der bisherigen Tipps an diesen KI-Dienst.',
   'Erst wenn du bei einem Rezept auf „Für mich anpassen“ tippst, gehen dieses '
       'Rezept, deine Unverträglichkeiten und deine Ernährungsform an den '
       'KI-Dienst.',

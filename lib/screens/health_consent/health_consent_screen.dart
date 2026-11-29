@@ -31,8 +31,7 @@ class HealthConsentScreen extends ConsumerStatefulWidget {
     'Muster über 90 Tage und Verträglichkeits-Tests',
     'Deine Tests und abgelehnten Alternativen fließen in die wöchentlichen '
         'Tipps ein',
-    'Barcode-Scan und Produktsuche über Open Food Facts, ohne Daten von dir '
-        'an Open Food Facts',
+    'Barcode-Scan und Produktsuche über Open Food Facts, ohne Bezug zu dir',
     'Feedback direkt in der App',
   ];
 
