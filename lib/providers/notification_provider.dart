@@ -1,27 +1,101 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/constants.dart';
 import '../repositories/notification_repository.dart';
+import '../services/daily_review/daily_review_rules.dart';
+import '../services/notifications/reminder_planner.dart';
+import '../utils/coalesced_runner.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import 'app_foreground_provider.dart';
 import 'auth_provider.dart';
 import 'buddy_provider.dart';
+import 'daily_review_provider.dart';
+import 'entries_provider.dart';
 import 'insights_provider.dart';
+import 'pattern_stats_provider.dart';
+import 'plus_provider.dart';
 import 'profile_provider.dart';
 import 'today_provider.dart';
 
 const _log = AppLogger('NotificationProvider');
 
-/// Schedules/cancels notifications whenever the profile changes. Waits for
-/// the Buddy's first load (data or error), so a cold start syncs once with
-/// the Buddy's name instead of once without and once with it.
+/// How long the plan waits after a change: a burst schedules once.
+const notificationSyncDelay = Duration(milliseconds: 500);
+
+/// The meal texts' random pick, one per plan (tests inject a seeded one).
+final notificationRandomProvider = Provider<Random Function()>(
+  (_) => Random.new,
+);
+
+/// Schedules the plan ([NotificationRepository.syncNotifications]) once
+/// [notificationSyncDelay] has passed without another request, one run
+/// after the other ([CoalescedRunner]): the latest request wins.
+class NotificationSyncQueue {
+  NotificationSyncQueue(this._sync);
+
+  final Future<void> Function(List<PlannedNotification> plan) _sync;
+  final _runner = CoalescedRunner();
+  Timer? _timer;
+  List<PlannedNotification> Function()? _next;
+
+  /// Plans with [plan] (called when the run starts, so its „now" is fresh)
+  /// once the requests settle.
+  void request(List<PlannedNotification> Function() plan) {
+    _next = plan;
+    _timer?.cancel();
+    _timer = Timer(notificationSyncDelay, _fire);
+  }
+
+  /// Cancels the plan at once (signed out), dropping a waiting request.
+  void cancel() {
+    _timer?.cancel();
+    _next = () => const [];
+    _fire();
+  }
+
+  void _fire() {
+    _timer = null;
+    _runner
+        .run(() async {
+          final plan = _next;
+          _next = null;
+          if (plan != null) await _sync(plan());
+        })
+        .catchError((Object e, StackTrace st) {
+          _log.error('failed to sync notifications', e, st);
+        });
+  }
+
+  void dispose() => _timer?.cancel();
+}
+
+final notificationSyncQueueProvider = Provider<NotificationSyncQueue>((ref) {
+  final notifications = ref.watch(notificationRepositoryProvider);
+  final queue = NotificationSyncQueue(notifications.syncNotifications);
+  ref.onDispose(queue.dispose);
+  return queue;
+});
+
+/// Plans the local notifications ([planNotifications]) again on every
+/// change that moves them: the profile, today's meals and Bauchgefühl
+/// ([entriesProvider] while it holds today), the review closed, the active
+/// tolerance test, the day ([todayProvider]), a return to the foreground,
+/// the Buddy's name. Debounced ([NotificationSyncQueue]). Waits for the
+/// profile, today's entries, the closed day and the Buddy's first load
+/// (so a cold start plans once, with his name). Signed out: cancelled.
 final notificationSyncProvider = Provider<void>((ref) {
-  final profileState = ref.watch(profileProvider);
-  // Only the first load settling, a rename (or the row appearing) re-syncs;
+  final queue = ref.watch(notificationSyncQueueProvider);
+  if (ref.watch(currentUserIdProvider) == null) {
+    queue.cancel();
+    return;
+  }
+  final profile = ref.watch(profileProvider.select((s) => s.value));
+  // Only the first load settling, a rename (or the row appearing) re-plans;
   // streak changes do not.
   final buddy = ref.watch(
     buddyProvider.select((s) {
@@ -32,18 +106,53 @@ final notificationSyncProvider = Provider<void>((ref) {
       );
     }),
   );
-  if (buddy.firstLoad) return;
-  final buddyName = buddy.name;
+  final today = ref.watch(todayProvider);
+  ref.watch(appForegroundProvider);
+  // Null while the entries hold another day, none yet, or are loading.
+  final todays = ref.watch(
+    entriesProvider.select((e) {
+      final day = e.day;
+      if (day == null || e.isLoading || !isSameDay(day, today)) return null;
+      return (meals: e.meals, gutFeelings: e.gutFeelings);
+    }),
+  );
+  final closed = ref.watch(dailyReviewClosedProvider);
+  // Known locked (an unknown status reads open): no test, no stats load.
+  final test = ref.watch(plusLockedProvider)
+      ? null
+      : ref.watch(
+          patternStatsProvider.select((s) => s.isLocked ? null : s.value?.test),
+        );
+  if (profile == null || buddy.firstLoad || todays == null) return;
+  if (closed.isLoading) return;
 
-  profileState.whenData((profile) {
-    if (profile == null) return;
-    ref
-        .read(notificationRepositoryProvider)
-        .syncNotifications(profile, buddyName: buddyName)
-        .catchError((e, st) {
-          _log.error('failed to sync notifications', e, st);
-        });
-  });
+  final meals = [
+    for (final m in todays.meals)
+      if (onWallClockDay(m.trackedAt, today)) m,
+  ];
+  final gutFeelingToday = todays.gutFeelings.any(
+    (g) => onWallClockDay(g.trackedAt, today),
+  );
+  final closedDay = closed.value;
+  // Done: closed today, or empty (a review needs a meal).
+  final reviewDoneToday =
+      meals.isEmpty || (closedDay != null && isSameDay(closedDay, today));
+  final clock = ref.read(buddyClockProvider);
+  final random = ref.read(notificationRandomProvider);
+  queue.request(
+    () => planNotifications(
+      profile: profile,
+      now: clock(),
+      todayMeals: meals,
+      gutFeelingToday: gutFeelingToday,
+      reviewDoneToday: reviewDoneToday,
+      test: test != null && test.isActive ? test : null,
+      // No Wochenrückblick yet (T6).
+      recapOpenedThisWeek: false,
+      buddyName: buddy.name,
+      random: random(),
+    ),
+  );
 });
 
 // The notification model (spec §6): the profile's switches (the master

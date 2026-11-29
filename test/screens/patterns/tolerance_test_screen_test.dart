@@ -12,7 +12,6 @@ import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
-import 'package:belly_buddy/providers/tolerance_test_provider.dart';
 import 'package:belly_buddy/repositories/tolerance_test_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/patterns/tolerance_test_screen.dart';
@@ -137,21 +136,6 @@ class _HangsAfterFirst extends FakePatternStatsService {
       calls == 0 ? super.fetch() : Completer<PatternStats>().future;
 }
 
-/// The test reminders without the notifications plugin (it has no platform
-/// implementation in widget tests): records the calls, schedules nothing.
-class _FakeReminders implements ToleranceTestReminders {
-  int cancels = 0;
-
-  @override
-  Future<bool> schedule(ToleranceTestView test) async => false;
-
-  @override
-  Future<void> cancel() async => cancels++;
-}
-
-/// The reminders of the last [_pump].
-late _FakeReminders _reminders;
-
 Future<_FakeRepo> _pump(
   WidgetTester tester,
   PatternStats stats, {
@@ -189,9 +173,6 @@ Future<_FakeRepo> _pump(
         ),
         patternStatsServiceProvider.overrideWithValue(svc),
         toleranceTestRepositoryProvider.overrideWithValue(repo),
-        toleranceTestRemindersProvider.overrideWithValue(
-          _reminders = _FakeReminders(),
-        ),
       ],
       child: germanRouterApp(router),
     ),
@@ -441,7 +422,6 @@ void main() {
     await tester.tap(find.text(TestCopy.stopConfirm));
     await tester.pumpAndSettle();
     expect(repo.stops, ['t1']);
-    expect(_reminders.cancels, 1);
     // Stopped: no partial result, back to choosing.
     expect(stop, findsNothing);
     expect(find.text(TestCopy.pickerTitle), findsOneWidget);

@@ -1,0 +1,458 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:belly_buddy/models/gut_feeling_entry.dart';
+import 'package:belly_buddy/models/meal_entry.dart';
+import 'package:belly_buddy/models/pattern_stats.dart';
+import 'package:belly_buddy/models/tolerance_test.dart';
+import 'package:belly_buddy/models/user_profile.dart';
+import 'package:belly_buddy/providers/app_foreground_provider.dart';
+import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/daily_review_provider.dart';
+import 'package:belly_buddy/providers/entries_provider.dart';
+import 'package:belly_buddy/providers/notification_provider.dart';
+import 'package:belly_buddy/providers/pattern_stats_provider.dart';
+import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/providers/profile_provider.dart';
+import 'package:belly_buddy/providers/today_provider.dart';
+import 'package:belly_buddy/repositories/notification_repository.dart';
+import 'package:belly_buddy/repositories/profile_repository.dart';
+import 'package:belly_buddy/router/route_names.dart';
+import 'package:belly_buddy/services/notifications/reminder_planner.dart';
+import 'package:belly_buddy/services/reminder_copy.dart';
+
+import '../helpers/fakes.dart';
+import '../helpers/fixtures.dart';
+import '../helpers/riverpod_helpers.dart';
+
+/// 10:00 on a Sunday: today's 12:30 / 18:30 meals and 20:00 evening ahead.
+final _now = DateTime(2026, 11, 29, 10);
+final _today = DateTime(2026, 11, 29);
+
+final _profile = testUserProfile(
+  mealReminderTimes: ['12:30', '18:30'],
+  dailyReviewTime: '20:00',
+);
+
+class _Profile extends ProfileNotifier {
+  _Profile(this._initial);
+  final UserProfile _initial;
+
+  @override
+  AsyncValue<UserProfile?> build() => AsyncValue.data(_initial);
+
+  void set(UserProfile p) => state = AsyncValue.data(p);
+}
+
+class _Entries extends EntriesNotifier {
+  _Entries(this._initial);
+  final EntriesState _initial;
+
+  @override
+  EntriesState build() => _initial;
+
+  void set(EntriesState s) => state = s;
+}
+
+class _Closed extends DailyReviewClosedNotifier {
+  _Closed(this._day);
+  final DateTime? _day;
+
+  @override
+  Future<DateTime?> build() async => _day;
+}
+
+class _Stats extends PatternStatsNotifier {
+  _Stats(this._initial);
+  final PatternStats? _initial;
+
+  @override
+  Future<PatternStats?> build() async => _initial;
+
+  void set(PatternStats? s) => state = AsyncData(s);
+}
+
+class _Today extends TodayNotifier {
+  @override
+  DateTime build() => _today;
+}
+
+class _Foreground extends AppForegroundNotifier {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
+MealEntry _meal(DateTime at) =>
+    MealEntry(id: 'm$at', trackedAt: at, title: 'Essen');
+
+GutFeelingEntry _gut(DateTime at) => GutFeelingEntry(
+  id: 'g$at',
+  trackedAt: at,
+  bloating: 1,
+  gas: 1,
+  cramps: 1,
+  fullness: 1,
+);
+
+EntriesState _entries({
+  List<MealEntry> meals = const [],
+  List<GutFeelingEntry> gut = const [],
+}) => EntriesState(meals: meals, gutFeelings: gut, day: _today);
+
+ToleranceTestView _test({String status = 'active'}) => ToleranceTestView(
+  id: 't1',
+  subject: const TestSubject('ingredient', 'onion', 'Zwiebel'),
+  origin: 'picked',
+  status: status,
+  phase: TestPhase.leaveOut,
+  // Started 3 days ago: reintroduction in 2 days, the result in 5.
+  startsOn: DateTime(2026, 11, 26),
+  leaveOutDays: 5,
+  reintroDays: 3,
+  dayIndex: 4,
+  days: const [],
+);
+
+PatternStats _stats(ToleranceTestView? test) => PatternStats(
+  windowDays: 90,
+  ratedDays: 10,
+  hardDays: 2,
+  ready: true,
+  test: test,
+);
+
+List<int> _ids(List<PlannedNotification> plan) => [for (final n in plan) n.id];
+
+PlannedNotification? _byId(List<PlannedNotification> plan, int id) {
+  for (final n in plan) {
+    if (n.id == id) return n;
+  }
+  return null;
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  late FakeNotificationScheduler scheduler;
+  late FakeProfileRepository profiles;
+  late _Profile profile;
+  late _Entries entries;
+  late _Stats stats;
+  late _Foreground foreground;
+  late AuthorizationStatus permission;
+
+  ProviderContainer make({
+    UserProfile? initial,
+    EntriesState? today,
+    DateTime? closedDay,
+    PatternStats? patternStats,
+    FakeBuddyNotifier? buddy,
+    SwitchableUserId? user,
+    bool plusLocked = false,
+  }) {
+    scheduler = FakeNotificationScheduler();
+    profiles = FakeProfileRepository();
+    profile = _Profile(initial ?? _profile);
+    entries = _Entries(today ?? _entries());
+    stats = _Stats(patternStats);
+    foreground = _Foreground();
+    final c = createContainer(
+      overrides: [
+        notificationRepositoryProvider.overrideWithValue(
+          NotificationRepository(
+            scheduler,
+            authorizationStatus: () async => permission,
+          ),
+        ),
+        profileRepositoryProvider.overrideWithValue(profiles),
+        profileProvider.overrideWith(() => profile),
+        (user ?? SwitchableUserId()).override,
+        buddyProvider.overrideWith(() => buddy ?? FakeBuddyNotifier()),
+        entriesProvider.overrideWith(() => entries),
+        dailyReviewClosedProvider.overrideWith(() => _Closed(closedDay)),
+        patternStatsProvider.overrideWith(() => stats),
+        plusLockedProvider.overrideWithValue(plusLocked),
+        todayProvider.overrideWith(_Today.new),
+        appForegroundProvider.overrideWith(() => foreground),
+        buddyClockProvider.overrideWithValue(() => _now),
+        notificationRandomProvider.overrideWithValue(() => Random(1)),
+      ],
+    );
+    c.listen(notificationSyncProvider, (_, _) {});
+    return c;
+  }
+
+  /// Lets the loads settle and the debounce run out.
+  void settle(FakeAsync async) {
+    async.flushMicrotasks();
+    async.elapse(notificationSyncDelay);
+    async.flushMicrotasks();
+  }
+
+  setUp(() => permission = AuthorizationStatus.authorized);
+
+  test('schedules the plan once everything is loaded', () {
+    fakeAsync((async) {
+      make();
+      settle(async);
+
+      expect(scheduler.plans, hasLength(1));
+      final plan = scheduler.plans.single;
+      // Today's 12:30 and 18:30, the evening at 20:00.
+      expect(_ids(plan).take(3), [1100, 1101, 2100]);
+      expect(_byId(plan, 2100)!.body, ReminderCopy.eveningGutFeeling);
+    });
+  });
+
+  test('logging a meal re-plans and drops today\'s slot', () {
+    fakeAsync((async) {
+      make();
+      settle(async);
+      expect(_ids(scheduler.plans.last), contains(1100));
+
+      entries.set(_entries(meals: [_meal(DateTime(2026, 11, 29, 9, 45))]));
+      settle(async);
+
+      expect(scheduler.plans, hasLength(2));
+      final plan = scheduler.plans.last;
+      expect(_ids(plan), isNot(contains(1100)));
+      expect(_ids(plan), containsAll([1101, 1110, 1111]));
+    });
+  });
+
+  test('deleting the only Bauchgefühl restores the evening with the '
+      'Bauchgefühl text', () {
+    fakeAsync((async) {
+      // Bauchgefühl in, review closed: the evening skips today.
+      make(
+        today: _entries(
+          meals: [_meal(DateTime(2026, 11, 29, 8))],
+          gut: [_gut(DateTime(2026, 11, 29, 9))],
+        ),
+        closedDay: _today,
+      );
+      settle(async);
+      expect(_ids(scheduler.plans.last), isNot(contains(2100)));
+
+      entries.set(_entries(meals: [_meal(DateTime(2026, 11, 29, 8))]));
+      settle(async);
+
+      final evening = _byId(scheduler.plans.last, 2100)!;
+      expect(evening.body, ReminderCopy.eveningGutFeeling);
+      expect(evening.route, RoutePaths.gutFeelingTracker);
+    });
+  });
+
+  test('a Bauchgefühl in and the review open: the evening points to the '
+      'review; a review without meals counts as done', () {
+    fakeAsync((async) {
+      make(
+        today: _entries(
+          meals: [_meal(DateTime(2026, 11, 29, 8))],
+          gut: [_gut(DateTime(2026, 11, 29, 9))],
+        ),
+      );
+      settle(async);
+      expect(
+        _byId(scheduler.plans.last, 2100)!.body,
+        ReminderCopy.eveningReview,
+      );
+
+      entries.set(_entries(gut: [_gut(DateTime(2026, 11, 29, 9))]));
+      settle(async);
+      expect(_ids(scheduler.plans.last), isNot(contains(2100)));
+    });
+  });
+
+  test('master off cancels all; on again restores the plan with the '
+      'per-type switches unchanged', () {
+    fakeAsync((async) {
+      make();
+      settle(async);
+      final before = scheduler.plans.last;
+
+      profile.set(_profile.copyWith(notificationsEnabled: false));
+      settle(async);
+      expect(scheduler.plans.last, isEmpty);
+
+      profile.set(_profile.copyWith(notificationsEnabled: true));
+      settle(async);
+      expect(_ids(scheduler.plans.last), _ids(before));
+      expect(scheduler.plans, hasLength(3));
+    });
+  });
+
+  test('every type off schedules nothing', () {
+    fakeAsync((async) {
+      make(initial: _profile.withNotifications(false));
+      settle(async);
+      expect(scheduler.plans.single, isEmpty);
+    });
+  });
+
+  for (final status in [
+    AuthorizationStatus.denied,
+    AuthorizationStatus.notDetermined,
+  ]) {
+    test('permission $status: nothing scheduled, no profile write', () {
+      fakeAsync((async) {
+        permission = status;
+        make();
+        settle(async);
+
+        expect(scheduler.plans.single, isEmpty);
+        expect(profiles.updateWrites, 0);
+        expect(profiles.optInWrites, 0);
+        expect(profiles.weeklyTipsWrites, isEmpty);
+      });
+    });
+  }
+
+  test('a burst of changes schedules once, 500 ms after the last', () {
+    fakeAsync((async) {
+      make();
+      settle(async);
+      expect(scheduler.plans, hasLength(1));
+
+      for (var i = 0; i < 5; i++) {
+        entries.set(_entries(meals: [_meal(DateTime(2026, 11, 29, 9, i))]));
+        foreground.bump();
+        async.flushMicrotasks();
+        async.elapse(const Duration(milliseconds: 100));
+      }
+      expect(scheduler.plans, hasLength(1));
+
+      async.elapse(const Duration(milliseconds: 399));
+      async.flushMicrotasks();
+      expect(scheduler.plans, hasLength(1));
+
+      async.elapse(const Duration(milliseconds: 1));
+      async.flushMicrotasks();
+      expect(scheduler.plans, hasLength(2));
+    });
+  });
+
+  test('back in the foreground re-plans', () {
+    fakeAsync((async) {
+      make();
+      settle(async);
+      foreground.bump();
+      settle(async);
+      expect(scheduler.plans, hasLength(2));
+    });
+  });
+
+  test('an active test plans its reminders; stopping it drops them', () {
+    fakeAsync((async) {
+      make(patternStats: _stats(_test()));
+      settle(async);
+      expect(
+        _ids(scheduler.plans.last),
+        containsAll([testReintroId, testResultId]),
+      );
+
+      stats.set(_stats(_test(status: 'stopped')));
+      settle(async);
+      expect(
+        _ids(scheduler.plans.last),
+        isNot(anyOf(contains(testReintroId), contains(testResultId))),
+      );
+    });
+  });
+
+  test('waits for the Buddy\'s first load and uses his name', () {
+    fakeAsync((async) {
+      final gate = Completer<void>();
+      make(
+        buddy: FakeBuddyNotifier(() async {
+          await gate.future;
+          return buddyStatus(name: 'Krümel');
+        }),
+      );
+      settle(async);
+      expect(scheduler.plans, isEmpty);
+
+      gate.complete();
+      settle(async);
+      expect(scheduler.plans, hasLength(1));
+      expect(_byId(scheduler.plans.single, 1100)!.body, contains('Krümel'));
+    });
+  });
+
+  test('waits while the entries hold no day yet', () {
+    fakeAsync((async) {
+      make(today: const EntriesState());
+      settle(async);
+      expect(scheduler.plans, isEmpty);
+
+      entries.set(_entries());
+      settle(async);
+      expect(scheduler.plans, hasLength(1));
+    });
+  });
+
+  test('a Buddy that fails to load plans without a name', () {
+    fakeAsync((async) {
+      final buddy = FakeBuddyNotifier(() => throw StateError('backend down'));
+      make(buddy: buddy);
+      settle(async);
+      expect(scheduler.plans, hasLength(1));
+      expect(
+        _byId(scheduler.plans.single, 1100)!.body,
+        isNot(contains('Krümel')),
+      );
+    });
+  });
+
+  test('a rename re-plans with the new name', () {
+    fakeAsync((async) {
+      final buddy = FakeBuddyNotifier(() => buddyStatus(name: 'Bubu'));
+      make(buddy: buddy);
+      settle(async);
+      expect(_byId(scheduler.plans.last, 1100)!.body, contains('Bubu'));
+
+      unawaited(buddy.setName('Krümel'));
+      settle(async);
+      expect(scheduler.plans, hasLength(2));
+      expect(_byId(scheduler.plans.last, 1100)!.body, contains('Krümel'));
+    });
+  });
+
+  test('signing out cancels the plan at once, also a waiting one', () {
+    fakeAsync((async) {
+      final user = SwitchableUserId();
+      final c = make(user: user);
+      settle(async);
+      expect(scheduler.plans, hasLength(1));
+
+      // A change waits, then the sign-out comes.
+      entries.set(_entries(meals: [_meal(DateTime(2026, 11, 29, 9))]));
+      async.flushMicrotasks();
+      user.set(c, null);
+      async.elapse(Duration.zero);
+      async.flushMicrotasks();
+      expect(scheduler.plans, hasLength(2));
+      expect(scheduler.plans.last, isEmpty);
+
+      async.elapse(notificationSyncDelay * 2);
+      async.flushMicrotasks();
+      expect(scheduler.plans, hasLength(2));
+    });
+  });
+
+  test('Plus locked: no test reminders', () {
+    fakeAsync((async) {
+      make(patternStats: _stats(_test()), plusLocked: true);
+      settle(async);
+      expect(_ids(scheduler.plans.single), isNot(contains(testResultId)));
+    });
+  });
+}

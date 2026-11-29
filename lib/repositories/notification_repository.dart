@@ -1,10 +1,9 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
-import '../models/user_profile.dart';
 import '../services/local_notification_service.dart';
+import '../services/notifications/reminder_planner.dart';
 import '../services/push_notification_service.dart';
 import '../utils/logger.dart';
 import '../utils/url_utils.dart';
@@ -12,41 +11,9 @@ import '../utils/url_utils.dart';
 /// Abstract interface for scheduling/cancelling local notifications.
 /// Inject this into [NotificationRepository] to enable testability.
 abstract class NotificationScheduler {
-  Future<void> scheduleMealReminders({
-    required List<String> mealReminderTimes,
-    required String timezone,
-    String? buddyName,
-  });
-
-  Future<void> cancelMealReminders();
-
-  Future<void> scheduleMoodReminders({
-    required List<String> moodReminderTimes,
-    required String timezone,
-    String? buddyName,
-  });
-
-  Future<void> cancelMoodReminders();
-
-  /// The daily review's evening notice: once, today at [hour]:[minute].
-  Future<void> scheduleDailyReview({
-    required int hour,
-    required int minute,
-    required String timezone,
-    String? buddyName,
-  });
-
-  Future<void> cancelDailyReview();
-
-  /// The tolerance test's reminders: 09:00 on [reintroDay] and [resultDay].
-  Future<void> scheduleTestReminders({
-    required String reintroBody,
-    required DateTime reintroDay,
-    required DateTime resultDay,
-    required String timezone,
-  });
-
-  Future<void> cancelTestReminders();
+  /// Replaces the pending plan with [plan] (empty: cancels it), also the
+  /// daily repeats of older builds.
+  Future<void> scheduleAll(List<PlannedNotification> plan);
 
   Future<void> cancelAll();
 }
@@ -54,68 +21,8 @@ abstract class NotificationScheduler {
 /// Production implementation that delegates to [LocalNotificationService].
 class LocalNotificationScheduler implements NotificationScheduler {
   @override
-  Future<void> scheduleMealReminders({
-    required List<String> mealReminderTimes,
-    required String timezone,
-    String? buddyName,
-  }) => LocalNotificationService.scheduleMealReminders(
-    mealReminderTimes: mealReminderTimes,
-    timezone: timezone,
-    buddyName: buddyName,
-  );
-
-  @override
-  Future<void> cancelMealReminders() =>
-      LocalNotificationService.cancelMealReminders();
-
-  @override
-  Future<void> scheduleMoodReminders({
-    required List<String> moodReminderTimes,
-    required String timezone,
-    String? buddyName,
-  }) => LocalNotificationService.scheduleMoodReminders(
-    moodReminderTimes: moodReminderTimes,
-    timezone: timezone,
-    buddyName: buddyName,
-  );
-
-  @override
-  Future<void> cancelMoodReminders() =>
-      LocalNotificationService.cancelMoodReminders();
-
-  @override
-  Future<void> scheduleDailyReview({
-    required int hour,
-    required int minute,
-    required String timezone,
-    String? buddyName,
-  }) => LocalNotificationService.scheduleDailyReview(
-    hour: hour,
-    minute: minute,
-    timezone: timezone,
-    buddyName: buddyName,
-  );
-
-  @override
-  Future<void> cancelDailyReview() =>
-      LocalNotificationService.cancelDailyReview();
-
-  @override
-  Future<void> scheduleTestReminders({
-    required String reintroBody,
-    required DateTime reintroDay,
-    required DateTime resultDay,
-    required String timezone,
-  }) => LocalNotificationService.scheduleTestReminders(
-    reintroBody: reintroBody,
-    reintroDay: reintroDay,
-    resultDay: resultDay,
-    timezone: timezone,
-  );
-
-  @override
-  Future<void> cancelTestReminders() =>
-      LocalNotificationService.cancelTestReminders();
+  Future<void> scheduleAll(List<PlannedNotification> plan) =>
+      LocalNotificationService.scheduleAll(plan);
 
   @override
   Future<void> cancelAll() => LocalNotificationService.cancelAll();
@@ -138,78 +45,29 @@ enum NotificationPermission {
 
 class NotificationRepository {
   final NotificationScheduler _scheduler;
+  final Future<AuthorizationStatus> Function() _authorizationStatus;
   static const _log = AppLogger('NotificationRepository');
 
-  NotificationRepository(this._scheduler);
+  /// [authorizationStatus] reads the OS permission (tests inject it).
+  NotificationRepository(
+    this._scheduler, {
+    Future<AuthorizationStatus> Function()? authorizationStatus,
+  }) : _authorizationStatus =
+           authorizationStatus ?? PushNotificationService.authorizationStatus;
 
-  /// Schedules or cancels local notifications based on the user's profile
-  /// settings. When [buddyName] is set, reminder bodies use Buddy-voiced copy.
-  /// Uses the device timezone (set during initialization).
-  Future<void> syncNotifications(
-    UserProfile profile, {
-    String? buddyName,
-  }) async {
-    final timezone = tz.local.name;
-
-    if (profile.remindersEnabled && profile.mealReminderTimes.isNotEmpty) {
-      await _scheduler.scheduleMealReminders(
-        mealReminderTimes: profile.mealReminderTimes,
-        timezone: timezone,
-        buddyName: buddyName,
-      );
-    } else {
-      await _scheduler.cancelMealReminders();
-    }
-
-    if (profile.dailySummaryEnabled && profile.moodReminderTimes.isNotEmpty) {
-      await _scheduler.scheduleMoodReminders(
-        moodReminderTimes: profile.moodReminderTimes,
-        timezone: timezone,
-        buddyName: buddyName,
-      );
-    } else {
-      await _scheduler.cancelMoodReminders();
-    }
-
+  /// Schedules [plan] ([planNotifications]) in place of the pending one
+  /// while the OS allows notifications on this device; without the
+  /// permission the pending one is only cancelled. Never writes a switch
+  /// (a device without permission changes nothing on the server).
+  Future<void> syncNotifications(List<PlannedNotification> plan) async {
+    final granted = await permissionStatus() == NotificationPermission.granted;
+    await _scheduler.scheduleAll(granted ? plan : const []);
     _log.debug(
-      'synced: reminders=${profile.remindersEnabled}, '
-      'summary=${profile.dailySummaryEnabled}, '
-      'push=${profile.pushEnabled}',
+      granted
+          ? 'synced: ${plan.length} planned'
+          : 'synced: no permission, none planned',
     );
   }
-
-  /// Schedules the daily review's evening notice once, today at
-  /// [hour]:[minute] in the device time zone (replacing a pending one).
-  Future<void> scheduleDailyReview({
-    required int hour,
-    required int minute,
-    String? buddyName,
-  }) => _scheduler.scheduleDailyReview(
-    hour: hour,
-    minute: minute,
-    timezone: tz.local.name,
-    buddyName: buddyName,
-  );
-
-  /// Cancels the daily review's pending evening notice.
-  Future<void> cancelDailyReview() => _scheduler.cancelDailyReview();
-
-  /// Schedules the tolerance test's reminders (09:00 on [reintroDay] and
-  /// [resultDay], wall-clock dates) in the device time zone, replacing
-  /// pending ones.
-  Future<void> scheduleTestReminders({
-    required String reintroBody,
-    required DateTime reintroDay,
-    required DateTime resultDay,
-  }) => _scheduler.scheduleTestReminders(
-    reintroBody: reintroBody,
-    reintroDay: reintroDay,
-    resultDay: resultDay,
-    timezone: tz.local.name,
-  );
-
-  /// Cancels the tolerance test's reminders.
-  Future<void> cancelTestReminders() => _scheduler.cancelTestReminders();
 
   Future<void> cancelAll() => _scheduler.cancelAll();
 
@@ -232,7 +90,7 @@ class NotificationRepository {
   /// check fails) reads as never asked.
   Future<NotificationPermission> permissionStatus() async {
     try {
-      return switch (await PushNotificationService.authorizationStatus()) {
+      return switch (await _authorizationStatus()) {
         AuthorizationStatus.authorized ||
         AuthorizationStatus.provisional => NotificationPermission.granted,
         AuthorizationStatus.denied ||

@@ -32,6 +32,7 @@ import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/knowledge_repository.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
+import 'package:belly_buddy/services/notifications/reminder_planner.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
@@ -995,6 +996,20 @@ UserRecipe testUserRecipe({
   updatedAt: createdAt ?? DateTime.utc(2026, 4, 24),
 );
 
+// -- FakeNotificationScheduler --
+/// Records the plans scheduled ([scheduleAll]; empty: cancelled).
+class FakeNotificationScheduler implements NotificationScheduler {
+  final plans = <List<PlannedNotification>>[];
+  int cancelAlls = 0;
+
+  @override
+  Future<void> scheduleAll(List<PlannedNotification> plan) async =>
+      plans.add(plan);
+
+  @override
+  Future<void> cancelAll() async => cancelAlls++;
+}
+
 // -- FakeNotificationRepository --
 class FakeNotificationRepository implements NotificationRepository {
   int syncCount = 0;
@@ -1005,37 +1020,15 @@ class FakeNotificationRepository implements NotificationRepository {
   @override
   Future<NotificationPermission> permissionStatus() async => permission;
 
-  @override
-  Future<void> syncNotifications(
-    UserProfile profile, {
-    String? buddyName,
-  }) async => syncCount++;
-  @override
-  Future<void> scheduleDailyReview({
-    required int hour,
-    required int minute,
-    String? buddyName,
-  }) async {}
-  @override
-  Future<void> cancelDailyReview() async {}
-
-  /// The test reminders scheduled, in order.
-  final testReminders =
-      <({String reintroBody, DateTime reintroDay, DateTime resultDay})>[];
-  int testReminderCancels = 0;
+  /// The plans [syncNotifications] got, in order.
+  final plans = <List<PlannedNotification>>[];
 
   @override
-  Future<void> scheduleTestReminders({
-    required String reintroBody,
-    required DateTime reintroDay,
-    required DateTime resultDay,
-  }) async => testReminders.add((
-    reintroBody: reintroBody,
-    reintroDay: reintroDay,
-    resultDay: resultDay,
-  ));
-  @override
-  Future<void> cancelTestReminders() async => testReminderCancels++;
+  Future<void> syncNotifications(List<PlannedNotification> plan) async {
+    syncCount++;
+    plans.add(plan);
+  }
+
   @override
   Future<void> cancelAll() async {}
   @override
