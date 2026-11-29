@@ -94,7 +94,8 @@ class MealTrackerState {
     return title != kDefaultMealTitle ||
         ingredients.isNotEmpty ||
         imageBytes != null ||
-        imageUrl != null;
+        imageUrl != null ||
+        notes != null;
   }
 
   /// This is [recipe] as it was put in, unchanged (title, ingredients and
@@ -122,6 +123,7 @@ class MealTrackerState {
     bool? showSuccess,
     String? notes,
     DateTime? trackedAt,
+    bool clearNotes = false,
     bool clearImageUrl =
         false, // explicit clear (since ?? can't distinguish null)
     bool clearImageBytes = false,
@@ -145,7 +147,7 @@ class MealTrackerState {
       isAnalyzing: isAnalyzing ?? this.isAnalyzing,
       isSaving: isSaving ?? this.isSaving,
       showSuccess: showSuccess ?? this.showSuccess,
-      notes: notes ?? this.notes,
+      notes: clearNotes ? null : (notes ?? this.notes),
       trackedAt: trackedAt ?? this.trackedAt,
       savedImageUrl: clearSavedImageUrl
           ? null
@@ -280,7 +282,8 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   }
 
   void setTitle(String title) => state = state.copyWith(title: title);
-  void setNotes(String? notes) => state = state.copyWith(notes: notes);
+  void setNotes(String? notes) =>
+      state = state.copyWith(notes: notes, clearNotes: notes == null);
   void setTrackedAt(DateTime dt) => state = state.copyWith(trackedAt: dt);
 
   @visibleForTesting

@@ -1140,12 +1140,13 @@ void main() {
         current: toilet,
       );
       expect(result, WriteResult.queued);
-      // What is sent holds only the changed fields.
+      // What is sent holds only the edit's fields (the note too: it may be
+      // cleared).
       expect(
         (await c.read(
           outboxProvider.future,
         ))!.items().then((items) => items.single.row.keys.toSet()),
-        completion({'stool_type', 'tracked_at'}),
+        completion({'stool_type', 'notes', 'tracked_at'}),
       );
 
       await notifier.loadEntries(monday);

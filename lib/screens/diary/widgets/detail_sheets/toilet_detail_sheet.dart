@@ -30,6 +30,7 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
   bool _isEditing = false;
   bool _saving = false;
   late int _stoolType;
+  String? _notes;
   late DateTime _trackedAt;
 
   @override
@@ -40,6 +41,7 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
 
   void _resetEditState() {
     _stoolType = widget.data.toilet.stoolType;
+    _notes = widget.data.toilet.notes;
     _trackedAt = widget.data.toilet.trackedAt;
   }
 
@@ -56,6 +58,7 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
           .updateToiletById(
             widget.entry.id,
             stoolType: _stoolType,
+            notes: _notes,
             trackedAt: movedTo,
             current: widget.data.toilet,
           );
@@ -98,6 +101,8 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
         isEditing: _isEditing,
         editStoolType: _stoolType,
         onStoolTypeChanged: (v) => setState(() => _stoolType = v),
+        editNotes: _notes,
+        onNotesChanged: (v) => setState(() => _notes = v),
       ),
     );
   }

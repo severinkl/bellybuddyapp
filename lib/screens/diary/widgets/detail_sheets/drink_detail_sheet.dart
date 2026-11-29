@@ -32,6 +32,7 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
   bool _saving = false;
   late final TextEditingController _amountController;
   late DateTime _trackedAt;
+  String? _notes;
 
   @override
   void initState() {
@@ -51,6 +52,7 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
   void _resetEditState() {
     _amountController.text = widget.data.drink.amountMl.toString();
     _trackedAt = widget.data.drink.trackedAt;
+    _notes = widget.data.drink.notes;
   }
 
   /// The typed amount, or null when it isn't 1 to 3000 ml.
@@ -68,7 +70,7 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
           .updateDrinkById(
             widget.entry.id,
             amountMl: _amountMl!,
-            notes: drink.notes,
+            notes: _notes,
             trackedAt: movedTo,
             current: drink,
           );
@@ -110,6 +112,8 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
         drink: widget.data.drink,
         isEditing: _isEditing,
         amountController: _amountController,
+        editNotes: _notes,
+        onNotesChanged: (v) => setState(() => _notes = v),
       ),
     );
   }

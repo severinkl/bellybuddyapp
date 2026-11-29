@@ -21,6 +21,7 @@ import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_success_overlay.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
+import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/optional_row.dart';
 import '../entry_logger.dart';
 import 'widgets/bauchgefuehl_tab.dart';
@@ -67,6 +68,9 @@ class _GutFeelingTrackerScreenState
   int? _focus;
   int? _bodyFeel;
 
+  /// The note: optional, null for none.
+  String? _notes;
+
   /// Whether anything differs from the start: a Bauchgefühl or mood value,
   /// or the time.
   bool get _dirty =>
@@ -81,6 +85,7 @@ class _GutFeelingTrackerScreenState
           _energy != null ||
           _focus != null ||
           _bodyFeel != null ||
+          _notes != null ||
           _trackedAt != _startedAt);
 
   // Entry animation
@@ -150,6 +155,7 @@ class _GutFeelingTrackerScreenState
       energy: _energy,
       focus: _focus,
       bodyFeel: _bodyFeel,
+      notes: _notes,
     );
     final logged = await logEntry(
       kind: EntryKind.gutFeeling,
@@ -292,6 +298,10 @@ class _GutFeelingTrackerScreenState
                             onBodyFeelChanged: (v) =>
                                 setState(() => _bodyFeel = v),
                           ),
+                        ),
+                        NoteRow(
+                          initial: _notes,
+                          onChanged: (v) => setState(() => _notes = v),
                         ),
                       ],
                     ),

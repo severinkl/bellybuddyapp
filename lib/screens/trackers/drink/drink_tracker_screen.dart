@@ -12,6 +12,7 @@ import '../../../utils/error_copy.dart';
 import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/discard_guard.dart';
+import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
 import 'widgets/drink_size_selector.dart';
@@ -74,6 +75,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
       :isSaving,
       :showSuccess,
       :trackedAt,
+      :notes,
     ) = ref.watch(
       drinkTrackerProvider.select(
         (s) => (
@@ -85,6 +87,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
           isSaving: s.isSaving,
           showSuccess: s.showSuccess,
           trackedAt: s.trackedAt,
+          notes: s.notes,
         ),
       ),
     );
@@ -97,7 +100,10 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
       dirty:
           _ready &&
           !showSuccess &&
-          (drink != null || amount != null || trackedAt != _startedAt),
+          (drink != null ||
+              amount != null ||
+              notes != null ||
+              trackedAt != _startedAt),
       child: TrackerScreenScaffold(
         trackerKey: DrinkTrackerScreen.trackerKey,
         title: 'Was hast du getrunken?',
@@ -139,6 +145,15 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                           const DrinkSizeSelector(),
                           AppConstants.gap12,
                           const DrinkTimeLine(),
+                          // A note goes with the chosen drink; „Wie zuletzt"
+                          // saves without one.
+                          if (drink != null) ...[
+                            AppConstants.gap12,
+                            NoteRow(
+                              initial: notes,
+                              onChanged: notifier.setNotes,
+                            ),
+                          ],
                         ],
                       ),
                     ),

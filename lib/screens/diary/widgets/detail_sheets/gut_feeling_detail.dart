@@ -3,6 +3,7 @@ import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/gut_feeling_entry.dart';
 import '../../../../utils/gut_feeling_rating.dart';
+import '../../../../widgets/common/note_field.dart';
 import '../../../../widgets/common/optional_row.dart';
 import 'gut_feeling_edit_state.dart';
 
@@ -37,6 +38,7 @@ class _GutFeelingDetailState extends State<GutFeelingDetail> {
       energy: es.energy,
       focus: es.focus,
       bodyFeel: es.bodyFeel,
+      notes: es.notes,
     );
   }
 
@@ -93,6 +95,13 @@ class _GutFeelingDetailState extends State<GutFeelingDetail> {
             child: _buildStimmungTab(),
           ),
         ),
+        if (widget.isEditing)
+          NoteRow(
+            initial: widget.editState!.notes,
+            onChanged: widget.editState!.onNotesChanged,
+          )
+        else
+          NoteText(widget.gut.notes),
       ],
     );
   }

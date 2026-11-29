@@ -39,6 +39,9 @@ class DrinkTrackerState {
   final bool isSearchOpen;
   final DateTime trackedAt;
 
+  /// The note on the drink about to be saved; null for none.
+  final String? notes;
+
   DrinkTrackerState({
     this.allDrinks = const [],
     this.quickDrinks = const [],
@@ -54,6 +57,7 @@ class DrinkTrackerState {
     this.lastDrink,
     this.isSearchOpen = false,
     DateTime? trackedAt,
+    this.notes,
   }) : trackedAt = trackedAt ?? DateTime.now();
 
   static const _unset = Object();
@@ -73,6 +77,7 @@ class DrinkTrackerState {
     Object? lastDrink = _unset,
     bool? isSearchOpen,
     DateTime? trackedAt,
+    Object? notes = _unset,
   }) {
     return DrinkTrackerState(
       allDrinks: allDrinks ?? this.allDrinks,
@@ -95,6 +100,7 @@ class DrinkTrackerState {
           : lastDrink as LastDrink?,
       isSearchOpen: isSearchOpen ?? this.isSearchOpen,
       trackedAt: trackedAt ?? this.trackedAt,
+      notes: identical(notes, _unset) ? this.notes : notes as String?,
     );
   }
 }
@@ -251,6 +257,8 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     final results = DrinkHelpers.search(query, state.allDrinks);
     state = state.copyWith(suggestions: results);
   }
+
+  void setNotes(String? notes) => state = state.copyWith(notes: notes);
 
   void openSearch() => state = state.copyWith(isSearchOpen: true);
 
@@ -437,7 +445,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   Future<WriteResult?> saveLast() async {
     final last = state.lastDrink;
     if (last == null) return null;
-    return _store(last.drink, last.amountMl);
+    return _store(last.drink, last.amountMl, notes: null);
   }
 
   /// Null when no drink and amount is chosen.
@@ -445,10 +453,14 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     final drink = state.selectedDrink;
     final amount = state.selectedAmount;
     if (drink == null || amount == null) return null;
-    return _store(drink, amount);
+    return _store(drink, amount, notes: state.notes);
   }
 
-  Future<WriteResult> _store(Drink drink, int amountMl) async {
+  Future<WriteResult> _store(
+    Drink drink,
+    int amountMl, {
+    required String? notes,
+  }) async {
     state = state.copyWith(isSaving: true);
     try {
       final entry = DrinkEntry(
@@ -457,6 +469,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         drinkId: drink.id,
         drinkName: drink.name,
         amountMl: amountMl,
+        notes: notes,
       );
       final result = await ref
           .read(entriesProvider.notifier)

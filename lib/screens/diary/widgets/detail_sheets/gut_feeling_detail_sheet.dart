@@ -40,6 +40,7 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
   int? _energy;
   int? _focus;
   int? _bodyFeel;
+  String? _notes;
   late DateTime _trackedAt;
 
   @override
@@ -59,6 +60,7 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
     _energy = gut.energy;
     _focus = gut.focus;
     _bodyFeel = gut.bodyFeel;
+    _notes = gut.notes;
     _trackedAt = gut.trackedAt;
   }
 
@@ -83,6 +85,7 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
             energy: _energy,
             focus: _focus,
             bodyFeel: _bodyFeel,
+            notes: _notes,
             trackedAt: movedTo,
             current: widget.data.gutFeeling,
           );
@@ -134,6 +137,8 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
                 energy: _energy,
                 focus: _focus,
                 bodyFeel: _bodyFeel,
+                notes: _notes,
+                onNotesChanged: (v) => setState(() => _notes = v),
                 onBloatingChanged: (v) => setState(() => _bloating = v),
                 onGasChanged: (v) => setState(() => _gas = v),
                 onCrampsChanged: (v) => setState(() => _cramps = v),

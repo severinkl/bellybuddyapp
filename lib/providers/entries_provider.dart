@@ -441,6 +441,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     int? energy,
     int? focus,
     int? bodyFeel,
+    String? notes,
     DateTime? trackedAt,
     GutFeelingEntry? current,
   }) => _update(DiaryEntryType.gutFeeling, id, {
@@ -453,16 +454,19 @@ class EntriesNotifier extends Notifier<EntriesState> {
     'energy': energy,
     'focus': focus,
     'body_feel': bodyFeel,
+    'notes': notes,
     ..._trackedAtJson(trackedAt),
   }, display: current?.toJson() ?? const {});
 
   Future<WriteResult> updateToiletById(
     String id, {
     required int stoolType,
+    String? notes,
     DateTime? trackedAt,
     ToiletEntry? current,
   }) => _update(DiaryEntryType.toilet, id, {
     'stool_type': stoolType,
+    'notes': notes,
     ..._trackedAtJson(trackedAt),
   }, display: current?.toJson() ?? const {});
 

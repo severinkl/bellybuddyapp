@@ -740,6 +740,11 @@ class AppConstants {
   static const double drinkRowIconSize = 26;
   static const double drinkGlyphStroke = 1.8;
   static const int drinkGlassMl = 250;
+
+  /// The longest note on an entry (a 501st character is refused); the
+  /// counter shows from [entryNoteCounterFrom] on.
+  static const int entryNoteMaxLength = 500;
+  static const int entryNoteCounterFrom = 450;
   static const int glassMeterMaxGlasses = 48;
   static const Size glassMeterGlassSize = Size(22, 28);
   static const int drinkTileCount = 5;

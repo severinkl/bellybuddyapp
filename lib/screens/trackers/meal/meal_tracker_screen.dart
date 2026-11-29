@@ -30,6 +30,7 @@ import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/editable_app_bar_title.dart';
 import '../../../widgets/common/flagged_ingredients_line.dart';
+import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../../../widgets/common/ingredient_search.dart';
 import '../../../widgets/common/undo_snack.dart';
@@ -117,6 +118,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// discard.
   bool _closing = false;
 
+  /// Renews the note row once the meal is seeded, repeated or restored: its
+  /// note arrives after the first frame.
+  int _noteGen = 0;
+
   @override
   void initState() {
     super.initState();
@@ -132,37 +137,42 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     // ("Neue Mahlzeit" + empty ingredients) before the seeded data paints.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(userRecipesProvider.notifier).fetch();
-      final notifier = ref.read(mealTrackerProvider.notifier);
-      if (widget.mealId == null) {
-        notifier.reset();
-        if (widget.initialDate != null) {
-          notifier.setTrackedAt(buildTrackedAt(widget.initialDate));
-        }
-        if (widget.initialRecipe != null) {
-          notifier.prefillFromRecipe(widget.initialRecipe!);
-        }
-        if (widget.draft != null) notifier.restoreDraft(widget.draft!);
-        final repeat = _repeatMeal;
-        if (repeat != null) {
-          notifier.prefillFromRecent(RecentMeal.of(repeat));
-          _prefill = MealPrefill(
-            title: repeat.title,
-            ingredients: repeat.ingredients,
-          );
-        }
-        return;
-      }
-      // Prefer the meal handed to us via GoRouter `extra`; fall back to the
-      // entriesProvider lookup for deep-link cold-starts where extra is absent.
-      final meal = widget.initial ?? _lookupMeal(widget.mealId!);
-      if (meal == null) {
-        notifier.reset();
-        setState(() => _mealNotFound = true);
-        return;
-      }
-      notifier.seed(meal);
+      _init();
+      setState(() => _noteGen++);
     });
+  }
+
+  void _init() {
+    ref.read(userRecipesProvider.notifier).fetch();
+    final notifier = ref.read(mealTrackerProvider.notifier);
+    if (widget.mealId == null) {
+      notifier.reset();
+      if (widget.initialDate != null) {
+        notifier.setTrackedAt(buildTrackedAt(widget.initialDate));
+      }
+      if (widget.initialRecipe != null) {
+        notifier.prefillFromRecipe(widget.initialRecipe!);
+      }
+      if (widget.draft != null) notifier.restoreDraft(widget.draft!);
+      final repeat = _repeatMeal;
+      if (repeat != null) {
+        notifier.prefillFromRecent(RecentMeal.of(repeat));
+        _prefill = MealPrefill(
+          title: repeat.title,
+          ingredients: repeat.ingredients,
+        );
+      }
+      return;
+    }
+    // Prefer the meal handed to us via GoRouter `extra`; fall back to the
+    // entriesProvider lookup for deep-link cold-starts where extra is absent.
+    final meal = widget.initial ?? _lookupMeal(widget.mealId!);
+    if (meal == null) {
+      notifier.reset();
+      setState(() => _mealNotFound = true);
+      return;
+    }
+    notifier.seed(meal);
   }
 
   /// The diary meal to log again, if this is „Nochmal eintragen".
@@ -557,7 +567,15 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
               );
             },
           ),
-          AppConstants.gap16,
+          AppConstants.gap8,
+          // Keyed by [_noteGen]: a seeded, repeated or restored meal brings
+          // its note after the first frame.
+          NoteRow(
+            key: ValueKey(_noteGen),
+            initial: state.notes,
+            onChanged: notifier.setNotes,
+          ),
+          AppConstants.gap8,
           // "Trinken eintragen" button
           OutlinedButton.icon(
             key: MealTrackerScreen.drinkTrackerButtonKey,

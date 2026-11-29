@@ -13,6 +13,7 @@ import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_slider.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
+import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
 
@@ -34,8 +35,14 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
   late final DateTime _startedAt = _trackedAt;
   bool _isSaving = false;
 
+  /// The note: optional, null for none.
+  String? _notes;
+
   bool get _dirty =>
-      !_saved && (_stoolType != _defaultStoolType || _trackedAt != _startedAt);
+      !_saved &&
+      (_stoolType != _defaultStoolType ||
+          _trackedAt != _startedAt ||
+          _notes != null);
 
   /// Set once the entry is saved; shows the success screen.
   bool _saved = false;
@@ -47,6 +54,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
       id: const Uuid().v4(),
       trackedAt: _trackedAt,
       stoolType: _stoolType,
+      notes: _notes,
     );
     final logged = await logEntry(
       kind: EntryKind.toilet,
@@ -125,6 +133,11 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
                           '${AppConstants.stoolTypeDescriptions[v]}, $v von 5',
                     ),
 
+                    AppConstants.gap16,
+                    NoteRow(
+                      initial: _notes,
+                      onChanged: (v) => setState(() => _notes = v),
+                    ),
                     const Spacer(),
                     BbButton(
                       label: 'Speichern',

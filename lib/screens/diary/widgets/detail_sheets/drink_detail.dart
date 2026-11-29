@@ -5,17 +5,22 @@ import '../../../../config/constants.dart';
 import '../../../../models/drink_entry.dart';
 import '../../../../utils/drink_helpers.dart';
 import '../../../../widgets/common/bb_labeled_field.dart';
+import '../../../../widgets/common/note_field.dart';
 
 class DrinkDetail extends StatelessWidget {
   final DrinkEntry drink;
   final bool isEditing;
   final TextEditingController amountController;
+  final String? editNotes;
+  final ValueChanged<String?> onNotesChanged;
 
   const DrinkDetail({
     super.key,
     required this.drink,
     required this.isEditing,
     required this.amountController,
+    this.editNotes,
+    required this.onNotesChanged,
   });
 
   @override
@@ -54,6 +59,8 @@ class DrinkDetail extends StatelessWidget {
               ),
             ),
           ),
+          AppConstants.gap8,
+          NoteRow(initial: editNotes, onChanged: onNotesChanged),
         ],
       );
     }
@@ -67,13 +74,7 @@ class DrinkDetail extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         ),
-        if (drink.notes != null) ...[
-          AppConstants.gap8,
-          Text(
-            drink.notes!,
-            style: const TextStyle(color: AppTheme.mutedForeground),
-          ),
-        ],
+        NoteText(drink.notes),
       ],
     );
   }

@@ -99,22 +99,26 @@ MealEntry testMealEntry({
   String? title,
   List<String>? ingredients,
   String? imageUrl,
+  String? notes,
 }) => MealEntry(
   id: id ?? 'meal-1',
   trackedAt: trackedAt ?? DateTime(2026, 3, 25, 12, 0),
   title: title ?? 'Testmahlzeit',
   ingredients: ingredients ?? ['Reis', 'Gemüse'],
   imageUrl: imageUrl,
+  notes: notes,
 );
 
 ToiletEntry testToiletEntry({
   String? id,
   DateTime? trackedAt,
   int? stoolType,
+  String? notes,
 }) => ToiletEntry(
   id: id ?? 'toilet-1',
   trackedAt: trackedAt ?? DateTime(2026, 3, 25, 14, 0),
   stoolType: stoolType ?? 3,
+  notes: notes,
 );
 
 GutFeelingEntry testGutFeelingEntry({
@@ -124,6 +128,7 @@ GutFeelingEntry testGutFeelingEntry({
   int gas = 1,
   int cramps = 0,
   int fullness = 2,
+  String? notes,
 }) => GutFeelingEntry(
   id: id ?? 'gut-1',
   trackedAt: trackedAt ?? DateTime(2026, 3, 25, 16, 0),
@@ -131,6 +136,7 @@ GutFeelingEntry testGutFeelingEntry({
   gas: gas,
   cramps: cramps,
   fullness: fullness,
+  notes: notes,
 );
 
 DrinkEntry testDrinkEntry({
@@ -139,12 +145,14 @@ DrinkEntry testDrinkEntry({
   String? drinkId,
   String? drinkName,
   int? amountMl,
+  String? notes,
 }) => DrinkEntry(
   id: id ?? 'drink-entry-1',
   trackedAt: trackedAt ?? DateTime(2026, 3, 25, 10, 0),
   drinkId: drinkId ?? 'water-id',
   drinkName: drinkName ?? 'Wasser',
   amountMl: amountMl ?? 250,
+  notes: notes,
 );
 
 Drink testDrink({

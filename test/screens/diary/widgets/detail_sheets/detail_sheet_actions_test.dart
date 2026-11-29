@@ -324,6 +324,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.edit));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Speichern'));
       await tester.tap(find.text('Speichern'));
       await tester.pumpAndSettle();
 
