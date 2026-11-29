@@ -11,7 +11,10 @@ import 'package:belly_buddy/screens/trackers/meal/widgets/meal_title_sheet.dart'
 ///
 /// Using `pumpAndSettle` inside would hang on the autofocused TextField's
 /// cursor-blink animation; fixed-duration pumps handle the slide-in instead.
-Future<Future<MealTitleSheetOutcome?>> _openSheet(WidgetTester tester) async {
+Future<Future<MealTitleSheetOutcome?>> _openSheet(
+  WidgetTester tester, {
+  String? suggestion,
+}) async {
   late Future<MealTitleSheetOutcome?> sheetFuture;
   await tester.pumpWidget(
     MaterialApp(
@@ -20,7 +23,7 @@ Future<Future<MealTitleSheetOutcome?>> _openSheet(WidgetTester tester) async {
           builder: (ctx) => Center(
             child: ElevatedButton(
               onPressed: () {
-                sheetFuture = showMealTitleSheet(ctx);
+                sheetFuture = showMealTitleSheet(ctx, suggestion: suggestion);
               },
               child: const Text('open'),
             ),
@@ -151,6 +154,54 @@ void main() {
       expect(field.label, contains('Name der Mahlzeit'));
       expect(field, isSemantics(isTextField: true, value: 'Pasta'));
       handle.dispose();
+    });
+
+    testWidgets('the placeholder reads „z. B. Pasta mit Tomaten"', (
+      tester,
+    ) async {
+      await _openSheet(tester);
+
+      expect(find.text('z. B. Pasta mit Tomaten'), findsOneWidget);
+    });
+
+    testWidgets('a suggestion fills the field, fully selected, and one tap on '
+        'Speichern saves it', (tester) async {
+      final future = await _openSheet(tester, suggestion: 'Reis mit Hähnchen');
+
+      final field = tester.widget<TextField>(
+        find.byKey(kMealTitleSheetFieldKey),
+      );
+      expect(field.controller!.text, 'Reis mit Hähnchen');
+      expect(
+        field.controller!.selection,
+        const TextSelection(baseOffset: 0, extentOffset: 17),
+      );
+
+      await tester.tap(find.byKey(kMealTitleSheetSubmitKey));
+      await _waitForNavPop(tester);
+
+      final result = await future;
+      expect((result as MealTitleEntered).title, 'Reis mit Hähnchen');
+    });
+
+    testWidgets('typing replaces a suggestion', (tester) async {
+      final future = await _openSheet(tester, suggestion: 'Reis mit Hähnchen');
+
+      await tester.enterText(find.byKey(kMealTitleSheetFieldKey), 'Curry');
+      await tester.pump();
+      await tester.tap(find.byKey(kMealTitleSheetSubmitKey));
+      await _waitForNavPop(tester);
+
+      expect((await future as MealTitleEntered).title, 'Curry');
+    });
+
+    testWidgets('a suggestion can still be skipped or dismissed', (
+      tester,
+    ) async {
+      final skipped = await _openSheet(tester, suggestion: 'Reis');
+      await tester.tap(find.byKey(kMealTitleSheetSkipKey));
+      await _waitForNavPop(tester);
+      expect(await skipped, isA<MealTitleSkipped>());
     });
   });
 }

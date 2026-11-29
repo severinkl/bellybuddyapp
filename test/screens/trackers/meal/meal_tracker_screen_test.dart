@@ -25,6 +25,7 @@ import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/trackers/meal/meal_tracker_screen.dart';
+import 'package:belly_buddy/screens/trackers/meal/widgets/meal_title_sheet.dart';
 import 'package:belly_buddy/widgets/common/note_field.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -938,6 +939,67 @@ void main() {
       await tester.tap(find.text('Verwerfen'));
       await tester.pumpAndSettle();
       expect(find.text('home-sentinel'), findsOneWidget);
+    });
+
+    testWidgets('saving an unnamed meal: the name sheet suggests a name from '
+        'the first two ingredients and saves it in one tap', (tester) async {
+      final entries = FakeEntryRepository();
+      await _pumpEditScreen(
+        tester,
+        mealId: null,
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(entries),
+          ingredientRepositoryProvider.overrideWithValue(
+            FakeIngredientRepository(),
+          ),
+          mealMediaRepositoryProvider.overrideWithValue(
+            FakeMealMediaRepository(),
+          ),
+          userRecipeRepositoryProvider.overrideWithValue(
+            FakeUserRecipeRepository(),
+          ),
+          currentUserIdProvider.overrideWithValue('user-1'),
+        ],
+      );
+      final notifier = containerOf(tester).read(mealTrackerProvider.notifier);
+      notifier.addIngredient('Reis');
+      notifier.addIngredient('Hähnchen');
+      notifier.addIngredient('Brokkoli');
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Speichern'));
+      await tester.tap(find.text('Speichern'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final field = tester.widget<TextField>(
+        find.byKey(kMealTitleSheetFieldKey),
+      );
+      expect(field.controller!.text, 'Reis mit Hähnchen');
+
+      await tester.tap(find.byKey(kMealTitleSheetSubmitKey));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(entries.addedMeals.single.title, 'Reis mit Hähnchen');
+    });
+
+    testWidgets('a meal started from a recipe has a title: no name sheet', (
+      tester,
+    ) async {
+      await _pumpEditScreen(
+        tester,
+        mealId: null,
+        overrides: overrides(),
+        recipe: const MealPrefill(title: 'Porridge', ingredients: ['Hafer']),
+      );
+
+      await tester.ensureVisible(find.text('Speichern'));
+      await tester.tap(find.text('Speichern'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byKey(kMealTitleSheetFieldKey), findsNothing);
     });
 
     testWidgets('back from an empty new meal leaves silently', (tester) async {

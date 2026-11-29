@@ -209,7 +209,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     // entry is identifiable in the diary. Dismissing the sheet cancels save
     // entirely; "Ohne Namen speichern" proceeds with the default title.
     if (state.title.trim() == kDefaultMealTitle) {
-      final outcome = await showMealTitleSheet(context);
+      final outcome = await showMealTitleSheet(
+        context,
+        suggestion: suggestedMealTitle(state.ingredients),
+      );
       if (!mounted) return;
       switch (outcome) {
         case null:
