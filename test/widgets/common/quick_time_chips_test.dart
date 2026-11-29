@@ -1,3 +1,4 @@
+import 'package:belly_buddy/widgets/common/date_time_chips.dart';
 import 'package:belly_buddy/widgets/common/quick_time_chips.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,16 +51,30 @@ void main() {
       );
     });
 
-    test('DST day: vor 1 Std is wall-clock minus one hour', () {
-      // 2026-03-29 is the spring-forward day in Europe; no zone math.
+    test('no zone math: vor 1 Std is plain wall-clock arithmetic', () {
+      // Host-zone independent: only checks the arithmetic, not a DST zone.
       expect(
-        quickTimeValue(QuickTime.oneHourAgo, DateTime(2026, 3, 29, 3, 15)),
-        DateTime(2026, 3, 29, 2, 15),
+        quickTimeValue(QuickTime.oneHourAgo, DateTime(2026, 6, 1, 0, 15)),
+        DateTime(2026, 5, 31, 23, 15),
       );
+    });
+
+    test('a normal clock keeps all four chips', () {
       expect(
-        quickTimeValue(QuickTime.yesterday, DateTime(2026, 3, 29, 12)),
-        DateTime(2026, 3, 28, 12),
+        visibleQuickTimes(DateTime(2026, 11, 29, 14, 30)).map((e) => e.q),
+        QuickTime.values,
       );
+    });
+
+    test('filterQuickTimes drops a chip within 1 min of an earlier one', () {
+      // What a nonexistent local hour yields: vor 1 Std lands on Jetzt.
+      final now = DateTime(2026, 3, 29, 3, 15);
+      final kept = filterQuickTimes([
+        (q: QuickTime.now, value: now),
+        (q: QuickTime.oneHourAgo, value: now),
+        (q: QuickTime.threeHoursAgo, value: DateTime(2026, 3, 29, 0, 15)),
+      ], now);
+      expect(kept.map((e) => e.q), [QuickTime.now, QuickTime.threeHoursAgo]);
     });
   });
 
@@ -146,6 +161,34 @@ void main() {
         isQuickTimeAllowed(now.add(const Duration(minutes: 1)), now),
         isFalse,
       );
+    });
+  });
+
+  group('DateTimeChips quick times', () {
+    testWidgets('shown by default, hidden with showQuickTimes: false', (
+      tester,
+    ) async {
+      final v = DateTime(2026, 11, 29, 14, 30);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DateTimeChips(value: v, onChanged: (_) {}),
+          ),
+        ),
+      );
+      expect(find.text('Jetzt'), findsOneWidget);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DateTimeChips(
+              value: v,
+              onChanged: (_) {},
+              showQuickTimes: false,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Jetzt'), findsNothing);
     });
   });
 }

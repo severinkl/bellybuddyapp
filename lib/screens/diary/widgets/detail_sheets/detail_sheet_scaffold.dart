@@ -130,6 +130,7 @@ class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
               value: widget.trackedAt,
               onChanged: onTrackedAtChanged,
               chipColor: AppTheme.secondary,
+              showQuickTimes: false,
             ),
           ] else
             Text(

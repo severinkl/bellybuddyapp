@@ -12,6 +12,7 @@ class DateTimeChips extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.chipColor = AppTheme.background,
+    this.showQuickTimes = true,
   });
 
   final DateTime value;
@@ -20,6 +21,10 @@ class DateTimeChips extends StatelessWidget {
   /// The chips' fill; the default suits the tinted tracker screens, a
   /// white sheet needs a tinted one.
   final Color chipColor;
+
+  /// Whether the quick times (Jetzt, vor 1 Std …) show above; the trackers
+  /// have them, the diary edit sheets do not.
+  final bool showQuickTimes;
 
   Future<void> _pickDate(BuildContext context) async {
     final date = await showDatePicker(
@@ -59,8 +64,14 @@ class DateTimeChips extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        QuickTimeChips(value: value, onChanged: _change, chipColor: chipColor),
-        AppConstants.gap8,
+        if (showQuickTimes) ...[
+          QuickTimeChips(
+            value: value,
+            onChanged: _change,
+            chipColor: chipColor,
+          ),
+          AppConstants.gap8,
+        ],
         Center(
           child: Wrap(
             alignment: WrapAlignment.center,
