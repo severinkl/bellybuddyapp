@@ -63,6 +63,67 @@ class TestCopy {
   /// „Tag 2 von 8".
   static String dayOf(int i, int total) => 'Tag $i von $total';
 
+  /// The running test's status by phase (test day [dayIndex], 1-based):
+  /// „Tag 3 von 5 ohne Zwiebel" / „Tag 1 von 3 wieder mit Zwiebel"; none
+  /// once the test is over.
+  static String? phaseStatus(
+    TestSubject s,
+    TestPhase p,
+    int dayIndex,
+    int leaveOut,
+    int reintro,
+  ) => switch (p) {
+    TestPhase.leaveOut => 'Tag $dayIndex von $leaveOut ohne ${s.name}',
+    TestPhase.reintro =>
+      'Tag ${dayIndex - leaveOut} von $reintro wieder mit ${_mit(s)}',
+    TestPhase.done => null,
+  };
+
+  // --- The guided test day (Home card, running test; spec §9) --------------
+
+  static const todayWithout = 'Heute ohne:';
+
+  /// „Heute wieder mit: Zwiebel".
+  static String todayWith(TestSubject s) => 'Heute wieder mit: ${_mit(s)}';
+
+  static const insteadAction = 'Was kann ich stattdessen essen?';
+
+  static const eveningNudge =
+      'Trag heute Abend noch dein Bauchgefühl ein, dann zählt der Tag.';
+  static const eveningNudgeAction = 'Bauchgefühl eintragen';
+
+  /// The Home card on the result day.
+  static const doneCard = resultNotification;
+  static const doneAction = 'Ergebnis ansehen';
+
+  /// The Home card's title row to a screen reader.
+  static String openTestSemantics(TestSubject s) => '${title(s)}, öffnen';
+
+  /// The captions under the two groups of dots.
+  static String leaveOutGroup(int n) => '$n Tage weglassen';
+  static String reintroGroup(int n) => '$n Tage wieder essen';
+
+  /// „25. Nov – 29. Nov" under a group; one day reads „25. Nov".
+  static String groupRange(DateTime first, DateTime last) =>
+      isSameDay(first, last) ? day(first) : '${day(first)} – ${day(last)}';
+
+  /// The dots to a screen reader (one node): the status and both phases'
+  /// dates.
+  static String dotsSemantics(String status, String dates) => '$status. $dates';
+
+  /// Today's dot on the running test screen: „27. Nov: kein Eintrag, heute".
+  static String todaySemantics(String daySemantics) => '$daySemantics, heute';
+
+  /// A group's foods when the user's own meals have none (Susi).
+  static const groupExamples = {
+    'fructans': ['Weizenbrot', 'Zwiebel', 'Knoblauch'],
+    'gos': ['Linsen', 'Kichererbsen'],
+    'lactose': ['Milch', 'Joghurt'],
+    'fructose': ['Apfel', 'Honig'],
+    'sorbitol': ['Steinobst', 'zuckerfreier Kaugummi'],
+    'mannitol': ['Pilze', 'Blumenkohl'],
+  };
+
   /// Before the first day: „Los geht's am 28. Nov."
   static String startsOn(DateTime d) => 'Los geht\'s am ${day(d)}.';
 

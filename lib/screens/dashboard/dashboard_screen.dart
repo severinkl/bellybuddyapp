@@ -29,6 +29,7 @@ import 'widgets/daily_review_card.dart';
 import 'widgets/draft_row.dart';
 import 'widgets/insight_card.dart';
 import 'widgets/journey_reward_line.dart';
+import 'widgets/test_day_card.dart';
 import 'widgets/tips_row.dart';
 import 'widgets/tutorial/show_dashboard_tutorial.dart';
 import 'widgets/tutorial/tutorial_keys.dart';
@@ -245,6 +246,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     );
                   },
                 ),
+                // T4's first-week card goes here, else the running test's
+                // card (its own gap below, nothing without a test day).
+                const TestDayCard(),
                 // The daily review, while one is open; keyed by its day, so
                 // a new review starts afresh.
                 Consumer(

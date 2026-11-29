@@ -479,8 +479,23 @@ void main() {
     );
 
     expect(find.text(TestCopy.title(_zwiebel)), findsOneWidget);
-    expect(find.text('Tag 3 von 8'), findsOneWidget);
-    expect(find.text('Phase 1: ohne Zwiebel'), findsOneWidget);
+    // The phase, not „Tag 3 von 8" (W6).
+    expect(find.text('Tag 3 von 5 ohne Zwiebel'), findsOneWidget);
+    expect(find.text('Tag 3 von 8'), findsNothing);
+    // The same guide as Home's card: the chip and „stattdessen".
+    expect(find.text(TestCopy.todayWithout), findsOneWidget);
+    expect(find.bySemanticsLabel('Heute ohne: Zwiebel'), findsOneWidget);
+    expect(find.text(TestCopy.insteadAction), findsOneWidget);
+    // Two groups with their dates; today ringed.
+    expect(find.text('5 Tage weglassen\n25. Nov – 29. Nov'), findsOneWidget);
+    expect(find.text('3 Tage wieder essen\n30. Nov – 2. Dez'), findsOneWidget);
+    final gap =
+        tester.getTopLeft(find.byKey(ToleranceTestScreen.dotKey(5))).dx -
+        tester.getTopRight(find.byKey(ToleranceTestScreen.dotKey(4))).dx;
+    final step =
+        tester.getTopLeft(find.byKey(ToleranceTestScreen.dotKey(1))).dx -
+        tester.getTopRight(find.byKey(ToleranceTestScreen.dotKey(0))).dx;
+    expect(gap, greaterThan(step));
     for (var i = 0; i < 8; i++) {
       expect(find.byKey(ToleranceTestScreen.dotKey(i)), findsOneWidget);
     }
@@ -497,7 +512,10 @@ void main() {
       find.bySemanticsLabel('26. Nov: schwer, nicht eingehalten'),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel('27. Nov: kein Eintrag'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('27. Nov: kein Eintrag, heute'),
+      findsOneWidget,
+    );
     expect(find.bySemanticsLabel('28. Nov: noch offen'), findsOneWidget);
     final none = tester.widget<Container>(
       find
@@ -508,9 +526,25 @@ void main() {
           .first,
     );
     expect((none.decoration! as BoxDecoration).color, AppTheme.muted);
+    // Today (27 Nov) is ringed.
+    expect(
+      (none.decoration! as BoxDecoration).border!.top.color,
+      AppTheme.primary,
+    );
     expect(find.text(TestCopy.notKept(1, _zwiebel)), findsOneWidget);
     expect(_start, findsNothing);
     handle.dispose();
+  });
+
+  testWidgets('reintroduction: „Tag 1 von 3 wieder mit Zwiebel" and „Heute '
+      'wieder mit", no „stattdessen"', (tester) async {
+    await _pump(
+      tester,
+      _stats(test: _test(phase: TestPhase.reintro, dayIndex: 6)),
+    );
+    expect(find.text('Tag 1 von 3 wieder mit Zwiebel'), findsOneWidget);
+    expect(find.text('Heute wieder mit: Zwiebel'), findsOneWidget);
+    expect(find.text(TestCopy.insteadAction), findsNothing);
   });
 
   testWidgets('stop: dialog, „Beenden" stops, „Weitermachen" keeps', (
@@ -566,7 +600,7 @@ void main() {
       ..afterStart = _stats(test: _test());
     await tester.tap(_start);
     await tester.pumpAndSettle();
-    expect(find.text('Tag 3 von 8'), findsOneWidget);
+    expect(find.text('Tag 3 von 5 ohne Zwiebel'), findsOneWidget);
     expect(find.byKey(ToleranceTestScreen.stopKey), findsOneWidget);
     expect(find.text(TestCopy.startFailed), findsNothing);
   });

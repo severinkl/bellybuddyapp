@@ -9,6 +9,7 @@ import '../../models/pattern_stats.dart';
 import '../../models/tolerance_test.dart';
 import '../../providers/pattern_stats_provider.dart';
 import '../../providers/plus_provider.dart';
+import '../../providers/test_day_provider.dart';
 import '../../providers/today_provider.dart';
 import '../../providers/tolerance_test_provider.dart';
 import '../../router/route_names.dart';
@@ -21,6 +22,8 @@ import '../../widgets/common/bb_button.dart';
 import '../../widgets/common/bb_card.dart';
 import '../../widgets/common/bb_tap_area.dart';
 import 'widgets/day_class_look.dart';
+import '../dashboard/widgets/test_day_card.dart' show TestDayTodo;
+import 'widgets/test_phase_dots.dart';
 import 'widgets/insight_calendar.dart';
 import 'widgets/patterns_plus_locked.dart';
 import 'widgets/test_reminders_off_line.dart';
@@ -229,7 +232,16 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
         TestCopy.datesLine(t.startsOn, t.leaveOutDays, t.reintroDays),
         style: AppTheme.bodyMutedStyle,
       ),
-      _TestDays(test: t),
+      TestPhaseDots(
+        startsOn: t.startsOn,
+        leaveOutDays: t.leaveOutDays,
+        reintroDays: t.reintroDays,
+        today: t.phase == TestPhase.done ? t.totalDays : t.dayIndex - 1,
+        days: t.days,
+        dotKey: ToleranceTestScreen.dotKey,
+        markerKey: ToleranceTestScreen.markerKey,
+      ),
+      const _Legend(),
     ];
     if (t.phase == TestPhase.done && result != null) {
       final lines = TestCopy.resultLines(s, result);
@@ -246,7 +258,7 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
         TestResultActions(test: t, result: result, canOffer: canOffer),
       ];
     }
-    final phase = TestCopy.phaseLine(t.phase, s);
+    final testDay = ref.watch(testDayProvider);
     final notKept = t.days
         .where((d) => d.phase == TestPhase.leaveOut && d.exposed)
         .length;
@@ -263,10 +275,17 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
       Text(
         t.dayIndex < 1
             ? TestCopy.startsOn(t.startsOn)
-            : TestCopy.dayOf(t.dayIndex, t.totalDays),
+            : TestCopy.phaseStatus(
+                    s,
+                    t.phase,
+                    t.dayIndex,
+                    t.leaveOutDays,
+                    t.reintroDays,
+                  ) ??
+                  '',
         style: _strongStyle,
       ),
-      if (phase != null) Text(phase, style: AppTheme.bodyStyle),
+      if (testDay != null) TestDayTodo(day: testDay),
       if (notKept > 0)
         Text(TestCopy.notKept(notKept, s), style: AppTheme.bodyMutedStyle),
       if (notEaten > 0)
@@ -399,102 +418,6 @@ class _Restrictive extends StatelessWidget {
   );
 }
 
-/// One dot per test day, then the legend. A day so far shows its gut
-/// feeling as the Muster calendar does (an icon on a tint), a day without
-/// one is grey, a day to come an outline; a leave-out day with the subject
-/// („nicht eingehalten") or a rated reintroduction day without it („nicht
-/// gegessen") carries a small marker. Each dot is read as „26. Nov:
-/// schwer, nicht eingehalten".
-class _TestDays extends StatelessWidget {
-  const _TestDays({required this.test});
-
-  final ToleranceTestView test;
-
-  @override
-  Widget build(BuildContext context) {
-    final byDay = {for (final d in test.days) d.day: d};
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppConstants.spacingSm,
-      children: [
-        Wrap(
-          spacing: AppConstants.spacingSm,
-          runSpacing: AppConstants.spacingSm,
-          children: [
-            for (var i = 0; i < test.totalDays; i++)
-              _dot(i, addDays(test.startsOn, i), byDay),
-          ],
-        ),
-        const _Legend(),
-      ],
-    );
-  }
-
-  Widget _dot(int i, DateTime day, Map<DateTime, TestDayView> byDay) {
-    final d = byDay[day];
-    final look = d == null ? null : dayClassLook(d.dayClass);
-    final marked =
-        d != null &&
-        switch (d.phase) {
-          TestPhase.leaveOut => d.exposed,
-          TestPhase.reintro => !d.exposed && d.dayClass != DayClass.none,
-          TestPhase.done => false,
-        };
-    return Semantics(
-      key: ToleranceTestScreen.dotKey(i),
-      container: true,
-      label: d == null
-          ? TestCopy.openDaySemantics(day)
-          : TestCopy.daySemantics(d),
-      excludeSemantics: true,
-      child: SizedBox.square(
-        dimension: AppConstants.testDayDotSize,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: d == null ? null : look?.fill ?? AppTheme.muted,
-                  border: d == null || look == null ? dayNoneBorder : null,
-                ),
-                child: look == null
-                    ? null
-                    : Icon(
-                        look.icon,
-                        size: AppConstants.iconSizeXs,
-                        color: look.color,
-                      ),
-              ),
-            ),
-            if (marked)
-              const PositionedDirectional(
-                end: 0,
-                bottom: 0,
-                child: _Marker(key: ToleranceTestScreen.markerKey),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Marker extends StatelessWidget {
-  const _Marker({super.key});
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: AppConstants.testDayMarkerSize,
-    height: AppConstants.testDayMarkerSize,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: AppTheme.foreground,
-      border: Border.all(color: AppTheme.background),
-    ),
-  );
-}
-
 /// „gut · mittel · schwer · kein Eintrag · noch offen · nicht eingehalten /
 /// nicht gegessen", each with its mark; the dots say it all to a screen
 /// reader, so the legend is excluded.
@@ -520,7 +443,7 @@ class _Legend extends StatelessWidget {
         (
           mark: const SizedBox.square(
             dimension: AppConstants.iconSizeXs,
-            child: Center(child: _Marker()),
+            child: Center(child: TestDayMarker()),
           ),
           label: TestCopy.legendNotKept,
         ),

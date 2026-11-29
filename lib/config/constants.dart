@@ -262,6 +262,9 @@ class AppConstants {
   static const double testDayDotSize = 32.0;
   static const double testDayMarkerSize = 10.0;
 
+  // Home's test card: a test day's dot (no icon, so smaller)
+  static const double testDayHomeDotSize = 20.0;
+
   // „Beschwerden pro Woche": a symptom's bar row, the gap between its bars,
   // the hollow marker of a week without means (and its outline), the least
   // height of a bar so a mean of 1 stays visible

@@ -219,8 +219,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Tag 2 von 8'), findsOneWidget);
-      expect(find.text('Phase 1: ohne Zwiebel'), findsOneWidget);
+      expect(find.text('Tag 2 von 5 ohne Zwiebel'), findsOneWidget);
+      expect(find.text('Tag 2 von 8'), findsNothing);
       // Above „Genauer hingeschaut".
       expect(
         tester.getTopLeft(_card).dy,

@@ -18,6 +18,10 @@ import 'package:belly_buddy/models/buddy_state.dart';
 import 'package:belly_buddy/models/user_profile.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/screens/dashboard/dashboard_screen.dart';
+import 'package:belly_buddy/models/tolerance_test.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/test_day_card.dart';
+import 'package:belly_buddy/providers/test_day_provider.dart';
+import 'package:belly_buddy/services/insights/test_day.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/buddy_hero.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/care_ring.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/daily_review_card.dart';
@@ -501,6 +505,49 @@ void main() {
       expect(
         tester.getRect(find.byKey(InsightCard.cardKey)).top,
         card.bottom + AppConstants.spacingMd,
+      );
+    });
+
+    testWidgets('a running test: its card under the Buddy, above the '
+        'review', (tester) async {
+      final review = DailyReview(
+        day: ReviewDay(DateTime(2026, 11, 27), yesterday: false),
+        meals: 2,
+        lastGut: null,
+        alternative: null,
+        alternativeLocked: false,
+        extras: const [],
+      );
+      await tester.pumpWithProviders(
+        const DashboardScreen(),
+        overrides: [
+          ..._overrides(),
+          dailyReviewProvider.overrideWithValue(review),
+          dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          testDayProvider.overrideWith(
+            (_) => TestDay(
+              subject: const TestSubject('ingredient', 'zwiebel', 'Zwiebel'),
+              startsOn: DateTime(2026, 11, 25),
+              dayIndex: 3,
+              totalDays: 8,
+              leaveOutDays: 5,
+              phase: TestPhase.leaveOut,
+              avoidChips: const ['Zwiebel'],
+              eveningNudge: false,
+            ),
+          ),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final testCard = tester.getRect(find.byType(TestDayCard));
+      expect(
+        testCard.top,
+        greaterThan(tester.getRect(find.byType(BuddyHero)).bottom),
+      );
+      expect(
+        tester.getRect(find.byKey(DailyReviewCard.cardKey)).top,
+        testCard.bottom,
       );
     });
 

@@ -61,16 +61,19 @@ class ToleranceTestCard extends ConsumerWidget {
         const Text(TestCopy.doctor, style: AppTheme.bodyMutedStyle),
       ];
     } else if (test != null && test.isActive) {
-      final phase = TestCopy.phaseLine(test.phase, test.subject);
+      // The phase, as Home's test card says it (W6).
+      final status = test.dayIndex < 1
+          ? TestCopy.startsOn(test.startsOn)
+          : TestCopy.phaseStatus(
+              test.subject,
+              test.phase,
+              test.dayIndex,
+              test.leaveOutDays,
+              test.reintroDays,
+            );
       lines = [
         _title(TestCopy.title(test.subject)),
-        Text(
-          test.dayIndex < 1
-              ? TestCopy.startsOn(test.startsOn)
-              : TestCopy.dayOf(test.dayIndex, test.totalDays),
-          style: AppTheme.bodyStyle,
-        ),
-        if (phase != null) Text(phase, style: AppTheme.bodyMutedStyle),
+        if (status != null) Text(status, style: AppTheme.bodyStyle),
       ];
     } else if (stats.proposal case final proposal?
         when ref.watch(canOfferTestProvider)) {
