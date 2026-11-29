@@ -161,18 +161,33 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// current (photo removed, replaced or analysed again) is dropped.
   int _analysisGeneration = 0;
 
+  /// The title the photo analysis set, while the title has not been typed
+  /// over; a removed or replaced photo takes it back (spec §7 A2).
+  String? _photoTitle;
+
+  /// The title with the photo's own title taken back to the default.
+  String? _titleWithoutPhoto() {
+    final photoTitle = _photoTitle;
+    _photoTitle = null;
+    return photoTitle != null && state.title == photoTitle
+        ? kDefaultMealTitle
+        : null;
+  }
+
   @override
   MealTrackerState build() => MealTrackerState(trackedAt: DateTime.now());
 
   /// Reset to fresh state — call when opening the tracker screen
   void reset() {
     _analysisGeneration++;
+    _photoTitle = null;
     state = MealTrackerState(trackedAt: DateTime.now());
   }
 
   /// Seed the state from an existing meal for edit mode.
   void seed(MealEntry meal) {
     _analysisGeneration++;
+    _photoTitle = null;
     state = MealTrackerState(
       seed: meal,
       title: meal.title,
@@ -189,6 +204,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   void prefillFromRecipe(MealPrefill recipe) {
     // Always clear the old imageUrl first so that a recipe with no image
     // doesn't retain a previously loaded remote URL.
+    _photoTitle = null;
     state = state.copyWith(
       title: recipe.title,
       ingredients: List.of(recipe.ingredients),
@@ -213,6 +229,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     // stale seed image under the new local preview. save() re-derives the
     // URL from the upload.
     state = state.copyWith(
+      title: _titleWithoutPhoto(),
       imageBytes: bytes,
       imageFileName: fileName,
       clearImageUrl: true,
@@ -223,6 +240,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   void clearImage() {
     _analysisGeneration++;
     state = state.copyWith(
+      title: _titleWithoutPhoto(),
       isAnalyzing: false,
       clearImageBytes: true,
       clearImageUrl: true,
@@ -252,6 +270,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         aiTitle: result['title'] as String?,
         aiIngredients: rawIngredients?.map((e) => e.toString()).toList(),
       );
+      if (merged.title != state.title) _photoTitle = merged.title;
       final n = merged.added;
       final notice = state.ingredients.isNotEmpty && n > 0
           ? (n == 1

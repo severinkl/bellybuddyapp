@@ -15,6 +15,7 @@ import 'package:belly_buddy/providers/meal_tracker_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
+import 'package:belly_buddy/utils/meal_helpers.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
@@ -192,6 +193,68 @@ void main() {
       final state = container.read(mealTrackerProvider);
       expect(state.title, 'Mein Mittag');
       expect(state.imageBytes, isNull);
+    });
+
+    test('removing a photo gives the next photo its own title', () async {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier);
+      when(() => mockMealMediaRepo.analyzeMealImage(any(), any())).thenAnswer(
+        (_) async => {
+          'title': 'Pizza',
+          'ingredients': ['Teig', 'Käse'],
+        },
+      );
+      notifier.setImage(Uint8List(1), 'pizza.jpg');
+      await notifier.analyzeImage(Uint8List(1), 'pizza.jpg');
+      expect(container.read(mealTrackerProvider).title, 'Pizza');
+
+      notifier.clearImage();
+      final cleared = container.read(mealTrackerProvider);
+      expect(cleared.title, kDefaultMealTitle);
+      // The photo's ingredients stay; only the title is the photo's.
+      expect(cleared.ingredients, ['Teig', 'Käse']);
+
+      when(() => mockMealMediaRepo.analyzeMealImage(any(), any())).thenAnswer(
+        (_) async => {
+          'title': 'Salat',
+          'ingredients': ['Gurke'],
+        },
+      );
+      notifier.setImage(Uint8List(2), 'salat.jpg');
+      await notifier.analyzeImage(Uint8List(2), 'salat.jpg');
+      expect(container.read(mealTrackerProvider).title, 'Salat');
+    });
+
+    test('replacing a photo gives the new photo its own title', () async {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier);
+      when(
+        () => mockMealMediaRepo.analyzeMealImage(any(), any()),
+      ).thenAnswer((_) async => {'title': 'Pizza'});
+      notifier.setImage(Uint8List(1), 'pizza.jpg');
+      await notifier.analyzeImage(Uint8List(1), 'pizza.jpg');
+
+      when(
+        () => mockMealMediaRepo.analyzeMealImage(any(), any()),
+      ).thenAnswer((_) async => {'title': 'Salat'});
+      notifier.setImage(Uint8List(2), 'salat.jpg');
+      expect(container.read(mealTrackerProvider).title, kDefaultMealTitle);
+      await notifier.analyzeImage(Uint8List(2), 'salat.jpg');
+      expect(container.read(mealTrackerProvider).title, 'Salat');
+    });
+
+    test('a title typed over the photo title survives removal', () async {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier);
+      when(
+        () => mockMealMediaRepo.analyzeMealImage(any(), any()),
+      ).thenAnswer((_) async => {'title': 'Pizza'});
+      notifier.setImage(Uint8List(1), 'pizza.jpg');
+      await notifier.analyzeImage(Uint8List(1), 'pizza.jpg');
+      notifier.setTitle('Pizza vom Italiener');
+
+      notifier.clearImage();
+      expect(container.read(mealTrackerProvider).title, 'Pizza vom Italiener');
     });
 
     test('a failed analysis is kept as the outcome, not thrown', () async {
