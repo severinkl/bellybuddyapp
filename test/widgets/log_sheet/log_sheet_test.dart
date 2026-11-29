@@ -1,4 +1,9 @@
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/providers/core_providers.dart';
+import 'package:belly_buddy/repositories/buddy_repository.dart';
+import 'package:belly_buddy/repositories/entry_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../helpers/fakes.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
 import 'package:belly_buddy/widgets/buddy/need_icon.dart';
 import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
@@ -14,6 +19,7 @@ Future<List<(String, Object?)>> _pump(
   WidgetTester tester, {
   required DateTime day,
   CareNeed? suggested,
+  FakeEntryRepository? entries,
 }) async {
   final pushed = <(String, Object?)>[];
   Widget stub(String name) => Scaffold(body: Text('stub $name'));
@@ -50,7 +56,18 @@ Future<List<(String, Object?)>> _pump(
         ),
     ],
   );
-  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        entryRepositoryProvider.overrideWithValue(
+          entries ?? FakeEntryRepository(),
+        ),
+        buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
+        currentUserIdProvider.overrideWithValue('test-user'),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
   await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
   return pushed;
@@ -128,5 +145,50 @@ void main() {
     await tester.tap(find.byKey(LogSheet.optionKey(CareNeed.food)));
     await tester.pumpAndSettle();
     expect(pushed, [('/meal-tracker', null)]);
+  });
+
+  group('„Alles gut" chip', () {
+    testWidgets('saves a Bauchgefühl at now without opening the tracker, '
+        'then undo removes it', (tester) async {
+      final entries = FakeEntryRepository();
+      final pushed = await _pump(tester, day: _now, entries: entries);
+      await tester.tap(find.byKey(LogSheet.allGoodChipKey));
+      await tester.pumpAndSettle();
+
+      final saved = entries.inserted.single;
+      expect(saved['bloating'], 1);
+      expect(saved['gas'], 1);
+      expect(saved['cramps'], 1);
+      expect(saved['fullness'], 1);
+      expect(saved['stress'], isNull);
+      expect(pushed, isEmpty);
+      expect(find.text('Eintragen'), findsNothing);
+      expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
+
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pumpAndSettle();
+      expect(entries.deleted, [('gutFeeling', saved['id'])]);
+    });
+
+    testWidgets('is not offered for another day', (tester) async {
+      await _pump(tester, day: DateTime(2026, 11, 18));
+      expect(find.byKey(LogSheet.allGoodChipKey), findsNothing);
+    });
+
+    testWidgets('has a semantics label and is at least 48 high', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester, day: _now);
+      expect(
+        find.bySemanticsLabel('Alles gut, Bauchgefühl jetzt eintragen'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byKey(LogSheet.allGoodChipKey)).height,
+        greaterThanOrEqualTo(48),
+      );
+      handle.dispose();
+    });
   });
 }

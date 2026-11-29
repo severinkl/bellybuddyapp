@@ -11,7 +11,6 @@ import '../../../providers/relief_provider.dart';
 import '../../../router/navigation_extensions.dart';
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
-import '../../../services/haptic_service.dart';
 import '../../../services/relief/relief_content.dart';
 import '../../../services/relief/relief_rules.dart';
 import '../../../utils/date_format_utils.dart';
@@ -22,15 +21,18 @@ import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_success_overlay.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
+import '../../../widgets/common/optional_row.dart';
 import '../entry_logger.dart';
 import 'widgets/bauchgefuehl_tab.dart';
-import 'widgets/mood_tab_selector.dart';
 import 'widgets/stimmung_tab.dart';
 
 class GutFeelingTrackerScreen extends ConsumerStatefulWidget {
   const GutFeelingTrackerScreen({super.key, this.initialDate});
 
   final DateTime? initialDate;
+
+  /// The one-tap Alles-gut button.
+  static const allGoodKey = ValueKey('gut_feeling_all_good');
 
   @override
   ConsumerState<GutFeelingTrackerScreen> createState() =>
@@ -42,7 +44,6 @@ class _GutFeelingTrackerScreenState
     with TickerProviderStateMixin, EntryLogger {
   late DateTime _trackedAt = buildTrackedAt(widget.initialDate);
   late final DateTime _startedAt = _trackedAt;
-  int _activeTab = 0;
   bool _isSaving = false;
 
   /// Set once the entry is saved; shows the success screen.
@@ -81,39 +82,21 @@ class _GutFeelingTrackerScreenState
           _bodyFeel != null ||
           _trackedAt != _startedAt);
 
-  // Page controller for smooth tab transitions
-  late final PageController _pageController;
-
-  // Entry animations
+  // Entry animation
   late final AnimationController _entryController;
-  late final Animation<Offset> _tabSelectorSlide;
-  late final Animation<double> _tabSelectorFade;
   late final Animation<Offset> _slidersSlide;
   late final Animation<double> _slidersFade;
+
+  /// The tapped „Alles gut" is saving: shows on that button only.
+  bool _isSavingAllGood = false;
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController();
     _entryController = AnimationController(
       vsync: this,
       duration: AppConstants.animSlow,
     );
-
-    _tabSelectorSlide =
-        Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(
-          CurvedAnimation(
-            parent: _entryController,
-            curve: const Interval(0.0, 0.6, curve: Curves.easeOut),
-          ),
-        );
-    _tabSelectorFade = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(
-        parent: _entryController,
-        curve: const Interval(0.0, 0.5, curve: Curves.easeOut),
-      ),
-    );
-
     _slidersSlide = Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero)
         .animate(
           CurvedAnimation(
@@ -143,7 +126,6 @@ class _GutFeelingTrackerScreenState
 
   @override
   void dispose() {
-    _pageController.dispose();
     _entryController.dispose();
     super.dispose();
   }
@@ -184,22 +166,16 @@ class _GutFeelingTrackerScreenState
     });
   }
 
-  void _animateToTab(int tab) {
-    if (ReducedMotion.of(context)) return _pageController.jumpToPage(tab);
-    _pageController.animateToPage(
-      tab,
-      duration: AppConstants.pageSwitchDuration,
-      curve: Curves.easeInOut,
-    );
-  }
-
-  void _onNextOrSave() {
-    if (_activeTab == 0) {
-      HapticService.light();
-      _animateToTab(1);
-    } else {
-      _save();
-    }
+  /// „Alles gut": saves at the chosen time with every symptom at 1 and no
+  /// mood, then closes; the undo SnackBar shows on the screen below.
+  Future<void> _saveAllGood() async {
+    if (_isSaving || _isSavingAllGood) return;
+    setState(() => _isSavingAllGood = true);
+    final logged = await logAllGood(_trackedAt);
+    if (!mounted) return;
+    if (!logged) return setState(() => _isSavingAllGood = false);
+    setState(() => _saved = true);
+    context.popOrGoDashboard();
   }
 
   @override
@@ -248,68 +224,39 @@ class _GutFeelingTrackerScreenState
         ),
         body: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppConstants.spacingMd,
-                AppConstants.spacingMd,
-                AppConstants.spacingMd,
-                0,
-              ),
-              child: DateTimeChips(
-                value: _trackedAt,
-                onChanged: (dt) => setState(() => _trackedAt = dt),
-              ),
-            ),
-            AppConstants.gap8,
-
-            // Pill tab selector (fixed, not scrollable)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppConstants.spacingMd,
-                AppConstants.spacingSm,
-                AppConstants.spacingMd,
-                0,
-              ),
-              child: SlideTransition(
-                position: _tabSelectorSlide,
-                child: FadeTransition(
-                  opacity: _tabSelectorFade,
-                  child: MoodTabSelector(
-                    activeTab: _activeTab,
-                    onTabChanged: (tab) {
-                      HapticService.light();
-                      setState(() => _activeTab = tab);
-                      _animateToTab(tab);
-                    },
-                  ),
-                ),
-              ),
-            ),
-            AppConstants.gap24,
-
-            // PageView for smooth tab transitions
             Expanded(
               child: SlideTransition(
                 position: _slidersSlide,
                 child: FadeTransition(
                   opacity: _slidersFade,
-                  child: PageView(
-                    controller: _pageController,
-                    onPageChanged: (index) {
-                      if (_activeTab != index) {
-                        HapticService.light();
-                        setState(() => _activeTab = index);
-                      }
-                    },
-                    children: [
-                      SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppConstants.spacingMd,
-                          0,
-                          AppConstants.spacingMd,
-                          AppConstants.spacingMd,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppConstants.spacingMd),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          "Wie geht's deinem Bauch?",
+                          style: TextStyle(
+                            fontSize: AppTheme.fontSizeTitleLG,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                        child: BauchgefuehlTab(
+                        AppConstants.gap16,
+                        DateTimeChips(
+                          value: _trackedAt,
+                          onChanged: (dt) => setState(() => _trackedAt = dt),
+                        ),
+                        AppConstants.gap16,
+                        BbButton(
+                          key: GutFeelingTrackerScreen.allGoodKey,
+                          label: 'Alles gut',
+                          semanticLabel: 'Alles gut, Bauchgefühl eintragen',
+                          icon: Icons.check_circle_outline,
+                          isLoading: _isSavingAllGood,
+                          onPressed: _isSaving ? null : _saveAllGood,
+                        ),
+                        AppConstants.gap16,
+                        BauchgefuehlTab(
                           bloating: _bloating,
                           gas: _gas,
                           cramps: _cramps,
@@ -321,37 +268,33 @@ class _GutFeelingTrackerScreenState
                           onFullnessChanged: (v) =>
                               setState(() => _fullness = v),
                         ),
-                      ),
-                      SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppConstants.spacingMd,
-                          0,
-                          AppConstants.spacingMd,
-                          AppConstants.spacingMd,
+                        AppConstants.gap8,
+                        OptionalRow(
+                          label: 'Stimmung (optional)',
+                          child: StimmungTab(
+                            stress: _stress,
+                            happiness: _happiness,
+                            energy: _energy,
+                            focus: _focus,
+                            bodyFeel: _bodyFeel,
+                            onStressChanged: (v) => setState(() => _stress = v),
+                            onHappinessChanged: (v) =>
+                                setState(() => _happiness = v),
+                            onEnergyChanged: (v) => setState(() => _energy = v),
+                            onFocusChanged: (v) => setState(() => _focus = v),
+                            onBodyFeelChanged: (v) =>
+                                setState(() => _bodyFeel = v),
+                          ),
                         ),
-                        child: StimmungTab(
-                          stress: _stress,
-                          happiness: _happiness,
-                          energy: _energy,
-                          focus: _focus,
-                          bodyFeel: _bodyFeel,
-                          onStressChanged: (v) => setState(() => _stress = v),
-                          onHappinessChanged: (v) =>
-                              setState(() => _happiness = v),
-                          onEnergyChanged: (v) => setState(() => _energy = v),
-                          onFocusChanged: (v) => setState(() => _focus = v),
-                          onBodyFeelChanged: (v) =>
-                              setState(() => _bodyFeel = v),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
 
-            // Pinned bottom button: the pages end above it, so nothing sits
-            // under it at rest
+            // Pinned bottom button: the content ends above it, so nothing
+            // sits under it at rest
             SafeArea(
               top: false,
               child: Padding(
@@ -362,9 +305,9 @@ class _GutFeelingTrackerScreenState
                   AppConstants.spacingMd,
                 ),
                 child: BbButton(
-                  label: _activeTab == 0 ? 'Weiter' : 'Speichern',
+                  label: 'Speichern',
                   isLoading: _isSaving,
-                  onPressed: _onNextOrSave,
+                  onPressed: _isSavingAllGood ? null : _save,
                 ),
               ),
             ),

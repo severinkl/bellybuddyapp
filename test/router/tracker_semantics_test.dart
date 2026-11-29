@@ -147,11 +147,16 @@ void main() {
       }
       expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
 
-      // To the Stimmung page and back: its sliders come and go.
-      await tester.tap(find.text('Stimmung'));
+      // The Stimmung row opens: its sliders come and go.
+      await tester.ensureVisible(find.text('Stimmung (optional)'));
+      await tester.tap(find.text('Stimmung (optional)'));
       for (var frame = 0; frame < 30; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
-        expect(_orphans(tester), isEmpty, reason: 'paging, frame $frame');
+        expect(
+          _orphans(tester),
+          isEmpty,
+          reason: 'opening Stimmung, frame $frame',
+        );
       }
 
       await tester.tap(find.byIcon(Icons.arrow_back));

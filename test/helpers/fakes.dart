@@ -354,6 +354,9 @@ class FakeEntryRepository implements EntryRepository {
   final List<MealEntry> updatedMeals = [];
 
   List<Map<String, dynamic>> get inserted => _inserted;
+
+  /// The (type, id) of every [deleteByType] call, in order.
+  final List<(String, String)> deleted = [];
   EntryQueryResult _result = testEntryQueryResult();
 
   void seedResult(EntryQueryResult result) => _result = result;
@@ -534,6 +537,7 @@ class FakeEntryRepository implements EntryRepository {
 
   @override
   Future<void> deleteByType(String type, String id) async {
+    deleted.add((type, id));
     if (throwOnDelete) throw Exception('fake delete failure');
   }
 }

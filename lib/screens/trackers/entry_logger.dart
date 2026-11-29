@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show VoidCallback;
+import 'package:uuid/uuid.dart';
 
 import '../../providers/buddy_events_provider.dart';
 import '../../providers/buddy_provider.dart';
+import '../../providers/diary_provider.dart';
+import '../../providers/entries_provider.dart';
 import '../../providers/log_moment.dart';
 import '../../providers/outbox_provider.dart' show WriteResult;
 import '../../services/buddy/buddy_mood_logic.dart';
@@ -11,6 +14,8 @@ import '../../utils/date_format_utils.dart';
 import '../../utils/error_copy.dart';
 import '../../utils/gut_feeling_rating.dart';
 import '../../utils/save_helper.dart';
+import '../../widgets/common/undo_snack.dart';
+import '../../models/gut_feeling_entry.dart';
 
 /// A tracker that logs new entries: [logEntry] captures what an entry does
 /// ([logMoment], which its success page shows), saves it and tells the
@@ -74,6 +79,44 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             trackedAt: trackedAt,
           ),
         );
+    return true;
+  }
+
+  /// The one-tap „Alles gut": a Bauchgefühl at [trackedAt] with all four
+  /// symptoms at 1 and no mood, saved like any other ([logEntry]: future-time
+  /// check, Buddy event, outbox). On success an undo SnackBar shows
+  /// („Rückgängig" deletes the entry again); the caller then closes itself.
+  /// True when the entry is saved.
+  Future<bool> logAllGood(DateTime trackedAt) async {
+    final entry = GutFeelingEntry(
+      id: const Uuid().v4(),
+      trackedAt: trackedAt,
+      bloating: 1,
+      gas: 1,
+      cramps: 1,
+      fullness: 1,
+    );
+    final notifier = ref.read(entriesProvider.notifier);
+    final container = ProviderScope.containerOf(context);
+    final logged = await logEntry(
+      kind: EntryKind.gutFeeling,
+      trackedAt: trackedAt,
+      sentiment: sentimentForGutFeeling(entry),
+      gutFeeling: calculateGutFeelingRating(entry).level,
+      save: () => notifier.addGutFeeling(entry),
+      onRetry: () => logAllGood(trackedAt),
+    );
+    if (!logged || !mounted) return false;
+    final day = startOfDay(trackedAt);
+    container.invalidate(diaryEntriesProvider(day));
+    showUndoSnack(
+      context,
+      message: savedOnPhoneNote ?? 'Bauchgefühl eingetragen.',
+      onUndo: () async {
+        await notifier.deleteGutFeeling(entry.id);
+        container.invalidate(diaryEntriesProvider(day));
+      },
+    );
     return true;
   }
 }
