@@ -73,7 +73,7 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
   /// with the current policy version, and `registered_at` now, then a
   /// fresh read. Reads started before it change nothing once they answer.
   /// Rethrows on failure.
-  Future<void> completeRegistration(UserProfile draft, {DateTime? now}) async {
+  Future<void> completeRegistration(UserProfile draft) async {
     _fetchGeneration++;
     try {
       final userId = _resolveUserId();
@@ -95,7 +95,7 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
               privacyPolicyVersion: consentAt == null
                   ? null
                   : AppConstants.privacyPolicyVersion,
-              registeredAt: (now ?? DateTime.now()).toUtc(),
+              registeredAt: DateTime.now().toUtc(),
             ),
           );
       await fetchProfile();
