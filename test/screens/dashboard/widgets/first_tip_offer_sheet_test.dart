@@ -22,7 +22,7 @@ const _body =
 // Weekly tips off: core reads only the entries for the first tip.
 const _bodyLocked =
     'Den ersten Tipp mach ich dir gratis. Dafür schicke ich deine Einträge '
-    'der letzten Tage an unseren KI-Dienst. Jeden Montag neue Tipps gibt\'s '
+    'der letzten 3 Tage an unseren KI-Dienst. Jeden Montag neue Tipps gibt\'s '
     'mit Belly Buddy Plus.';
 
 // Weekly tips already on: core also reads what the weekly tips read.
@@ -103,8 +103,8 @@ void main() {
     );
   });
 
-  for (final tips in [false, null]) {
-    testWidgets('Plus locked, weekly tips ${tips ?? 'unknown'}: free first '
+  for (final tips in [false]) {
+    testWidgets('Plus locked, weekly tips $tips: free first '
         'tip, only the entries go out', (tester) async {
       plusLocked = true;
       weeklyTips = tips;
@@ -119,18 +119,21 @@ void main() {
     });
   }
 
-  testWidgets('Plus locked, weekly tips already on: what they send', (
-    tester,
-  ) async {
-    plusLocked = true;
-    weeklyTips = true;
-    await pumpOpener(tester, []);
-    await openSheet(tester);
+  for (final tips in [true, null]) {
+    testWidgets(
+      'Plus locked, weekly tips ${tips ?? 'unknown'}: what they send',
+      (tester) async {
+        plusLocked = true;
+        weeklyTips = tips;
+        await pumpOpener(tester, []);
+        await openSheet(tester);
 
-    expect(FirstTipOfferSheet.bodyLockedTipsOn, _bodyLockedTipsOn);
-    expect(find.text(_bodyLockedTipsOn), findsOneWidget);
-    expect(find.text(_bodyLocked), findsNothing);
-  });
+        expect(FirstTipOfferSheet.bodyLockedTipsOn, _bodyLockedTipsOn);
+        expect(find.text(_bodyLockedTipsOn), findsOneWidget);
+        expect(find.text(_bodyLocked), findsNothing);
+      },
+    );
+  }
 
   testWidgets('Plus open, weekly tips on: still the original body', (
     tester,

@@ -32,7 +32,9 @@ final paywallEnabledProvider = Provider<bool>((ref) {
 /// owner: Plus is on for them while the global switch is off); null when the
 /// loaded profile has it off, or none is loaded (signed out, missing). A
 /// reload (loading, failed) keeps the last value, so the paywall does not
-/// close and the SDK is not asked again meanwhile.
+/// close and the SDK is not asked again meanwhile. It may therefore still
+/// hold a previous user's id: read it only compared with the signed-in user,
+/// as [paywallEnabledProvider] does.
 final paywallPreviewUserProvider = NotifierProvider<_PaywallPreview, String?>(
   _PaywallPreview.new,
 );
