@@ -50,7 +50,7 @@ abstract final class DailyReviewCopy {
       'für dich.';
   static const String upsell = 'Mehr erfahren';
   static const String failed =
-      'Das hat nicht geklappt. Versuch es später noch einmal.';
+      'Das hat nicht geklappt. Versuch es bitte nochmal.';
   static const String close = 'Schließen';
 
   /// Alternativen: removes a „Probiere ich" choice.

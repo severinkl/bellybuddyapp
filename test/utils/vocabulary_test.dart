@@ -46,13 +46,27 @@ void main() {
     RegExp(r'Behandlung'),
     RegExp(r'\b[Hh]eil(t|en|ung)\b'),
     RegExp(r'Diagnose'),
+    // One error pattern (spec 5): „{Was} hat nicht geklappt. Versuch es
+    // bitte nochmal." / „Nochmal versuchen".
+    RegExp(r'Fehler beim'),
+    RegExp(r'Fehler bei der'),
+    RegExp(r'fehlgeschlagen'),
+    RegExp(r'Ein Fehler ist aufgetreten'),
+    RegExp(r'Erneut versuchen'),
+    RegExp(r'[Vv]ersuche es erneut'),
+    RegExp(r'Bitte erneut'),
+    RegExp(r'später noch einmal'),
   ];
 
   // Never used outside of copy, so a hit anywhere in code is copy.
   final rawBanned = <RegExp>[RegExp(r'\bSpeisen?\b'), RegExp(r'\bEmpfehlung')];
 
   // Files whose copy is deliberately exempt.
-  const exempt = ['health_consent_content.dart', 'buddy_copy.dart'];
+  const exempt = [
+    'health_consent_content.dart',
+    'health_consent_screen.dart', // privacy track owns this copy
+    'buddy_copy.dart',
+  ];
 
   // Single- or double-quoted literals on one line (handles escapes).
   final literal = RegExp(r'''('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")''');

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 
 /// Drops keyboard focus and yields one microtask so any focus-loss
 /// listener (notably EditableAppBarTitle) commits its pending value
@@ -13,16 +14,18 @@ Future<void> flushFocusBeforeSave() async {
 Future<bool> saveWithFeedback(
   BuildContext context,
   Future<void> Function() action, {
-  String errorMessage = 'Fehler beim Speichern.',
+  String? errorMessage,
 }) async {
   try {
     await action();
     return true;
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(errorMessage)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(errorMessage ?? ErrorCopy.actionFailed('Speichern')),
+        ),
+      );
     }
     return false;
   }

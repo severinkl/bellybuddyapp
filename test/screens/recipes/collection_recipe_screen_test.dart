@@ -675,7 +675,7 @@ void main() {
     expect(find.byKey(CollectionRecipeScreen.logKey), findsNothing);
 
     repo.collectionError = null;
-    await tester.tap(find.text('Erneut versuchen'));
+    await tester.tap(find.text('Nochmal versuchen'));
     await tester.pumpAndSettle();
 
     expect(find.byType(BbErrorState), findsNothing);
@@ -692,7 +692,7 @@ void main() {
     expect(find.byType(BbErrorState), findsOneWidget);
 
     held.collectionError = null;
-    await tester.tap(find.text('Erneut versuchen'));
+    await tester.tap(find.text('Nochmal versuchen'));
     await tester.pump();
     expect(find.byType(BbErrorState), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -712,7 +712,7 @@ void main() {
     repo
       ..collectionError = null
       ..rulesError = null;
-    await tester.tap(find.text('Erneut versuchen'));
+    await tester.tap(find.text('Nochmal versuchen'));
     await tester.pumpAndSettle();
 
     expect(repo.rulesFetches, 2);

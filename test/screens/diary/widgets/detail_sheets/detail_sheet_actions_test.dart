@@ -206,7 +206,10 @@ void main() {
       await tester.tap(find.text('Speichern'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Fehler beim Speichern.'), findsOneWidget);
+      expect(
+        find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
+        findsOneWidget,
+      );
       expect(find.text('Speichern'), findsOneWidget);
     });
 

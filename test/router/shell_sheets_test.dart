@@ -173,7 +173,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.text('Fehler beim Speichern.').hitTestable(), findsOneWidget);
+      expect(
+        find
+            .text('Speichern hat nicht geklappt. Versuch es bitte nochmal.')
+            .hitTestable(),
+        findsOneWidget,
+      );
       expect(find.text('Speichern'), findsOneWidget);
     });
   });

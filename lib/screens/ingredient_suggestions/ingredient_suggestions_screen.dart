@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../models/ingredient_suggestion_group.dart';
 import '../../providers/ingredient_suggestion_provider.dart';
@@ -113,7 +114,7 @@ class _IngredientSuggestionsScreenState
               loading: () =>
                   const BbLoadingState(message: 'Vorschläge laden...'),
               error: (e, _) => BbErrorState(
-                message: 'Fehler beim Laden der Vorschläge.',
+                message: ErrorCopy.loadFailed('Deine Tipps', plural: true),
                 onRetry: () => ref
                     .read(ingredientSuggestionProvider.notifier)
                     .fetchSuggestions(),

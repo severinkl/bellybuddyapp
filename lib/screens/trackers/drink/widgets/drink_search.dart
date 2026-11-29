@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/drink.dart';
@@ -82,7 +83,7 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
     } catch (_) {
       if (mounted) {
         messenger.showSnackBar(
-          const SnackBar(content: Text('Getränk konnte nicht erstellt werden')),
+          SnackBar(content: Text(ErrorCopy.actionFailed('Anlegen'))),
         );
       }
     }

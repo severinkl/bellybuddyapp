@@ -342,7 +342,7 @@ void main() {
     expect(find.text('Rezepte konnten nicht geladen werden.'), findsOneWidget);
 
     repo.collectionError = null;
-    await tester.tap(find.text('Erneut versuchen'));
+    await tester.tap(find.text('Nochmal versuchen'));
     await tester.pumpAndSettle();
     expect(find.byType(RecipeListTile), findsOneWidget);
   });

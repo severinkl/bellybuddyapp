@@ -315,7 +315,7 @@ void main() {
 
     expect(find.byType(BbErrorState), findsOneWidget);
     service.failList = false;
-    await tester.tap(find.text('Erneut versuchen'));
+    await tester.tap(find.text('Nochmal versuchen'));
     await tester.pumpAndSettle();
     expect(find.text('Aktiv'), findsOneWidget);
   });

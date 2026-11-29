@@ -104,8 +104,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Fehler beim Laden der Tipps.'), findsOneWidget);
-      expect(find.text('Erneut versuchen'), findsOneWidget);
+      expect(
+        find.text('Deine Tipps konnten gerade nicht geladen werden.'),
+        findsOneWidget,
+      );
+      expect(find.text('Nochmal versuchen'), findsOneWidget);
     });
 
     testWidgets('a failed reload (offline resume) keeps the open set: title '
@@ -140,7 +143,10 @@ void main() {
       ).read(recommendationProvider.notifier).fetchRecommendations();
       await tester.pumpAndSettle();
 
-      expect(find.text('Fehler beim Laden der Tipps.'), findsNothing);
+      expect(
+        find.text('Deine Tipps konnten gerade nicht geladen werden.'),
+        findsNothing,
+      );
       expect(find.byType(PageView), findsOneWidget);
       expect(title, findsOneWidget);
       final prevBtn = tester.widget<IconButton>(

@@ -101,7 +101,10 @@ void main() {
       ).read(ingredientSuggestionProvider.notifier).fetchSuggestions();
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.text('Fehler beim Laden der Vorschläge.'), findsNothing);
+      expect(
+        find.text('Deine Tipps konnten gerade nicht geladen werden.'),
+        findsNothing,
+      );
       expect(find.text('Zwiebel'), findsOneWidget);
     });
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/user_profile.dart';
@@ -193,7 +194,7 @@ class _SettingsNotificationsScreenState
       body: profileState.when(
         loading: () => const BbLoadingState(),
         error: (e, _) => BbErrorState(
-          message: 'Fehler beim Laden der Einstellungen.',
+          message: ErrorCopy.loadFailed('Deine Einstellungen', plural: true),
           onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
         ),
         data: (profile) {

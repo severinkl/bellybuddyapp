@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../models/recommendation.dart';
@@ -184,7 +185,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
           children: [
             SizedBox(height: MediaQuery.of(context).size.height * 0.2),
             BbErrorState(
-              message: 'Fehler beim Laden der Tipps.',
+              message: ErrorCopy.loadFailed('Deine Tipps', plural: true),
               onRetry: () => ref
                   .read(recommendationProvider.notifier)
                   .fetchRecommendations(),

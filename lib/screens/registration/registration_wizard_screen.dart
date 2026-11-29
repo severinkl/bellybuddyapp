@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../config/buddy_reactions.dart';
 import '../../config/constants.dart';
@@ -491,7 +492,7 @@ class _RegistrationWizardScreenState
     if (e is AuthApiException && e.code == 'user_already_exists') {
       return 'Diese E-Mail ist bereits registriert. Bitte melde dich an.';
     }
-    return 'Registrierung fehlgeschlagen.';
+    return ErrorCopy.actionFailed('Die Registrierung');
   }
 
   Future<void> _handleGoogleSignUp() async {
@@ -505,7 +506,9 @@ class _RegistrationWizardScreenState
     } catch (e) {
       _log.error('google sign-up failed', e);
       if (mounted) {
-        setState(() => _authError = 'Google-Anmeldung fehlgeschlagen.');
+        setState(
+          () => _authError = ErrorCopy.actionFailed('Die Anmeldung mit Google'),
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -523,7 +526,9 @@ class _RegistrationWizardScreenState
     } catch (e) {
       _log.error('apple sign-up failed', e);
       if (mounted) {
-        setState(() => _authError = 'Apple-Anmeldung fehlgeschlagen.');
+        setState(
+          () => _authError = ErrorCopy.actionFailed('Die Anmeldung mit Apple'),
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -559,10 +564,7 @@ class _RegistrationWizardScreenState
     } catch (e) {
       _log.error('profile create after email capture failed', e);
       if (mounted) {
-        setState(
-          () =>
-              _authError = 'Speichern fehlgeschlagen. Bitte erneut versuchen.',
-        );
+        setState(() => _authError = ErrorCopy.actionFailed('Speichern'));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);

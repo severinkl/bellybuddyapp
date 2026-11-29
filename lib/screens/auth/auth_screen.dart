@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthApiException;
+import 'package:belly_buddy/utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/profile_provider.dart';
@@ -81,7 +82,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       await ref.read(authNotifierProvider.notifier).signInWithGoogle();
       await _navigateAfterAuth();
     } catch (e) {
-      setState(() => _error = 'Google-Anmeldung fehlgeschlagen.');
+      setState(
+        () => _error = ErrorCopy.actionFailed('Die Anmeldung mit Google'),
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -96,7 +99,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       await ref.read(authNotifierProvider.notifier).signInWithApple();
       await _navigateAfterAuth();
     } catch (e) {
-      setState(() => _error = 'Apple-Anmeldung fehlgeschlagen.');
+      setState(
+        () => _error = ErrorCopy.actionFailed('Die Anmeldung mit Apple'),
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -138,9 +143,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   String _mapResetPasswordError(Object e) {
     if (e is AuthApiException && e.code == 'over_email_send_rate_limit') {
-      return 'Zu viele Anfragen. Bitte warte einen Moment und versuche es erneut.';
+      return ErrorCopy.busy;
     }
-    return 'Fehler beim Zurücksetzen.';
+    return ErrorCopy.actionFailed('Zurücksetzen');
   }
 
   @override

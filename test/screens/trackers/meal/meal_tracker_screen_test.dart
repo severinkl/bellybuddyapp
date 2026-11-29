@@ -686,7 +686,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Error SnackBar surfaced, screen did NOT pop.
-      expect(find.text('Fehler beim Speichern.'), findsOneWidget);
+      expect(
+        find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
+        findsOneWidget,
+      );
       expect(find.byType(MealTrackerScreen), findsOneWidget);
       expect(find.text('home-sentinel'), findsNothing);
     });
