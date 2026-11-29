@@ -80,6 +80,20 @@ class ReminderCopy {
     ],
   };
 
+  /// The evening reminder today before a Bauchgefühl (spec §6).
+  static const eveningGutFeeling =
+      "Wie geht's deinem Bauch heute? Trag kurz dein Bauchgefühl ein.";
+
+  /// The evening reminder today once the Bauchgefühl is in.
+  static const eveningReview = 'Dein Tagesrückblick ist da.';
+
+  /// The evening reminder on the days ahead (today's state not known yet).
+  static const eveningAhead = 'Wie war dein Tag? Ich bin gespannt.';
+
+  /// The Monday notice of the Wochenrückblick.
+  static const weeklyRecap =
+      'Dein Wochenrückblick ist da. Magst du reinschauen?';
+
   static String _withName(String line, String name) =>
       BuddyCopy.fill(line, name: name);
 

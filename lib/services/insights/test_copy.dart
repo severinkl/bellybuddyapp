@@ -204,6 +204,13 @@ class TestCopy {
   static String reintroNotification(TestSubject s) =>
       '${_backOnThePlate(s)} – ich schau, wie\'s deinem Bauch damit geht.';
 
+  /// The notification on the start day; a group reads as its foods
+  /// („… 5 Tage ohne Lebensmittel mit Fruktanen.").
+  static String startNotification(TestSubject s, int leaveOut) {
+    final what = _isGroup(s) ? 'Lebensmittel mit ${_mit(s)}' : s.name;
+    return 'Heute geht dein Test los: $leaveOut Tage ohne $what.';
+  }
+
   /// The notification on the result day.
   static const resultNotification =
       'Dein Verträglichkeits-Test ist fertig. Magst du reinschauen?';
