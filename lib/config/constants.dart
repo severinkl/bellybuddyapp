@@ -486,6 +486,12 @@ class AppConstants {
   /// „Stand") and moves with it.
   static const String privacyPolicyVersion = '2026-12-15';
 
+  /// The avoid list („Meide ich gerade") is open to users whose accepted
+  /// `privacy_policy_version` is newer than this (ISO dates compare
+  /// lexically). Mirrors core `privacy.AVOID_LIST_AFTER_POLICY` and the
+  /// `avoided_foods` insert policy; inserts are refused before that.
+  static const String avoidListAfterPolicy = '2026-12-15';
+
   /// The myfodmap blog feed behind Wissen, how long a fetched copy counts as
   /// fresh, and how long a fetch may take.
   static const String knowledgeFeedUrl =
