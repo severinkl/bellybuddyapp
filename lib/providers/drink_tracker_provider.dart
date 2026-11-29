@@ -233,21 +233,43 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     state = state.copyWith(dayTotal: server + _queuedMl(day));
   }
 
-  /// The ml of the drinks of [day] (wall clock) queued as new entries in
-  /// the outbox; the server's total does not hold them yet.
+  /// The ml queued in the outbox that the server's total of [day] (wall
+  /// clock) does not hold yet: new drinks of the day, and edits of
+  /// drinks: the new amount if the entry is now on the day, minus the old
+  /// one (from the edit's display snapshot, the entry as it was) if it was.
+  /// An edit without a snapshot counts nothing.
   int _queuedMl(DateTime day) {
+    bool? onDay(Object? trackedAt) {
+      if (trackedAt is! String) return null;
+      try {
+        return startOfDay(wallClockFromWire(trackedAt)) == day;
+      } on FormatException {
+        return null; // Unreadable time: not counted.
+      }
+    }
+
     var total = 0;
     for (final item in ref.read(pendingOutboxProvider)) {
-      if (item.type != DiaryEntryType.drink || item.op != OutboxOp.upsert) {
-        continue;
-      }
-      final trackedAt = item.row['tracked_at'];
-      final amount = item.row['amount_ml'];
-      if (trackedAt is! String || amount is! int) continue;
-      try {
-        if (startOfDay(wallClockFromWire(trackedAt)) == day) total += amount;
-      } on FormatException {
-        // Unreadable time: not counted.
+      if (item.type != DiaryEntryType.drink) continue;
+      switch (item.op) {
+        case OutboxOp.upsert:
+          final amount = item.row['amount_ml'];
+          if (amount is int && onDay(item.row['tracked_at']) == true) {
+            total += amount;
+          }
+        case OutboxOp.update:
+          final was = item.display;
+          final oldAmount = was['amount_ml'];
+          if (oldAmount is! int) continue;
+          final newAmount = item.row['amount_ml'] is int
+              ? item.row['amount_ml'] as int
+              : oldAmount;
+          if (onDay(was['tracked_at']) == true) total -= oldAmount;
+          if (onDay(item.row['tracked_at'] ?? was['tracked_at']) == true) {
+            total += newAmount;
+          }
+        case OutboxOp.delete:
+          break;
       }
     }
     return total;
@@ -368,10 +390,11 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
 
   /// Adds an own drink and selects it. A name equal (trimmed, ignoring
   /// case) to an own archived drink restores that drink instead: the server
-  /// allows one own drink per name.
-  Future<void> createDrink(String name) async {
+  /// allows one own drink per name. Returns the drink, null without a user
+  /// (nothing was created); a failed write throws.
+  Future<Drink?> createDrink(String name) async {
     final userId = ref.read(currentUserIdProvider);
-    if (userId == null) return;
+    if (userId == null) return null;
     final repo = ref.read(drinkRepositoryProvider);
     final wanted = name.trim().toLowerCase();
     Drink? archived;
@@ -407,6 +430,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         customAmount: '',
       );
     }
+    return newDrink;
   }
 
   /// Takes an own [drink] off the lists; its entries stay in the diary.

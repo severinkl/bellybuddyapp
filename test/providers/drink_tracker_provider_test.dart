@@ -536,6 +536,93 @@ void main() {
       expect(container.read(drinkTrackerProvider).dayTotal, 1050);
     });
 
+    /// A queued edit of an entry that was [was] before: [row] over it.
+    OutboxItem queuedEdit(
+      Map<String, dynamic> row, {
+      required DateTime was,
+      int wasMl = 250,
+      bool snapshot = true,
+    }) => OutboxItem(
+      id: 'e1',
+      type: DiaryEntryType.drink,
+      op: OutboxOp.update,
+      row: row,
+      display: snapshot
+          ? {
+              'id': 'e1',
+              ...testDrinkEntry(
+                id: 'e1',
+                trackedAt: was,
+                amountMl: wasMl,
+              ).toInsertJson(),
+            }
+          : const {},
+      queuedAt: DateTime.utc(2026, 11, 22),
+    );
+
+    Future<int> totalWith(List<OutboxItem> pending) async {
+      when(
+        () => mockDrinkRepo.fetchDayTotal(any(), any()),
+      ).thenAnswer((_) async => 750);
+      final container = pendingContainer(pending);
+      container
+          .read(drinkTrackerProvider.notifier)
+          .setTrackedAt(DateTime(2026, 11, 22, 12));
+      await pumpEventQueue();
+      return container.read(drinkTrackerProvider).dayTotal;
+    }
+
+    test(
+      'a queued edit of the amount changes the total by the difference',
+      () async {
+        final total = await totalWith([
+          queuedEdit({'amount_ml': 500}, was: DateTime(2026, 11, 22, 9)),
+        ]);
+        expect(total, 1000); // 750 - 250 + 500
+      },
+    );
+
+    test('a queued edit of only the drink leaves the total alone', () async {
+      final total = await totalWith([
+        queuedEdit({
+          'amount_ml': 250,
+          'drink_id': 'tea-id',
+        }, was: DateTime(2026, 11, 22, 9)),
+      ]);
+      expect(total, 750);
+    });
+
+    test('a queued edit moving a drink off the day takes it out', () async {
+      final total = await totalWith([
+        queuedEdit({
+          'amount_ml': 250,
+          'tracked_at': '2026-11-21T09:00:00.000Z',
+        }, was: DateTime(2026, 11, 22, 9)),
+      ]);
+      expect(total, 500);
+    });
+
+    test('a queued edit moving a drink onto the day adds it', () async {
+      final total = await totalWith([
+        queuedEdit({
+          'amount_ml': 400,
+          'tracked_at': '2026-11-22T09:00:00.000Z',
+        }, was: DateTime(2026, 11, 21, 9)),
+      ]);
+      expect(total, 1150);
+    });
+
+    test('a queued edit without a snapshot counts nothing', () async {
+      final total = await totalWith([
+        queuedEdit(
+          {'amount_ml': 900},
+          was: DateTime(2026, 11, 22, 9),
+          snapshot: false,
+        ),
+      ]);
+      expect(total, 750);
+    });
+
     test('offline: the last server total with the queued drinks', () async {
       var offline = false;
       when(() => mockDrinkRepo.fetchDayTotal(any(), any())).thenAnswer(
@@ -558,6 +645,38 @@ void main() {
   });
 
   group('DrinkTrackerNotifier.createDrink', () {
+    test('returns the created drink', () async {
+      final newDrink = testDrink(id: 'new-1', name: 'Saft');
+      when(
+        () => mockDrinkRepo.insertDrink(any(), userId: any(named: 'userId')),
+      ).thenAnswer((_) async => newDrink);
+      final container = makeContainer();
+
+      expect(
+        await container.read(drinkTrackerProvider.notifier).createDrink('Saft'),
+        newDrink,
+      );
+    });
+
+    test('without a user returns null and selects nothing', () async {
+      final container = createContainer(
+        overrides: [
+          drinkRepositoryProvider.overrideWithValue(mockDrinkRepo),
+          entryRepositoryProvider.overrideWithValue(mockEntryRepo),
+          currentUserIdProvider.overrideWithValue(null),
+        ],
+      );
+
+      expect(
+        await container.read(drinkTrackerProvider.notifier).createDrink('Saft'),
+        isNull,
+      );
+      expect(container.read(drinkTrackerProvider).selectedDrink, isNull);
+      verifyNever(
+        () => mockDrinkRepo.insertDrink(any(), userId: any(named: 'userId')),
+      );
+    });
+
     test(
       'calls insertDrink, adds to allDrinks, and selects new drink',
       () async {

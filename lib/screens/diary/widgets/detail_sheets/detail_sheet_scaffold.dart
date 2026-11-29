@@ -119,6 +119,9 @@ class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
                 TextButton.icon(
                   icon: const Icon(Icons.edit, size: AppConstants.iconSizeSm),
                   label: const Text('Bearbeiten'),
+                  style: TextButton.styleFrom(
+                    minimumSize: AppConstants.minTapSize,
+                  ),
                   onPressed: widget.onEditPressed,
                 ),
             ],

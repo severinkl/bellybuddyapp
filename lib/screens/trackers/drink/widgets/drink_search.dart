@@ -84,13 +84,15 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
     _controller.clear();
     _focusNode.unfocus();
     try {
-      await ref.read(drinkTrackerProvider.notifier).createDrink(query);
+      final created = await ref
+          .read(drinkTrackerProvider.notifier)
+          .createDrink(query);
+      if (created == null) return;
       // Pick mode: the new drink is the pick (createDrink also leaves it
       // chosen in the tracker, which starts afresh when it opens).
-      final created = ref.read(drinkTrackerProvider).selectedDrink;
-      if (created != null) widget.onPicked?.call(created);
+      widget.onPicked?.call(created);
       if (mounted) {
-        messenger.showSnackBar(SnackBar(content: Text('„$query" hinzugefügt')));
+        messenger.showSnackBar(SnackBar(content: Text('„$query“ hinzugefügt')));
       }
     } catch (_) {
       if (mounted) {

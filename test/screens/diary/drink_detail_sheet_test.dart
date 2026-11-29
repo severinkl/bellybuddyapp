@@ -134,6 +134,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Bearbeiten'), findsOneWidget);
+    final size = tester.getSize(find.widgetWithText(TextButton, 'Bearbeiten'));
+    expect(size.height, greaterThanOrEqualTo(48));
+    expect(size.width, greaterThanOrEqualTo(48));
     expect(
       tester.getSemantics(find.text('Bearbeiten')).label,
       contains('Bearbeiten'),
@@ -165,6 +168,22 @@ void main() {
     expect(data['amount_ml'], 250);
   });
 
+  testWidgets('a new drink and amount are both sent', (tester) async {
+    await open(tester);
+    await pickTea(tester);
+    await tester.enterText(find.byType(TextField).first, '400');
+    await tester.pump();
+    await save(tester);
+
+    final data =
+        verify(
+              () => repo.updateEntry(any(), entry.id, captureAny()),
+            ).captured.single
+            as Map<String, dynamic>;
+    expect(data['drink_id'], 'tea-id');
+    expect(data['amount_ml'], 400);
+  });
+
   testWidgets('without a change the drink is left alone', (tester) async {
     await open(tester);
 
@@ -185,6 +204,8 @@ void main() {
     await open(tester, writer: writer);
 
     await pickTea(tester);
+    await tester.enterText(find.byType(TextField).first, '400');
+    await tester.pump();
     await save(tester);
 
     expect(writer.row?['drink_id'], 'tea-id');
@@ -202,5 +223,6 @@ void main() {
     ], DateTime(2026, 3, 25));
     expect(merged.drinks.single.drinkName, 'Pfefferminztee');
     expect(merged.drinks.single.drinkId, 'tea-id');
+    expect(merged.drinks.single.amountMl, 400);
   });
 }
