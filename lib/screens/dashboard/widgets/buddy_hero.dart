@@ -57,7 +57,8 @@ import 'weekly_tips_offer_sheet.dart';
 
 /// Lines the hero plays one after another: the onboarding's welcome (ahead
 /// of all others), the follow-up after a log, the [BuddyAnnouncement]s,
-/// his ask for reminders while they are off ([reminderAskDueProvider]), his
+/// his ask for notifications ([reminderAskProvider]: the first-run opt-in
+/// or, on a device without them, the device ask), his
 /// line pointing to the open daily review ([dailyReviewProvider]) and, last,
 /// the store's rating request ([ratingAskDueProvider]).
 enum _Cue {
@@ -227,7 +228,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
 
   /// A cue that ends in a sheet or page played since Home became visible
   /// („Muster frei!" aside: coming back from it is the moment): the rating
-  /// request waits for a later visit.
+  /// request and his ask for reminders wait for a later visit.
   bool _visitSheetCuePlayed = false;
 
   /// The test offer ended unshown after another sheet this visit: it stays
@@ -800,8 +801,11 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     // Withdrawn meanwhile (the set opened, the weekly tips switched on): it
     // ends unplayed.
     if (!_stillApplies(cue)) return _nextCue();
-    // Never a second sheet right after another's: it comes another time.
-    if (cue == _Cue.remindersAsk && _sheetCuePlayed) return _endRemindersAsk();
+    // Never a second sheet after another's this run or visit (one sheet
+    // per Home visit, spec §6): it comes on a later visit.
+    if (cue == _Cue.remindersAsk && (_sheetCuePlayed || _visitSheetCuePlayed)) {
+      return _endRemindersAsk();
+    }
     // The test offer likewise, also after a sheet earlier this visit; held
     // back until the next visit ([_testOfferHeldBack]).
     if (cue == _Cue.testOffer && (_sheetCuePlayed || _visitSheetCuePlayed)) {
@@ -1085,35 +1089,22 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     _nextCue();
   }
 
-  /// After the wave: his ask for reminders while they are off
-  /// ([RemindersAskSheet]), counted as one ask ([recordReminderAsk]) as it
-  /// opens, whatever the answer; waits like every cue's sheet
-  /// ([_deferSheet]). No longer due by now (switched on meanwhile): none.
-  /// „Einschalten" turns them on ([turnOnRemindersOrSay]: the OS dialog,
-  /// or the system settings when the OS won't ask any more), and he thanks
-  /// for it once they are on.
+  /// After the wave: his ask for notifications that is due
+  /// ([askForNotifications]: the first-run opt-in, or the device ask);
+  /// waits like every cue's sheet ([_deferSheet]). No longer due by now
+  /// (allowed meanwhile): none. He thanks once they are on.
   Future<void> _askForReminders() async {
     if (_deferSheet(_askForReminders)) return;
     if (ref.read(reminderAskDueProvider).value != true) {
       return _endRemindersAsk();
     }
-    unawaited(
-      recordReminderAsk(ref).catchError(
-        (Object e, StackTrace st) =>
-            _log.error('Recording the reminder ask failed', e, st),
-      ),
-    );
-    final turnOn = await showRemindersAskSheet(context);
+    final on = await askForNotifications(context, ref);
     if (!mounted) return;
-    if (turnOn) {
-      final outcome = await turnOnRemindersOrSay(context, ref);
-      if (!mounted) return;
-      if (outcome == RemindersTurnOn.on) {
-        _remindersAskQueued = false;
-        _say(BuddyCopy.remindersOn);
-        _holdStage();
-        return;
-      }
+    if (on) {
+      _remindersAskQueued = false;
+      _say(BuddyCopy.remindersOn);
+      _holdStage();
+      return;
     }
     _endRemindersAsk();
   }

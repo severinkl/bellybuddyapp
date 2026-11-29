@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart' show TimeOfDay;
 
 import '../config/constants.dart';
 
@@ -103,6 +104,38 @@ String formatDateLong(DateTime dt) {
 /// [hour] and [minute] as zero-padded „HH:MM" (e.g., "07:05").
 String formatHourMinute(int hour, int minute) =>
     '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+
+/// [minutes] of the day as „HH:MM" (e.g., 425 → "07:05").
+String formatMinutes(int minutes) =>
+    formatHourMinute(minutes ~/ 60, minutes % 60);
+
+/// [t] as „HH:MM".
+String formatTimeOfDay(TimeOfDay t) => formatHourMinute(t.hour, t.minute);
+
+/// „HH:MM" as minutes of the day; null when malformed or out of range.
+int? minutesOfHhmm(String hhmm) {
+  final parts = hhmm.split(':');
+  if (parts.length != 2) return null;
+  final h = int.tryParse(parts[0]);
+  final m = int.tryParse(parts[1]);
+  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+    return null;
+  }
+  return h * 60 + m;
+}
+
+/// [minutes] of the day as a [TimeOfDay].
+TimeOfDay timeOfDayOfMinutes(int minutes) =>
+    TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
+
+/// [t] as minutes of the day.
+int minutesOfTimeOfDay(TimeOfDay t) => t.hour * 60 + t.minute;
+
+/// „HH:MM" as a [TimeOfDay]; null when malformed ([minutesOfHhmm]).
+TimeOfDay? timeOfDayOfHhmm(String hhmm) {
+  final minutes = minutesOfHhmm(hhmm);
+  return minutes == null ? null : timeOfDayOfMinutes(minutes);
+}
 
 /// Formats a DateTime as "HH:mm" (e.g., "14:30")
 String formatTime(DateTime dt) {

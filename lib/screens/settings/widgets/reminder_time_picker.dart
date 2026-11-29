@@ -2,60 +2,81 @@ import 'package:material_ui/material_ui.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../services/haptic_service.dart';
+import '../../../services/notifications/reminder_planner.dart';
 import '../../../utils/date_format_utils.dart';
+import '../../../utils/error_copy.dart';
 import '../../../widgets/common/bb_icon_tap.dart';
 import '../../../widgets/common/tap_target.dart';
 import '../../../widgets/common/bb_tap_area.dart';
+import '../../../widgets/common/time_picker_24h.dart';
 
+/// The reminder times as chips („12:30"): tap one to change it, its ✕ to
+/// remove it (while more than one is left), „+ Zeit" to add one (up to
+/// [maxTimes]). A picked time [refuse] returns a message for is not taken:
+/// the message shows in a SnackBar.
 class ReminderTimePicker extends StatelessWidget {
   final List<String> selectedTimes;
   final ValueChanged<List<String>> onChanged;
+  final int maxTimes;
+  final String? Function(String time)? refuse;
 
   const ReminderTimePicker({
     super.key,
     required this.selectedTimes,
     required this.onChanged,
+    this.maxTimes = maxMealSlots,
+    this.refuse,
   });
 
+  /// The „+ Zeit" chip.
+  static const addKey = Key('reminder_time_add');
+
+  /// Whether [time] may be taken; shows [refuse]'s message when not.
+  bool _accepts(BuildContext context, String time) {
+    final message = refuse?.call(time);
+    if (message == null) return true;
+    showErrorSnack(context, message);
+    return false;
+  }
+
   Future<void> _addTime(BuildContext context) async {
-    final picked = await showTimePicker(
+    final picked = await showTimePicker24h(
       context: context,
       initialTime: const TimeOfDay(hour: 12, minute: 0),
-      helpText: 'Erinnerungszeit wählen',
-      cancelText: 'Abbrechen',
+      helpText: 'Uhrzeit wählen',
       confirmText: 'Hinzufügen',
     );
-    if (picked == null) return;
-
-    final formatted = _formatTimeOfDay(picked);
-    if (selectedTimes.contains(formatted)) return;
-
-    HapticService.selection();
-    final newTimes = List<String>.from(selectedTimes)..add(formatted);
-    newTimes.sort();
-    onChanged(newTimes);
+    if (picked == null || !context.mounted) return;
+    _commit(context, formatTimeOfDay(picked), (times, t) => times.add(t));
   }
 
   Future<void> _editTime(BuildContext context, int index) async {
-    final current = _parseTimeOfDay(selectedTimes[index]);
-    final picked = await showTimePicker(
+    final picked = await showTimePicker24h(
       context: context,
-      initialTime: current,
-      helpText: 'Erinnerungszeit ändern',
-      cancelText: 'Abbrechen',
+      // A malformed saved time opens at 12:00 (as „+ Zeit").
+      initialTime:
+          timeOfDayOfHhmm(selectedTimes[index]) ??
+          const TimeOfDay(hour: 12, minute: 0),
+      helpText: 'Uhrzeit ändern',
       confirmText: 'Speichern',
     );
-    if (picked == null) return;
+    if (picked == null || !context.mounted) return;
+    _commit(context, formatTimeOfDay(picked), (times, t) => times[index] = t);
+  }
 
-    final formatted = _formatTimeOfDay(picked);
-    if (formatted == selectedTimes[index]) return;
-    if (selectedTimes.contains(formatted)) return;
-
+  /// Takes [time] into the list ([apply]), sorted, unless it is there
+  /// already or refused.
+  void _commit(
+    BuildContext context,
+    String time,
+    void Function(List<String> times, String time) apply,
+  ) {
+    if (selectedTimes.contains(time)) return;
+    if (!_accepts(context, time)) return;
     HapticService.selection();
     final newTimes = List<String>.from(selectedTimes);
-    newTimes[index] = formatted;
-    newTimes.sort();
-    onChanged(newTimes);
+    apply(newTimes, time);
+    onChanged(newTimes..sort());
   }
 
   void _removeTime(int index) {
@@ -63,14 +84,6 @@ class ReminderTimePicker extends StatelessWidget {
     HapticService.selection();
     final newTimes = List<String>.from(selectedTimes)..removeAt(index);
     onChanged(newTimes);
-  }
-
-  static String _formatTimeOfDay(TimeOfDay time) =>
-      formatHourMinute(time.hour, time.minute);
-
-  static TimeOfDay _parseTimeOfDay(String time) {
-    final parts = time.split(':');
-    return TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
   }
 
   @override
@@ -108,37 +121,69 @@ class ReminderTimePicker extends StatelessWidget {
                   ),
                 ),
               ),
-            BbTapArea(
-              tapTarget: false,
-              onTap: () => _addTime(context),
-              child: const _Pill(
-                color: AppTheme.secondary,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.add,
-                      size: AppConstants.spacingMd,
+            if (selectedTimes.length < maxTimes)
+              BbTapArea(
+                tapKey: addKey,
+                tapTarget: false,
+                label: 'Zeit hinzufügen',
+                excludeChild: true,
+                onTap: () => _addTime(context),
+                child: const _Pill(
+                  color: AppTheme.secondary,
+                  child: Text(
+                    '+ Zeit',
+                    style: TextStyle(
+                      fontSize: AppTheme.fontSizeBody,
+                      fontWeight: FontWeight.w500,
                       color: AppTheme.foreground,
                     ),
-                    SizedBox(width: AppConstants.spacingXs),
-                    Text(
-                      'Hinzufügen',
-                      style: TextStyle(
-                        fontSize: AppTheme.fontSizeBody,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.foreground,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ],
     );
   }
+}
+
+/// One time of day („20:00") as a chip like the reminder times: tap to
+/// change it ([onTap]). [label] names it for assistive tech, the time is
+/// its value.
+class TimeChip extends StatelessWidget {
+  const TimeChip({
+    super.key,
+    this.tapKey,
+    required this.text,
+    required this.label,
+    required this.onTap,
+  });
+
+  final Key? tapKey;
+  final String text;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => BbTapArea(
+    tapKey: tapKey,
+    tapTarget: false,
+    label: label,
+    value: text,
+    excludeChild: true,
+    onTap: onTap,
+    child: _Pill(
+      color: AppTheme.primary,
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: AppTheme.fontSizeBody,
+          fontWeight: FontWeight.w500,
+          color: AppTheme.primaryForeground,
+        ),
+      ),
+    ),
+  );
 }
 
 /// A rounded chip drawn as before, with a hit area of at least

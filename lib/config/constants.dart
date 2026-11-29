@@ -507,6 +507,28 @@ class AppConstants {
   // SharedPreferences keys
   static const String keyNotificationModalShown = 'notification_modal_shown';
 
+  /// „Nicht auf diesem Handy" was said to the Buddy's device ask: it never
+  /// comes again on this device (a bool; see `reminderAskProvider`).
+  static const String keyDeviceOptInDeclined = 'device_opt_in_declined';
+
+  /// The user whose opt-in counts as answered by the old build on this
+  /// device (the one signed in when this build first loaded a profile
+  /// without `notification_opt_in_at`, if the old build had offered the
+  /// opt-in here); '' for none. Taken once, on the device.
+  static const String keyNotificationOptInExistingUser =
+      'notification_opt_in_existing_user';
+
+  /// Prefix of „turn „Neue Tipps" on at the first grant", per user and
+  /// device (`push_on_at_grant_<userId>`, true): the opt-in's first answer
+  /// was a decline (R-T5-26). Cleared once applied, or by switching „Neue
+  /// Tipps" in the notification centre.
+  static const String keyPushOnAtGrantPrefix = 'push_on_at_grant_';
+
+  /// Prefix of an opt-in answer whose `notification_opt_in_at` write failed,
+  /// per user and device (`notification_opt_in_pending_<userId>`, true):
+  /// retried while the marker is still null, dropped once written.
+  static const String keyOptInPendingPrefix = 'notification_opt_in_pending_';
+
   /// Prefix of how often the Buddy asked again for reminders, per user and
   /// device (`reminder_asks_<userId>`, an int; see `reminderAskDueProvider`).
   static const String keyReminderAsksPrefix = 'reminder_asks_';
@@ -541,7 +563,7 @@ class AppConstants {
   static const int dailyReviewRecentDays = 14;
 
   /// Default time from which the daily review shows (HH:MM).
-  static const String dailyReviewDefaultTime = '19:30';
+  static const String dailyReviewDefaultTime = '20:00';
 
   /// Bounds of the review time, in minutes since midnight (16:00 to 23:30).
   static const int dailyReviewEarliestMinutes = 16 * 60;

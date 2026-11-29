@@ -8,7 +8,6 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'config/app_localizations.dart';
 import 'config/app_theme.dart';
 import 'providers/auth_provider.dart';
-import 'providers/daily_review_reminder_provider.dart';
 import 'providers/diary_provider.dart';
 import 'providers/discover_news_provider.dart';
 import 'providers/entries_provider.dart';
@@ -131,7 +130,10 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
 
     // Activate notification sync provider
     ref.watch(notificationSyncProvider);
-    ref.watch(dailyReviewReminderSyncProvider);
+    // Records the opt-in of an existing user whose device allows them.
+    ref.watch(notificationOptInMarkerProvider);
+    // Registers this device's push token: signed in and allowed.
+    ref.watch(pushTokenRegistrationProvider);
     // Completes a tolerance test that is over (`phase: done`) on first sight.
     ref.watch(toleranceTestCompleterProvider);
     // Keeps the tips and the Alternativen loaded (sign-in, foreground).
@@ -152,8 +154,8 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
         Sentry.configureScope((scope) => scope.setUser(SentryUser(id: userId)));
       } else {
         ref.read(profileProvider.notifier).reset();
+        // The push token went before the sign-out (AuthNotifier.signOut).
         ref.read(notificationRepositoryProvider).cancelAll();
-        ref.read(notificationRepositoryProvider).clearToken();
         // Drop cached user-scoped data so the next sign-in doesn't see
         // the previous account's recipes / entries / recommendations.
         ref.invalidate(userRecipesProvider);

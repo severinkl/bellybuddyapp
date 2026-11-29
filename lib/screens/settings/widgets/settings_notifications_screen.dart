@@ -7,27 +7,49 @@ import '../../../config/constants.dart';
 import '../../../models/user_profile.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../providers/profile_provider.dart';
+import '../../../providers/shares_provider.dart';
 import '../../../repositories/notification_repository.dart';
 import '../../../services/daily_review/daily_review_rules.dart';
+import '../../../services/notifications/reminder_planner.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/logger.dart';
 import '../../../widgets/common/bb_async_state.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/settings_section_card.dart';
 import '../../../widgets/common/weekly_tips_switch.dart';
+import '../../dashboard/widgets/reminders_turn_on_button.dart';
+import '../../../widgets/common/time_picker_24h.dart';
+import 'quiet_hours_sheet.dart';
 import 'reminder_time_picker.dart';
 
-/// The notification settings. A switch shows on only while the OS allows
-/// notifications and the profile wants it (see `enableReminders` for the
-/// model): „Benachrichtigungen erlauben" asks the OS, and points to the
-/// system settings when the OS won't ask any more. Switching every
-/// notification off here holds the Buddy's ask for them off for a week
-/// ([holdOffReminderAsks]).
+/// The notification centre (spec §10a). The rows show the user's wishes
+/// (the profile), never rewritten for the OS permission; the master off
+/// greys them but keeps the „Am Abend" time editable (it also sets the
+/// daily review). Quiet-hour times: new ones refused, saved ones marked.
 class SettingsNotificationsScreen extends ConsumerStatefulWidget {
   const SettingsNotificationsScreen({super.key});
 
-  /// The „Ab" row of the daily review's time.
-  static const dailyReviewTimeKey = Key('settings_daily_review_time');
+  /// The „Am Abend" time chip.
+  static const eveningTimeKey = Key('settings_evening_time');
+
+  /// The „Ruhezeiten" times chip (opens [QuietHoursSheet]).
+  static const quietHoursKey = Key('settings_quiet_hours');
+
+  /// „Das liegt in deinen Ruhezeiten (22:00–07:00)."
+  static String insideQuietHoursCopy(UserProfile p) =>
+      'Das liegt in deinen Ruhezeiten (${p.quietStart}–${p.quietEnd}).';
+
+  /// The mark of a saved [time] inside the quiet hours.
+  static String quietHoursHint(String time) =>
+      '$time liegt in deinen Ruhezeiten – diese Erinnerung kommt nicht.';
+
+  /// The mark of a saved meal [time] past the first [maxMealSlots]: the
+  /// plan never schedules it.
+  static String pastMaxMealTimesHint(String time) =>
+      'Wir erinnern dich nur an $maxMealSlots Zeiten – an $time nicht.';
+
+  static const footer =
+      'Wir erinnern dich nicht, wenn du schon eingetragen hast.';
 
   @override
   ConsumerState<SettingsNotificationsScreen> createState() =>
@@ -37,148 +59,74 @@ class SettingsNotificationsScreen extends ConsumerStatefulWidget {
 class _SettingsNotificationsScreenState
     extends ConsumerState<SettingsNotificationsScreen> {
   static const _log = AppLogger('NotificationSettings');
-  Timer? _debounce;
-  late final AppLifecycleListener _lifecycle;
 
-  /// The OS permission; null until read.
-  NotificationPermission? _permission;
-  bool _isRequestingPermission = false;
-
-  /// The user turned „Benachrichtigungen erlauben" on, but the OS won't ask:
-  /// the hint to the Settings app shows, and allowing it there turns the
-  /// reminders on once the user is back.
-  bool _waitingForSettingsApp = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _readPermission);
-    _readPermission();
+  /// Saves [change] applied to the profile as it is now
+  /// ([ProfileNotifier.updateWith]), so writes close together never undo
+  /// each other. A failure says so.
+  void _save(UserProfile Function(UserProfile) change) {
+    final messenger = ScaffoldMessenger.of(context);
+    ref.read(profileProvider.notifier).updateWith(change).catchError((
+      Object e,
+    ) {
+      _log.error('saving failed', e);
+      showErrorSnackOn(messenger, ErrorCopy.actionFailed('Speichern'));
+    });
   }
 
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    _debounce?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _readPermission() async {
-    final permission = await ref
-        .read(notificationRepositoryProvider)
-        .permissionStatus();
-    if (!mounted) return;
-    setState(() => _permission = permission);
-    if (permission != NotificationPermission.granted ||
-        !_waitingForSettingsApp) {
-      return;
-    }
-    setState(() => _waitingForSettingsApp = false);
-    _saveSwitch((p) => p.withNotifications(true));
-  }
-
-  /// Saves [change] made to the profile as it is now, not as it was when
-  /// the screen last built: writes close together (a debounced time, a
-  /// switch) never undo each other. A failure is logged.
-  void _updateLatest(
-    UserProfile Function(UserProfile) change, {
-    bool holdOffIfAllOff = false,
-  }) {
-    ref
-        .read(profileProvider.notifier)
-        .updateWith((latest) {
-          final profile = change(latest);
-          if (holdOffIfAllOff) _holdOffIfAllOff(profile);
-          return profile;
-        })
-        .catchError((Object e) => _log.error('saving failed', e));
-  }
-
-  /// A switch of one notification (or all): saved; the last one off holds
-  /// the Buddy's ask off ([_holdOffIfAllOff]).
-  void _saveSwitch(UserProfile Function(UserProfile) change) =>
-      _updateLatest(change, holdOffIfAllOff: true);
-
-  /// Every notification off on purpose: the Buddy doesn't ask for them
-  /// again for a week ([holdOffReminderAsks]).
-  void _holdOffIfAllOff(UserProfile profile) {
-    if (profile.anyNotificationOn) return;
+  /// The master switch: only `notifications_enabled`; the types keep their
+  /// values. Off on purpose holds the Buddy's ask off for a week
+  /// ([holdOffReminderAsks]).
+  void _setMaster(bool on) {
+    _save((p) => p.copyWith(notificationsEnabled: on));
+    if (on) return;
     holdOffReminderAsks(
       ref,
     ).catchError((Object e) => _log.error('storing the hold-off failed', e));
   }
 
-  void _debounceSave(Function() doSave) {
-    _debounce?.cancel();
-    _debounce = Timer(AppConstants.debounceDuration, doSave);
+  /// „Neue Tipps" switched: the user decided, a later grant on this device
+  /// leaves it as it is ([clearPushOnAtGrant]).
+  void _pushSwitched() => clearPushOnAtGrant(ref).catchError(
+    (Object e) => _log.error('clearing the grant turn-on failed', e),
+  );
+
+  /// The message for [time] inside the quiet hours, else null.
+  String? _refuse(String time) {
+    final profile = ref.read(profileProvider).value;
+    if (profile == null || !insideQuietHours(profile, time)) return null;
+    return SettingsNotificationsScreen.insideQuietHoursCopy(profile);
   }
 
-  Future<void> _toggleMasterPermission(bool value) async {
-    if (!value) {
-      setState(() => _waitingForSettingsApp = false);
-      _saveSwitch((p) => p.withNotifications(false));
-      return;
-    }
-    setState(() => _isRequestingPermission = true);
-    final notifications = ref.read(notificationRepositoryProvider);
-    try {
-      // Shows the OS dialog only while it was never asked.
-      final granted = await notifications.requestAllPermissions();
-      final permission = granted
-          ? NotificationPermission.granted
-          : await notifications.permissionStatus();
-      if (!mounted) return;
-      setState(() {
-        _permission = permission;
-        _isRequestingPermission = false;
-        _waitingForSettingsApp = !granted;
-      });
-      if (granted) _saveSwitch((p) => p.withNotifications(true));
-    } catch (e) {
-      _log.error('failed to request permission', e);
-      if (mounted) setState(() => _isRequestingPermission = false);
-    }
-  }
-
-  /// The daily review's time from the system time picker (24 h), stored at
-  /// once as `HH:MM`, clamped to the allowed range ([reviewMinutesOf]).
-  Future<void> _pickReviewTime(UserProfile profile) async {
+  /// „Am Abend": the time from the system picker, clamped to the review's
+  /// range ([clampReviewMinutes]: it also rules when Home shows the
+  /// review); refused inside the quiet hours. Editable also while the
+  /// master is off.
+  Future<void> _pickEveningTime(UserProfile profile) async {
     final minutes = reviewMinutesOf(profile.dailyReviewTime);
-    final picked = await showTimePicker(
+    final picked = await showTimePicker24h(
       context: context,
-      initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+      initialTime: timeOfDayOfMinutes(minutes),
       helpText: 'Uhrzeit wählen',
-      cancelText: 'Abbrechen',
-      confirmText: 'Speichern',
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
     );
     if (picked == null || !mounted) return;
-    final clamped = clampReviewMinutes(picked.hour * 60 + picked.minute);
-    final time = _formatMinutes(clamped);
+    final time = formatMinutes(clampReviewMinutes(minutesOfTimeOfDay(picked)));
+    final refusal = _refuse(time);
+    if (refusal != null) {
+      showErrorSnack(context, refusal);
+      return;
+    }
     if (time == ref.read(profileProvider).value?.dailyReviewTime) return;
-    _updateLatest((p) => p.copyWith(dailyReviewTime: time));
+    _save((p) => p.copyWith(dailyReviewTime: time));
   }
 
-  static String _formatMinutes(int minutes) =>
-      formatHourMinute(minutes ~/ 60, minutes % 60);
-
-  /// The system settings where this app's notifications are allowed (iOS
-  /// and Android); a SnackBar if they don't open.
-  Future<void> _openSettingsApp() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final opened = await ref
-        .read(notificationRepositoryProvider)
-        .openNotificationSettings();
-    if (!opened) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Die Einstellungen konnten nicht geöffnet werden.'),
-        ),
-      );
-    }
+  Future<void> _editQuietHours(UserProfile profile) async {
+    final picked = await showQuietHoursSheet(
+      context,
+      start: profile.quietStart,
+      end: profile.quietEnd,
+    );
+    if (picked == null || !mounted) return;
+    _save((p) => p.copyWith(quietStart: picked.start, quietEnd: picked.end));
   }
 
   @override
@@ -201,277 +149,255 @@ class _SettingsNotificationsScreenState
           if (profile == null) {
             return const Center(child: Text('Kein Profil.'));
           }
-          final permission = _permission;
-          if (permission == null) return const BbLoadingState();
+          return _list(profile);
+        },
+      ),
+    );
+  }
 
-          final osAllows = permission == NotificationPermission.granted;
-          final allowed = osAllows && profile.anyNotificationOn;
-          // Asked in vain, or turned off in the OS after the user wanted them.
-          final showSettingsHint =
-              !osAllows &&
-              (_waitingForSettingsApp ||
-                  (permission == NotificationPermission.denied &&
-                      profile.anyNotificationOn));
-          final mealOn = allowed && profile.remindersEnabled;
-          final gutOn = allowed && profile.dailySummaryEnabled;
-          final tipsOn = allowed && profile.pushEnabled;
-          final reviewNoticeOn = allowed && profile.dailyReviewReminder;
+  Widget _list(UserProfile profile) {
+    final master = profile.notificationsEnabled;
+    final hadDietitian = ref.watch(hadDietitianProvider);
+    final permission = ref.watch(notificationPermissionProvider).value;
 
-          return SingleChildScrollView(
-            padding: AppConstants.paddingLg,
+    /// A type's switch: editable only while the master is on.
+    Widget typeSwitch(
+      String title,
+      bool value,
+      UserProfile Function(UserProfile, bool) change, {
+      String? subtitle,
+      VoidCallback? onSwitched,
+    }) => SwitchListTile(
+      title: Text(title),
+      subtitle: subtitle == null
+          ? null
+          : Text(subtitle, style: AppTheme.captionMutedStyle),
+      value: value,
+      activeThumbColor: AppTheme.primary,
+      contentPadding: EdgeInsets.zero,
+      onChanged: master
+          ? (v) {
+              _save((p) => change(p, v));
+              onSwitched?.call();
+            }
+          : null,
+    );
+
+    const divider = Divider(
+      color: AppTheme.border,
+      thickness: AppConstants.dividerThickness,
+    );
+
+    Widget greyed(Widget child) => _Greyed(enabled: master, child: child);
+    final eveningTime = formatMinutes(reviewMinutesOf(profile.dailyReviewTime));
+
+    return SingleChildScrollView(
+      padding: AppConstants.paddingLg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BbCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                BbCard(
-                  child: _isRequestingPermission
-                      ? const Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: AppConstants.spacingMd,
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: AppConstants.spinnerSize,
-                                height: AppConstants.spinnerSize,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppTheme.primary,
-                                ),
-                              ),
-                              SizedBox(width: AppConstants.spacingSm),
-                              Text('Benachrichtigungen werden aktiviert...'),
-                            ],
-                          ),
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SwitchListTile(
-                              title: const Text('Benachrichtigungen erlauben'),
-                              value: allowed,
-                              activeThumbColor: AppTheme.primary,
-                              contentPadding: EdgeInsets.zero,
-                              onChanged: _toggleMasterPermission,
-                            ),
-                            if (showSettingsHint) ...[
-                              const Text(
-                                'Benachrichtigungen sind für Belly Buddy in '
-                                'den Einstellungen deines Geräts '
-                                'ausgeschaltet. Dort kannst du sie erlauben.',
-                                style: TextStyle(
-                                  fontSize: AppTheme.fontSizeCaptionLG,
-                                  color: AppTheme.mutedForeground,
-                                ),
-                              ),
-                              TextButton.icon(
-                                onPressed: _openSettingsApp,
-                                icon: const Icon(Icons.settings_outlined),
-                                label: const Text('Einstellungen öffnen'),
-                                style: TextButton.styleFrom(
-                                  padding: EdgeInsets.zero,
-                                  foregroundColor: AppTheme.primaryForeground,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                SwitchListTile(
+                  title: const Text('Benachrichtigungen'),
+                  value: master,
+                  activeThumbColor: AppTheme.primary,
+                  contentPadding: EdgeInsets.zero,
+                  onChanged: _setMaster,
                 ),
-                AppConstants.gap16,
-                _Greyed(
-                  enabled: allowed,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SettingsSectionCard(
-                        icon: Icons.alarm_outlined,
-                        title: 'Erinnerungen',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SwitchListTile(
-                              title: const Text('Mahlzeiten'),
-                              value: mealOn,
-                              activeThumbColor: AppTheme.primary,
-                              contentPadding: EdgeInsets.zero,
-                              onChanged: (v) => _saveSwitch(
-                                (p) => p.copyWith(remindersEnabled: v),
-                              ),
-                            ),
-                            const Text(
-                              'Erinnert dich daran, dein Essen einzutragen.',
-                              style: TextStyle(
-                                fontSize: AppTheme.fontSizeCaptionLG,
-                                color: AppTheme.mutedForeground,
-                              ),
-                            ),
-                            if (mealOn) ...[
-                              AppConstants.gap8,
-                              ReminderTimePicker(
-                                selectedTimes: profile.mealReminderTimes,
-                                onChanged: (newTimes) {
-                                  _debounceSave(
-                                    () => _updateLatest(
-                                      (p) => p.copyWith(
-                                        mealReminderTimes: newTimes,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                            AppConstants.gap8,
-                            const Divider(
-                              color: AppTheme.border,
-                              thickness: AppConstants.dividerThickness,
-                            ),
-                            AppConstants.gap8,
-                            SwitchListTile(
-                              title: const Text('Bauchgefühl'),
-                              value: gutOn,
-                              activeThumbColor: AppTheme.primary,
-                              contentPadding: EdgeInsets.zero,
-                              onChanged: (v) => _saveSwitch(
-                                (p) => p.copyWith(dailySummaryEnabled: v),
-                              ),
-                            ),
-                            const Text(
-                              'Erinnert dich daran, dein Bauchgefühl einzutragen.',
-                              style: TextStyle(
-                                fontSize: AppTheme.fontSizeCaptionLG,
-                                color: AppTheme.mutedForeground,
-                              ),
-                            ),
-                            if (gutOn) ...[
-                              AppConstants.gap8,
-                              ReminderTimePicker(
-                                selectedTimes: profile.moodReminderTimes,
-                                onChanged: (newTimes) {
-                                  _debounceSave(
-                                    () => _updateLatest(
-                                      (p) => p.copyWith(
-                                        moodReminderTimes: newTimes,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
+                if (permission != null)
+                  _DeviceStatus(
+                    allowed: permission == NotificationPermission.granted,
                   ),
-                ),
-                AppConstants.gap16,
-                SettingsSectionCard(
-                  icon: Icons.nightlight_outlined,
-                  title: 'Tagesrückblick',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // It rules when Home shows the review: never greyed.
-                      ListTile(
-                        key: SettingsNotificationsScreen.dailyReviewTimeKey,
-                        title: const Text('Ab'),
-                        trailing: Text(
-                          _formatMinutes(
-                            reviewMinutesOf(profile.dailyReviewTime),
-                          ),
-                          style: const TextStyle(
-                            fontSize: AppTheme.fontSizeBody,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        contentPadding: EdgeInsets.zero,
-                        onTap: () => _pickReviewTime(profile),
-                      ),
-                      const Text(
-                        'Ab dieser Uhrzeit zeigt dir Home deinen Rückblick '
-                        'auf den Tag.',
-                        style: AppTheme.captionMutedStyle,
-                      ),
-                      AppConstants.gap8,
-                      const Divider(
-                        color: AppTheme.border,
-                        thickness: AppConstants.dividerThickness,
-                      ),
-                      AppConstants.gap8,
-                      _Greyed(
-                        enabled: allowed,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SwitchListTile(
-                              title: const Text('Erinnerung am Abend'),
-                              value: reviewNoticeOn,
-                              activeThumbColor: AppTheme.primary,
-                              contentPadding: EdgeInsets.zero,
-                              onChanged: (v) => _saveSwitch(
-                                (p) => p.copyWith(dailyReviewReminder: v),
-                              ),
-                            ),
-                            const Text(
-                              'Ich sag dir Bescheid, wenn er da ist – nur an '
-                              'Tagen mit eingetragener Mahlzeit.',
-                              style: AppTheme.captionMutedStyle,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                AppConstants.gap16,
-                SettingsSectionCard(
-                  icon: Icons.lightbulb_outline,
-                  title: 'Tipps',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Generation, not delivery: never greyed.
-                      const WeeklyTipsSwitch(),
-                      AppConstants.gap8,
-                      const Divider(
-                        color: AppTheme.border,
-                        thickness: AppConstants.dividerThickness,
-                      ),
-                      AppConstants.gap8,
-                      _Greyed(
-                        enabled: allowed,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SwitchListTile(
-                              title: const Text('Tipps per Push'),
-                              value: tipsOn,
-                              activeThumbColor: AppTheme.primary,
-                              contentPadding: EdgeInsets.zero,
-                              onChanged: (v) => _saveSwitch(
-                                (p) => p.copyWith(pushEnabled: v),
-                              ),
-                            ),
-                            const Text(
-                              'Ich sag dir Bescheid, sobald neue Tipps da sind.',
-                              style: AppTheme.captionMutedStyle,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                AppConstants.gap32,
               ],
             ),
-          );
-        },
+          ),
+          AppConstants.gap16,
+          BbCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                greyed(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      typeSwitch(
+                        'Mahlzeiten',
+                        profile.remindersEnabled,
+                        (p, v) => p.copyWith(remindersEnabled: v),
+                      ),
+                      ReminderTimePicker(
+                        selectedTimes: profile.mealReminderTimes,
+                        refuse: _refuse,
+                        onChanged: (times) =>
+                            _save((p) => p.copyWith(mealReminderTimes: times)),
+                      ),
+                      for (final time in profile.mealReminderTimes)
+                        if (insideQuietHours(profile, time))
+                          _Hint(
+                            SettingsNotificationsScreen.quietHoursHint(time),
+                          ),
+                      for (final time in profile.mealReminderTimes.skip(
+                        maxMealSlots,
+                      ))
+                        _Hint(
+                          SettingsNotificationsScreen.pastMaxMealTimesHint(
+                            time,
+                          ),
+                        ),
+                      AppConstants.gap8,
+                      divider,
+                      typeSwitch(
+                        'Am Abend',
+                        profile.dailySummaryEnabled,
+                        (p, v) => p.copyWith(dailySummaryEnabled: v),
+                      ),
+                    ],
+                  ),
+                ),
+                // Also while the master is off: it sets when Home shows the
+                // daily review, too.
+                TimeChip(
+                  tapKey: SettingsNotificationsScreen.eveningTimeKey,
+                  text: eveningTime,
+                  label: 'Uhrzeit am Abend ändern',
+                  onTap: () => _pickEveningTime(profile),
+                ),
+                greyed(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (insideQuietHours(profile, eveningTime))
+                        _Hint(
+                          SettingsNotificationsScreen.quietHoursHint(
+                            eveningTime,
+                          ),
+                        ),
+                      AppConstants.gap8,
+                      divider,
+                      typeSwitch(
+                        'Verträglichkeits-Test',
+                        profile.testReminders,
+                        (p, v) => p.copyWith(testReminders: v),
+                        subtitle: '09:00 an Test-Tagen',
+                      ),
+                      divider,
+                      typeSwitch(
+                        'Neue Tipps',
+                        profile.pushEnabled,
+                        (p, v) => p.copyWith(pushEnabled: v),
+                        onSwitched: _pushSwitched,
+                      ),
+                      if (hadDietitian) ...[
+                        divider,
+                        typeSwitch(
+                          'Tipps von deiner Berater:in',
+                          profile.dietitianTipPush,
+                          (p, v) => p.copyWith(dietitianTipPush: v),
+                        ),
+                      ],
+                      divider,
+                      typeSwitch(
+                        'Wochenrückblick',
+                        profile.weeklyRecapReminder,
+                        (p, v) => p.copyWith(weeklyRecapReminder: v),
+                        subtitle: 'Montag 09:00',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          AppConstants.gap16,
+          _Greyed(
+            enabled: master,
+            child: BbCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  typeSwitch(
+                    'Ruhezeiten',
+                    profile.quietHoursEnabled,
+                    (p, v) => p.copyWith(quietHoursEnabled: v),
+                  ),
+                  TimeChip(
+                    tapKey: SettingsNotificationsScreen.quietHoursKey,
+                    text: '${profile.quietStart} – ${profile.quietEnd}',
+                    label: 'Ruhezeiten ändern',
+                    onTap: () => _editQuietHours(profile),
+                  ),
+                  AppConstants.gap8,
+                ],
+              ),
+            ),
+          ),
+          AppConstants.gap12,
+          const Text(
+            SettingsNotificationsScreen.footer,
+            style: AppTheme.captionMutedStyle,
+          ),
+          AppConstants.gap24,
+          // Generation, not delivery: its own section, never greyed.
+          const SettingsSectionCard(
+            icon: Icons.lightbulb_outline,
+            title: 'Tipps',
+            child: WeeklyTipsSwitch(),
+          ),
+          AppConstants.gap32,
+        ],
       ),
     );
   }
 }
 
-/// [child] greyed out and untouchable unless [enabled] (while the OS
-/// notifications are not allowed).
+/// „Auf diesem Handy erlaubt" / „Auf diesem Handy aus" [Einschalten].
+class _DeviceStatus extends StatelessWidget {
+  const _DeviceStatus({required this.allowed});
+
+  final bool allowed;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(
+        allowed
+            ? Icons.notifications_active_outlined
+            : Icons.notifications_off_outlined,
+        size: AppConstants.iconSizeSm,
+        color: AppTheme.mutedForeground,
+      ),
+      const SizedBox(width: AppConstants.spacingSm),
+      Expanded(
+        child: Text(
+          allowed ? 'Auf diesem Handy erlaubt' : 'Auf diesem Handy aus',
+          style: AppTheme.captionMutedStyle,
+        ),
+      ),
+      if (!allowed) const RemindersTurnOnButton(),
+    ],
+  );
+}
+
+/// A mark under the times: a saved one inside the quiet hours („12:30
+/// liegt in deinen Ruhezeiten – diese Erinnerung kommt nicht.") or past
+/// the first [maxMealSlots].
+class _Hint extends StatelessWidget {
+  const _Hint(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppConstants.spacingXs),
+    child: Text(text, style: AppTheme.captionMutedStyle),
+  );
+}
+
+/// [child] dimmed and inert unless [enabled] (the master switch off):
+/// IgnorePointer also blocks its semantics actions, the values stay read.
 class _Greyed extends StatelessWidget {
   const _Greyed({required this.enabled, required this.child});
 
@@ -479,14 +405,12 @@ class _Greyed extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      ignoring: !enabled,
-      child: AnimatedOpacity(
-        opacity: enabled ? 1.0 : AppConstants.disabledOpacity,
-        duration: AppConstants.animFast,
-        child: child,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: !enabled,
+    child: AnimatedOpacity(
+      opacity: enabled ? 1.0 : AppConstants.disabledOpacity,
+      duration: AppConstants.animFast,
+      child: child,
+    ),
+  );
 }

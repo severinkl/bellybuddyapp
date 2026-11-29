@@ -23,6 +23,7 @@ import '../../widgets/common/bb_tap_area.dart';
 import 'widgets/day_class_look.dart';
 import 'widgets/insight_calendar.dart';
 import 'widgets/patterns_plus_locked.dart';
+import 'widgets/test_reminders_off_line.dart';
 
 /// The `extra` of `/patterns/test` that asks for something new to test
 /// (the proposal, else the group picker), never the last result
@@ -289,6 +290,8 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
             child: const Text(TestCopy.stopAction),
           ),
         ),
+      // Last: empty, it only adds the list's end gap.
+      if (t.isActive && t.phase != TestPhase.done) const TestRemindersOffLine(),
     ];
   }
 

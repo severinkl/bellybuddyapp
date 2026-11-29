@@ -64,21 +64,19 @@ class ReminderCopy {
     ],
   };
 
-  /// Buddy-voiced mood lines (morning/evening only; midday uses evening).
-  static const buddyMoodPools = <TimeSlot, List<String>>{
-    TimeSlot.morning: [
-      '🛏️ {name} fragt: Wie hat dein Bauch geschlafen?',
-      '🌅 {name} wünscht guten Morgen. Wie fühlt sich dein Bauch an?',
-      '😴 {name} ist neugierig auf deinen Bauch heute früh.',
-      '🤔 {name} will wissen: Brummt\'s, zwickt\'s oder ist alles chill?',
-    ],
-    TimeSlot.evening: [
-      '🌙 {name} will wissen, wie dein Bauch sich heute anfühlt.',
-      '🌆 {name} fragt: Was hat dein Bauch heute mitgemacht?',
-      '📖 {name} wartet auf dein Bauch-Fazit fürs Tagebuch.',
-      '🤷 {name} fragt: Wie war dein Bauchgefühl heute?',
-    ],
-  };
+  /// The evening reminder today before a Bauchgefühl (spec §6).
+  static const eveningGutFeeling =
+      "Wie geht's deinem Bauch heute? Trag kurz dein Bauchgefühl ein.";
+
+  /// The evening reminder today once the Bauchgefühl is in.
+  static const eveningReview = 'Dein Tagesrückblick ist da.';
+
+  /// The evening reminder on the days ahead (today's state not known yet).
+  static const eveningAhead = 'Wie war dein Tag? Ich bin gespannt.';
+
+  /// The Monday notice of the Wochenrückblick.
+  static const weeklyRecap =
+      'Dein Wochenrückblick ist da. Magst du reinschauen?';
 
   static String _withName(String line, String name) =>
       BuddyCopy.fill(line, name: name);
@@ -92,46 +90,9 @@ class ReminderCopy {
     return pool[random.nextInt(pool.length)];
   }
 
-  static const moodPools = <TimeSlot, List<String>>{
-    TimeSlot.morning: [
-      '😴 Morgenmuffel oder Bauch-Muffel?',
-      "🤔 Brummt's, zwickt's, oder ist alles chill?",
-      '🛏️ Wie hat dein Bauch geschlafen?',
-      "🌅 Grummelt's schon? Sag's.",
-      '📋 Bauch-Report zur Morgenlage.',
-    ],
-    TimeSlot.evening: [
-      "🌙 Tagesende: wie geht's dem Bauch?",
-      '🌆 Abend-Check — was hat dein Bauch heute mitgemacht?',
-      '💨 Blähungs-Bilanz des Tages?',
-      '📖 Bauch-Fazit fürs Tagebuch.',
-      '✅ Zwickt, brummt, oder tiptop? Eintragen!',
-      '🤷 Wie war dein Bauchgefühl heute?',
-    ],
-  };
-
   /// A fixed sample of the Buddy's meal reminder at [hour], for previews.
   static String previewMealBody(int hour, String buddyName) {
     final pool = buddyMealPools[timeSlotForHour(hour)]!;
     return _withName(pool[1 % pool.length], buddyName);
-  }
-
-  /// A fixed sample of the Buddy's gut-feeling reminder at [hour], for
-  /// previews.
-  static String previewMoodBody(int hour, String buddyName) {
-    final pool =
-        buddyMoodPools[timeSlotForHour(hour)] ??
-        buddyMoodPools[TimeSlot.evening]!;
-    return _withName(pool.last, buddyName);
-  }
-
-  static String pickMoodBody(int hour, Random random, {String? buddyName}) {
-    final slot = timeSlotForHour(hour);
-    if (buddyName != null) {
-      final pool = buddyMoodPools[slot] ?? buddyMoodPools[TimeSlot.evening]!;
-      return _withName(pool[random.nextInt(pool.length)], buddyName);
-    }
-    final pool = moodPools[slot] ?? moodPools[TimeSlot.evening]!;
-    return pool[random.nextInt(pool.length)];
   }
 }

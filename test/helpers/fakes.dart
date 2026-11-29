@@ -32,6 +32,7 @@ import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/knowledge_repository.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
+import 'package:belly_buddy/services/notifications/reminder_planner.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
@@ -251,14 +252,43 @@ class FakeProfileRepository implements ProfileRepository {
   Future<void> createProfile(String userId, UserProfile profile) async =>
       _profile = profile.copyWith(userId: userId);
 
-  /// Like the real one: leaves the weekly tips (setWeeklyTips' column) alone.
+  /// Number of [updateProfile] calls.
+  int updateWrites = 0;
+
+  /// Like the real one: leaves the weekly tips (setWeeklyTips' column) and
+  /// the opt-in marker (markNotificationOptIn's) alone.
   @override
-  Future<void> updateProfile(String userId, UserProfile profile) async =>
-      _profile = profile.copyWith(
-        userId: userId,
-        weeklyTipsEnabled:
-            _profile?.weeklyTipsEnabled ?? profile.weeklyTipsEnabled,
-      );
+  Future<void> updateProfile(String userId, UserProfile profile) async {
+    updateWrites++;
+    _profile = profile.copyWith(
+      userId: userId,
+      weeklyTipsEnabled:
+          _profile?.weeklyTipsEnabled ?? profile.weeklyTipsEnabled,
+      notificationOptInAt: _profile?.notificationOptInAt,
+    );
+  }
+
+  /// Number of [markNotificationOptIn] calls.
+  int optInWrites = 0;
+
+  /// When set, [markNotificationOptIn] throws it instead of writing.
+  Object? optInError;
+
+  /// Like the server: set only while null; a marker once set is kept.
+  @override
+  Future<({DateTime at, bool first})> markNotificationOptIn(
+    String userId, {
+    DateTime? now,
+  }) async {
+    optInWrites++;
+    final error = optInError;
+    if (error != null) throw error;
+    final at = (now ?? DateTime.now()).toUtc();
+    final first = _profile?.notificationOptInAt == null;
+    if (first) _profile = _profile?.copyWith(notificationOptInAt: at);
+    return (at: at, first: first);
+  }
+
   @override
   Future<void> updateTutorialSeenAt(String userId, DateTime? value) async {
     _tutorialUpdateCalled = true;
@@ -979,6 +1009,35 @@ UserRecipe testUserRecipe({
   updatedAt: createdAt ?? DateTime.utc(2026, 4, 24),
 );
 
+// -- FakeNotificationScheduler --
+/// Records the plans scheduled ([scheduleAll]; empty: cancelled).
+class FakeNotificationScheduler implements NotificationScheduler {
+  final plans = <List<PlannedNotification>>[];
+  int cancelAlls = 0;
+
+  /// [scheduleAll] calls, also those that failed.
+  int calls = 0;
+
+  /// While set, [scheduleAll] waits for it first.
+  Future<void>? gate;
+
+  /// When set, the next [scheduleAll] throws it (and records nothing).
+  Object? nextError;
+
+  @override
+  Future<void> scheduleAll(List<PlannedNotification> plan) async {
+    calls++;
+    await gate;
+    final error = nextError;
+    nextError = null;
+    if (error != null) throw error;
+    plans.add(plan);
+  }
+
+  @override
+  Future<void> cancelAll() async => cancelAlls++;
+}
+
 // -- FakeNotificationRepository --
 class FakeNotificationRepository implements NotificationRepository {
   int syncCount = 0;
@@ -989,37 +1048,18 @@ class FakeNotificationRepository implements NotificationRepository {
   @override
   Future<NotificationPermission> permissionStatus() async => permission;
 
+  /// The plans [syncNotifications] got, in order.
+  final plans = <List<PlannedNotification>>[];
+
   @override
   Future<void> syncNotifications(
-    UserProfile profile, {
-    String? buddyName,
-  }) async => syncCount++;
-  @override
-  Future<void> scheduleDailyReview({
-    required int hour,
-    required int minute,
-    String? buddyName,
-  }) async {}
-  @override
-  Future<void> cancelDailyReview() async {}
+    List<PlannedNotification> plan, {
+    required bool granted,
+  }) async {
+    syncCount++;
+    plans.add(plan);
+  }
 
-  /// The test reminders scheduled, in order.
-  final testReminders =
-      <({String reintroBody, DateTime reintroDay, DateTime resultDay})>[];
-  int testReminderCancels = 0;
-
-  @override
-  Future<void> scheduleTestReminders({
-    required String reintroBody,
-    required DateTime reintroDay,
-    required DateTime resultDay,
-  }) async => testReminders.add((
-    reintroBody: reintroBody,
-    reintroDay: reintroDay,
-    resultDay: resultDay,
-  ));
-  @override
-  Future<void> cancelTestReminders() async => testReminderCancels++;
   @override
   Future<void> cancelAll() async {}
   @override
@@ -1064,8 +1104,20 @@ class FakeNotificationRepository implements NotificationRepository {
     return settingsOpen;
   }
 
+  /// How often [registerToken] / [clearToken] were called.
+  int tokenRegistrations = 0, tokenClears = 0;
+
   @override
-  Future<void> clearToken() async {}
+  Future<bool> registerToken() async {
+    tokenRegistrations++;
+    return tokenRegistrationOk;
+  }
+
+  /// Whether [registerToken] succeeds.
+  bool tokenRegistrationOk = true;
+
+  @override
+  Future<void> clearToken() async => tokenClears++;
 }
 
 class FakeBuddyRepository implements BuddyRepository {

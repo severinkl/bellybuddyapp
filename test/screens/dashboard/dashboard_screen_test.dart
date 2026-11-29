@@ -1,5 +1,6 @@
 // ignore_for_file: invalid_use_of_internal_member
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +22,7 @@ import 'package:belly_buddy/screens/dashboard/widgets/buddy_hero.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/care_ring.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/daily_review_card.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/insight_card.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/notification_opt_in_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_dots.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_reward_line.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_day_sheet.dart';
@@ -229,7 +231,7 @@ String _markedCopy(TutorialStep step) => step.richText.map((span) {
 
 const _tourSkip = 'Überspringen';
 const _welcomeModalTitle = 'Willkommen bei Belly Buddy!';
-const _optInTitle = 'Bleib auf dem Laufenden!';
+const _optInTitle = NotificationOptInSheet.title;
 
 /// Home in the app: the real router and shell under [AppTestHost], whose
 /// root keeps the tips loaded (its sign-in load brings [tips]'s sets).
@@ -247,6 +249,13 @@ Future<ProviderContainer> _pumpHome(
   );
   await _settleFirstRun(tester);
   return container;
+}
+
+/// Lets the Buddy's first cue play: he waves, then his opt-in sheet opens.
+Future<void> _untilOptIn(WidgetTester tester) async {
+  for (var i = 0; i < 30; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 /// The rect the tour's spotlight cuts out.
@@ -368,7 +377,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('the opt-in dialog\'s ✕ is „Schließen", 48 × 48', (
+    testWidgets('the opt-in sheet\'s ✕ is „Schließen", 48 × 48', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
@@ -381,11 +390,17 @@ void main() {
         ),
       );
       await _settleFirstRun(tester);
+      await _untilOptIn(tester);
       expect(find.text(_optInTitle), findsOneWidget);
 
-      final close = find.semantics.byLabel('Schließen');
-      expect(close, findsOne);
-      final node = close.evaluate().single;
+      // The ✕, not the sheet's barrier (which dismisses).
+      final node = find.semantics
+          .byLabel('Schließen')
+          .evaluate()
+          .where(
+            (n) => !n.getSemanticsData().hasAction(SemanticsAction.dismiss),
+          )
+          .single;
       expect(
         node.getSemanticsData(),
         isSemantics(isButton: true, hasTapAction: true),
@@ -1320,7 +1335,9 @@ void main() {
       expect(find.text(_tourSkip), findsOneWidget);
     });
 
-    testWidgets('the opt-in dialog asks while push is off', (tester) async {
+    testWidgets('the Buddy offers the opt-in (his cue) while push is off', (
+      tester,
+    ) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWithProviders(
         const DashboardScreen(),
@@ -1330,12 +1347,13 @@ void main() {
         ),
       );
       await _settleFirstRun(tester);
+      await _untilOptIn(tester);
 
       expect(find.text(_optInTitle), findsOneWidget);
     });
 
     testWidgets('push on but the opt-in never offered on this device '
-        '(reinstall): the dialog still asks', (tester) async {
+        '(reinstall, never answered): the opt-in still comes', (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWithProviders(
         const DashboardScreen(),
@@ -1345,11 +1363,12 @@ void main() {
         ),
       );
       await _settleFirstRun(tester);
+      await _untilOptIn(tester);
 
       expect(find.text(_optInTitle), findsOneWidget);
     });
 
-    testWidgets('no tour and no opt-in dialog while the Buddy onboarding '
+    testWidgets('no tour and no opt-in while the Buddy onboarding '
         'gate is about to take over', (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWithProviders(

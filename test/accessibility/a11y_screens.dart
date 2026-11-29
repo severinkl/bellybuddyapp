@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
 import 'package:belly_buddy/models/feedback.dart';
@@ -25,6 +26,8 @@ import 'package:belly_buddy/providers/relief_provider.dart';
 import 'package:belly_buddy/providers/upgrade_gate_provider.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
+import 'package:belly_buddy/screens/settings/widgets/quiet_hours_sheet.dart';
+import 'package:belly_buddy/screens/settings/widgets/settings_notifications_screen.dart';
 import 'package:belly_buddy/screens/shares/widgets/practice_code_scanner.dart';
 import 'package:belly_buddy/services/purchases/purchases_gateway.dart';
 import 'package:belly_buddy/services/relief/screen_awake.dart';
@@ -75,6 +78,8 @@ class A11yScreen {
     this.seed = _noSeed,
     this.pending = const {},
     this.reducedMotion = false,
+    this.cue = false,
+    this.open,
   });
 
   /// German screen name, e.g. 'Tagebuch'.
@@ -97,7 +102,18 @@ class A11yScreen {
   /// Never use it to hide an animated state that fails a check: it only
   /// reads a resting look; a failing frame stays a recorded concern.
   final bool reducedMotion;
+
+  /// Waits [a11yCueWait] after the screen settled: the Buddy's cue (its
+  /// wave, then its sheet) plays on timers, not frames.
+  final bool cue;
+
+  /// Run once the screen settled, e.g. to open a sheet the checks then
+  /// read.
+  final Future<void> Function(WidgetTester tester)? open;
 }
+
+/// How long [A11yScreen.cue] waits.
+const a11yCueWait = Duration(seconds: 5);
 
 /// The app's clock in the harness: Friday, 27 Nov 2026, 12:40.
 final a11yNow = DateTime(2026, 11, 27, 12, 40);
@@ -152,6 +168,36 @@ List<Override> _diaryBase() => baseOverrides(
       ),
     ),
 );
+
+/// The first run: the opt-in never answered nor offered on this device
+/// (the harness's prefs say it was), so the Buddy offers it.
+List<Override> _optInFirstRun() {
+  SharedPreferences.setMockInitialValues({});
+  return const [];
+}
+
+/// A reinstall: the user wants notifications and answered the opt-in, the
+/// OS was never asked here and there are entries on 3 days, so the Buddy
+/// asks on this device.
+List<Override> _deviceOptInBase() {
+  SharedPreferences.setMockInitialValues({});
+  return baseOverrides(
+    profiles: FakeProfileRepository()
+      ..seedProfile(
+        testUserProfile().enableAll().copyWith(
+          notificationOptInAt: DateTime.utc(2026, 11, 1),
+        ),
+      ),
+    notifications: FakeNotificationRepository()
+      ..permission = NotificationPermission.notDetermined,
+    entries: FakeEntryRepository()
+      ..insightSource = insightSourceFor(
+        activeDays: 3,
+        gutFeelings: 1,
+        now: a11yNow,
+      ),
+  );
+}
 
 List<Override> _patternsLockedBase() => baseOverrides(
   entries: FakeEntryRepository()
@@ -228,7 +274,10 @@ PatternStats _testStats({ToleranceTestView? test, TestSubject? proposal}) =>
 
 /// A running Verträglichkeits-Test on its third day: a good day, a day not
 /// kept, a day without entry, five to come.
-List<Override> _toleranceTestRunning() => baseOverrides(
+List<Override> _toleranceTestRunning({
+  FakeNotificationRepository? notifications,
+}) => baseOverrides(
+  notifications: notifications,
   patternStats: FakePatternStatsService(
     stats: _testStats(
       test: ToleranceTestView(
@@ -348,6 +397,30 @@ List<Override> _dietitianShare() => [
   ),
 ];
 
+/// This device never asked for notifications; a dietitian connection, so
+/// „Tipps von deiner Berater:in" shows.
+List<Override> _notificationsOffOnDevice() => baseOverrides(
+  notifications: FakeNotificationRepository()
+    ..permission = NotificationPermission.notDetermined,
+);
+
+/// A running test on a device without notification permission: the line
+/// „Erinnerungen für deinen Test sind auf diesem Handy aus.".
+List<Override> _toleranceTestNotificationsOff() => _toleranceTestRunning(
+  notifications: FakeNotificationRepository()
+    ..permission = NotificationPermission.notDetermined,
+);
+
+/// Opens the „Ruhezeiten" sheet from its row.
+Future<void> _openQuietHours(WidgetTester tester) async {
+  final row = find.byKey(SettingsNotificationsScreen.quietHoursKey);
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  await tester.tap(row);
+  await tester.pumpAndSettle();
+  expect(find.byType(QuietHoursSheet), findsOneWidget);
+}
+
 /// The connect screen; its camera scan finds nothing.
 List<Override> _connect() => [
   ..._oneShare(),
@@ -433,6 +506,19 @@ const a11yScreens = <A11yScreen>[
 
   // The four tabs.
   A11yScreen('Home', RoutePaths.dashboard),
+  // The Buddy's cue for notifications: its sheet over Home.
+  A11yScreen(
+    'Home: Benachrichtigungen (erster Start)',
+    RoutePaths.dashboard,
+    seed: _optInFirstRun,
+    cue: true,
+  ),
+  A11yScreen(
+    'Home: Benachrichtigungen (dieses Handy)',
+    RoutePaths.dashboard,
+    base: _deviceOptInBase,
+    cue: true,
+  ),
   A11yScreen(
     'Home (offline: ein Eintrag wartet, ein Entwurf)',
     RoutePaths.dashboard,
@@ -485,6 +571,11 @@ const a11yScreens = <A11yScreen>[
     base: _toleranceTestRunning,
   ),
   A11yScreen(
+    'Verträglichkeits-Test (Handy aus)',
+    RoutePaths.toleranceTest,
+    base: _toleranceTestNotificationsOff,
+  ),
+  A11yScreen(
     'Verträglichkeits-Test (Ergebnis)',
     RoutePaths.toleranceTest,
     base: _toleranceTestResult,
@@ -515,6 +606,17 @@ const a11yScreens = <A11yScreen>[
   A11yScreen('Einstellungen', RoutePaths.settings),
   A11yScreen('Profil', RoutePaths.settingsProfile, base: _profileBase),
   A11yScreen('Benachrichtigungen', RoutePaths.settingsNotifications),
+  A11yScreen(
+    'Benachrichtigungen (Handy aus, mit Berater:in)',
+    RoutePaths.settingsNotifications,
+    base: _notificationsOffOnDevice,
+    seed: _dietitianShare,
+  ),
+  A11yScreen(
+    'Ruhezeiten',
+    RoutePaths.settingsNotifications,
+    open: _openQuietHours,
+  ),
   A11yScreen('Konto', RoutePaths.settingsAccount),
   A11yScreen('Freigaben', RoutePaths.shares, seed: _oneShare),
   A11yScreen(
@@ -597,6 +699,16 @@ Future<void> pumpA11yScreen(
   await tester.pump();
   final router = container.read(routerProvider)..go(s.path);
   await _settle(tester);
+  if (s.cue) {
+    for (var t = Duration.zero; t < a11yCueWait; t += _settleStep) {
+      await tester.pump(_settleStep);
+    }
+  }
+  final open = s.open;
+  if (open != null) {
+    await open(tester);
+    await _settle(tester);
+  }
   expect(
     router.routerDelegate.currentConfiguration.uri,
     Uri.parse(s.path),

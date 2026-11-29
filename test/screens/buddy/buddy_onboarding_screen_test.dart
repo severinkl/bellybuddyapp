@@ -10,6 +10,7 @@ import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
+import 'package:belly_buddy/services/reminder_copy.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_stage.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
@@ -495,11 +496,13 @@ void main() {
       // The reminder ask previews his real reminders at the profile times.
       expect(find.text(_reminderTitle), findsOneWidget);
       expect(find.text('18:00'), findsOneWidget);
-      expect(find.text('20:00'), findsOneWidget);
+      // The evening at the review time, with the evening Bauchgefühl text.
+      expect(find.text('19:30'), findsOneWidget);
       expect(
         find.text('🍲 Buddy ist gespannt auf dein Abendessen!'),
         findsOneWidget,
       );
+      expect(find.text(ReminderCopy.eveningGutFeeling), findsOneWidget);
       expect(find.text('BEISPIEL'), findsOneWidget);
       expect(find.textContaining('%'), findsNothing);
       expect(find.textContaining('Geschenk'), findsNothing);
@@ -517,8 +520,8 @@ void main() {
       expect(h.container.read(buddyWelcomeProvider), BuddyWelcomeNotifier.line);
     });
 
-    testWidgets('„Später" without the OS permission turns the reminders off: '
-        'nothing claims to be on that never arrives', (tester) async {
+    testWidgets('„Später" without the OS permission writes no switch off: '
+        'they stay the user\'s wishes (spec §6)', (tester) async {
       final h = await pumpOnboarding(tester);
       await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
       await pickGoal(tester, '7 Tage');
@@ -527,9 +530,11 @@ void main() {
 
       expect(h.notifications.permissionRequests, 0);
       final profile = h.container.read(profileProvider).value!;
-      expect(profile.remindersEnabled, isFalse);
-      expect(profile.dailySummaryEnabled, isFalse);
+      expect(profile.remindersEnabled, isTrue);
+      expect(profile.dailySummaryEnabled, isTrue);
       expect(profile.pushEnabled, isFalse);
+      // „Später" postpones the answer: not recorded.
+      expect(profile.notificationOptInAt, isNull);
       expect(find.text('dashboard-stub'), findsOneWidget);
     });
 
@@ -547,8 +552,8 @@ void main() {
       expect(profile.dailySummaryEnabled, isTrue);
     });
 
-    testWidgets('„Erinnerungen aktivieren" declined in the OS dialog turns the '
-        'reminders off', (tester) async {
+    testWidgets('„Erinnerungen aktivieren" declined in the OS dialog writes no '
+        'switch off and turns nothing on', (tester) async {
       final h = await pumpOnboarding(tester);
       h.notifications.grant = false;
       await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
@@ -558,8 +563,8 @@ void main() {
 
       expect(h.notifications.permissionRequests, 1);
       final profile = h.container.read(profileProvider).value!;
-      expect(profile.remindersEnabled, isFalse);
-      expect(profile.dailySummaryEnabled, isFalse);
+      expect(profile.remindersEnabled, isTrue);
+      expect(profile.dailySummaryEnabled, isTrue);
       expect(profile.pushEnabled, isFalse);
       expect(find.text('dashboard-stub'), findsOneWidget);
     });

@@ -60,25 +60,6 @@ void main() {
     );
   });
 
-  test('notificationBody', () {
-    expect(
-      DailyReviewCopy.notificationBody(null),
-      '🌙 Dein Tagesrückblick ist da.',
-    );
-    expect(
-      DailyReviewCopy.notificationBody('Bobo'),
-      '🌙 Bobo hat auf deinen Tag geschaut. Dein Tagesrückblick ist da.',
-    );
-    expect(
-      DailyReviewCopy.notificationBody('  Bobo '),
-      '🌙 Bobo hat auf deinen Tag geschaut. Dein Tagesrückblick ist da.',
-    );
-    expect(
-      DailyReviewCopy.notificationBody('   '),
-      '🌙 Dein Tagesrückblick ist da.',
-    );
-  });
-
   test('locked: „morgen" today, „heute" for yesterday; without a pick the '
       'Plus line', () {
     expect(
@@ -132,8 +113,6 @@ void main() {
       ],
       for (final l in GutFeelingRatingLevel.values) DailyReviewCopy.gut(l),
       DailyReviewCopy.recent('Zwiebel', 3),
-      DailyReviewCopy.notificationBody(null),
-      DailyReviewCopy.notificationBody('Bobo'),
       DailyReviewCopy.gutHard,
       DailyReviewCopy.gutAsk,
       DailyReviewCopy.gutAskButton,

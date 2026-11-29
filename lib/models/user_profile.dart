@@ -21,7 +21,7 @@ abstract class UserProfile with _$UserProfile {
     @JsonKey(name: 'auth_method') String? authMethod,
     @JsonKey(name: 'meal_reminder_times')
     @ReminderTimesConverter()
-    @Default(['18:00'])
+    @Default(['12:30', '18:30'])
     List<String> mealReminderTimes,
     @Default('Europe/Berlin') String? timezone,
     @JsonKey(name: 'fructose_triggers')
@@ -37,7 +37,32 @@ abstract class UserProfile with _$UserProfile {
     @JsonKey(name: 'daily_summary_enabled')
     @Default(true)
     bool dailySummaryEnabled,
+    // „Neue Tipps" (server push): off until the user first allows
+    // notifications, then on (see `enableReminders`).
     @JsonKey(name: 'push_enabled') @Default(false) bool pushEnabled,
+    // The master switch „Benachrichtigungen": off pauses every type without
+    // changing the per-type switches.
+    @JsonKey(name: 'notifications_enabled')
+    @Default(true)
+    bool notificationsEnabled,
+    // „Tipps von deiner Berater:in" (server push).
+    @JsonKey(name: 'dietitian_tip_push') @Default(true) bool dietitianTipPush,
+    // The tolerance test's reminders (local).
+    @JsonKey(name: 'test_reminders') @Default(true) bool testReminders,
+    // The Monday notice of the Wochenrückblick (local); opt-in.
+    @JsonKey(name: 'weekly_recap_reminder')
+    @Default(false)
+    bool weeklyRecapReminder,
+    // „Ruhezeiten": no notification between [quietStart] and [quietEnd]
+    // (local 'HH:MM').
+    @JsonKey(name: 'quiet_hours_enabled') @Default(true) bool quietHoursEnabled,
+    @JsonKey(name: 'quiet_start') @Default('22:00') String quietStart,
+    @JsonKey(name: 'quiet_end') @Default('07:00') String quietEnd,
+    // When the user first answered the notification opt-in (on any device).
+    // Written only by ProfileRepository.markNotificationOptIn, never by
+    // profile updates or the create; the server never clears it. While null
+    // the server treats the user as on an old app.
+    @JsonKey(name: 'notification_opt_in_at') DateTime? notificationOptInAt,
     @JsonKey(name: 'mood_reminder_times')
     @ReminderTimesConverter()
     @Default(['20:00'])
@@ -59,7 +84,8 @@ abstract class UserProfile with _$UserProfile {
     @JsonKey(name: 'daily_review_time')
     @Default(AppConstants.dailyReviewDefaultTime)
     String dailyReviewTime,
-    // Opt-in to the evening notice that the daily review is there.
+    // Opt-in to the evening notice that the daily review is there. No longer
+    // read by the server (the evening reminder replaces it); the column stays.
     @JsonKey(name: 'daily_review_reminder')
     @Default(false)
     bool dailyReviewReminder,
@@ -83,22 +109,28 @@ abstract class UserProfile with _$UserProfile {
   factory UserProfile.fromJson(Map<String, dynamic> json) =>
       _$UserProfileFromJson(json);
 
-  /// Whether any notification is on: a meal or Bauchgefühl reminder, tips,
-  /// the daily review's evening notice.
-  /// These say what the user wants; they only arrive while the OS allows
-  /// notifications (see `NotificationPermission`).
+  /// Whether any notification is on: the master switch and at least one
+  /// type (meals, the evening, „Neue Tipps", the test's reminders, the
+  /// weekly recap). Not the dietitian's tips (R-T5-25): their switch is
+  /// hidden without a dietitian, so „all off" could never be reached.
+  /// These say what the user wants (on every device); they only arrive
+  /// while the OS allows notifications (see `NotificationPermission`).
   bool get anyNotificationOn =>
-      remindersEnabled ||
-      dailySummaryEnabled ||
-      pushEnabled ||
-      dailyReviewReminder;
+      notificationsEnabled &&
+      (remindersEnabled ||
+          dailySummaryEnabled ||
+          pushEnabled ||
+          testReminders ||
+          weeklyRecapReminder);
 
-  /// This profile with every notification [on] (or off). The daily review's
-  /// evening notice stays opt-in: switched off with the rest, never on.
-  UserProfile withNotifications(bool on) => copyWith(
-    remindersEnabled: on,
-    dailySummaryEnabled: on,
-    pushEnabled: on,
-    dailyReviewReminder: on && dailyReviewReminder,
+  /// The master and every type on; the opt-in ones (the weekly recap, the
+  /// daily review's evening notice) stay as they are.
+  UserProfile enableAll() => copyWith(
+    notificationsEnabled: true,
+    remindersEnabled: true,
+    dailySummaryEnabled: true,
+    pushEnabled: true,
+    dietitianTipPush: true,
+    testReminders: true,
   );
 }

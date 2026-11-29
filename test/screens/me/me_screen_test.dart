@@ -125,6 +125,7 @@ void main() {
           RoutePaths.shareCreate,
           RoutePaths.plus,
           RoutePaths.feedback,
+          RoutePaths.settingsNotifications,
         ]),
       ],
     );
@@ -1129,10 +1130,39 @@ void main() {
 
     Finder row() => find.byKey(MeScreen.remindersKey);
 
-    testWidgets('shows while they are off in the app; „Einschalten" asks the '
-        'OS and the row goes once they are on', (tester) async {
+    for (final (name, off) in [
+      ('every type', (UserProfile p) => p.withEveryTypeOff()),
+      (
+        "every type but the dietitian's (R-T5-25)",
+        (UserProfile p) =>
+            p.withEveryTypeOff().copyWith(dietitianTipPush: true),
+      ),
+      (
+        'the master',
+        (UserProfile p) => p.copyWith(notificationsEnabled: false),
+      ),
+    ]) {
+      testWidgets('$name off in the app: „Einschalten" opens the notification '
+          'centre, the OS is not asked', (tester) async {
+        os.permission = NotificationPermission.notDetermined;
+        await pumpWith(tester, off(testUserProfile().enableAll()));
+
+        expect(row(), findsOneWidget);
+        await tapRow(tester, MeScreen.remindersKey);
+
+        expect(
+          find.text('page:${RoutePaths.settingsNotifications}'),
+          findsOneWidget,
+        );
+        expect(os.requests, 0);
+        expect(os.settingsOpened, 0);
+      });
+    }
+
+    testWidgets('on in the app, the OS not asked yet: „Einschalten" asks the '
+        'OS and the row goes once they are allowed', (tester) async {
       os.permission = NotificationPermission.notDetermined;
-      await pumpWith(tester, testUserProfile().withNotifications(false));
+      await pumpWith(tester, testUserProfile().enableAll());
 
       expect(row(), findsOneWidget);
       expect(
@@ -1156,7 +1186,7 @@ void main() {
     testWidgets('shows while the OS doesn\'t allow them; denied for good, '
         '„Einschalten" opens the system settings', (tester) async {
       os.permission = NotificationPermission.denied;
-      await pumpWith(tester, testUserProfile().withNotifications(true));
+      await pumpWith(tester, testUserProfile().enableAll());
 
       expect(row(), findsOneWidget);
       await tapRow(tester, MeScreen.remindersKey);
@@ -1165,7 +1195,7 @@ void main() {
     });
 
     testWidgets('hidden while they are on', (tester) async {
-      await pumpWith(tester, testUserProfile().withNotifications(true));
+      await pumpWith(tester, testUserProfile().enableAll());
       expect(row(), findsNothing);
       expect(find.text('Erinnerungen sind aus'), findsNothing);
     });
