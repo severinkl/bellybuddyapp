@@ -1,4 +1,6 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'dart:async';
+
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/user_profile.dart';
 import 'package:belly_buddy/providers/registration_gate_provider.dart';
@@ -62,6 +64,13 @@ class _SlowProfiles extends FakeProfileRepository {
     if (fail) throw Exception('profile read failed');
     return super.getProfile(userId);
   }
+}
+
+/// A profile repository whose reads never answer.
+class _HangingProfiles extends FakeProfileRepository {
+  @override
+  Future<UserProfile?> getProfile(String userId) =>
+      Completer<UserProfile?>().future;
 }
 
 /// Signs in with Google from the auth screen („Ich habe schon ein Konto")
@@ -244,6 +253,27 @@ void main() {
 
       expect(_location(container).toString(), _resume);
       expect(find.byType(RegistrationWizardScreen), findsOneWidget);
+    });
+
+    testWidgets('a profile read that never answers holds the app only up to '
+        'the profile wait, then releases', (tester) async {
+      final container = await _pumpHost(
+        tester,
+        auth: FakeAuthRepository(signedIn: false),
+        profiles: _HangingProfiles(),
+        buddies: FakeBuddyRepository(),
+      );
+
+      await _signInWithGoogleExpectingNoHome(
+        tester,
+        container,
+        total:
+            AppConstants.profileGateMaxWait - const Duration(milliseconds: 500),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(_location(container).path, RoutePaths.dashboard);
     });
 
     testWidgets('a failed profile read after sign-in never blocks the app', (

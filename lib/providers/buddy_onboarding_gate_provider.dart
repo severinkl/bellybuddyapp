@@ -79,8 +79,9 @@ final _profileSettledProvider = Provider<bool>((ref) {
 /// hold the app again. A failed load settles it like a loaded one (the
 /// gate never blocks on a backend error). The loading screen [giveUp]s on
 /// the Buddy after [AppConstants.buddyGateMaxWait]; the profile is waited
-/// for until it loads or fails, so a new account on a slow network never
-/// sees Home before the registration gate sends it to the wizard.
+/// for until it loads or fails (at most [AppConstants.profileGateMaxWait],
+/// then the loading screen [release]s), so a new account on a slow network
+/// never sees Home before the registration gate sends it to the wizard.
 class BuddyOnboardingGatePendingNotifier extends Notifier<bool> {
   bool _gaveUp = false;
 
