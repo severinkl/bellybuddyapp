@@ -95,11 +95,4 @@ abstract class UserProfile with _$UserProfile {
     pushEnabled: on,
     dailyReviewReminder: on && dailyReviewReminder,
   );
-
-  bool get isComplete =>
-      birthYear != null &&
-      gender != null &&
-      height != null &&
-      weight != null &&
-      diet != null;
 }

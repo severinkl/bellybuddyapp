@@ -459,7 +459,7 @@ void main() {
       when(() => profileService.upsert(any())).thenAnswer((_) async {});
 
       await repo.createProfile('user-123', set);
-      await repo.createProfile('user-123', testUserProfile());
+      await repo.createProfile('user-123', testUserProfile(registered: false));
 
       final [withDates, without] = verify(
         () => profileService.upsert(captureAny()),

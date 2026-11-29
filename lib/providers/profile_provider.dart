@@ -9,7 +9,12 @@ import '../utils/logger.dart';
 /// Profile state notifier
 class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
   static const _log = AppLogger('ProfileProvider');
-  bool _busy = false;
+
+  /// Counts the reads started ([fetchProfile]) and the writes that
+  /// supersede them ([completeRegistration], [reset]): a read whose number
+  /// is no longer the latest answers too late and changes nothing, so an
+  /// older (e.g. the sign-up's empty row) never overwrites a newer one.
+  int _fetchGeneration = 0;
 
   /// The user whose profile the last fetch (or update) loaded; null before
   /// the first one and after [reset]. Tells the state of the signed-in user
@@ -35,10 +40,7 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
       ref.read(authRepositoryProvider).currentUser?.id;
 
   Future<void> fetchProfile() async {
-    if (_busy) {
-      _log.debug('fetchProfile skipped — busy');
-      return;
-    }
+    final generation = ++_fetchGeneration;
     state = const AsyncValue.loading();
     final overlapping = _switchWrites > 0;
     final switches = _switches;
@@ -53,6 +55,7 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
       final profile = await ref
           .read(profileRepositoryProvider)
           .getProfile(userId);
+      if (generation != _fetchGeneration) return;
       final switched = _switched;
       state = AsyncValue.data(
         (overlapping || _switches != switches) && switched?.userId == userId
@@ -60,26 +63,46 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
             : profile,
       );
     } catch (e, st) {
+      if (generation != _fetchGeneration) return;
       state = AsyncValue.error(e, st);
     }
   }
 
-  Future<void> createProfile(UserProfile profile) async {
-    _busy = true;
+  /// Finishes the registration wizard: one upsert of [draft]'s answers, the
+  /// health consent (the draft's, else the loaded profile's current one)
+  /// with the current policy version, and `registered_at` now, then a
+  /// fresh read. Reads started before it change nothing once they answer.
+  /// Rethrows on failure.
+  Future<void> completeRegistration(UserProfile draft, {DateTime? now}) async {
+    _fetchGeneration++;
     try {
       final userId = _resolveUserId();
       if (userId == null) throw Exception('Not authenticated');
 
-      _log.debug('creating profile for $userId');
-      await ref.read(profileRepositoryProvider).createProfile(userId, profile);
-      _busy = false;
+      final loaded = _loadedFor == userId ? state.value : null;
+      final consentAt =
+          draft.healthConsentAt ??
+          (loaded?.privacyPolicyVersion == AppConstants.privacyPolicyVersion
+              ? loaded?.healthConsentAt
+              : null);
+      _log.debug('completing the registration of $userId');
+      await ref
+          .read(profileRepositoryProvider)
+          .createProfile(
+            userId,
+            draft.copyWith(
+              healthConsentAt: consentAt,
+              privacyPolicyVersion: consentAt == null
+                  ? null
+                  : AppConstants.privacyPolicyVersion,
+              registeredAt: (now ?? DateTime.now()).toUtc(),
+            ),
+          );
       await fetchProfile();
     } catch (e, st) {
-      _log.error('createProfile', e);
+      _log.error('completeRegistration', e);
       state = AsyncValue.error(e, st);
       rethrow;
-    } finally {
-      _busy = false;
     }
   }
 
@@ -214,6 +237,7 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
   }
 
   void reset() {
+    _fetchGeneration++;
     _loadedFor = null;
     _switched = null;
     state = const AsyncValue.data(null);
@@ -224,21 +248,6 @@ final profileProvider =
     NotifierProvider<ProfileNotifier, AsyncValue<UserProfile?>>(
       ProfileNotifier.new,
     );
-
-/// Whether a profile row exists (regardless of completeness)
-final hasProfileProvider = Provider<bool>((ref) {
-  final profileState = ref.watch(profileProvider);
-  return profileState.whenOrNull(data: (profile) => profile != null) ?? false;
-});
-
-/// Whether registration is complete
-final hasCompletedRegistrationProvider = Provider<bool>((ref) {
-  final profileState = ref.watch(profileProvider);
-  return profileState.whenOrNull(
-        data: (profile) => profile?.isComplete ?? false,
-      ) ??
-      false;
-});
 
 /// Whether the weekly tips are on; null while the profile is loading, failed
 /// or missing.

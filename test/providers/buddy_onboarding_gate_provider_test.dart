@@ -68,10 +68,9 @@ void main() {
       expect(gate(profile: AsyncValue.error(error, StackTrace.empty)), isFalse);
     });
 
-    test('incomplete profile: false', () {
-      final incomplete = testUserProfile().copyWith(diet: null);
-      expect(incomplete.isComplete, isFalse);
-      expect(gate(profile: AsyncValue.data(incomplete)), isFalse);
+    test('unregistered profile: false', () {
+      final unregistered = testUserProfile(registered: false);
+      expect(gate(profile: AsyncValue.data(unregistered)), isFalse);
     });
 
     test('health consent missing (the consent gate comes first): false', () {
@@ -364,10 +363,10 @@ void main() {
       expect(container.read(buddyOnboardingRequiredProvider), isTrue);
     });
 
-    test('an incomplete profile never loads the Buddy', () async {
+    test('an unregistered profile never loads the Buddy', () async {
       final buddyRepo = FakeBuddyRepository();
       final container = containerFor(
-        profile: testUserProfile().copyWith(diet: null),
+        profile: testUserProfile(registered: false),
         buddyRepo: buddyRepo,
       );
       await container.read(profileProvider.notifier).fetchProfile();
@@ -442,7 +441,7 @@ void main() {
     test('a profile the gate never applies to settles it without loading '
         'the Buddy', () async {
       for (final profile in [
-        testUserProfile().copyWith(diet: null),
+        testUserProfile(registered: false),
         testUserProfile(hasHealthConsent: false),
         null,
       ]) {

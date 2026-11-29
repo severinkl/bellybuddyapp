@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
+import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/user_profile.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
@@ -78,21 +79,132 @@ void main() {
     });
   });
 
-  group('ProfileNotifier.createProfile', () {
-    test('calls repo.createProfile then refetches profile', () async {
-      final profile = testUserProfile();
-      when(() => mockRepo.createProfile(any(), any())).thenAnswer((_) async {});
-      when(() => mockRepo.getProfile(any())).thenAnswer((_) async => profile);
+  group('ProfileNotifier.completeRegistration', () {
+    UserProfile captured() =>
+        verify(
+              () => mockRepo.createProfile(testUserId, captureAny()),
+            ).captured.single
+            as UserProfile;
 
+    test('one upsert with the answers, the consent and registered_at now '
+        '(UTC), then a refetch', () async {
+      final consentAt = DateTime.utc(2026, 11, 29, 8);
+      final draft = testUserProfile(
+        registered: false,
+        healthConsentAt: consentAt,
+      ).copyWith(privacyPolicyVersion: null);
+      when(() => mockRepo.createProfile(any(), any())).thenAnswer((_) async {});
+      when(
+        () => mockRepo.getProfile(any()),
+      ).thenAnswer((_) async => testUserProfile());
+
+      final container = makeContainer();
+      final before = DateTime.now().toUtc();
+      await container
+          .read(profileProvider.notifier)
+          .completeRegistration(draft);
+
+      final written = captured();
+      expect(written.healthConsentAt, consentAt);
+      expect(written.privacyPolicyVersion, AppConstants.privacyPolicyVersion);
+      expect(written.registeredAt!.isUtc, isTrue);
+      expect(written.registeredAt!.isBefore(before), isFalse);
+      expect(written.birthYear, draft.birthYear);
+      verify(() => mockRepo.getProfile(testUserId)).called(1);
+      expect(container.read(profileProvider).value, testUserProfile());
+    });
+
+    test(
+      'without a consent of its own keeps the loaded current consent',
+      () async {
+        final row = testUserProfile(registered: false);
+        when(() => mockRepo.getProfile(any())).thenAnswer((_) async => row);
+        when(
+          () => mockRepo.createProfile(any(), any()),
+        ).thenAnswer((_) async {});
+        final container = makeContainer();
+        final notifier = container.read(profileProvider.notifier);
+        await notifier.fetchProfile();
+
+        await notifier.completeRegistration(
+          testUserProfile(registered: false, hasHealthConsent: false),
+        );
+
+        final written = captured();
+        expect(written.healthConsentAt, testHealthConsentAt);
+        expect(written.privacyPolicyVersion, AppConstants.privacyPolicyVersion);
+      },
+    );
+
+    test('without any consent writes none', () async {
+      when(() => mockRepo.createProfile(any(), any())).thenAnswer((_) async {});
+      when(() => mockRepo.getProfile(any())).thenAnswer((_) async => null);
+      final container = makeContainer();
+
+      await container
+          .read(profileProvider.notifier)
+          .completeRegistration(
+            testUserProfile(registered: false, hasHealthConsent: false),
+          );
+
+      final written = captured();
+      expect(written.healthConsentAt, isNull);
+      expect(written.privacyPolicyVersion, isNull);
+    });
+
+    test('stale empty fetch after completeRegistration does not win', () async {
+      // The sign-in's fetch reads the trigger row (empty) and answers only
+      // after the registration's own fetch.
+      final stale = Completer<UserProfile?>();
+      var reads = 0;
+      when(() => mockRepo.getProfile(any())).thenAnswer((_) {
+        reads++;
+        return reads == 1 ? stale.future : Future.value(testUserProfile());
+      });
+      when(() => mockRepo.createProfile(any(), any())).thenAnswer((_) async {});
       final container = makeContainer();
       final notifier = container.read(profileProvider.notifier);
 
-      await notifier.createProfile(profile);
+      final signInFetch = notifier.fetchProfile();
+      await notifier.completeRegistration(testUserProfile(registered: false));
+      stale.complete(const UserProfile(userId: testUserId));
+      await signInFetch;
 
-      verify(() => mockRepo.createProfile(testUserId, any())).called(1);
-      verify(() => mockRepo.getProfile(testUserId)).called(1);
       final state = container.read(profileProvider);
-      expect(state.value, equals(profile));
+      expect(state.value!.registeredAt, testRegisteredAt);
+      expect(state.value!.healthConsentAt, testHealthConsentAt);
+    });
+
+    test('a newer fetch wins over an older one that answers later', () async {
+      final first = Completer<UserProfile?>();
+      var reads = 0;
+      when(() => mockRepo.getProfile(any())).thenAnswer((_) {
+        reads++;
+        return reads == 1 ? first.future : Future.value(testUserProfile());
+      });
+      final container = makeContainer();
+      final notifier = container.read(profileProvider.notifier);
+
+      final older = notifier.fetchProfile();
+      await notifier.fetchProfile();
+      first.complete(null);
+      await older;
+
+      expect(container.read(profileProvider).value, testUserProfile());
+    });
+
+    test('a sign-out during a fetch is not undone by its answer', () async {
+      final answer = Completer<UserProfile?>();
+      when(() => mockRepo.getProfile(any())).thenAnswer((_) => answer.future);
+      final container = makeContainer();
+      final notifier = container.read(profileProvider.notifier);
+
+      final fetch = notifier.fetchProfile();
+      notifier.reset();
+      answer.complete(testUserProfile());
+      await fetch;
+
+      expect(container.read(profileProvider).value, isNull);
     });
 
     test('null userId → throws and state becomes AsyncError', () async {
@@ -100,7 +212,7 @@ void main() {
       final notifier = container.read(profileProvider.notifier);
 
       await expectLater(
-        () => notifier.createProfile(testUserProfile()),
+        () => notifier.completeRegistration(testUserProfile()),
         throwsA(isA<Exception>()),
       );
 
@@ -175,7 +287,7 @@ void main() {
 
         await container
             .read(profileProvider.notifier)
-            .updateProfile(testUserProfile(weight: 80));
+            .updateProfile(testUserProfile(weight: 80, registered: false));
 
         final state = container.read(profileProvider).value!;
         expect(state.weight, 80);
@@ -214,59 +326,6 @@ void main() {
       final state = container.read(profileProvider);
       expect(state, isA<AsyncData<UserProfile?>>());
       expect(state.value, isNull);
-    });
-  });
-
-  group('hasProfileProvider', () {
-    test('true when profile exists', () async {
-      final profile = testUserProfile();
-      when(() => mockRepo.getProfile(any())).thenAnswer((_) async => profile);
-
-      final container = makeContainer();
-      await container.read(profileProvider.notifier).fetchProfile();
-
-      expect(container.read(hasProfileProvider), isTrue);
-    });
-
-    test('false when profile is null', () async {
-      when(() => mockRepo.getProfile(any())).thenAnswer((_) async => null);
-
-      final container = makeContainer();
-      await container.read(profileProvider.notifier).fetchProfile();
-
-      expect(container.read(hasProfileProvider), isFalse);
-    });
-  });
-
-  group('hasCompletedRegistrationProvider', () {
-    test('true when profile isComplete', () async {
-      // testUserProfile has all required fields set → isComplete == true
-      final profile = testUserProfile();
-      when(() => mockRepo.getProfile(any())).thenAnswer((_) async => profile);
-
-      final container = makeContainer();
-      await container.read(profileProvider.notifier).fetchProfile();
-
-      expect(container.read(hasCompletedRegistrationProvider), isTrue);
-    });
-
-    test('false when profile is incomplete', () async {
-      // Construct directly so nullable fields stay null (fixture provides defaults)
-      const incomplete = UserProfile(userId: testUserId);
-      when(
-        () => mockRepo.getProfile(any()),
-      ).thenAnswer((_) async => incomplete);
-
-      final container = makeContainer();
-      await container.read(profileProvider.notifier).fetchProfile();
-
-      expect(container.read(hasCompletedRegistrationProvider), isFalse);
-    });
-
-    test('false when no profile loaded yet (loading state)', () {
-      final container = makeContainer();
-      // profileProvider starts in loading state (build returns AsyncValue.loading())
-      expect(container.read(hasCompletedRegistrationProvider), isFalse);
     });
   });
 

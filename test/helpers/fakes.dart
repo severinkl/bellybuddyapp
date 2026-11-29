@@ -125,6 +125,11 @@ class FakeAuthRepository implements AuthRepository {
     return AuthResponse(session: _currentSession, user: _currentUser);
   }
 
+  /// How long [signUpWithEmail] takes after announcing the sign-in, as the
+  /// real client does: the app's sign-in listeners run before the caller
+  /// goes on.
+  Duration? signUpDelay;
+
   @override
   Future<AuthResponse> signUpWithEmail(String email, String password) async {
     signedIn = true;
@@ -135,6 +140,8 @@ class FakeAuthRepository implements AuthRepository {
     _authStateController.add(
       AuthState(AuthChangeEvent.signedIn, _currentSession),
     );
+    final delay = signUpDelay;
+    if (delay != null) await Future<void>.delayed(delay);
 
     return AuthResponse(session: _currentSession, user: _currentUser);
   }
@@ -208,6 +215,12 @@ class FakeProfileRepository implements ProfileRepository {
   bool _tutorialUpdateCalled = false;
 
   void seedProfile(UserProfile profile) => _profile = profile;
+
+  /// Like core's sign-up trigger: an empty row (no answers, no consent, not
+  /// registered) exists for [userId] right after the account is created.
+  /// Wire it to [FakeAuthRepository.onSignedIn] for a sign-up.
+  void simulateTriggerRow([String userId = testUserId]) =>
+      _profile ??= UserProfile(userId: userId);
 
   /// Email on the most recently created/updated profile, for tests.
   String? get lastWrittenEmail => _profile?.email;

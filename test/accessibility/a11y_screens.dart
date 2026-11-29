@@ -104,6 +104,12 @@ DateTime _today(int hour) =>
 List<Override> _signedOut() =>
     baseOverrides(auth: FakeAuthRepository(signedIn: false));
 
+/// Signed in, the account's empty row only: the wizard resumes.
+List<Override> _unregisteredBase() => baseOverrides(
+  profiles: FakeProfileRepository()..simulateTriggerRow(),
+  buddies: FakeBuddyRepository(),
+);
+
 /// One meal, drink, Bauchgefühl and Klo entry today.
 List<Override> _diaryBase() => baseOverrides(
   entries: FakeEntryRepository()
@@ -385,6 +391,11 @@ const a11yScreens = <A11yScreen>[
     base: _signedOut,
   ),
   A11yScreen('Registrierung', RoutePaths.registration, base: _signedOut),
+  A11yScreen(
+    'Registrierung fortsetzen',
+    '${RoutePaths.registration}?resume=1',
+    base: _unregisteredBase,
+  ),
 
   // Gates.
   A11yScreen('Update nötig', RoutePaths.upgradeRequired, base: _upgradeBase),
@@ -557,8 +568,8 @@ Future<void> pumpA11yScreen(
   final router = container.read(routerProvider)..go(s.path);
   await _settle(tester);
   expect(
-    router.routerDelegate.currentConfiguration.uri.path,
-    s.path,
+    router.routerDelegate.currentConfiguration.uri,
+    Uri.parse(s.path),
     reason: '${s.name} opens on its own path',
   );
 }

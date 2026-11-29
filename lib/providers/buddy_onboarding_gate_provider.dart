@@ -9,24 +9,26 @@ import 'health_consent_provider.dart';
 import 'profile_provider.dart';
 
 /// Whether a signed-in user still has to go through the Buddy onboarding:
-/// their profile is loaded, complete and consented, and their Buddy is
+/// their profile is loaded, registered and consented, and their Buddy is
 /// loaded without a completed onboarding (no `buddy_state` row yet, as for
 /// users from before the Buddy, or a row without `onboardingCompletedAt`,
 /// as when the app was killed mid-onboarding).
 ///
 /// Anything not loaded yet or failed to load counts as "not required": the
 /// gate never blocks the app on a backend error or flashes before the
-/// Buddy is known. A missing or incomplete profile (still in the wizard) and
-/// a missing health consent (its own gate comes first) don't gate either.
+/// Buddy is known. A missing or unregistered profile (the registration gate
+/// comes first) and a missing health consent (its own gate comes first)
+/// don't gate either.
 bool needsBuddyOnboarding({
   required bool isAuthenticated,
   required AsyncValue<UserProfile?> profile,
   required AsyncValue<BuddyStatus?> buddy,
 }) => isAuthenticated && _profileReady(profile) && _buddyPending(buddy);
 
-/// The profile is loaded, complete and has a current health consent.
+/// The profile is loaded, registered and has a current health consent.
 bool _profileReady(AsyncValue<UserProfile?> profile) => switch (profile) {
-  AsyncData(value: final user?) => user.isComplete && !needsHealthConsent(user),
+  AsyncData(value: final user?) =>
+    user.registeredAt != null && !needsHealthConsent(user),
   _ => false,
 };
 

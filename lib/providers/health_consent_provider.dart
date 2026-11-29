@@ -4,9 +4,9 @@ import '../models/user_profile.dart';
 import 'profile_provider.dart';
 
 /// Whether [profile] lacks a GDPR Art. 9 health-data consent for the current
-/// privacy policy version. A missing profile row (signed out, or signed up
-/// but still in the registration wizard) needs no consent yet: the gate
-/// applies as soon as the row exists.
+/// privacy policy version. A missing profile row (signed out) needs no
+/// consent; an account still in the registration wizard gets asked there
+/// (the router's consent gate leaves the running wizard alone).
 bool needsHealthConsent(UserProfile? profile) {
   if (profile == null) return false;
   return profile.healthConsentAt == null ||

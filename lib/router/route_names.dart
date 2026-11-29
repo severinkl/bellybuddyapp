@@ -109,3 +109,7 @@ class RoutePaths {
   static const String buddyOnboarding = '/buddy-onboarding';
   static const String loading = '/loading';
 }
+
+/// The query parameter of [RoutePaths.registration] (`=1`) that resumes the
+/// wizard for a signed-in account: no sign-up steps.
+const registrationResumeParam = 'resume';
