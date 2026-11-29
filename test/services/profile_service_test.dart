@@ -134,4 +134,47 @@ void main() {
       );
     });
   });
+
+  group('ProfileService.setIfNull', () {
+    /// `update(...).eq(...).isFilter(...).select(...)` answering [rows].
+    MockPostgrestFilterBuilder stub(List<Map<String, dynamic>> rows) {
+      final filter = mockUpdate(client, table: 'profiles');
+      final selected = MockPostgrestTransformBuilder();
+      when(() => filter.eq(any(), any())).thenAnswer((_) => filter);
+      when(() => filter.isFilter(any(), any())).thenAnswer((_) => filter);
+      when(() => filter.select(any())).thenAnswer((_) => selected);
+      when(
+        () => selected.then<dynamic>(any(), onError: any(named: 'onError')),
+      ).thenAnswer((inv) {
+        final onValue = inv.positionalArguments[0] as Function;
+        return Future<PostgrestList>.value(rows).then((v) => onValue(v));
+      });
+      return filter;
+    }
+
+    test('writes the column only where it is still null; true when a row '
+        'changed', () async {
+      final filter = stub([
+        {'user_id': testUserId},
+      ]);
+
+      expect(
+        await service.setIfNull(testUserId, 'notification_opt_in_at', 'x'),
+        isTrue,
+      );
+      verify(
+        () => client.from('profiles').update({'notification_opt_in_at': 'x'}),
+      ).called(1);
+      verify(() => filter.eq('user_id', testUserId)).called(1);
+      verify(() => filter.isFilter('notification_opt_in_at', null)).called(1);
+    });
+
+    test('false when it was set already (no row changed)', () async {
+      stub([]);
+      expect(
+        await service.setIfNull(testUserId, 'notification_opt_in_at', 'x'),
+        isFalse,
+      );
+    });
+  });
 }

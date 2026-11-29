@@ -338,22 +338,26 @@ void main() {
     });
 
     group('turnOnReminders', () {
-      testWidgets('never asked: the OS dialog, allowed → every notification '
-          'on', (tester) async {
+      testWidgets('never asked: the OS dialog, allowed → the first answer '
+          'turns „Neue Tipps" on', (tester) async {
         os.permission = NotificationPermission.notDetermined;
         await pump(tester);
 
         expect(await turnOnReminders(widgetRef), RemindersTurnOn.on);
         expect(os.requests, 1);
         expect(os.settingsOpened, 0);
+        expect(profile()!.pushEnabled, isTrue);
         expect(profile()!.anyNotificationOn, isTrue);
       });
 
-      testWidgets('the OS allows them, the profile has them off: on without '
-          'a dialog', (tester) async {
+      testWidgets('the OS allows them, the profile has them off: no dialog; '
+          'the switches stay the user\'s wishes (only the first answer turns '
+          '„Neue Tipps" on)', (tester) async {
         await pump(tester);
         expect(await turnOnReminders(widgetRef), RemindersTurnOn.on);
-        expect(profile()!.remindersEnabled, isTrue);
+        expect(os.requests, 1);
+        expect(profile()!.pushEnabled, isTrue);
+        expect(profile()!.remindersEnabled, isFalse);
       });
 
       testWidgets('the dialog declined: stays off, no settings', (
@@ -410,8 +414,8 @@ void main() {
         expect(os.requests, 0);
       });
 
-      testWidgets('allowed in the settings: back in the app, every '
-          'notification turns on', (tester) async {
+      testWidgets('allowed in the settings: back in the app, the first '
+          'answer turns „Neue Tipps" on', (tester) async {
         os.permission = NotificationPermission.denied;
         await pump(tester);
         await turnOnReminders(widgetRef);

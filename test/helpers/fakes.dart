@@ -242,14 +242,38 @@ class FakeProfileRepository implements ProfileRepository {
   Future<void> createProfile(String userId, UserProfile profile) async =>
       _profile = profile.copyWith(userId: userId);
 
-  /// Like the real one: leaves the weekly tips (setWeeklyTips' column) alone.
+  /// Number of [updateProfile] calls.
+  int updateWrites = 0;
+
+  /// Like the real one: leaves the weekly tips (setWeeklyTips' column) and
+  /// the opt-in marker (markNotificationOptIn's) alone.
   @override
-  Future<void> updateProfile(String userId, UserProfile profile) async =>
-      _profile = profile.copyWith(
-        userId: userId,
-        weeklyTipsEnabled:
-            _profile?.weeklyTipsEnabled ?? profile.weeklyTipsEnabled,
-      );
+  Future<void> updateProfile(String userId, UserProfile profile) async {
+    updateWrites++;
+    _profile = profile.copyWith(
+      userId: userId,
+      weeklyTipsEnabled:
+          _profile?.weeklyTipsEnabled ?? profile.weeklyTipsEnabled,
+      notificationOptInAt: _profile?.notificationOptInAt,
+    );
+  }
+
+  /// Number of [markNotificationOptIn] calls.
+  int optInWrites = 0;
+
+  /// Like the server: set only while null; a marker once set is kept.
+  @override
+  Future<({DateTime at, bool first})> markNotificationOptIn(
+    String userId, {
+    DateTime? now,
+  }) async {
+    optInWrites++;
+    final at = (now ?? DateTime.now()).toUtc();
+    final first = _profile?.notificationOptInAt == null;
+    if (first) _profile = _profile?.copyWith(notificationOptInAt: at);
+    return (at: at, first: first);
+  }
+
   @override
   Future<void> updateTutorialSeenAt(String userId, DateTime? value) async {
     _tutorialUpdateCalled = true;
@@ -1056,8 +1080,14 @@ class FakeNotificationRepository implements NotificationRepository {
     return settingsOpen;
   }
 
+  /// How often [registerToken] / [clearToken] were called.
+  int tokenRegistrations = 0, tokenClears = 0;
+
   @override
-  Future<void> clearToken() async {}
+  Future<void> registerToken() async => tokenRegistrations++;
+
+  @override
+  Future<void> clearToken() async => tokenClears++;
 }
 
 class FakeBuddyRepository implements BuddyRepository {

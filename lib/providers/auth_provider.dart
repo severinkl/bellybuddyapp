@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../repositories/auth_repository.dart';
+import '../repositories/notification_repository.dart';
 import '../services/share_secrets_store.dart';
 import '../utils/logger.dart';
 import 'plus_provider.dart';
@@ -120,6 +121,9 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     state = const AsyncValue.loading();
     final userId = ref.read(currentUserIdProvider);
     try {
+      // While still signed in: removing this device's token needs the
+      // session. Never throws.
+      await ref.read(notificationRepositoryProvider).clearToken();
       await _repo.signOut();
       await _clearShareSecrets(userId);
       state = const AsyncValue.data(null);

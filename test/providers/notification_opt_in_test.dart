@@ -1,0 +1,242 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/models/user_profile.dart';
+import 'package:belly_buddy/providers/auth_provider.dart';
+import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/notification_provider.dart';
+import 'package:belly_buddy/providers/profile_provider.dart';
+import 'package:belly_buddy/repositories/notification_repository.dart';
+import 'package:belly_buddy/repositories/profile_repository.dart';
+
+import '../helpers/app_lifecycle.dart';
+import '../helpers/fakes.dart';
+import '../helpers/fixtures.dart';
+import '../helpers/riverpod_helpers.dart';
+
+/// The opt-in (notification model, spec §6): a device without OS
+/// permission never writes a switch off; the first answer records
+/// `notification_opt_in_at`; the first one with permission turns „Neue
+/// Tipps" on.
+void main() {
+  late FakeNotificationRepository os;
+  late FakeProfileRepository profiles;
+  late WidgetRef widgetRef;
+  late ProviderContainer container;
+
+  UserProfile profile() => container.read(profileProvider).value!;
+
+  /// The switches as the user wants them: every one but „Neue Tipps".
+  final wishes = testUserProfile(
+    remindersEnabled: true,
+    dailySummaryEnabled: true,
+    pushEnabled: false,
+  ).copyWith(dietitianTipPush: true, testReminders: true);
+
+  Future<void> pump(
+    WidgetTester tester, {
+    UserProfile? withProfile,
+    Map<String, Object> prefs = const {},
+  }) async {
+    SharedPreferences.setMockInitialValues(prefs);
+    final seeded = withProfile ?? wishes;
+    profiles = FakeProfileRepository()..seedProfile(seeded);
+    container = ProviderContainer.test(
+      overrides: [
+        currentUserIdProvider.overrideWithValue(testUserId),
+        buddyClockProvider.overrideWithValue(() => DateTime(2026, 11, 29, 9)),
+        notificationRepositoryProvider.overrideWithValue(os),
+        profileRepositoryProvider.overrideWithValue(profiles),
+        profileProviderSeededWith(seeded),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: Consumer(
+          builder: (_, ref, _) {
+            widgetRef = ref;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+  }
+
+  setUp(() => os = FakeNotificationRepository());
+
+  group('enableReminders', () {
+    testWidgets('declined: no switch written off; the answer is recorded', (
+      tester,
+    ) async {
+      os
+        ..permission = NotificationPermission.notDetermined
+        ..grantOnRequest = false;
+      await pump(tester);
+
+      expect(await enableReminders(widgetRef), isFalse);
+
+      expect(profiles.updateWrites, 0);
+      expect(profiles.storedProfile!.remindersEnabled, isTrue);
+      expect(profiles.storedProfile!.dailySummaryEnabled, isTrue);
+      expect(profiles.optInWrites, 1);
+      expect(profiles.storedProfile!.notificationOptInAt, isNotNull);
+      expect(profile().notificationOptInAt, isNotNull);
+      expect(profile().remindersEnabled, isTrue);
+    });
+
+    testWidgets('the first answer with permission turns „Neue Tipps" on and '
+        'records it', (tester) async {
+      os.permission = NotificationPermission.notDetermined;
+      await pump(tester);
+
+      expect(await enableReminders(widgetRef), isTrue);
+
+      expect(profile().pushEnabled, isTrue);
+      expect(profiles.storedProfile!.pushEnabled, isTrue);
+      expect(profiles.storedProfile!.notificationOptInAt, isNotNull);
+      expect(profile().notificationOptInAt, isNotNull);
+      // The other wishes stay as they were.
+      expect(profile().remindersEnabled, isTrue);
+      expect(profile().weeklyRecapReminder, isFalse);
+    });
+
+    testWidgets('answered before (another device): permission here turns '
+        'nothing on', (tester) async {
+      await pump(
+        tester,
+        withProfile: wishes.copyWith(
+          notificationOptInAt: DateTime.utc(2026, 11, 1),
+        ),
+      );
+
+      expect(await enableReminders(widgetRef), isTrue);
+
+      expect(profiles.updateWrites, 0);
+      expect(profile().pushEnabled, isFalse);
+      expect(profile().notificationOptInAt, DateTime.utc(2026, 11, 1));
+    });
+
+    testWidgets('remembers the offer on this device', (tester) async {
+      await pump(tester);
+      await enableReminders(widgetRef);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(AppConstants.keyNotificationModalShown), isTrue);
+    });
+  });
+
+  group('postponeReminders („Später")', () {
+    for (final permission in NotificationPermission.values) {
+      testWidgets('writes nothing on the server ($permission)', (tester) async {
+        os.permission = permission;
+        await pump(tester);
+
+        await postponeReminders(widgetRef);
+
+        expect(profiles.updateWrites, 0);
+        expect(profiles.optInWrites, 0);
+        expect(profile(), wishes);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getBool(AppConstants.keyNotificationModalShown), isTrue);
+      });
+    }
+  });
+
+  group('back from the system settings', () {
+    testWidgets('allowed there: the answer is recorded; the first one turns '
+        '„Neue Tipps" on, nothing else changes', (tester) async {
+      os.permission = NotificationPermission.denied;
+      final allOff = wishes.withNotifications(false);
+      await pump(tester, withProfile: allOff);
+      expect(await turnOnReminders(widgetRef), RemindersTurnOn.settingsOpened);
+
+      os.permission = NotificationPermission.granted;
+      returnFromBackground();
+      await tester.pump();
+      await tester.pump();
+
+      expect(profile().notificationOptInAt, isNotNull);
+      expect(profile().pushEnabled, isTrue);
+      expect(profile().remindersEnabled, isFalse);
+      expect(profile().dailySummaryEnabled, isFalse);
+    });
+
+    testWidgets('not allowed there: nothing written', (tester) async {
+      os.permission = NotificationPermission.denied;
+      await pump(tester);
+      await turnOnReminders(widgetRef);
+
+      returnFromBackground();
+      await tester.pump();
+      await tester.pump();
+
+      expect(profiles.updateWrites, 0);
+      expect(profiles.optInWrites, 0);
+    });
+  });
+
+  group('notificationOptInMarkerProvider (first start of this build)', () {
+    Future<void> listen(WidgetTester tester) async {
+      final sub = container.listen(notificationOptInMarkerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    const offered = {AppConstants.keyNotificationModalShown: true};
+
+    testWidgets('an existing user (offered on this device) whose device '
+        'allows them: recorded once, no switch written', (tester) async {
+      await pump(tester, prefs: offered);
+      await listen(tester);
+
+      expect(profiles.optInWrites, 1);
+      expect(profiles.updateWrites, 0);
+      expect(profile().notificationOptInAt, isNotNull);
+      expect(profile().pushEnabled, isFalse);
+
+      // A later profile change does not record it again.
+      await container
+          .read(profileProvider.notifier)
+          .updateProfile(profile().copyWith(remindersEnabled: false));
+      await tester.pump();
+      await tester.pump();
+      expect(profiles.optInWrites, 1);
+    });
+
+    testWidgets('the OS does not allow them: nothing', (tester) async {
+      for (final permission in [
+        NotificationPermission.notDetermined,
+        NotificationPermission.denied,
+      ]) {
+        os.permission = permission;
+        await pump(tester, prefs: offered);
+        await listen(tester);
+        expect(profiles.optInWrites, 0, reason: '$permission');
+      }
+    });
+
+    testWidgets('never offered on this device (a new user whose OS allows '
+        'them by default): left to the opt-in', (tester) async {
+      await pump(tester);
+      await listen(tester);
+      expect(profiles.optInWrites, 0);
+    });
+
+    testWidgets('already answered: nothing', (tester) async {
+      await pump(
+        tester,
+        prefs: offered,
+        withProfile: wishes.copyWith(
+          notificationOptInAt: DateTime.utc(2026, 11, 1),
+        ),
+      );
+      await listen(tester);
+      expect(profiles.optInWrites, 0);
+    });
+  });
+}

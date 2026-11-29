@@ -541,7 +541,7 @@ class AppConstants {
   static const int dailyReviewRecentDays = 14;
 
   /// Default time from which the daily review shows (HH:MM).
-  static const String dailyReviewDefaultTime = '19:30';
+  static const String dailyReviewDefaultTime = '20:00';
 
   /// Bounds of the review time, in minutes since midnight (16:00 to 23:30).
   static const int dailyReviewEarliestMinutes = 16 * 60;

@@ -2,17 +2,34 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../utils/logger.dart';
-import 'profile_service.dart';
 
+/// FCM: the OS permission, incoming pushes and this device's token. The
+/// token is registered per device (`register_push_token`, with the
+/// platform) whenever the permission is granted: when allowed, on start
+/// while allowed already, and on every refresh. Sign-out removes this
+/// device's token only. Token errors are logged (never the token), never
+/// thrown.
 class PushNotificationService {
   static const _log = AppLogger('PushNotificationService');
-  static final _messaging = FirebaseMessaging.instance;
+  static FirebaseMessaging? _messagingInstance;
+  static FirebaseMessaging get _messaging =>
+      _messagingInstance ??= FirebaseMessaging.instance;
   static StreamSubscription<String>? _tokenRefreshSub;
 
-  static ProfileService? _profileService;
+  static SupabaseClient? _client;
   static String? Function()? _getUserId;
+  static String? _platform;
+
+  /// The token last registered in this run: the one sign-out removes.
+  static String? _token;
+
+  /// 'ios' or 'android', as `register_push_token` takes it.
+  static String get _devicePlatform =>
+      _platform ?? (Platform.isIOS ? 'ios' : 'android');
 
   /// Stream of foreground messages for the UI layer to listen to.
   static Stream<RemoteMessage> get onForegroundMessage =>
@@ -22,76 +39,132 @@ class PushNotificationService {
   static Stream<RemoteMessage> get onMessageOpenedApp =>
       FirebaseMessaging.onMessageOpenedApp;
 
-  /// Initialize FCM: listen for token refresh.
+  /// Initialize FCM: listen for token refresh and (unless
+  /// [registerOnStart] is false) register the token in the background
+  /// while the OS allows notifications already. [messaging] and
+  /// [platform] stand in for FCM and the OS in tests.
   static Future<void> initialize({
-    required ProfileService profileService,
+    required SupabaseClient client,
     required String? Function() getUserId,
+    @visibleForTesting FirebaseMessaging? messaging,
+    @visibleForTesting String? platform,
+    @visibleForTesting bool registerOnStart = true,
   }) async {
-    _profileService = profileService;
+    _client = client;
     _getUserId = getUserId;
+    if (messaging != null) _messagingInstance = messaging;
+    _platform = platform;
 
-    _tokenRefreshSub?.cancel();
+    await _tokenRefreshSub?.cancel();
     // FCM v17 deprecates token APIs in favor of register()/onRegistered, which
     // yield a Firebase Installation ID. The backend sends to FCM tokens, so
     // migrating needs a server-side change too.
     // ignore: deprecated_member_use
     _tokenRefreshSub = _messaging.onTokenRefresh.listen(
-      _saveToken,
-      onError: (e) => _log.error('token refresh error', e),
+      _register,
+      onError: (Object e) => _log.error('token refresh error', e),
     );
 
+    if (registerOnStart) unawaited(registerIfAllowed());
     _log.debug('initialized');
+  }
+
+  /// Forgets everything [initialize] set (tests).
+  @visibleForTesting
+  static void reset() {
+    unawaited(_tokenRefreshSub?.cancel());
+    _tokenRefreshSub = null;
+    _messagingInstance = null;
+    _client = null;
+    _getUserId = null;
+    _platform = null;
+    _token = null;
   }
 
   /// The OS notification permission, without asking for it.
   static Future<AuthorizationStatus> authorizationStatus() async =>
       (await _messaging.getNotificationSettings()).authorizationStatus;
 
-  /// Request push notification permission. Returns true if granted.
+  static bool _isGranted(AuthorizationStatus status) =>
+      status == AuthorizationStatus.authorized ||
+      status == AuthorizationStatus.provisional;
+
+  /// Request push notification permission. Returns true if granted; then
+  /// the token is registered.
   static Future<bool> requestPermission() async {
     final settings = await _messaging.requestPermission(
       alert: true,
       badge: true,
       sound: true,
     );
-
-    final granted =
-        settings.authorizationStatus == AuthorizationStatus.authorized ||
-        settings.authorizationStatus == AuthorizationStatus.provisional;
-
+    final granted = _isGranted(settings.authorizationStatus);
     _log.debug('permission: ${settings.authorizationStatus}');
+    if (granted) await _registerCurrentToken();
+    return granted;
+  }
 
-    if (granted) {
+  /// Registers this device's token while the OS allows notifications
+  /// already (asks nothing): on start, and after a sign-in. Never throws.
+  static Future<void> registerIfAllowed() async {
+    try {
+      if (!_isGranted(await authorizationStatus())) return;
+    } catch (e) {
+      _log.error('reading the permission failed', e);
+      return;
+    }
+    await _registerCurrentToken();
+  }
+
+  /// This device's FCM token; null where there is none (e.g. an iOS
+  /// simulator without an APNs token) or it can't be read. Unless
+  /// [waitForApns] is false, iOS first waits a few seconds for the APNs
+  /// token.
+  static Future<String?> _currentToken({bool waitForApns = true}) async {
+    try {
       // On iOS, the APNs token must be available before requesting the FCM
       // token. Wait and retry a few times to give the system time to register.
-      if (Platform.isIOS) {
+      if (waitForApns && _devicePlatform == 'ios') {
         String? apnsToken;
         for (var i = 0; i < 10; i++) {
           apnsToken = await _messaging.getAPNSToken();
           if (apnsToken != null) break;
-          await Future.delayed(const Duration(milliseconds: 500));
+          await Future<void>.delayed(const Duration(milliseconds: 500));
         }
         if (apnsToken == null) {
           // APNs tokens are not available on iOS simulators — this is expected.
           _log.debug(
             'APNs token not available — push notifications require a physical device on iOS',
           );
-          return granted;
+          return null;
         }
       }
-
-      try {
-        // ignore: deprecated_member_use — see note in initialize().
-        final token = await _messaging.getToken();
-        if (token != null) {
-          await _saveToken(token);
-        }
-      } catch (e) {
-        _log.error('failed to get FCM token', e);
-      }
+      // ignore: deprecated_member_use — see note in initialize().
+      return await _messaging.getToken();
+    } catch (e) {
+      _log.error('failed to get FCM token', e);
+      return null;
     }
+  }
 
-    return granted;
+  static Future<void> _registerCurrentToken() async {
+    final token = await _currentToken();
+    if (token != null) await _register(token);
+  }
+
+  /// Registers [token] for the signed-in user and this platform.
+  static Future<void> _register(String token) async {
+    final client = _client;
+    if (client == null || _getUserId?.call() == null) return;
+    try {
+      await client.rpc(
+        'register_push_token',
+        params: {'p_token': token, 'p_platform': _devicePlatform},
+      );
+      _token = token;
+      _log.debug('registered FCM token');
+    } catch (e) {
+      _log.error('failed to register FCM token', e);
+    }
   }
 
   /// Get the initial message if the app was opened from a terminated state
@@ -105,30 +178,29 @@ class PushNotificationService {
     return message.data['route'] as String?;
   }
 
-  /// Save FCM token to the user's profile in Supabase.
-  static Future<void> _saveToken(String token) async {
-    final userId = _getUserId?.call();
-    if (userId == null) return;
-    final profileService = _profileService;
-    if (profileService == null) return;
-
-    try {
-      await profileService.update(userId, {'fcm_token': token});
-      _log.debug('saved FCM token');
-    } catch (e) {
-      _log.error('failed to save FCM token', e);
-    }
-  }
-
-  /// Clear FCM token from the user's profile (on sign-out).
+  /// Removes this device's token (before signing out, while still signed
+  /// in): its `push_tokens` row, and the old `profiles.fcm_token` only
+  /// where it is this token (another device's stays). Never throws.
   static Future<void> clearToken() async {
+    final client = _client;
     final userId = _getUserId?.call();
-    if (userId == null) return;
-    final profileService = _profileService;
-    if (profileService == null) return;
-
+    if (client == null || userId == null) return;
+    // Not registered in this run: FCM's, without waiting for APNs (none
+    // there means no token to remove).
+    final token = _token ?? await _currentToken(waitForApns: false);
+    if (token == null) return;
     try {
-      await profileService.update(userId, {'fcm_token': null});
+      await client
+          .from('push_tokens')
+          .delete()
+          .eq('user_id', userId)
+          .eq('device_token', token);
+      await client
+          .from('profiles')
+          .update({'fcm_token': null})
+          .eq('user_id', userId)
+          .eq('fcm_token', token);
+      _token = null;
       _log.debug('cleared FCM token');
     } catch (e) {
       _log.error('failed to clear FCM token', e);

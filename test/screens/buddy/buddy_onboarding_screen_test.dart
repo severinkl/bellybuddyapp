@@ -517,8 +517,8 @@ void main() {
       expect(h.container.read(buddyWelcomeProvider), BuddyWelcomeNotifier.line);
     });
 
-    testWidgets('„Später" without the OS permission turns the reminders off: '
-        'nothing claims to be on that never arrives', (tester) async {
+    testWidgets('„Später" without the OS permission writes no switch off: '
+        'they stay the user\'s wishes (spec §6)', (tester) async {
       final h = await pumpOnboarding(tester);
       await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
       await pickGoal(tester, '7 Tage');
@@ -527,9 +527,11 @@ void main() {
 
       expect(h.notifications.permissionRequests, 0);
       final profile = h.container.read(profileProvider).value!;
-      expect(profile.remindersEnabled, isFalse);
-      expect(profile.dailySummaryEnabled, isFalse);
+      expect(profile.remindersEnabled, isTrue);
+      expect(profile.dailySummaryEnabled, isTrue);
       expect(profile.pushEnabled, isFalse);
+      // „Später" postpones the answer: not recorded.
+      expect(profile.notificationOptInAt, isNull);
       expect(find.text('dashboard-stub'), findsOneWidget);
     });
 
@@ -547,8 +549,8 @@ void main() {
       expect(profile.dailySummaryEnabled, isTrue);
     });
 
-    testWidgets('„Erinnerungen aktivieren" declined in the OS dialog turns the '
-        'reminders off', (tester) async {
+    testWidgets('„Erinnerungen aktivieren" declined in the OS dialog writes no '
+        'switch off and turns nothing on', (tester) async {
       final h = await pumpOnboarding(tester);
       h.notifications.grant = false;
       await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
@@ -558,8 +560,8 @@ void main() {
 
       expect(h.notifications.permissionRequests, 1);
       final profile = h.container.read(profileProvider).value!;
-      expect(profile.remindersEnabled, isFalse);
-      expect(profile.dailySummaryEnabled, isFalse);
+      expect(profile.remindersEnabled, isTrue);
+      expect(profile.dailySummaryEnabled, isTrue);
       expect(profile.pushEnabled, isFalse);
       expect(find.text('dashboard-stub'), findsOneWidget);
     });

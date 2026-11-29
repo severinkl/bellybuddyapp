@@ -46,18 +46,19 @@ final notificationSyncProvider = Provider<void>((ref) {
   });
 });
 
-// The notification model: the profile's flags (`remindersEnabled`,
-// `dailySummaryEnabled`, `pushEnabled`) say what the user wants; a
-// notification arrives only while the OS allows them, too. The flags are
-// only ever turned on together with the OS permission, and an answer
-// without it („Später", a declined OS dialog) turns them off, so the
-// profile never claims reminders the phone won't show. Settings shows a
-// flag as on only while the OS allows notifications.
+// The notification model (spec §6): the profile's switches (the master
+// `notificationsEnabled` and one per type) say what the user wants, on
+// every device; a notification arrives only while this device's OS allows
+// them, too. A device without the permission never writes a switch off.
+// `notificationOptInAt` records that the user answered the opt-in once
+// (on any device); the first answer with permission turns „Neue Tipps"
+// (`pushEnabled`) on.
 
 /// Turns reminders on: asks the OS for notification permissions, remembers
-/// that the opt-in was offered ([markNotificationOptInOffered], so the
-/// dashboard dialog doesn't show again) and stores the outcome: with
-/// permission every notification is on, without it every one is off.
+/// on this device that the opt-in was offered ([markNotificationOptInOffered],
+/// so the dashboard dialog doesn't show again) and records the answer
+/// ([ProfileNotifier.markNotificationOptIn]). The first answer with
+/// permission turns „Neue Tipps" on; no switch is ever written off.
 /// Returns whether permission was granted.
 ///
 /// Does nothing and returns false while no profile is loaded. Errors (e.g.
@@ -73,26 +74,62 @@ Future<bool> enableReminders(WidgetRef ref) async {
 
   final granted = await notifications.requestAllPermissions();
   await markOffered();
-  await profiles.updateProfile(profile.withNotifications(granted));
+  await _answerOptIn(profiles, granted: granted);
   return granted;
 }
 
-/// The reminder opt-in answered with „Später": remembers that it was
-/// offered and, unless the OS already allows notifications, turns every
-/// notification off (nothing would arrive). Settings turns them on later.
-///
-/// Errors (e.g. saving the profile) are rethrown to the caller.
-Future<void> postponeReminders(WidgetRef ref) async {
-  // Read before the async gaps: the caller may unmount meanwhile.
-  final profile = ref.read(profileProvider).whenOrNull(data: (p) => p);
-  final notifications = ref.read(notificationRepositoryProvider);
-  final profiles = ref.read(profileProvider.notifier);
+/// Records the opt-in's answer; the first one with permission [granted]
+/// turns „Neue Tipps" on (spec §6: off until the user allows notifications,
+/// then on).
+Future<void> _answerOptIn(
+  ProfileNotifier profiles, {
+  required bool granted,
+}) async {
+  final first = await profiles.markNotificationOptIn();
+  if (!granted || !first) return;
+  await profiles.updateWith(
+    (p) => p.pushEnabled ? p : p.copyWith(pushEnabled: true),
+  );
+}
 
-  await markNotificationOptInOffered(ref);
-  if (profile == null || !profile.anyNotificationOn) return;
-  final permission = await notifications.permissionStatus();
-  if (permission == NotificationPermission.granted) return;
-  await profiles.updateProfile(profile.withNotifications(false));
+/// The reminder opt-in answered with „Später": only remembers on this
+/// device that it was offered. Nothing is written on the server, and the
+/// opt-in counts as not answered yet (`notificationOptInAt` stays).
+Future<void> postponeReminders(WidgetRef ref) =>
+    markNotificationOptInOffered(ref);
+
+/// First start of this build for an existing user whose device allows
+/// notifications already: records the opt-in as answered
+/// ([ProfileNotifier.markNotificationOptIn]) without writing a switch.
+/// Existing means the opt-in was offered on this device before
+/// ([AppConstants.keyNotificationModalShown]); a new user whose OS allows
+/// them by default answers the opt-in first (which turns „Neue Tipps" on).
+/// Runs whenever a profile without the marker loads; idempotent.
+final notificationOptInMarkerProvider = Provider<void>((ref) {
+  final pending = ref.watch(
+    profileProvider.select((s) {
+      final p = s.value;
+      return p != null && p.notificationOptInAt == null ? p.userId : null;
+    }),
+  );
+  if (pending == null) return;
+  unawaited(_markExistingOptIn(ref));
+});
+
+Future<void> _markExistingOptIn(Ref ref) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    if (!(prefs.getBool(AppConstants.keyNotificationModalShown) ?? false)) {
+      return;
+    }
+    final permission = await ref
+        .read(notificationRepositoryProvider)
+        .permissionStatus();
+    if (!ref.mounted || permission != NotificationPermission.granted) return;
+    await ref.read(profileProvider.notifier).markNotificationOptIn();
+  } catch (e, st) {
+    _log.error('recording the notification opt-in failed', e, st);
+  }
 }
 
 /// Remembers that the reminder opt-in was offered
@@ -237,14 +274,14 @@ _askDayStore(WidgetRef ref) {
 
 /// What „Einschalten" (the Buddy's ask, Ich's row) came to.
 enum RemindersTurnOn {
-  /// Allowed: every notification is on.
+  /// Allowed on this device ([enableReminders]).
   on,
 
-  /// The OS dialog was declined: every notification stays off.
+  /// The OS dialog was declined: no switch changes.
   declined,
 
   /// The OS won't ask any more: the system settings opened; allowed there,
-  /// the notifications turn on once the app is back
+  /// the answer is recorded once the app is back
   /// ([reminderSettingsReturnProvider]).
   settingsOpened,
 
@@ -288,8 +325,8 @@ Future<RemindersTurnOn> turnOnReminders(WidgetRef ref) async {
 
 /// Whether „Einschalten" sent the user to the system settings and the app
 /// waits for them to come back: back in the foreground with notifications
-/// allowed there, every notification turns on (as allowing them in the app
-/// would).
+/// allowed there, the opt-in's answer is recorded (as allowing them in the
+/// app would, [enableReminders]).
 class ReminderSettingsReturnNotifier extends Notifier<bool> {
   static const _log = AppLogger('ReminderSettingsReturn');
 
@@ -307,19 +344,17 @@ class ReminderSettingsReturnNotifier extends Notifier<bool> {
     final permission = await ref
         .read(notificationRepositoryProvider)
         .permissionStatus();
-    final profile = ref.read(profileProvider).value;
     if (!ref.mounted ||
         permission != NotificationPermission.granted ||
-        profile == null ||
-        profile.anyNotificationOn) {
+        ref.read(profileProvider).value == null) {
       return;
     }
     try {
-      await ref
-          .read(profileProvider.notifier)
-          .updateProfile(profile.withNotifications(true));
+      // The switches hold the user's wishes already: only the answer is
+      // recorded (the first one turns „Neue Tipps" on).
+      await _answerOptIn(ref.read(profileProvider.notifier), granted: true);
     } catch (e, st) {
-      _log.error('turning the notifications on failed', e, st);
+      _log.error('recording the notification opt-in failed', e, st);
     }
   }
 }

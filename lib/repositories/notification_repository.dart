@@ -278,6 +278,12 @@ class NotificationRepository {
     }
   }
 
+  /// Registers this device's push token while the OS allows notifications
+  /// (after a sign-in). Never throws.
+  Future<void> registerToken() => PushNotificationService.registerIfAllowed();
+
+  /// Removes this device's push token; call it while still signed in.
+  /// Never throws.
   Future<void> clearToken() => PushNotificationService.clearToken();
 }
 

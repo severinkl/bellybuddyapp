@@ -130,6 +130,8 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
 
     // Activate notification sync provider
     ref.watch(notificationSyncProvider);
+    // Records the opt-in of an existing user whose device allows them.
+    ref.watch(notificationOptInMarkerProvider);
     ref.watch(dailyReviewReminderSyncProvider);
     // Completes a tolerance test that is over (`phase: done`) on first sight.
     ref.watch(toleranceTestCompleterProvider);
@@ -145,12 +147,13 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
       _log.debug('auth changed $prev → $next');
       if (next) {
         ref.read(profileProvider.notifier).fetchProfile();
+        ref.read(notificationRepositoryProvider).registerToken();
         final userId = ref.read(currentUserIdProvider);
         Sentry.configureScope((scope) => scope.setUser(SentryUser(id: userId)));
       } else {
         ref.read(profileProvider.notifier).reset();
+        // The push token went before the sign-out (AuthNotifier.signOut).
         ref.read(notificationRepositoryProvider).cancelAll();
-        ref.read(notificationRepositoryProvider).clearToken();
         // Drop cached user-scoped data so the next sign-in doesn't see
         // the previous account's recipes / entries / recommendations.
         ref.invalidate(userRecipesProvider);

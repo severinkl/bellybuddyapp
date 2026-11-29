@@ -204,10 +204,11 @@ void main() {
       await pump(
         tester,
         permission: NotificationPermission.denied,
+        // Every type off (also those this screen has no switch for yet).
         profile: testUserProfile(
           remindersEnabled: false,
           dailySummaryEnabled: false,
-        ),
+        ).copyWith(dietitianTipPush: false, testReminders: false),
       );
       expect(find.text('Einstellungen öffnen'), findsNothing);
 
@@ -293,7 +294,10 @@ void main() {
       await pump(
         tester,
         permission: NotificationPermission.granted,
-        profile: testUserProfile(dailySummaryEnabled: false),
+        // Only the meals on (also no type this screen has no switch for).
+        profile: testUserProfile(
+          dailySummaryEnabled: false,
+        ).copyWith(dietitianTipPush: false, testReminders: false),
       );
 
       await tester.tap(find.text('Mahlzeiten'));
