@@ -22,7 +22,7 @@ class CareNow {
     log,
     at,
     meters: CareMeters.at(log, at),
-    mood: deriveBuddyMood(log, at),
+    mood: deriveBuddyMood(log, at, hardDay: log.hardDayOn(at)),
     action: nextCareAction(log, at),
     spoken: [
       for (final need in CareNeed.values) CareCopy.spoken(need, log, at),

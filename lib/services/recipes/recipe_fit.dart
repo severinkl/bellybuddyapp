@@ -14,7 +14,7 @@ enum LineMark {
   /// one it can't (Histamin): no ✓, which would read like a verdict on it.
   neutral,
 
-  /// Hits one of the user's intolerances (⚠ „— für dich kritisch").
+  /// Hits one of the user's intolerances (⚠ „— meidest du").
   kritisch,
 
   /// Not in the catalog while an intolerance needs its FODMAP flags
@@ -33,8 +33,8 @@ class LineFit {
   final List<String> because;
 }
 
-/// The badge of a recipe: „Passt zu dir", „N Zutaten sind für dich
-/// kritisch" or „Histamin bitte selbst prüfen".
+/// The badge of a recipe: „Passt zu dir", „N Zutaten, die du meidest"
+/// or „Histamin bitte selbst prüfen".
 sealed class FitBadge {
   const FitBadge();
 
@@ -159,7 +159,7 @@ class RecipeFit {
     return const FitsBadge();
   }
 
-  /// Whether the recipe passes „Passt zu mir" (which ignores [selfCheck]).
+  /// Whether the recipe passes „Passt zu dir" (which ignores [selfCheck]).
   bool get passtZuMir =>
       checked && judged && kritischCount == 0 && offDiet == null;
 

@@ -123,7 +123,10 @@ void main() {
 
     expect(auth.deletes, 1);
     expect(find.text('Dein Konto wurde gelöscht.'), findsOneWidget);
-    expect(find.text('Fehler beim Löschen.'), findsNothing);
+    expect(
+      find.text('Löschen hat nicht geklappt. Versuch es bitte nochmal.'),
+      findsNothing,
+    );
   });
 
   testWidgets('a failed deletion says so and nothing else', (tester) async {
@@ -134,7 +137,10 @@ void main() {
     await tester.tap(find.byType(ElevatedButton));
     await tester.pumpAndSettle();
 
-    expect(find.text('Fehler beim Löschen.'), findsOneWidget);
+    expect(
+      find.text('Löschen hat nicht geklappt. Versuch es bitte nochmal.'),
+      findsOneWidget,
+    );
     expect(find.text('Dein Konto wurde gelöscht.'), findsNothing);
   });
 

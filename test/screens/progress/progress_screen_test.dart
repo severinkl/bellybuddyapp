@@ -316,7 +316,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(
-      find.text('Dein Verlauf konnte nicht geladen werden.'),
+      find.text('Dein Verlauf konnte gerade nicht geladen werden.'),
       findsOneWidget,
     );
     expect(find.text('Die letzten 12 Wochen'), findsNothing);
@@ -352,7 +352,7 @@ void main() {
     final notifier = await pump(tester, error: Exception('down'));
 
     expect(
-      find.text('Dein Verlauf konnte nicht geladen werden.'),
+      find.text('Dein Verlauf konnte gerade nicht geladen werden.'),
       findsOneWidget,
     );
     await tester.tap(find.text('Nochmal versuchen'));

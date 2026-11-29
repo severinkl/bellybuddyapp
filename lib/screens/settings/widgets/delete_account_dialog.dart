@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../utils/error_copy.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../providers/auth_provider.dart';
@@ -68,7 +69,7 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
     } catch (e, st) {
       _log.error('deleteAccount failed', e, st);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Fehler beim Löschen.')),
+        SnackBar(content: Text(ErrorCopy.actionFailed('Löschen'))),
       );
     }
   }

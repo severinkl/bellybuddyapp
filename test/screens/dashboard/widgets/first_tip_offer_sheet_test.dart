@@ -1,7 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:belly_buddy/config/app_theme.dart';
+import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/first_tip_offer_sheet.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_speech_bubble.dart';
 
@@ -16,19 +19,45 @@ const _body =
     'Bewertungen meiner Tipps an unseren KI-Dienst. Ausschalten '
     'kannst du sie jederzeit in den Einstellungen.';
 
+// Weekly tips off: core reads only the entries for the first tip.
+const _bodyLocked =
+    'Den ersten Tipp mach ich dir gratis. Dafür schicke ich deine Einträge '
+    'der letzten 3 Tage und deine Angaben zu Ernährung und Unverträglichkeiten '
+    'an unseren KI-Dienst. Jeden Montag neue Tipps gibt\'s mit Belly Buddy Plus.';
+
+// Weekly tips already on: core also reads what the weekly tips read.
+const _bodyLockedTipsOn =
+    'Den ersten Tipp mach ich dir gratis. Dafür schicke ich deine Einträge '
+    'der letzten Wochen, die Muster daraus, deine Tests, die Alternativen, '
+    'die nicht zu dir passen, und deine Bewertungen meiner Tipps an unseren '
+    'KI-Dienst. Jeden Montag neue Tipps gibt\'s mit Belly Buddy Plus.';
+
 void main() {
+  var plusLocked = false;
+  bool? weeklyTips;
+  setUp(() {
+    plusLocked = false;
+    weeklyTips = null;
+  });
+
   /// A page whose „open" button opens the sheet; each answer goes to
   /// [results].
   Future<void> pumpOpener(WidgetTester tester, List<FirstTipAnswer?> results) =>
       tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.theme,
-          home: Scaffold(
-            body: Builder(
-              builder: (c) => TextButton(
-                onPressed: () async =>
-                    results.add(await showFirstTipOfferSheet(c)),
-                child: const Text('open'),
+        ProviderScope(
+          overrides: [
+            plusLockedProvider.overrideWithValue(plusLocked),
+            weeklyTipsEnabledProvider.overrideWithValue(weeklyTips),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.theme,
+            home: Scaffold(
+              body: Builder(
+                builder: (c) => TextButton(
+                  onPressed: () async =>
+                      results.add(await showFirstTipOfferSheet(c)),
+                  child: const Text('open'),
+                ),
               ),
             ),
           ),
@@ -72,6 +101,62 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  for (final (tips, shown, hidden) in [
+    (false, _bodyLocked, _bodyLockedTipsOn), // only the entries go out
+    (true, _bodyLockedTipsOn, _bodyLocked), // what the weekly tips send
+    (null, _bodyLocked, _bodyLockedTipsOn), // unknown (reload): no jump
+  ]) {
+    testWidgets('Plus locked, weekly tips ${tips ?? 'unknown'}: free first '
+        'tip and what it sends', (tester) async {
+      plusLocked = true;
+      weeklyTips = tips;
+      await pumpOpener(tester, []);
+      await openSheet(tester);
+
+      expect(find.text(shown), findsOneWidget);
+      expect(find.text(hidden), findsNothing);
+      expect(find.text(_body), findsNothing);
+      expect(find.text(glueClosingSymbol(_line)), findsOneWidget);
+    });
+  }
+
+  test('the locked texts are the constants the sheet shows', () {
+    expect(FirstTipOfferSheet.bodyLocked, _bodyLocked);
+    expect(FirstTipOfferSheet.bodyLockedTipsOn, _bodyLockedTipsOn);
+  });
+
+  testWidgets('Plus open, weekly tips on: still the original body', (
+    tester,
+  ) async {
+    weeklyTips = true;
+    await pumpOpener(tester, []);
+    await openSheet(tester);
+
+    expect(find.text(_body), findsOneWidget);
+    expect(find.text(_bodyLockedTipsOn), findsNothing);
+  });
+
+  testWidgets('Plus locked: „Ja, gern" answers yes', (tester) async {
+    plusLocked = true;
+    final results = <FirstTipAnswer?>[];
+    await pumpOpener(tester, results);
+    await openSheet(tester);
+    await tester.tap(find.byKey(FirstTipOfferSheet.yesKey));
+    await close(tester);
+
+    expect(results, [FirstTipAnswer.yes]);
+  });
+
+  testWidgets('Plus open: the original body, not the locked one', (
+    tester,
+  ) async {
+    await pumpOpener(tester, []);
+    await openSheet(tester);
+
+    expect(find.text(_body), findsOneWidget);
+    expect(find.text(_bodyLocked), findsNothing);
   });
 
   testWidgets('yes / no / dismissed → yes / no / null', (tester) async {

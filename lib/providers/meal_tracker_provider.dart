@@ -8,15 +8,15 @@ import '../providers/core_providers.dart';
 import '../repositories/meal_media_repository.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
+import '../utils/meal_helpers.dart';
 import 'diary_provider.dart';
 import 'entries_provider.dart';
 import 'ingredient_suggestion_provider.dart';
 import 'ingredient_autocomplete_provider.dart';
 
-/// Placeholder title written to state when the user hasn't given the meal
-/// a name. Save-time code checks against this sentinel to decide whether
-/// to prompt the user before persisting.
-const kDefaultMealTitle = 'Neue Mahlzeit';
+/// What the last photo analysis came to: nothing yet (or something was added
+/// since), it failed, or it found no ingredients.
+enum AnalysisOutcome { none, failed, empty }
 
 class MealTrackerState {
   final MealEntry? seed; // null = create; non-null = edit
@@ -40,6 +40,14 @@ class MealTrackerState {
   /// success screen can show its flagged ingredients; null until then.
   final String? savedMealId;
 
+  /// One-shot message after a photo analysis added ingredients to typed ones.
+  /// The screen shows it once and calls [MealTrackerNotifier.consumeAnalysisNotice].
+  final String? analysisNotice;
+
+  /// Why the photo did not fill the ingredients; reset by a new photo or an
+  /// added ingredient.
+  final AnalysisOutcome analysisOutcome;
+
   MealTrackerState({
     this.seed,
     this.imageUrl,
@@ -54,6 +62,8 @@ class MealTrackerState {
     DateTime? trackedAt,
     this.savedImageUrl,
     this.savedMealId,
+    this.analysisNotice,
+    this.analysisOutcome = AnalysisOutcome.none,
   }) : trackedAt = trackedAt ?? DateTime.now();
 
   /// True only in edit mode when any seeded field has been modified.
@@ -114,6 +124,9 @@ class MealTrackerState {
     bool clearSavedImageUrl = false,
     String? savedMealId,
     bool clearSavedMealId = false,
+    String? analysisNotice,
+    bool clearAnalysisNotice = false,
+    AnalysisOutcome? analysisOutcome,
   }) {
     return MealTrackerState(
       seed: seed ?? this.seed,
@@ -133,6 +146,10 @@ class MealTrackerState {
           ? null
           : (savedImageUrl ?? this.savedImageUrl),
       savedMealId: clearSavedMealId ? null : (savedMealId ?? this.savedMealId),
+      analysisNotice: clearAnalysisNotice
+          ? null
+          : (analysisNotice ?? this.analysisNotice),
+      analysisOutcome: analysisOutcome ?? this.analysisOutcome,
     );
   }
 }
@@ -140,14 +157,37 @@ class MealTrackerState {
 class MealTrackerNotifier extends Notifier<MealTrackerState> {
   static const _log = AppLogger('MealTracker');
 
+  /// Counts photo changes and analyses; an analysis whose number is no longer
+  /// current (photo removed, replaced or analysed again) is dropped.
+  int _analysisGeneration = 0;
+
+  /// The title the photo analysis set, while the title has not been typed
+  /// over; a removed or replaced photo takes it back (spec §7 A2).
+  String? _photoTitle;
+
+  /// The title with the photo's own title taken back to the default.
+  String? _titleWithoutPhoto() {
+    final photoTitle = _photoTitle;
+    _photoTitle = null;
+    return photoTitle != null && state.title == photoTitle
+        ? kDefaultMealTitle
+        : null;
+  }
+
   @override
   MealTrackerState build() => MealTrackerState(trackedAt: DateTime.now());
 
   /// Reset to fresh state — call when opening the tracker screen
-  void reset() => state = MealTrackerState(trackedAt: DateTime.now());
+  void reset() {
+    _analysisGeneration++;
+    _photoTitle = null;
+    state = MealTrackerState(trackedAt: DateTime.now());
+  }
 
   /// Seed the state from an existing meal for edit mode.
   void seed(MealEntry meal) {
+    _analysisGeneration++;
+    _photoTitle = null;
     state = MealTrackerState(
       seed: meal,
       title: meal.title,
@@ -164,12 +204,14 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   void prefillFromRecipe(MealPrefill recipe) {
     // Always clear the old imageUrl first so that a recipe with no image
     // doesn't retain a previously loaded remote URL.
+    _photoTitle = null;
     state = state.copyWith(
       title: recipe.title,
       ingredients: List.of(recipe.ingredients),
       clearImageUrl: recipe.imageUrl == null,
       imageUrl: recipe.imageUrl,
       clearImageBytes: true,
+      analysisOutcome: AnalysisOutcome.none,
     );
   }
 
@@ -182,39 +224,90 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       state = state.copyWith(showSuccess: true, savedMealId: savedMealId);
 
   void setImage(Uint8List bytes, String fileName) {
+    _analysisGeneration++;
     // Clear the remote URL so UI reading state.imageUrl doesn't render the
     // stale seed image under the new local preview. save() re-derives the
     // URL from the upload.
     state = state.copyWith(
+      title: _titleWithoutPhoto(),
       imageBytes: bytes,
       imageFileName: fileName,
       clearImageUrl: true,
+      analysisOutcome: AnalysisOutcome.none,
     );
   }
 
   void clearImage() {
-    state = state.copyWith(clearImageBytes: true, clearImageUrl: true);
+    _analysisGeneration++;
+    state = state.copyWith(
+      title: _titleWithoutPhoto(),
+      isAnalyzing: false,
+      clearImageBytes: true,
+      clearImageUrl: true,
+      analysisOutcome: AnalysisOutcome.none,
+    );
   }
 
+  /// Has the server read the photo and merges what it found into the meal.
+  /// A failure or an empty result is not thrown but kept in
+  /// [MealTrackerState.analysisOutcome]; the photo stays for a retry.
   Future<void> analyzeImage(Uint8List bytes, String filename) async {
-    state = state.copyWith(isAnalyzing: true);
+    final generation = ++_analysisGeneration;
+    state = state.copyWith(
+      isAnalyzing: true,
+      analysisOutcome: AnalysisOutcome.none,
+    );
     try {
       final result = await ref
           .read(mealMediaRepositoryProvider)
           .analyzeMealImage(bytes, filename);
+      if (!ref.mounted || generation != _analysisGeneration) return;
 
-      state = state.copyWith(
-        title: result['title'] as String? ?? state.title,
-        ingredients: result['ingredients'] != null
-            ? List<String>.from(result['ingredients'] as List? ?? [])
-            : state.ingredients,
-        isAnalyzing: false,
+      final rawIngredients = result['ingredients'] as List?;
+      final merged = MealHelpers.mergeAnalysis(
+        currentTitle: state.title,
+        current: state.ingredients,
+        aiTitle: result['title'] as String?,
+        aiIngredients: rawIngredients?.map((e) => e.toString()).toList(),
       );
-    } catch (e) {
-      state = state.copyWith(isAnalyzing: false);
-      rethrow;
+      if (merged.title != state.title) _photoTitle = merged.title;
+      final n = merged.added;
+      final notice = state.ingredients.isNotEmpty && n > 0
+          ? (n == 1
+                ? 'Ich hab 1 Zutat vom Foto ergänzt.'
+                : 'Ich hab $n Zutaten vom Foto ergänzt.')
+          : null;
+      state = state.copyWith(
+        title: merged.title,
+        ingredients: merged.ingredients,
+        isAnalyzing: false,
+        analysisNotice: notice,
+        clearAnalysisNotice: notice == null,
+        analysisOutcome: merged.ingredients.isEmpty
+            ? AnalysisOutcome.empty
+            : AnalysisOutcome.none,
+      );
+    } catch (e, st) {
+      _log.error('photo analysis failed', e, st);
+      if (!ref.mounted || generation != _analysisGeneration) return;
+      state = state.copyWith(
+        isAnalyzing: false,
+        analysisOutcome: AnalysisOutcome.failed,
+      );
     }
   }
+
+  /// Runs the analysis again with the photo that is kept in the state.
+  Future<void> retryAnalysis() async {
+    final bytes = state.imageBytes;
+    final name = state.imageFileName;
+    if (bytes == null || name == null) return;
+    await analyzeImage(bytes, name);
+  }
+
+  /// Call after showing [MealTrackerState.analysisNotice] so it shows once.
+  void consumeAnalysisNotice() =>
+      state = state.copyWith(clearAnalysisNotice: true);
 
   void addIngredient(String name) {
     final trimmed = name.trim();
@@ -223,7 +316,10 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         state.ingredients.any((i) => i.trim().toLowerCase() == key)) {
       return;
     }
-    state = state.copyWith(ingredients: [...state.ingredients, trimmed]);
+    state = state.copyWith(
+      ingredients: [...state.ingredients, trimmed],
+      analysisOutcome: AnalysisOutcome.none,
+    );
     ref.read(ingredientAutocompleteProvider.notifier).addIngredient(trimmed);
   }
 
@@ -243,8 +339,9 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       if (ingredient.ingredientId == null) unmatched.add(name);
     }
     state = state.copyWith(
-      title: state.title == kDefaultMealTitle ? product.title : null,
+      title: state.title.trim() == kDefaultMealTitle ? product.title : null,
       ingredients: [...state.ingredients, ...added],
+      analysisOutcome: added.isEmpty ? null : AnalysisOutcome.none,
     );
     final autocomplete = ref.read(ingredientAutocompleteProvider.notifier);
     unmatched.forEach(autocomplete.addIngredient);

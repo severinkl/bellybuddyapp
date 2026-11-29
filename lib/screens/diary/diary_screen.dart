@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../providers/buddy_provider.dart';
@@ -226,8 +227,9 @@ class _DiaryBody extends ConsumerWidget {
       onRefresh: () async => ref.invalidate(diaryEntriesProvider(date)),
       child: entriesAsync.when(
         loading: () => const BbLoadingState(message: 'Einträge laden...'),
-        error: (e, _) =>
-            const BbErrorState(message: 'Fehler beim Laden der Einträge.'),
+        error: (e, _) => BbErrorState(
+          message: ErrorCopy.loadFailed('Deine Einträge', plural: true),
+        ),
         data: (entries) {
           if (entries.isEmpty) {
             return Center(

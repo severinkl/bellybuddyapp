@@ -47,6 +47,8 @@ Insights _with(
   InsightPick? pick,
   List<JourneyDay>? journey,
   Set<String>? calmDayIngredients,
+  bool? everUnlocked,
+  DateTime? lastEntryDay,
 }) => Insights(
   progress: progress ?? i.progress,
   calendar: calendar ?? i.calendar,
@@ -56,6 +58,8 @@ Insights _with(
   pick: pick ?? i.pick,
   journey: journey ?? i.journey,
   calmDayIngredients: calmDayIngredients ?? i.calmDayIngredients,
+  everUnlocked: everUnlocked ?? i.everUnlocked,
+  lastEntryDay: lastEntryDay ?? i.lastEntryDay,
 );
 
 void main() {
@@ -129,6 +133,11 @@ void main() {
         insights,
         calmDayIngredients: {'reis', 'zwiebel'},
       ),
+      'ever unlocked': _with(insights, everUnlocked: true),
+      'the last entry day': _with(
+        insights,
+        lastEntryDay: DateTime(2026, 11, 22),
+      ),
     };
     for (final MapEntry(key: part, value: changed) in variants.entries) {
       expect(changed, isNot(insights), reason: part);
@@ -141,5 +150,63 @@ void main() {
 
     expect(ab, ba);
     expect(ab.hashCode, ba.hashCode);
+  });
+
+  group('stays unlocked (patterns_unlocked_at)', () {
+    const empty = InsightSource(meals: [], gutFeelings: [], activityTimes: []);
+
+    test('ever unlocked with 0 active days: unlocked and thin', () {
+      final i = computeInsights(empty, _now, everUnlocked: true);
+
+      expect(i.progress.activeDays, 0);
+      expect(i.progress.unlocked, isFalse);
+      expect(i.everUnlocked, isTrue);
+      expect(i.unlocked, isTrue);
+      expect(i.thin, isTrue);
+    });
+
+    test('never unlocked and under the rule: locked, not thin', () {
+      final i = computeInsights(empty, _now);
+
+      expect(i.unlocked, isFalse);
+      expect(i.thin, isFalse);
+    });
+
+    test('ever unlocked and within the rule: unlocked, not thin', () {
+      final i = computeInsights(_source(), _now, everUnlocked: true);
+
+      expect(i.progress.unlocked, isTrue);
+      expect(i.unlocked, isTrue);
+      expect(i.thin, isFalse);
+    });
+
+    test('the last entry: the latest active day of the window', () {
+      final i = computeInsights(_source(), _now);
+
+      expect(i.lastEntryDay, DateTime(2026, 11, 13));
+      expect(i.daysSinceLastEntry, 10);
+    });
+
+    test(
+      'no entry in the window: the one before it, by its wall-clock day',
+      () {
+        final i = computeInsights(
+          empty,
+          _now,
+          everUnlocked: true,
+          lastEntryBefore: DateTime(2026, 10, 1, 23, 30),
+        );
+
+        expect(i.lastEntryDay, DateTime(2026, 10, 1));
+        expect(i.daysSinceLastEntry, 53);
+      },
+    );
+
+    test('no entry at all: no last entry', () {
+      final i = computeInsights(empty, _now, everUnlocked: true);
+
+      expect(i.lastEntryDay, isNull);
+      expect(i.daysSinceLastEntry, isNull);
+    });
   });
 }

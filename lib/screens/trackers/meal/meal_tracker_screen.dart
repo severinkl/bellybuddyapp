@@ -16,12 +16,15 @@ import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/user_recipe_service.dart';
 import '../../../utils/date_format_utils.dart';
+import '../../../utils/error_copy.dart';
 import '../../../utils/logger.dart';
+import '../../../utils/meal_helpers.dart';
 import '../../../utils/save_helper.dart';
 import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_success_overlay.dart' show BbPillAction;
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/date_time_chips.dart';
+import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/editable_app_bar_title.dart';
 import '../../../widgets/common/flagged_ingredients_line.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
@@ -67,6 +70,11 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   static const mealTrackerTitleKey = Key('meal_tracker_title');
   static const productButtonKey = Key('meal_tracker_product_button');
   static const mealEditSaveKey = Key('meal_tracker_save_button');
+  static const saveHintKey = Key('meal_tracker_save_hint');
+  static const analysisNoteKey = Key('meal_tracker_analysis_note');
+  static const analysisRetryKey = Key('meal_tracker_analysis_retry');
+  static const saveHint =
+      'Füg mindestens eine Zutat hinzu, dann kannst du speichern.';
 
   @override
   ConsumerState<MealTrackerScreen> createState() => _MealTrackerScreenState();
@@ -162,12 +170,18 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         kind: EntryKind.meal,
         trackedAt: ref.read(mealTrackerProvider).trackedAt,
         save: notifier.save,
+        onRetry: _save,
       );
       return;
     }
     // Edit mode: pop only on success — saveWithFeedback already surfaced the
     // error SnackBar on failure, and keeping the screen lets the user retry.
-    final ok = await saveWithFeedback(context, notifier.save);
+    final futureError = futureTimeError(
+      ref.read(mealTrackerProvider).trackedAt,
+      DateTime.now(),
+    );
+    if (futureError != null) return showErrorSnack(context, futureError);
+    final ok = await saveWithFeedback(context, notifier.save, onRetry: _save);
     if (mounted && ok) context.popOrGoDashboard();
   }
 
@@ -179,6 +193,16 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(mealTrackerProvider.select((s) => s.analysisNotice), (
+      _,
+      notice,
+    ) {
+      if (notice == null) return;
+      ref.read(mealTrackerProvider.notifier).consumeAnalysisNotice();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(notice)));
+    });
     if (_mealNotFound) {
       return Scaffold(
         appBar: AppBar(
@@ -205,19 +229,12 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     final moment = logMoment;
     // A meal started from a recipe and left unchanged has nothing to lose.
     final recipe = widget.initialRecipe;
-    final canPop =
-        !state.hasUnsavedChanges ||
-        (recipe != null && state.matchesRecipe(recipe));
+    final dirty =
+        state.hasUnsavedChanges &&
+        !(recipe != null && state.matchesRecipe(recipe));
 
-    return PopScope(
-      canPop: canPop,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        final confirmed = await _confirmDiscard(context);
-        if (confirmed == true && context.mounted) {
-          context.popOrGoDashboard();
-        }
-      },
+    return DiscardGuard(
+      dirty: dirty,
       child: TrackerScreenScaffold(
         titleWidget: EditableAppBarTitle(
           key: MealTrackerScreen.mealTrackerTitleKey,
@@ -371,31 +388,8 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       _log.error('save as recipe failed', e, st);
       if (!mounted) return;
       setState(() => _savingAsRecipe = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Fehler beim Speichern')));
+      showErrorSnack(context, ErrorCopy.actionFailed('Speichern'));
     }
-  }
-
-  Future<bool?> _confirmDiscard(BuildContext context) {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Änderungen verwerfen?'),
-        content: const Text('Deine Änderungen gehen verloren.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Weiter bearbeiten'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.destructive),
-            child: const Text('Verwerfen'),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildBody(MealTrackerState state) {
@@ -428,26 +422,20 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
                 isAnalyzing: state.isAnalyzing,
                 onImagePicked: (bytes, name) async {
                   notifier.setImage(bytes, name);
-                  try {
-                    await notifier.analyzeImage(bytes, name);
-                  } catch (_) {
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Fehler bei der Analyse.'),
-                        ),
-                      );
-                    }
-                  }
+                  await notifier.analyzeImage(bytes, name);
                 },
-                onClearImage: () {
-                  notifier.clearImage();
-                  notifier.setTitle(kDefaultMealTitle);
-                },
+                onClearImage: notifier.clearImage,
                 onPickRecipe: hasRecipes ? _openRecipeSelector : null,
               );
             },
           ),
+          if (state.analysisOutcome != AnalysisOutcome.none) ...[
+            AppConstants.gap8,
+            _AnalysisOutcomeNote(
+              outcome: state.analysisOutcome,
+              onRetry: notifier.retryAnalysis,
+            ),
+          ],
           AppConstants.gap16,
           OutlinedButton.icon(
             key: MealTrackerScreen.productButtonKey,
@@ -470,6 +458,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
                 ingredients: ingredients,
                 suggestions: autocomplete.suggestions,
                 onSearch: autocompleteNotifier.searchIngredients,
+                searchError: autocomplete.searchError != null,
                 onAdd: trackerNotifier.addIngredient,
                 onRemove: trackerNotifier.removeIngredient,
                 onDeleteIngredient: autocompleteNotifier.deleteUserIngredient,
@@ -498,6 +487,18 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             isLoading: state.isSaving,
             onPressed: _canSave(state) ? _save : null,
           ),
+          if (!_canSave(state) && !state.isAnalyzing && !state.isSaving) ...[
+            AppConstants.gap8,
+            const Text(
+              MealTrackerScreen.saveHint,
+              key: MealTrackerScreen.saveHintKey,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: AppTheme.fontSizeBody,
+                color: AppTheme.mutedForeground,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -515,6 +516,43 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     ref
         .read(mealTrackerProvider.notifier)
         .prefillFromRecipe(MealPrefill.ofUserRecipe(recipe));
+  }
+}
+
+/// Says why the photo did not fill the ingredients; a failed analysis offers
+/// to run it again.
+class _AnalysisOutcomeNote extends StatelessWidget {
+  const _AnalysisOutcomeNote({required this.outcome, required this.onRetry});
+
+  final AnalysisOutcome outcome;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = outcome == AnalysisOutcome.failed;
+    return Column(
+      key: MealTrackerScreen.analysisNoteKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          failed
+              ? 'Die Analyse hat gerade nicht geklappt.'
+              : 'Auf dem Foto hab ich nichts erkannt. '
+                    'Trag die Zutaten bitte selbst ein.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: AppTheme.fontSizeBody,
+            color: AppTheme.mutedForeground,
+          ),
+        ),
+        if (failed)
+          TextButton(
+            key: MealTrackerScreen.analysisRetryKey,
+            onPressed: onRetry,
+            child: const Text(ErrorCopy.retry),
+          ),
+      ],
+    );
   }
 }
 

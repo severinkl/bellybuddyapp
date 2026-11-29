@@ -67,6 +67,7 @@ import '../../helpers/app_lifecycle.dart';
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
+import '../../helpers/logs.dart';
 import '../../helpers/riverpod_helpers.dart';
 import '../../helpers/widget_tester_helpers.dart';
 
@@ -1835,10 +1836,16 @@ void main() {
           gutFeelings: 3,
           now: _insightsNow,
         );
+      // patterns_unlocked_at can't be written (offline), so the patterns
+      // lock again under the rule.
+      final logs = captureLogs();
+      final profileRepo = FakeProfileRepository()
+        ..seedProfile(testUserProfile())
+        ..patternsUnlockedError = Exception('offline');
       await tester.pumpWithProviders(
         const DashboardScreen(),
         overrides: [
-          ..._overrides(entryRepo: entryRepo, profile: testUserProfile()),
+          ..._overrides(entryRepo: entryRepo, profileRepo: profileRepo),
           buddyClockProvider.overrideWithValue(() => _insightsNow),
         ],
       );
@@ -1874,6 +1881,48 @@ void main() {
       expect(container.read(buddyProvider).value!.announcements, [
         BuddyAnnouncement.weeklyTipsOffer,
       ]);
+      expect(
+        logs,
+        contains('Insights [ERROR]: Recording the unlocked patterns failed'),
+      );
+    });
+
+    testWidgets('once patterns_unlocked_at is written, the offer stays '
+        'under the rule', (tester) async {
+      final entryRepo = FakeEntryRepository()
+        ..insightSource = insightSourceFor(
+          activeDays: 7,
+          gutFeelings: 3,
+          now: _insightsNow,
+        );
+      final profileRepo = FakeProfileRepository()
+        ..seedProfile(testUserProfile());
+      await tester.pumpWithProviders(
+        const DashboardScreen(),
+        overrides: [
+          ..._overrides(entryRepo: entryRepo, profileRepo: profileRepo),
+          buddyClockProvider.overrideWithValue(() => _insightsNow),
+        ],
+      );
+      await _settleFirstRun(tester);
+      final container = containerOf(tester);
+      expect(profileRepo.patternsUnlockedWrites, 1);
+
+      entryRepo.insightSource = insightSourceFor(
+        activeDays: 7,
+        gutFeelings: 2,
+        now: _insightsNow,
+      );
+      await container
+          .read(entriesProvider.notifier)
+          .deleteByType('gutFeeling', 'gut-1');
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(container.read(insightsProvider).value!.thin, isTrue);
+      expect(container.read(buddyOffersProvider), {
+        BuddyAnnouncement.weeklyTipsOffer: onceSuffix,
+      });
+      expect(profileRepo.patternsUnlockedWrites, 1);
     });
   });
 }

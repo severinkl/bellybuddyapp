@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show VoidCallback;
 
 import '../../providers/buddy_events_provider.dart';
 import '../../providers/buddy_provider.dart';
 import '../../providers/log_moment.dart';
 import '../../services/buddy/buddy_mood_logic.dart';
 import '../../services/buddy/log_moment.dart';
+import '../../utils/date_format_utils.dart';
+import '../../utils/error_copy.dart';
 import '../../utils/gut_feeling_rating.dart';
 import '../../utils/save_helper.dart';
 
@@ -21,7 +24,10 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// the error SnackBar, see [saveWithFeedback]) and, once the entry is
   /// stored ([stored]; by default when [save] succeeded) and the tracker
   /// still shows, tells the Buddy ([BuddyLogEvent], at the app's clock).
-  /// True when it did.
+  /// True when it did. An entry more than a few minutes ahead of now is
+  /// refused with an error SnackBar ([futureTimeError]) before anything
+  /// happens. A failed save's SnackBar offers „Nochmal", which runs
+  /// [onRetry] (the tracker's own save, as if tapped again).
   Future<bool> logEntry({
     required EntryKind kind,
     required DateTime trackedAt,
@@ -29,7 +35,13 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     GutFeelingRatingLevel? gutFeeling,
     required Future<void> Function() save,
     bool Function()? stored,
+    VoidCallback? onRetry,
   }) async {
+    final futureError = futureTimeError(trackedAt, DateTime.now());
+    if (futureError != null) {
+      showErrorSnack(context, futureError);
+      return false;
+    }
     logMoment = captureLogMoment(
       ref,
       kind: kind,
@@ -37,7 +49,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       sentiment: sentiment,
       gutFeeling: gutFeeling,
     );
-    final saved = await saveWithFeedback(context, save);
+    final saved = await saveWithFeedback(context, save, onRetry: onRetry);
     if (!saved || !mounted || !(stored?.call() ?? true)) return false;
     ref
         .read(buddyEventsProvider.notifier)

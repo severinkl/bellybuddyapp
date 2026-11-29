@@ -89,7 +89,7 @@ void main() {
     expect(find.text('Deine Freigaben'), findsOneWidget);
     expect(
       find.text(
-        'Teile dein Tagebuch mit deiner Diätolog:in oder Ärzt:in. Du '
+        'Teile dein Tagebuch, z. B. mit Diätolog:in oder Ärzt:in. Du '
         'entscheidest, was sie sehen, und kannst es jederzeit beenden.',
       ),
       findsOneWidget,
@@ -275,7 +275,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Beenden hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Beenden hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
     expect(find.text('Aktiv'), findsOneWidget);
@@ -315,7 +315,7 @@ void main() {
 
     expect(find.byType(BbErrorState), findsOneWidget);
     service.failList = false;
-    await tester.tap(find.text('Erneut versuchen'));
+    await tester.tap(find.text('Nochmal versuchen'));
     await tester.pumpAndSettle();
     expect(find.text('Aktiv'), findsOneWidget);
   });
@@ -662,7 +662,7 @@ void main() {
   });
 
   const refreshFailed =
-      'Aktualisieren hat nicht geklappt. Versuch es später nochmal.';
+      'Aktualisieren hat nicht geklappt. Versuch es bitte nochmal.';
 
   testWidgets('a failed pull to refresh says so and keeps the list', (
     tester,

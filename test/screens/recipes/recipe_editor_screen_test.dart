@@ -192,7 +192,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text('Speichern fehlgeschlagen. Bitte erneut versuchen.'),
+          find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
           findsNothing,
         );
       },

@@ -144,7 +144,7 @@ int _compare(_Scored a, _Scored b) {
   return title != 0 ? title : ra.id.compareTo(rb.id);
 }
 
-/// Whether [fit] comes first in „Für dich": it passes „Passt zu mir", or
+/// Whether [fit] comes first in „Für dich": it passes „Passt zu dir", or
 /// nothing is checked yet.
 bool passesForYou(RecipeFit fit) => !fit.checked || fit.passtZuMir;
 
@@ -162,7 +162,7 @@ List<RecipeFit> pickForYou(
 }
 
 /// [ranked] in order, kept when [mealType] (if set) is one of the recipe's,
-/// it passes „Passt zu mir" (if [fitsOnly]), and [query] (trimmed, case
+/// it passes „Passt zu dir" (if [fitsOnly]), and [query] (trimmed, case
 /// ignored; blank matches all) is in its title, a line's name or an older
 /// recipe's line.
 List<RecipeFit> filterRecipes(

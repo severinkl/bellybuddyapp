@@ -345,7 +345,7 @@ void main() {
     expect(find.text('page:/plus'), findsNothing);
     expect(find.byType(ShareCreateScreen), findsOneWidget);
     expect(
-      find.text('Das hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Das hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
   });
@@ -357,7 +357,7 @@ void main() {
     await tester.tap(button());
     await tester.pumpAndSettle();
     expect(
-      find.text('Das hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Das hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
     expect(find.byType(ShareCreateScreen), findsOneWidget);

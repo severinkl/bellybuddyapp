@@ -20,6 +20,7 @@ import 'package:riverpod/src/internals.dart' show Override;
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
+import '../../helpers/fixtures.dart';
 
 /// Pared-down test host that mirrors the real [BellyBuddyApp]: the app root
 /// owns the upgrade decision via [listenForUpgradeDecision], and a
@@ -77,7 +78,10 @@ List<Override> _baseOverrides({
   splashConfigProvider.overrideWithValue(SplashConfig.test),
   // Authenticate so the router's redirect doesn't bounce to /welcome.
   authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
-  profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
+  // A registered profile, so the registration gate stays out of the way.
+  profileRepositoryProvider.overrideWithValue(
+    FakeProfileRepository()..seedProfile(testUserProfile(userId: 'test-user')),
+  ),
   // Dashboard repositories — dashboard mounts on the non-hardGate branches
   // and its initState kicks off fetch calls against these providers.
   entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),

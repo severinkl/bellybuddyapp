@@ -11,6 +11,7 @@ import '../../../../utils/url_utils.dart';
 import '../../../../widgets/common/circle_icon_button.dart';
 import '../../../../widgets/common/dashed_border_painter.dart';
 import '../../../../widgets/common/signed_path_image.dart';
+import '../../../../utils/error_copy.dart';
 
 /// Picks a photo from [source]; null when the user cancels.
 typedef MealImagePicker = Future<XFile?> Function(ImageSource source);
@@ -64,9 +65,7 @@ class MealImageSection extends StatelessWidget {
       } else {
         _log.error('picking an image failed', e, st);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(
-            content: Text('Das Bild konnte nicht geladen werden.'),
-          ),
+          SnackBar(content: Text(ErrorCopy.loadFailed('Das Bild'))),
         );
       }
       return;

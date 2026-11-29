@@ -1,7 +1,9 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'package:belly_buddy/utils/date_format_utils.dart';
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart' as model;
 import 'package:belly_buddy/models/meal_entry.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:belly_buddy/models/meal_prefill.dart';
@@ -16,6 +18,7 @@ import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
+import 'package:belly_buddy/utils/meal_helpers.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
@@ -293,8 +296,196 @@ void _productTests() {
   });
 }
 
+/// Answers every analysis with [result] or throws when it is null; counts calls.
+class _ScriptedMediaRepository extends FakeMealMediaRepository {
+  _ScriptedMediaRepository(this.result);
+
+  Map<String, dynamic>? result;
+  int calls = 0;
+
+  @override
+  Future<Map<String, dynamic>> analyzeMealImage(
+    Uint8List bytes,
+    String filename,
+  ) async {
+    calls++;
+    final r = result;
+    if (r == null) throw Exception('analysis down');
+    return r;
+  }
+}
+
+/// A 1x1 PNG, so the photo preview decodes.
+final _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA'
+  '60e6kgAAAABJRU5ErkJggg==',
+);
+
+/// Answers the n-th analysis when [answers] n completes.
+class _QueuedMediaRepository extends FakeMealMediaRepository {
+  final answers = <Completer<Map<String, dynamic>>>[];
+
+  @override
+  Future<Map<String, dynamic>> analyzeMealImage(
+    Uint8List bytes,
+    String filename,
+  ) {
+    final c = Completer<Map<String, dynamic>>();
+    answers.add(c);
+    return c.future;
+  }
+}
+
+void _explainTests() {
+  group('MealTrackerScreen explains itself', () {
+    Future<ProviderContainer> pump(
+      WidgetTester tester,
+      FakeMealMediaRepository media,
+    ) async {
+      await _pumpEditScreen(
+        tester,
+        mealId: null,
+        overrides: _productOverrides(media: media),
+      );
+      return ProviderScope.containerOf(
+        tester.element(find.byType(MealTrackerScreen)),
+        listen: false,
+      );
+    }
+
+    testWidgets('hint under the disabled Speichern, gone with an ingredient', (
+      tester,
+    ) async {
+      final container = await pump(tester, FakeMealMediaRepository());
+      expect(find.byKey(MealTrackerScreen.saveHintKey), findsOneWidget);
+      expect(
+        find.text('Füg mindestens eine Zutat hinzu, dann kannst du speichern.'),
+        findsOneWidget,
+      );
+      container.read(mealTrackerProvider.notifier).addIngredient('Reis');
+      await tester.pump();
+      expect(find.byKey(MealTrackerScreen.saveHintKey), findsNothing);
+    });
+
+    testWidgets('failed analysis: message, retry runs it again', (
+      tester,
+    ) async {
+      final media = _ScriptedMediaRepository(null);
+      final container = await pump(tester, media);
+      final notifier = container.read(mealTrackerProvider.notifier);
+      notifier.setImage(_png, 'a.png');
+      await notifier.analyzeImage(_png, 'a.png');
+      await tester.pump();
+      expect(
+        find.text('Die Analyse hat gerade nicht geklappt.'),
+        findsOneWidget,
+      );
+      expect(find.text('Nochmal versuchen'), findsOneWidget);
+      expect(find.text('Fehler bei der Analyse.'), findsNothing);
+      expect(media.calls, 1);
+
+      media.result = {
+        'title': 'X',
+        'ingredients': ['Reis'],
+      };
+      await tester.ensureVisible(
+        find.byKey(MealTrackerScreen.analysisRetryKey),
+      );
+      await tester.tap(find.byKey(MealTrackerScreen.analysisRetryKey));
+      await tester.pumpAndSettle();
+      expect(media.calls, 2);
+      expect(container.read(mealTrackerProvider).ingredients, ['Reis']);
+      expect(find.text('Die Analyse hat gerade nicht geklappt.'), findsNothing);
+    });
+
+    testWidgets('empty analysis: asks to type the ingredients; typing clears', (
+      tester,
+    ) async {
+      final media = _ScriptedMediaRepository({
+        'title': 'X',
+        'ingredients': <String>[],
+      });
+      final container = await pump(tester, media);
+      final notifier = container.read(mealTrackerProvider.notifier);
+      await notifier.analyzeImage(Uint8List(1), 'a.jpg');
+      await tester.pump();
+      expect(
+        find.text(
+          'Auf dem Foto hab ich nichts erkannt. '
+          'Trag die Zutaten bitte selbst ein.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Nochmal versuchen'), findsNothing);
+      notifier.addIngredient('Reis');
+      await tester.pump();
+      expect(find.byKey(MealTrackerScreen.analysisNoteKey), findsNothing);
+    });
+
+    testWidgets('a photo removed during its failing analysis leaves no retry', (
+      tester,
+    ) async {
+      final media = _HangingMediaRepository();
+      final container = await pump(tester, media);
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..setImage(_png, 'a.png');
+      final analysis = notifier.analyzeImage(_png, 'a.png');
+      notifier.clearImage();
+      media.answer.completeError(Exception('late'));
+      await analysis;
+      await tester.pump();
+      final state = container.read(mealTrackerProvider);
+      expect(state.analysisOutcome, AnalysisOutcome.none);
+      expect(state.isAnalyzing, isFalse);
+      expect(find.byKey(MealTrackerScreen.analysisRetryKey), findsNothing);
+    });
+
+    testWidgets('a result for a replaced photo is dropped', (tester) async {
+      final media = _QueuedMediaRepository();
+      final container = await pump(tester, media);
+      final notifier = container.read(mealTrackerProvider.notifier);
+      final first = notifier.analyzeImage(_png, 'a.png');
+      final second = notifier.analyzeImage(_png, 'b.png');
+      media.answers[1].complete({
+        'title': 'Neu',
+        'ingredients': ['Reis'],
+      });
+      await second;
+      media.answers[0].complete({
+        'title': 'Alt',
+        'ingredients': ['Brot'],
+      });
+      await first;
+      final state = container.read(mealTrackerProvider);
+      expect(state.ingredients, ['Reis']);
+      expect(state.title, 'Neu');
+    });
+
+    testWidgets('a merged analysis tells how many ingredients were added', (
+      tester,
+    ) async {
+      final media = _ScriptedMediaRepository({
+        'title': 'X',
+        'ingredients': ['Reis', 'Ei'],
+      });
+      final container = await pump(tester, media);
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..addIngredient('Ei');
+      await notifier.analyzeImage(Uint8List(1), 'a.jpg');
+      await tester.pump();
+      expect(find.text('Ich hab 1 Zutat vom Foto ergänzt.'), findsOneWidget);
+      expect(container.read(mealTrackerProvider).analysisNotice, isNull);
+      // A later analysis without additions leaves no stale notice.
+      await notifier.analyzeImage(Uint8List(1), 'a.jpg');
+      await tester.pump();
+      expect(container.read(mealTrackerProvider).analysisNotice, isNull);
+    });
+  });
+}
+
 void main() {
   _productTests();
+  _explainTests();
   group('MealTrackerScreen edit mode', () {
     testWidgets('seeds the form from the meal', (tester) async {
       final meal = _seededMeal();
@@ -495,7 +686,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Error SnackBar surfaced, screen did NOT pop.
-      expect(find.text('Fehler beim Speichern.'), findsOneWidget);
+      expect(
+        find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
+        findsOneWidget,
+      );
       expect(find.byType(MealTrackerScreen), findsOneWidget);
       expect(find.text('home-sentinel'), findsNothing);
     });
@@ -618,6 +812,32 @@ void main() {
       expect(find.text('Änderungen verwerfen?'), findsNothing);
       expect(find.byType(MealTrackerScreen), findsNothing);
       expect(find.text('home-sentinel'), findsOneWidget);
+    });
+
+    testWidgets('saving an edit with a time in the future is refused', (
+      tester,
+    ) async {
+      final meal = _seededMeal();
+      await _pumpEditScreen(
+        tester,
+        mealId: 'meal-42',
+        overrides: defaultOverrides(meal),
+      );
+      ProviderScope.containerOf(
+            tester.element(find.byType(MealTrackerScreen)),
+            listen: false,
+          )
+          .read(mealTrackerProvider.notifier)
+          .setTrackedAt(DateTime.now().add(const Duration(days: 1)));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Speichern'));
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(futureTimeMessage), findsOneWidget);
+      expect(find.byType(MealTrackerScreen), findsOneWidget);
+      // An edit that saved would have closed the screen.
     });
 
     testWidgets('back with no unsaved changes pops silently', (tester) async {

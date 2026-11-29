@@ -3,6 +3,8 @@ import '../../providers/entries_provider.dart';
 import '../../models/gut_feeling_entry.dart';
 import '../../utils/date_format_utils.dart';
 import '../../utils/gut_feeling_rating.dart';
+import 'buddy_mood_logic.dart'
+    show LogSentiment, sentimentForGutFeeling, sentimentForToilet;
 import 'daily_care.dart';
 
 /// The needs that have a meter; Klo has none.
@@ -42,7 +44,8 @@ Duration awakeBetween(DateTime from, DateTime to) {
 const _drainedAfter = Duration(days: 2);
 
 /// A need's level from 1.0 (just logged) down to the floor, linear in awake
-/// time since [last]; a future [last] counts as just logged.
+/// time since [last]; a future [last] counts as just logged (an entry a few
+/// minutes ahead is allowed; [CareLog.fromEntries] drops later ones).
 double meterLevel(DateTime? last, DateTime now, Duration drain) {
   const floor = AppConstants.careMeterFloor;
   if (last == null || now.difference(last) > _drainedAfter) return floor;
@@ -81,31 +84,54 @@ class CareLog {
     this.lastGutFeelingAt,
     this.lastToiletAt,
     this.lastGutFeelingLevel,
+    this.hardAt,
   });
 
   /// The log as [s] shows it at [day]: each need's latest entry of the
-  /// loaded day or, failing that, of the days before ([EntriesState
-  /// .latestBefore]). Klo has only the loaded day's.
-  factory CareLog.fromEntries(EntriesState s, DateTime day) {
+  /// loaded day or, failing that, of the days before
+  /// ([EntriesState.latestBefore]). Klo has only the loaded day's. Entries more than
+  /// the save tolerance ahead of [now] ([futureTimeError]) have not happened
+  /// yet and are left out; a just-saved one counts although [now] is
+  /// truncated to the minute.
+  factory CareLog.fromEntries(
+    EntriesState s,
+    DateTime day, {
+    required DateTime now,
+  }) {
+    bool happened(DateTime t) => futureTimeError(t, now) == null;
+    final meals = s.meals.where((e) => happened(e.trackedAt)).toList();
+    final drinks = s.drinks.where((e) => happened(e.trackedAt)).toList();
+    final gutFeelings = s.gutFeelings
+        .where((g) => happened(g.trackedAt))
+        .toList();
+    final toilets = s.toiletEntries
+        .where((t) => happened(t.trackedAt))
+        .toList();
     final todaysGutFeeling = _latest(
-      s.gutFeelings.where((g) => isSameDay(g.trackedAt, day)),
+      gutFeelings.where((g) => isSameDay(g.trackedAt, day)),
       (GutFeelingEntry g) => g.trackedAt,
     );
     final before = s.latestBefore;
     return CareLog(
+      hardAt: _latest([
+        for (final g in gutFeelings)
+          if (sentimentForGutFeeling(g) == LogSentiment.bad) g.trackedAt,
+        for (final t in toilets)
+          if (sentimentForToilet(t) == LogSentiment.bad) t.trackedAt,
+      ], _self),
       lastMealAt: _latest([
-        ...s.meals.map((e) => e.trackedAt),
+        for (final e in meals) e.trackedAt,
         ?before.meal,
       ], _self),
       lastDrinkAt: _latest([
-        ...s.drinks.map((e) => e.trackedAt),
+        for (final e in drinks) e.trackedAt,
         ?before.drink,
       ], _self),
       lastGutFeelingAt: _latest([
-        ...s.gutFeelings.map((e) => e.trackedAt),
+        for (final e in gutFeelings) e.trackedAt,
         ?before.gutFeeling,
       ], _self),
-      lastToiletAt: _latest(s.toiletEntries.map((e) => e.trackedAt), _self),
+      lastToiletAt: _latest([for (final e in toilets) e.trackedAt], _self),
       lastGutFeelingLevel: todaysGutFeeling == null
           ? null
           : calculateGutFeelingRating(todaysGutFeeling).level,
@@ -119,6 +145,15 @@ class CareLog {
 
   /// The loaded day's latest Bauchgefühl.
   final GutFeelingRatingLevel? lastGutFeelingLevel;
+
+  /// The latest hard entry of the loaded day: a Bauchgefühl rated schlecht
+  /// ([sentimentForGutFeeling]) or a Klo of the bad kind
+  /// ([sentimentForToilet]). Whether it makes today a hard day is
+  /// [hardDayOn].
+  final DateTime? hardAt;
+
+  /// Whether a hard entry falls on [day]'s date.
+  bool hardDayOn(DateTime day) => hardAt != null && isSameDay(hardAt!, day);
 
   DateTime? lastAt(CareNeed need) => switch (need) {
     CareNeed.food => lastMealAt,
@@ -142,7 +177,8 @@ class CareLog {
       other.lastDrinkAt == lastDrinkAt &&
       other.lastGutFeelingAt == lastGutFeelingAt &&
       other.lastToiletAt == lastToiletAt &&
-      other.lastGutFeelingLevel == lastGutFeelingLevel;
+      other.lastGutFeelingLevel == lastGutFeelingLevel &&
+      other.hardAt == hardAt;
 
   @override
   int get hashCode => Object.hash(
@@ -151,6 +187,7 @@ class CareLog {
     lastGutFeelingAt,
     lastToiletAt,
     lastGutFeelingLevel,
+    hardAt,
   );
 }
 

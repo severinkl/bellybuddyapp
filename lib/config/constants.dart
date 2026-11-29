@@ -196,6 +196,10 @@ class AppConstants {
   static const double careMeterLow = 0.35;
   static const double careMeterHigh = 0.7;
 
+  /// How far ahead of now an entry's time may be (clock drift, a picker
+  /// minute) before it counts as in the future.
+  static const Duration futureEntryTolerance = Duration(minutes: 5);
+
   /// A need meter's ring thickness, as a share of its diameter.
   static const double careMeterStrokeShare = 0.085;
 
@@ -402,6 +406,10 @@ class AppConstants {
 
   // Spinner
   static const double spinnerSize = 20.0;
+
+  /// The ingredient search starts from this many letters (trimmed): „Ei" is
+  /// a food.
+  static const int ingredientSearchMinChars = 2;
 
   // Recommendation dislike comment — cap to keep DB rows sane; the label
   // counter doubles as a visible limit so the user isn't surprised.
@@ -639,6 +647,11 @@ class AppConstants {
   /// onboarding gate's answer after sign-in or app start; then it goes on
   /// as if no onboarding were due (a hanging backend never blocks the app).
   static const Duration buddyGateMaxWait = Duration(seconds: 3);
+
+  /// The longest the loading screen waits for the signed-in user's profile
+  /// read (in flight, or not started yet); then it goes on, and the
+  /// registration gate still redirects once the profile arrives.
+  static const Duration profileGateMaxWait = Duration(seconds: 20);
 
   // Animation durations
   static const Duration animFast = Duration(milliseconds: 150);

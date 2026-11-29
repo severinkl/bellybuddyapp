@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
+import '../../../utils/error_copy.dart';
 import '../../../widgets/common/bb_card.dart';
 
 /// One Entdecken section: its title (with an optional [badge] such as
@@ -122,9 +123,11 @@ class DiscoverNote extends StatelessWidget {
   const DiscoverNote(this.text, {super.key});
 
   /// For a section whose [value] has no data yet: „Laden…", or once it
-  /// failed „[what] konnten nicht geladen werden.".
+  /// failed „[what] konnten gerade nicht geladen werden.".
   DiscoverNote.pending(AsyncValue<Object?> value, String what, {super.key})
-    : text = value.hasError ? '$what konnten nicht geladen werden.' : 'Laden…';
+    : text = value.hasError
+          ? ErrorCopy.loadFailed(what, plural: true)
+          : 'Laden…';
 
   final String text;
 

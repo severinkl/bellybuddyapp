@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:belly_buddy/models/drink_icon.dart';
 import 'package:belly_buddy/services/drink_service.dart';
 
 import '../helpers/fixtures.dart';
@@ -34,6 +35,18 @@ void main() {
   });
 
   group('DrinkService.fetchAll', () {
+    test('hides archived drinks (archived_at is null)', () async {
+      final fb = mockSelectRows(client, table: 'drinks', rows: []);
+      when(() => fb.isFilter(any(), any())).thenAnswer((_) => fb);
+      when(
+        () => fb.order(any(), ascending: any(named: 'ascending')),
+      ).thenAnswer((_) => fb);
+
+      await service.fetchAll();
+
+      verify(() => fb.isFilter('archived_at', null)).called(1);
+    });
+
     test('returns list of Drink from DB rows', () async {
       final fb = mockSelectRows(
         client,
@@ -43,6 +56,7 @@ void main() {
           _drinkRow(id: 'juice-id', name: 'Saft'),
         ],
       );
+      when(() => fb.isFilter(any(), any())).thenAnswer((_) => fb);
       when(
         () => fb.order(any(), ascending: any(named: 'ascending')),
       ).thenAnswer((_) => fb);
@@ -57,6 +71,7 @@ void main() {
 
     test('returns empty list when no drinks exist', () async {
       final fb = mockSelectRows(client, table: 'drinks', rows: []);
+      when(() => fb.isFilter(any(), any())).thenAnswer((_) => fb);
       when(
         () => fb.order(any(), ascending: any(named: 'ascending')),
       ).thenAnswer((_) => fb);
@@ -68,6 +83,7 @@ void main() {
 
     test('orders by name', () async {
       final fb = mockSelectRows(client, table: 'drinks', rows: []);
+      when(() => fb.isFilter(any(), any())).thenAnswer((_) => fb);
       when(
         () => fb.order(any(), ascending: any(named: 'ascending')),
       ).thenAnswer((_) => fb);
@@ -304,28 +320,93 @@ void main() {
     });
   });
 
-  group('DrinkService.deleteDrink', () {
-    test('deletes drink_entries first, then drinks record', () async {
-      // Separate filter builders for the two tables
-      final entriesQb = MockSupabaseQueryBuilder();
-      final entriesFb = MockPostgrestFilterBuilder();
-      final drinksQb = MockSupabaseQueryBuilder();
-      final drinksFb = MockPostgrestFilterBuilder();
+  group('DrinkService archive and restore', () {
+    late MockSupabaseQueryBuilder qb;
+    late MockPostgrestFilterBuilder filter;
 
-      when(() => client.from('drink_entries')).thenAnswer((_) => entriesQb);
-      when(() => entriesQb.delete()).thenAnswer((_) => entriesFb);
-      when(() => entriesFb.eq(any(), any())).thenAnswer((_) => entriesFb);
-      _stubFilterFuture(entriesFb);
+    setUp(() {
+      qb = MockSupabaseQueryBuilder();
+      filter = MockPostgrestFilterBuilder();
+      when(() => client.from('drinks')).thenAnswer((_) => qb);
+      when(() => qb.update(any())).thenAnswer((_) => filter);
+      when(() => filter.eq(any(), any())).thenAnswer((_) => filter);
+      _stubFilterFuture(filter);
+    });
 
-      when(() => client.from('drinks')).thenAnswer((_) => drinksQb);
-      when(() => drinksQb.delete()).thenAnswer((_) => drinksFb);
-      when(() => drinksFb.eq(any(), any())).thenAnswer((_) => drinksFb);
-      _stubFilterFuture(drinksFb);
+    test('archiveDrink patches only archived_at on the drinks row', () async {
+      await service.archiveDrink('water-id');
 
-      await service.deleteDrink('water-id');
+      final captured =
+          verify(() => qb.update(captureAny())).captured.single as Map;
+      expect(captured.keys, ['archived_at']);
+      final at = DateTime.parse(captured['archived_at'] as String);
+      expect(at.isUtc, isTrue);
+      expect(
+        DateTime.now().toUtc().difference(at).inSeconds.abs(),
+        lessThan(5),
+      );
+      verify(() => filter.eq('id', 'water-id')).called(1);
+    });
 
-      verify(() => entriesFb.eq('drink_id', 'water-id')).called(1);
-      verify(() => drinksFb.eq('id', 'water-id')).called(1);
+    test('restoreDrink patches archived_at to null', () async {
+      await service.restoreDrink('water-id');
+
+      final captured =
+          verify(() => qb.update(captureAny())).captured.single as Map;
+      expect(captured, {'archived_at': null});
+      verify(() => filter.eq('id', 'water-id')).called(1);
+    });
+
+    test('fetchArchivedOwn lists the user own archived drinks', () async {
+      final fb = mockSelectRows(
+        client,
+        table: 'drinks',
+        rows: [_drinkRow(id: 'a', name: 'Mate', addedByUserId: testUserId)],
+      );
+      when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
+      when(() => fb.not(any(), any(), any())).thenAnswer((_) => fb);
+
+      final result = await service.fetchArchivedOwn(testUserId);
+
+      expect(result.single.name, 'Mate');
+      verify(() => fb.eq('added_by_user_id', testUserId)).called(1);
+      verify(() => fb.not('archived_at', 'is', null)).called(1);
+    });
+
+    test('fetchArchivedOwn selects the synonyms and category icon', () async {
+      final fb = mockSelectRows(
+        client,
+        table: 'drinks',
+        rows: [
+          {
+            ..._drinkRow(id: 'a', name: 'Mate', addedByUserId: testUserId),
+            'drink_synonyms': [
+              {'name': 'Yerba Mate'},
+            ],
+            'drink_categories': [
+              {
+                'catalog_categories': {'drink_icon': 'can', 'position': 1},
+              },
+            ],
+          },
+        ],
+      );
+      when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
+      when(() => fb.not(any(), any(), any())).thenAnswer((_) => fb);
+
+      final qb = client.from('drinks');
+
+      final result = await service.fetchArchivedOwn(testUserId);
+
+      final columns =
+          verify(() => qb.select(captureAny())).captured.single as String;
+      expect(columns, contains('drink_synonyms(name)'));
+      expect(
+        columns,
+        contains('drink_categories(catalog_categories(drink_icon, position))'),
+      );
+      expect(result.single.synonyms, ['Yerba Mate']);
+      expect(result.single.categoryIcon, DrinkIcon.can);
     });
   });
 }

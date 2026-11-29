@@ -125,8 +125,17 @@ class FakeAuthRepository implements AuthRepository {
     return AuthResponse(session: _currentSession, user: _currentUser);
   }
 
+  /// How long [signUpWithEmail] takes after announcing the sign-in, as the
+  /// real client does: the app's sign-in listeners run before the caller
+  /// goes on.
+  Duration? signUpDelay;
+
+  /// How often [signUpWithEmail] was called.
+  int signUpCount = 0;
+
   @override
   Future<AuthResponse> signUpWithEmail(String email, String password) async {
+    signUpCount++;
     signedIn = true;
     _currentUser = _buildUser();
     _currentSession = _buildSession();
@@ -135,12 +144,18 @@ class FakeAuthRepository implements AuthRepository {
     _authStateController.add(
       AuthState(AuthChangeEvent.signedIn, _currentSession),
     );
+    final delay = signUpDelay;
+    if (delay != null) await Future<void>.delayed(delay);
 
     return AuthResponse(session: _currentSession, user: _currentUser);
   }
 
+  /// How often [signInWithGoogle] or [signInWithApple] was called.
+  int oauthSignInCount = 0;
+
   @override
   Future<AuthResponse> signInWithGoogle() async {
+    oauthSignInCount++;
     signedIn = true;
     _currentUser = _buildUser();
     _currentSession = _buildSession();
@@ -155,6 +170,7 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<AuthResponse> signInWithApple() async {
+    oauthSignInCount++;
     signedIn = true;
     _currentUser = _buildUser();
     _currentSession = _buildSession();
@@ -209,6 +225,12 @@ class FakeProfileRepository implements ProfileRepository {
 
   void seedProfile(UserProfile profile) => _profile = profile;
 
+  /// Like core's sign-up trigger: an empty row (no answers, no consent, not
+  /// registered) exists for [userId] right after the account is created.
+  /// Wire it to [FakeAuthRepository.onSignedIn] for a sign-up.
+  void simulateTriggerRow([String userId = testUserId]) =>
+      _profile ??= UserProfile(userId: userId);
+
   /// Email on the most recently created/updated profile, for tests.
   String? get lastWrittenEmail => _profile?.email;
   DateTime? get lastTutorialSeenAt => _lastTutorialSeenAt;
@@ -258,6 +280,23 @@ class FakeProfileRepository implements ProfileRepository {
   /// The profile as last written, for asserting persisted consent fields.
   UserProfile? get storedProfile => _profile;
 
+  /// Number of [markPatternsUnlocked] calls.
+  int patternsUnlockedWrites = 0;
+
+  /// When set, [markPatternsUnlocked] throws it instead of writing.
+  Object? patternsUnlockedError;
+
+  /// Like the server: a marker once set is kept.
+  @override
+  Future<DateTime> markPatternsUnlocked(String userId, {DateTime? now}) async {
+    patternsUnlockedWrites++;
+    final error = patternsUnlockedError;
+    if (error != null) throw error;
+    final at = _profile?.patternsUnlockedAt ?? (now ?? DateTime.now()).toUtc();
+    _profile = _profile?.copyWith(patternsUnlockedAt: at);
+    return at;
+  }
+
   @override
   Future<DateTime> acceptHealthConsent(String userId, {DateTime? now}) async {
     acceptHealthConsentCount++;
@@ -292,6 +331,9 @@ class FakeEntryRepository implements EntryRepository {
   final bool countInsertsAsActivity;
 
   final List<Map<String, dynamic>> _inserted = [];
+
+  /// How many of the next [insertEntry] calls fail.
+  int insertFailures = 0;
 
   /// Meal payloads that were inserted via [insertEntry], reconstructed as
   /// [MealEntry]s for easy assertions in tests.
@@ -414,11 +456,25 @@ class FakeEntryRepository implements EntryRepository {
     int? limit,
   }) async => _result.meals;
 
+  /// What [fetchLatestBefore] answers.
+  LatestEntries latestBefore = const LatestEntries();
+
+  /// The `before` of every [fetchLatestBefore] call, in order.
+  final List<DateTime> latestBeforeRequests = [];
+
+  /// Like the real one: the Klo entry only when asked for.
   @override
   Future<LatestEntries> fetchLatestBefore({
     required String userId,
     required DateTime before,
-  }) async => const LatestEntries();
+    bool withToilet = false,
+  }) async {
+    latestBeforeRequests.add(before);
+    final l = latestBefore;
+    return withToilet
+        ? l
+        : LatestEntries(meal: l.meal, drink: l.drink, gutFeeling: l.gutFeeling);
+  }
 
   /// When set, [fetchForDate] throws it (a day that fails to load).
   Object? fetchForDateError;
@@ -440,6 +496,10 @@ class FakeEntryRepository implements EntryRepository {
     Map<String, dynamic> data, {
     required String userId,
   }) async {
+    if (insertFailures > 0) {
+      insertFailures--;
+      throw Exception('fake insert failure');
+    }
     _inserted.add(data);
     if (table == 'meal_entries') {
       addedMeals.add(MealEntry.fromJson(data));
@@ -510,9 +570,46 @@ class FakeDrinkRepository implements DrinkRepository {
     return drink;
   }
 
+  /// Drinks removed from the list; they stay in the DB.
+  List<Drink> archivedDrinks = [];
+
+  /// The ids [archiveDrink] was called with, in order.
+  final List<String> archiveCalls = [];
+
+  /// The ids [restoreDrink] was called with, in order.
+  final List<String> restoreCalls = [];
+
+  /// How many of the next [archiveDrink] / [restoreDrink] calls fail.
+  int archiveFailures = 0;
+  int restoreFailures = 0;
+
   @override
-  Future<void> deleteDrink(String drinkId) async =>
-      _drinks = _drinks.where((d) => d.id != drinkId).toList();
+  Future<void> archiveDrink(String drinkId) async {
+    archiveCalls.add(drinkId);
+    if (archiveFailures > 0) {
+      archiveFailures--;
+      throw Exception('fake archive failure');
+    }
+    archivedDrinks = [
+      ...archivedDrinks,
+      ..._drinks.where((d) => d.id == drinkId),
+    ];
+    _drinks = _drinks.where((d) => d.id != drinkId).toList();
+  }
+
+  @override
+  Future<void> restoreDrink(String drinkId) async {
+    restoreCalls.add(drinkId);
+    if (restoreFailures > 0) {
+      restoreFailures--;
+      throw Exception('fake restore failure');
+    }
+    _drinks = [..._drinks, ...archivedDrinks.where((d) => d.id == drinkId)];
+    archivedDrinks = archivedDrinks.where((d) => d.id != drinkId).toList();
+  }
+
+  @override
+  Future<List<Drink>> fetchArchivedOwn(String userId) async => archivedDrinks;
 }
 
 // -- FakeIngredientRepository --

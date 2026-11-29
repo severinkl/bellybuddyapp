@@ -9,7 +9,7 @@ class RecommendationCard extends StatelessWidget {
   final RecommendationItem item;
   final bool compact;
 
-  /// „Fokus der Woche": a label above the header and a border.
+  /// „Tipp der Woche": a label above the header and a border.
   final bool focus;
 
   const RecommendationCard({
@@ -19,7 +19,7 @@ class RecommendationCard extends StatelessWidget {
     this.focus = false,
   });
 
-  /// The „Fokus der Woche" label.
+  /// The „Tipp der Woche" label.
   static const focusLabelKey = Key('recommendation_focus_label');
 
   @override
@@ -125,7 +125,7 @@ class RecommendationCard extends StatelessWidget {
   }
 }
 
-/// The „Fokus der Woche" pill.
+/// The „Tipp der Woche" pill.
 class _FocusLabel extends StatelessWidget {
   const _FocusLabel({super.key});
 
@@ -152,7 +152,7 @@ class _FocusLabel extends StatelessWidget {
             SizedBox(width: AppConstants.spacingXs),
             Flexible(
               child: Text(
-                'Fokus der Woche',
+                'Tipp der Woche',
                 style: TextStyle(
                   fontSize: AppTheme.fontSizeCaption,
                   fontWeight: FontWeight.w600,

@@ -11,9 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/models/app_config.dart';
 import 'package:belly_buddy/models/data_share.dart';
 import 'package:belly_buddy/models/plus_status.dart';
 import 'package:belly_buddy/models/user_profile.dart';
+import 'package:belly_buddy/providers/app_config_provider.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
@@ -47,6 +49,12 @@ Override _plus(PlusStatus status) =>
 
 Override _switch(bool on) => paywallEnabledProvider.overrideWithValue(on);
 
+const _configOff = AppConfig(
+  minimum: '0.0.0',
+  latest: '0.0.0',
+  paywallEnabled: false,
+);
+
 BuddyStatus _status({int streak = 3, int? goal = 14, String name = 'Bruno'}) =>
     buddyStatus(name: name, goal: goal, streak: streak, todayCounted: true);
 
@@ -72,6 +80,7 @@ void main() {
     FakeViewPadding padding = FakeViewPadding.zero,
     bool paywall = false,
     bool sdk = true,
+    bool? preview,
     List<Override> extra = const [],
   }) async {
     final gateway = FakePurchasesGateway(available: sdk);
@@ -91,7 +100,15 @@ void main() {
         currentUserIdProvider.overrideWithValue('u1'),
         currentVersionProvider.overrideWith((_) async => '1.2.3'),
         shareServiceProvider.overrideWithValue(shareService),
-        _switch(paywall),
+        // [preview] set: the real switch (global off) with that preview.
+        if (preview == null)
+          _switch(paywall)
+        else ...[
+          appConfigProvider.overrideWith((_) async => _configOff),
+          profileProviderSeededWith(
+            testUserProfile(userId: 'u1', paywallPreview: preview),
+          ),
+        ],
         purchasesGatewayProvider.overrideWithValue(gateway),
         ...extra,
       ],
@@ -233,6 +250,20 @@ void main() {
       expect(find.byKey(MeScreen.plusKey), findsNothing);
     });
 
+    testWidgets('switch and preview off: no row', (tester) async {
+      await pump(tester, preview: false, extra: [_plus(PlusStatus.none)]);
+      expect(find.byKey(MeScreen.plusKey), findsNothing);
+    });
+
+    testWidgets('switch off, preview on: the row opens the paywall', (
+      tester,
+    ) async {
+      await pump(tester, preview: true, extra: [_plus(PlusStatus.none)]);
+      expect(rowText('Belly Buddy Plus'), findsOneWidget);
+      await tapRow(tester, MeScreen.plusKey);
+      expect(find.text('page:${RoutePaths.plus}'), findsOneWidget);
+    });
+
     testWidgets('no SDK key in this build: no row (nothing can be bought)', (
       tester,
     ) async {
@@ -275,7 +306,7 @@ void main() {
           ),
         ],
       );
-      expect(rowText('Gratis-Test endet am 10.12.'), findsOneWidget);
+      expect(rowText('Gratis-Zeitraum endet am 10.12.'), findsOneWidget);
     });
 
     testWidgets('lapsed', (tester) async {
@@ -358,7 +389,7 @@ void main() {
         UncontrolledProviderScope(container: c, child: germanRouterApp(r)),
       );
       await tester.pumpAndSettle();
-      expect(rowText('Gratis-Test endet am 10.12.'), findsOneWidget);
+      expect(rowText('Gratis-Zeitraum endet am 10.12.'), findsOneWidget);
 
       final bStatus = gateway.holdNextStatus();
       user.set(c, 'b');
@@ -368,7 +399,7 @@ void main() {
       expect(find.byKey(MeScreen.plusKey), findsOneWidget);
       for (final t in [
         'Alle Funktionen freischalten',
-        'Gratis-Test endet am 10.12.',
+        'Gratis-Zeitraum endet am 10.12.',
       ]) {
         expect(rowText(t), findsNothing);
       }
@@ -391,7 +422,7 @@ void main() {
 
       expect(find.text('Mit Berater:in teilen'), findsOneWidget);
       expect(
-        find.text('Tagebuch für Diätolog:in oder Ärzt:in freigeben'),
+        find.text('Tagebuch freigeben, z. B. für Diätolog:in oder Ärzt:in'),
         findsOneWidget,
       );
       expect(find.byIcon(Icons.person_add_alt_1_outlined), findsOneWidget);
@@ -630,7 +661,7 @@ void main() {
 
     expect(buddy.names, ['Pepe']);
     expect(
-      find.text('Umbenennen hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Umbenennen hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
     expect(find.text('Bruno'), findsOneWidget);
@@ -658,7 +689,7 @@ void main() {
     expect(buddy.names, [hearts]);
     expect(find.text(BuddyNameRules.tooManySymbols), findsOneWidget);
     expect(
-      find.text('Umbenennen hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Umbenennen hat nicht geklappt. Versuch es bitte nochmal.'),
       findsNothing,
     );
     expect(find.text('Bruno'), findsOneWidget);
@@ -683,7 +714,7 @@ void main() {
 
     expect(find.text(BuddyNameRules.tooManySymbols), findsNothing);
     expect(
-      find.text('Umbenennen hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Umbenennen hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
   });
@@ -913,7 +944,10 @@ void main() {
 
       await tapRow(tester, MeScreen.inviteKey);
 
-      expect(find.text('Das Teilen hat nicht geklappt.'), findsOneWidget);
+      expect(
+        find.text('Teilen hat nicht geklappt. Versuch es bitte nochmal.'),
+        findsOneWidget,
+      );
       await tapRow(tester, MeScreen.feedbackKey);
       expect(find.text('page:${RoutePaths.feedback}'), findsOneWidget);
     });

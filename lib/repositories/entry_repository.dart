@@ -33,7 +33,12 @@ class EntryRepository {
   Future<LatestEntries> fetchLatestBefore({
     required String userId,
     required DateTime before,
-  }) => _queryService.fetchLatestBefore(userId: userId, before: before);
+    bool withToilet = false,
+  }) => _queryService.fetchLatestBefore(
+    userId: userId,
+    before: before,
+    withToilet: withToilet,
+  );
 
   /// Local calendar days (date-only) with at least one entry since [since]
   /// (and, with [until], before [until]).

@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import '../config/constants.dart';
+
 /// Returns the start of the given day (midnight).
 DateTime startOfDay(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
 
@@ -192,3 +194,21 @@ String formatRecentDayTime(DateTime at, DateTime now) {
       : DateFormat('d. MMM', 'de_DE').format(at);
   return '$day, ${formatTime(at)}';
 }
+
+/// Said when an entry's time is later than now.
+const futureTimeMessage =
+    'Diese Uhrzeit liegt in der Zukunft. Wähl bitte eine Zeit bis jetzt.';
+
+/// [futureTimeMessage] when [trackedAt] is more than
+/// [AppConstants.futureEntryTolerance] after [now] (both wall-clock values),
+/// else null.
+String? futureTimeError(DateTime trackedAt, DateTime now) =>
+    trackedAt.isAfter(now.add(AppConstants.futureEntryTolerance))
+    ? futureTimeMessage
+    : null;
+
+/// [picked] unless it is later than [now]: then [now] to the minute (a
+/// picker stops at now).
+DateTime clampToNow(DateTime picked, DateTime now) => picked.isAfter(now)
+    ? DateTime(now.year, now.month, now.day, now.hour, now.minute)
+    : picked;

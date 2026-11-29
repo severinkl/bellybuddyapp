@@ -15,13 +15,14 @@ class TestCopy {
   /// „Verträglichkeits-Test: Zwiebel".
   static String title(TestSubject s) => 'Verträglichkeits-Test: ${s.name}';
 
-  /// A group reads as its foods: „lässt du Lebensmittel mit Fruktanen
-  /// weg, danach isst du sie …".
+  /// An ingredient names itself both times („isst du Zwiebel 3 Tage …"); a
+  /// group reads as its foods: „lässt du Lebensmittel mit Fruktanen weg,
+  /// danach isst du sie …".
   static String introBody(TestSubject s, int leaveOut, int reintro) {
     final how = _isGroup(s)
         ? '$leaveOut Tage lässt du Lebensmittel mit ${_mit(s)} weg, danach '
               'isst du sie $reintro Tage'
-        : '$leaveOut Tage lässt du ${s.name} weg, danach isst du es '
+        : '$leaveOut Tage lässt du ${s.name} weg, danach isst du ${s.name} '
               '$reintro Tage';
     return 'So geht\'s: $how wieder ganz normal. Trag jeden Abend dein '
         'Bauchgefühl ein – dann vergleiche ich die beiden Phasen.';

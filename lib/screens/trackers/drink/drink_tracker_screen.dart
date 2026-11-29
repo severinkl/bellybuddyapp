@@ -7,8 +7,10 @@ import '../../../providers/drink_tracker_provider.dart';
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../utils/drink_helpers.dart';
+import '../../../utils/error_copy.dart';
 import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_button.dart';
+import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
 import 'widgets/drink_size_selector.dart';
@@ -24,6 +26,8 @@ class DrinkTrackerScreen extends ConsumerStatefulWidget {
 
   static const trackerKey = Key('drink_tracker_screen');
   static const saveKey = Key('drink_save');
+  static const loadErrorKey = Key('drink_load_error');
+  static const loadRetryKey = Key('drink_load_retry');
 
   @override
   ConsumerState<DrinkTrackerScreen> createState() => _DrinkTrackerScreenState();
@@ -36,6 +40,9 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
   /// autofocused search among it).
   bool _ready = false;
 
+  /// The time the screen started with; another one is a change to lose.
+  DateTime? _startedAt;
+
   @override
   void initState() {
     super.initState();
@@ -45,7 +52,10 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       notifier.reset(trackedAt: widget.initialTrackedAt);
-      setState(() => _ready = true);
+      setState(() {
+        _ready = true;
+        _startedAt = ref.read(drinkTrackerProvider).trackedAt;
+      });
       notifier.loadDrinks();
       notifier.loadDayTotal();
     });
@@ -54,85 +64,105 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
   @override
   Widget build(BuildContext context) {
     // Only what this build shows: typing elsewhere does not rebuild it.
-    final (:drink, :amount, :hasLast, :isLoading, :isSaving, :showSuccess) = ref
-        .watch(
-          drinkTrackerProvider.select(
-            (s) => (
-              drink: s.selectedDrink,
-              amount: s.selectedAmount,
-              hasLast: s.lastDrink != null,
-              isLoading: s.isLoading,
-              isSaving: s.isSaving,
-              showSuccess: s.showSuccess,
-            ),
-          ),
-        );
+    final (
+      :drink,
+      :amount,
+      :hasLast,
+      :isLoading,
+      :loadFailed,
+      :isSaving,
+      :showSuccess,
+      :trackedAt,
+    ) = ref.watch(
+      drinkTrackerProvider.select(
+        (s) => (
+          drink: s.selectedDrink,
+          amount: s.selectedAmount,
+          hasLast: s.lastDrink != null,
+          isLoading: s.isLoading,
+          loadFailed: s.loadFailed,
+          isSaving: s.isSaving,
+          showSuccess: s.showSuccess,
+          trackedAt: s.trackedAt,
+        ),
+      ),
+    );
     final notifier = ref.read(drinkTrackerProvider.notifier);
     final moment = logMoment;
 
-    return TrackerScreenScaffold(
-      trackerKey: DrinkTrackerScreen.trackerKey,
-      title: 'Was hast du getrunken?',
-      showSuccess: showSuccess,
-      successMessage: 'Getränk gespeichert!',
-      successIllustration: moment == null
-          ? null
-          : LogSuccessHero(moment: moment),
-      // Closes with true: the opener knows a drink was saved (the meal
-      // success screen then closes as well).
-      onSuccessDismissed: () => context.canPop()
-          ? context.pop(true)
-          : context.go(RoutePaths.dashboard),
-      body: !_ready || isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppTheme.primary),
-            )
-          : Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: AppConstants.paddingLg,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const DrinkTodayCard(),
-                        AppConstants.gap12,
-                        if (hasLast && drink == null) ...[
-                          LastDrinkRow(onSave: () => _log(notifier.saveLast)),
+    // A drink or amount chosen, or another time, is something to lose (a
+    // saved one is not).
+    return DiscardGuard(
+      dirty:
+          _ready &&
+          !showSuccess &&
+          (drink != null || amount != null || trackedAt != _startedAt),
+      child: TrackerScreenScaffold(
+        trackerKey: DrinkTrackerScreen.trackerKey,
+        title: 'Was hast du getrunken?',
+        showSuccess: showSuccess,
+        successMessage: 'Getränk gespeichert!',
+        successIllustration: moment == null
+            ? null
+            : LogSuccessHero(moment: moment),
+        // Closes with true: the opener knows a drink was saved (the meal
+        // success screen then closes as well).
+        onSuccessDismissed: () => context.canPop()
+            ? context.pop(true)
+            : context.go(RoutePaths.dashboard),
+        body: !_ready || isLoading
+            ? const Center(
+                child: CircularProgressIndicator(color: AppTheme.primary),
+              )
+            : loadFailed
+            ? _LoadError(onRetry: notifier.retryLoad)
+            : Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: AppConstants.paddingLg,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const DrinkTodayCard(),
                           AppConstants.gap12,
+                          if (hasLast && drink == null) ...[
+                            LastDrinkRow(onSave: () => _log(notifier.saveLast)),
+                            AppConstants.gap12,
+                          ],
+                          const QuickDrinkGrid(),
+                          AppConstants.gap12,
+                          const DrinkSizeSelector(),
+                          AppConstants.gap12,
+                          const DrinkTimeLine(),
                         ],
-                        const QuickDrinkGrid(),
-                        AppConstants.gap12,
-                        const DrinkSizeSelector(),
-                        AppConstants.gap12,
-                        const DrinkTimeLine(),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                // Fixed bottom save button while a drink is chosen, set apart
-                // from the content scrolling above it (also with the
-                // keyboard open). selectedAmount is set only for a valid
-                // amount (1 to 3000 ml).
-                if (drink != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppConstants.spacingLg,
-                      AppConstants.spacingMd,
-                      AppConstants.spacingLg,
-                      AppConstants.spacingLg,
+                  // Fixed bottom save button while a drink is chosen, set apart
+                  // from the content scrolling above it (also with the
+                  // keyboard open). selectedAmount is set only for a valid
+                  // amount (1 to 3000 ml).
+                  if (drink != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppConstants.spacingLg,
+                        AppConstants.spacingMd,
+                        AppConstants.spacingLg,
+                        AppConstants.spacingLg,
+                      ),
+                      child: BbButton(
+                        tapKey: DrinkTrackerScreen.saveKey,
+                        label: DrinkHelpers.saveLabel(drink, amount),
+                        isLoading: isSaving,
+                        onPressed: amount == null
+                            ? null
+                            : () => _log(notifier.save),
+                      ),
                     ),
-                    child: BbButton(
-                      tapKey: DrinkTrackerScreen.saveKey,
-                      label: DrinkHelpers.saveLabel(drink, amount),
-                      isLoading: isSaving,
-                      onPressed: amount == null
-                          ? null
-                          : () => _log(notifier.save),
-                    ),
-                  ),
-              ],
-            ),
+                ],
+              ),
+      ),
     );
   }
 
@@ -145,5 +175,42 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
     // A save is a no-op without a drink and amount; only a stored entry
     // (shown as success) is a log the Buddy reacts to.
     stored: () => ref.read(drinkTrackerProvider).showSuccess,
+    onRetry: () => _log(save),
   );
+}
+
+/// Shown when the drinks could not be loaded.
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      key: DrinkTrackerScreen.loadErrorKey,
+      child: Padding(
+        padding: AppConstants.paddingLg,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              ErrorCopy.loadFailed('Deine Getränke', plural: true),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: AppTheme.fontSizeBody,
+                color: AppTheme.mutedForeground,
+              ),
+            ),
+            AppConstants.gap8,
+            TextButton(
+              key: DrinkTrackerScreen.loadRetryKey,
+              onPressed: onRetry,
+              child: const Text(ErrorCopy.retry),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

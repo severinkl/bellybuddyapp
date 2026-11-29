@@ -4,6 +4,7 @@ import '../../models/insight_progress.dart';
 import '../../models/insight_rules.dart';
 import '../../models/insights.dart';
 import '../../utils/date_format_utils.dart';
+import '../../utils/error_copy.dart';
 import '../../utils/german_list.dart';
 
 /// A part of a line of copy and whether it is set strong.
@@ -150,8 +151,8 @@ class InsightCopy {
   /// Its app bar.
   static const patternsTitle = 'Muster';
 
-  static const loadError = 'Muster konnten nicht geladen werden.';
-  static const retry = 'Nochmal versuchen';
+  static final loadError = ErrorCopy.loadFailed('Muster', plural: true);
+  static const retry = ErrorCopy.retry;
 
   // The Muster page, while locked.
 
@@ -176,6 +177,21 @@ class InsightCopy {
   static const previewSemantics = 'Vorschau mit Beispielwerten';
 
   // The Muster page, once unlocked.
+
+  /// On top while the patterns stay unlocked under the rule again
+  /// ([Insights.thin]), with the window's [activeDays].
+  static String thinBanner(int activeDays) =>
+      'Deine Muster stützen sich gerade auf wenige Einträge: $activeDays Tage '
+      'mit Einträgen in den letzten ${InsightRules.windowDays} Tagen. Je mehr '
+      'du einträgst, desto genauer werden sie.';
+
+  /// Below [thinBanner] when the last entry is more than
+  /// [lastEntryAgoAfterDays] days ago.
+  static String lastEntryAgo(int days) =>
+      'Dein letzter Eintrag ist $days Tage her.';
+
+  /// [lastEntryAgo] shows only after more days than this.
+  static const lastEntryAgoAfterDays = 7;
 
   /// The calendar's header: „Letzte 30 Tage · 21 Tage mit Bauchgefühl".
   static String calendarHeader(int gutFeelingDays) {
@@ -228,7 +244,7 @@ class InsightCopy {
       'Noch zu wenige ${hard ? 'schwere' : 'gute'} Tage';
 
   /// The badge of a „Fällt mir auf" item seen on only 2 hard days.
-  static const uncertain = 'noch unsicher';
+  static const uncertain = 'erst 2-mal dabei';
 
   /// The Muster page's footer, locked or not.
   static const footer =

@@ -60,7 +60,7 @@ void main() {
       ),
     );
     expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
-    expect(find.textContaining('Honig — für dich kritisch'), findsOneWidget);
+    expect(find.textContaining('Honig — meidest du'), findsOneWidget);
     expect(find.text('wegen Fruktose'), findsOneWidget);
   });
 
@@ -108,7 +108,7 @@ void main() {
     );
     expect(
       tester.getTopLeft(find.text('Reis')).dx,
-      tester.getTopLeft(find.text('Quark — für dich kritisch')).dx,
+      tester.getTopLeft(find.text('Quark — meidest du')).dx,
     );
   });
 
@@ -216,7 +216,7 @@ void main() {
           because: ['Fruktose', 'Laktose'],
         ),
       ),
-      '2 EL Honig, für dich kritisch, wegen Fruktose und Laktose',
+      '2 EL Honig, meidest du, wegen Fruktose und Laktose',
     );
     expect(
       await label(

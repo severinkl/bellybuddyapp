@@ -141,7 +141,7 @@ class _DietitianTipsSectionState extends ConsumerState<DietitianTipsSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DiscoverSection(
-          title: 'Von deiner Berater:in',
+          title: 'Tipps von deiner Berater:in',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

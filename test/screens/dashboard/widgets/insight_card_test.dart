@@ -202,6 +202,29 @@ void main() {
       expect(_card, findsNothing);
     });
 
+    testWidgets('ever unlocked, under the rule again: no journey card, the '
+        'unlocked card', (tester) async {
+      const progress = InsightProgress(activeDays: 2, gutFeelingEntries: 1);
+      final insights = Insights(
+        progress: progress,
+        calendar: const [],
+        goodDays: const DayColumn(days: 0),
+        hardDays: const DayColumn(days: 0),
+        noticed: const [],
+        pick: const NothingYetPick(),
+        journey: [
+          JourneyDay(DateTime(2026, 11, 17), gutFeeling: true),
+          JourneyDay(DateTime(2026, 11, 18), gutFeeling: false),
+        ],
+        everUnlocked: true,
+      );
+      await _pump(tester, AsyncData(insights), journey: true);
+
+      expect(find.byType(JourneyDots), findsNothing);
+      expect(find.byType(InsightProgressRow), findsNothing);
+      expect(_card, findsOneWidget);
+    });
+
     testWidgets('unlocked ignores the journey', (tester) async {
       await _pump(tester, _noticed(), journey: true);
 

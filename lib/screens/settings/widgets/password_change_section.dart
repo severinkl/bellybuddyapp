@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthApiException;
+import '../../../utils/error_copy.dart';
 import '../../../config/app_theme.dart';
 import '../../../providers/auth_provider.dart';
 
@@ -73,7 +74,8 @@ class _PasswordChangeSectionState extends ConsumerState<PasswordChangeSection> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Aktuelles Passwort ist falsch oder ein Fehler ist aufgetreten.',
+              'Das aktuelle Passwort ist falsch oder das Ändern hat nicht '
+              'geklappt. Versuch es bitte nochmal.',
             ),
           ),
         );
@@ -106,9 +108,9 @@ class _PasswordChangeSectionState extends ConsumerState<PasswordChangeSection> {
 
   String _mapForgotPasswordError(Object e) {
     if (e is AuthApiException && e.code == 'over_email_send_rate_limit') {
-      return 'Zu viele Anfragen. Bitte warte einen Moment und versuche es erneut.';
+      return ErrorCopy.busy;
     }
-    return 'Fehler beim Senden des Links.';
+    return ErrorCopy.actionFailed('Senden');
   }
 
   @override

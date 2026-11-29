@@ -6,9 +6,10 @@ import '../models/dietitian_card.dart';
 import '../providers/core_providers.dart';
 import '../utils/function_exception_utils.dart';
 import '../utils/logger.dart';
+import '../utils/error_copy.dart';
 
 /// What a share screen says when a call fails without core's own text.
-const shareFailedLine = 'Das hat nicht geklappt. Versuch es später nochmal.';
+const shareFailedLine = ErrorCopy.generic;
 
 /// A failed share call. [status] is the HTTP status of an error answer
 /// (null: no answer or unreadable); [message] is core's German text for it,

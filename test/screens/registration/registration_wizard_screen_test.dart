@@ -7,10 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/src/internals.dart' show Override;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:belly_buddy/config/buddy_reactions.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/config/symptom_options.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
+import 'package:belly_buddy/models/user_profile.dart';
+import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/buddy/buddy_onboarding_screen.dart';
 import 'package:belly_buddy/screens/health_consent/widgets/health_consent_content.dart';
@@ -28,6 +31,7 @@ import 'package:belly_buddy/widgets/common/bb_password_field.dart';
 import 'package:belly_buddy/widgets/common/bb_scroll_picker.dart';
 import 'package:belly_buddy/widgets/common/bb_social_button.dart';
 import 'package:belly_buddy/widgets/common/mascot_image.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
@@ -196,10 +200,11 @@ Future<_RoutedWizard> _pumpRoutedWizard(
   WidgetTester tester, {
   FakeAuthRepository? authRepo,
   FakeBuddyRepository? buddyRepo,
+  FakeProfileRepository? profileRepo,
 }) async {
   _tallView(tester);
   final buddies = buddyRepo ?? FakeBuddyRepository();
-  final profiles = FakeProfileRepository();
+  final profiles = profileRepo ?? FakeProfileRepository();
   final container = ProviderContainer.test(
     overrides: [
       authRepositoryProvider.overrideWithValue(
@@ -253,6 +258,88 @@ Future<void> _signUpWithEmail(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(AuthStep.submitButtonKey));
   await tester.pumpAndSettle();
+}
+
+/// A profile repository whose [createProfile] (the registration's upsert)
+/// waits for [release].
+class _SlowUpsertProfileRepository extends FakeProfileRepository {
+  final _gate = Completer<void>();
+
+  void release() => _gate.complete();
+
+  @override
+  Future<void> createProfile(String userId, UserProfile profile) async {
+    await _gate.future;
+    return super.createProfile(userId, profile);
+  }
+}
+
+/// A profile repository whose first [createProfile] (the registration's
+/// upsert) fails.
+class _FailOnceUpsertProfileRepository extends FakeProfileRepository {
+  int createCount = 0;
+
+  @override
+  Future<void> createProfile(String userId, UserProfile profile) async {
+    createCount++;
+    if (createCount == 1) throw Exception('upsert failed');
+    return super.createProfile(userId, profile);
+  }
+}
+
+/// The app's own router and gates over [profiles] and [buddies], signed in
+/// through [auth].
+Future<ProviderContainer> _pumpApp(
+  WidgetTester tester, {
+  required FakeAuthRepository auth,
+  required FakeProfileRepository profiles,
+  required FakeBuddyRepository buddies,
+}) async {
+  _tallView(tester);
+  reduceMotion(tester);
+  final container = ProviderContainer.test(
+    overrides: baseOverrides(auth: auth, profiles: profiles, buddies: buddies),
+  );
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: const AppTestHost(followAuth: true),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
+
+Uri _appLocation(ProviderContainer container) =>
+    container.read(routerProvider).routerDelegate.currentConfiguration.uri;
+
+/// From the resumed wizard's name step through its last profile step,
+/// ticking the consent on the way when [consent] is asked; ends by tapping
+/// the last step's button.
+Future<void> _walkResumed(WidgetTester tester, {required bool consent}) async {
+  await confirmRegistrationBuddyName(tester);
+  if (consent) await acceptRegistrationHealthConsent(tester);
+  expect(find.byKey(HealthConsentStep.titleKey), findsNothing);
+  final picks = <Key, Key>{
+    GenderStep.genderTitleKey: GenderStep.genderMaennlichKey,
+    DietStep.dietTitleKey: DietStep.dietAllesKey,
+  };
+  for (final title in [
+    BirthYearStep.birthYearTitleKey,
+    GenderStep.genderTitleKey,
+    HeightWeightStep.heightWeightTitleKey,
+    DietStep.dietTitleKey,
+    SymptomsStep.symptomsTitleKey,
+    IntolerancesStep.intolerancesTitleKey,
+  ]) {
+    expect(find.byKey(title), findsOneWidget);
+    final pick = picks[title];
+    if (pick != null) {
+      await tester.tap(find.byKey(pick));
+      await tester.pumpAndSettle();
+    }
+    await _tapNext(tester);
+  }
 }
 
 void main() {
@@ -1190,6 +1277,35 @@ void main() {
       expect(stored.privacyPolicyVersion, AppConstants.privacyPolicyVersion);
     });
 
+    testWidgets('a failed save after the e-mail sign-up: the retry only '
+        'saves, it does not sign up again', (tester) async {
+      final auth = FakeAuthRepository(
+        signedIn: false,
+        signInEmail: 'new@example.com',
+      );
+      final profiles = _FailOnceUpsertProfileRepository();
+      final app = await _pumpRoutedWizard(
+        tester,
+        authRepo: auth,
+        profileRepo: profiles,
+      );
+
+      await advanceToAuthStep(tester);
+      await _signUpWithEmail(tester);
+
+      expect(app.path, RoutePaths.registration);
+      expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
+      expect(auth.signUpCount, 1);
+
+      await tester.tap(find.byKey(AuthStep.submitButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(auth.signUpCount, 1);
+      expect(profiles.createCount, 2);
+      expect(app.path, RoutePaths.buddyOnboarding);
+      expect(profiles.storedProfile!.registeredAt, isNotNull);
+    });
+
     testWidgets('Google with a real email saves the default name', (
       tester,
     ) async {
@@ -1205,6 +1321,70 @@ void main() {
       expect(find.text('onboarding:afterRegistration'), findsOneWidget);
       expect(app.buddyName, 'Buddy');
       expect(app.profileRepo.lastWrittenEmail, 'new@example.com');
+    });
+
+    testWidgets('a failed save after the Google sign-in: the retry only '
+        'saves, it does not sign in again', (tester) async {
+      final auth = FakeAuthRepository(
+        signedIn: false,
+        signInEmail: 'new@example.com',
+      );
+      final profiles = _FailOnceUpsertProfileRepository();
+      final app = await _pumpRoutedWizard(
+        tester,
+        authRepo: auth,
+        profileRepo: profiles,
+      );
+
+      await advanceToAuthStep(tester);
+      final google = find.widgetWithText(
+        BbSocialButton,
+        'Mit Google fortfahren',
+      );
+      await tester.tap(google);
+      await tester.pumpAndSettle();
+
+      expect(app.path, RoutePaths.registration);
+      expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
+      expect(auth.oauthSignInCount, 1);
+
+      await tester.tap(google);
+      await tester.pumpAndSettle();
+
+      expect(auth.oauthSignInCount, 1);
+      expect(profiles.createCount, 2);
+      expect(app.path, RoutePaths.buddyOnboarding);
+      expect(profiles.storedProfile!.registeredAt, isNotNull);
+    });
+
+    testWidgets('Google into an account that finished the registration: '
+        'nothing is saved over it, it goes on as a sign-in', (tester) async {
+      final registered = UserProfile(
+        userId: testUserId,
+        birthYear: 1980,
+        registeredAt: DateTime.utc(2026, 10, 1),
+      );
+      final profiles = _FailOnceUpsertProfileRepository()
+        ..seedProfile(registered);
+      final buddies = FakeBuddyRepository();
+      final app = await _pumpRoutedWizard(
+        tester,
+        profileRepo: profiles,
+        buddyRepo: buddies,
+      );
+
+      await tester.enterText(find.byKey(BuddyNameStep.fieldKey), 'Bauchi');
+      await tester.pump();
+      await advanceToAuthStep(tester);
+      await tester.tap(
+        find.widgetWithText(BbSocialButton, 'Mit Google fortfahren'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(app.path, RoutePaths.dashboard);
+      expect(profiles.createCount, 0);
+      expect(profiles.storedProfile, registered);
+      expect(buddies.saveCount, 0);
     });
 
     testWidgets('email capture skip saves the name, then opens the Buddy '
@@ -1393,6 +1573,148 @@ void main() {
       expect(app.path, RoutePaths.buddyOnboarding);
       expect(find.text('onboarding:afterRegistration'), findsOneWidget);
       expect(app.profileRepo.storedProfile, isNotNull);
+    });
+  });
+
+  group('Resumed wizard and races', () {
+    testWidgets('buddy name is saved after a slow upsert', (tester) async {
+      final profiles = _SlowUpsertProfileRepository();
+      final buddies = FakeBuddyRepository();
+      final auth =
+          FakeAuthRepository(signedIn: false, signInEmail: 'new@example.com')
+            ..onSignedIn = ((_) => profiles.simulateTriggerRow())
+            ..signUpDelay = const Duration(milliseconds: 50);
+      final container = await _pumpApp(
+        tester,
+        auth: auth,
+        profiles: profiles,
+        buddies: buddies,
+      );
+      container.read(routerProvider).go(RoutePaths.registration);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(BuddyNameStep.fieldKey), 'Bauchi');
+      await tester.pump();
+      await advanceToAuthStep(tester);
+      await tester.enterText(
+        find.byKey(AuthStep.emailFieldKey),
+        'new@example.com',
+      );
+      await tester.enterText(
+        find.byKey(BbPasswordField.passwordFieldKey),
+        'TestPassword123',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(AuthStep.submitButtonKey));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      // The upsert hangs; the wizard stays and nothing is named yet.
+      expect(_appLocation(container).path, RoutePaths.registration);
+      expect(buddies.store[testUserId]?.name, isNull);
+
+      profiles.release();
+      await tester.pumpAndSettle();
+
+      expect(_appLocation(container).path, RoutePaths.buddyOnboarding);
+      expect(buddies.store[testUserId]?.name, 'Bauchi');
+      expect(profiles.storedProfile!.registeredAt, isNotNull);
+    });
+
+    testWidgets('resume hides auth and consent steps', (tester) async {
+      // Signed in with a current consent, never finished the wizard.
+      final profiles = FakeProfileRepository()
+        ..seedProfile(
+          UserProfile(
+            userId: testUserId,
+            healthConsentAt: testHealthConsentAt,
+            privacyPolicyVersion: AppConstants.privacyPolicyVersion,
+          ),
+        );
+      final buddies = FakeBuddyRepository();
+      final container = await _pumpApp(
+        tester,
+        auth: FakeAuthRepository(signInEmail: 'old@example.com'),
+        profiles: profiles,
+        buddies: buddies,
+      );
+      expect(_appLocation(container).toString(), '/registration?resume=1');
+      expect(registrationNextEnabled(tester), isTrue);
+
+      await tester.enterText(find.byKey(BuddyNameStep.fieldKey), 'Bauchi');
+      await tester.pump();
+      await _walkResumed(tester, consent: false);
+
+      expect(find.byType(AuthStep), findsNothing);
+      expect(find.byType(EmailCaptureStep), findsNothing);
+      expect(_appLocation(container).path, RoutePaths.buddyOnboarding);
+      final stored = profiles.storedProfile!;
+      expect(stored.registeredAt, isNotNull);
+      expect(stored.gender, isNotNull);
+      expect(stored.email, 'old@example.com');
+      expect(stored.healthConsentAt, testHealthConsentAt);
+      expect(stored.privacyPolicyVersion, AppConstants.privacyPolicyVersion);
+      expect(buddies.store[testUserId]?.name, 'Bauchi');
+    });
+
+    testWidgets('resume without a current consent asks for it in the wizard', (
+      tester,
+    ) async {
+      final profiles = FakeProfileRepository()..simulateTriggerRow();
+      final container = await _pumpApp(
+        tester,
+        auth: FakeAuthRepository(signInEmail: 'old@example.com'),
+        profiles: profiles,
+        buddies: FakeBuddyRepository(),
+      );
+      expect(_appLocation(container).toString(), '/registration?resume=1');
+
+      await _walkResumed(tester, consent: true);
+
+      expect(find.byType(AuthStep), findsNothing);
+      expect(_appLocation(container).path, RoutePaths.buddyOnboarding);
+      final stored = profiles.storedProfile!;
+      expect(stored.registeredAt, isNotNull);
+      expect(stored.healthConsentAt, isNotNull);
+      expect(stored.privacyPolicyVersion, AppConstants.privacyPolicyVersion);
+    });
+
+    testWidgets('the resumed wizard\'s first step signs out instead of '
+        'going to the sign-in', (tester) async {
+      // Signing out clears the shared-link secrets stored there.
+      SharedPreferences.setMockInitialValues({});
+      final auth = FakeAuthRepository();
+      final container = await _pumpApp(
+        tester,
+        auth: auth,
+        profiles: FakeProfileRepository()..simulateTriggerRow(),
+        buddies: FakeBuddyRepository(),
+      );
+      expect(find.text('Zur Anmeldung'), findsNothing);
+
+      await tester.tap(find.text('Abmelden'));
+      await tester.pumpAndSettle();
+
+      expect(auth.signedIn, isFalse);
+      expect(_appLocation(container).path, RoutePaths.auth);
+    });
+
+    testWidgets('resume with an Apple relay address stores no e-mail', (
+      tester,
+    ) async {
+      final profiles = FakeProfileRepository()..simulateTriggerRow();
+      await _pumpApp(
+        tester,
+        auth: FakeAuthRepository(signInEmail: 'abc@privaterelay.appleid.com'),
+        profiles: profiles,
+        buddies: FakeBuddyRepository(),
+      );
+
+      await _walkResumed(tester, consent: true);
+
+      expect(find.byType(EmailCaptureStep), findsNothing);
+      expect(profiles.storedProfile!.registeredAt, isNotNull);
+      expect(profiles.storedProfile!.email, isNull);
     });
   });
 

@@ -286,4 +286,22 @@ void main() {
     expect(InsightCopy.goodDaysTitle, 'Deine guten Tage');
     expect(InsightCopy.patternsLink, 'Muster ›');
   });
+
+  group('thin Muster (stay unlocked)', () {
+    test('thinBanner, with the 30-day active days', () {
+      expect(
+        InsightCopy.thinBanner(3),
+        'Deine Muster stützen sich gerade auf wenige Einträge: 3 Tage mit '
+        'Einträgen in den letzten 30 Tagen. Je mehr du einträgst, desto '
+        'genauer werden sie.',
+      );
+    });
+
+    test('lastEntryAgo', () {
+      expect(
+        InsightCopy.lastEntryAgo(12),
+        'Dein letzter Eintrag ist 12 Tage her.',
+      );
+    });
+  });
 }

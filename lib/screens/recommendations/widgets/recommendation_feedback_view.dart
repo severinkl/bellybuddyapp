@@ -6,6 +6,7 @@ import '../../../models/recommendation.dart';
 import '../../../providers/recommendation_provider.dart';
 import '../../../widgets/common/tap_target.dart';
 import 'recommendation_dislike_sheet.dart';
+import '../../../utils/error_copy.dart';
 
 /// Feedback row shown at the bottom of a single recommendation page. Two
 /// segmented pills ("Hilfreich" / "Nicht hilfreich"); tapping the latter
@@ -59,7 +60,7 @@ class RecommendationFeedbackView extends ConsumerWidget {
   void _showSaveError(BuildContext context) {
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     messenger.showSnackBar(
-      const SnackBar(content: Text('Konnte nicht gespeichert werden.')),
+      SnackBar(content: Text(ErrorCopy.actionFailed('Speichern'))),
     );
   }
 
