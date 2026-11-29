@@ -276,6 +276,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         customAmount: '',
         suggestions: [],
         isSearchOpen: false,
+        notes: null,
       );
       return Future.value();
     }
@@ -341,6 +342,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       selectedDrink: null,
       selectedAmount: null,
       customAmount: '',
+      notes: null,
     );
   }
 

@@ -1162,6 +1162,54 @@ void main() {
       expect(diary.single.id, 't1');
     });
 
+    test('an edit offline that clears the note shows cleared and sends '
+        'the clearing', () async {
+      final day = DateTime(2026, 3, 25);
+      final meal = testMealEntry(
+        id: 'm1',
+        trackedAt: DateTime(2026, 3, 25, 12),
+        notes: 'im Restaurant',
+      );
+      final toilet = testToiletEntry(
+        id: 't1',
+        trackedAt: DateTime(2026, 3, 25, 8),
+        notes: 'Stress',
+      );
+      final c = offlineContainer({
+        day: testEntryQueryResult(
+          meals: [meal],
+          toiletEntries: [toilet],
+          gutFeelings: [],
+          drinks: [],
+        ),
+      });
+      final notifier = c.read(entriesProvider.notifier);
+      await notifier.loadEntries(day);
+
+      expect(
+        await notifier.updateMeal(meal.copyWith(notes: null)),
+        WriteResult.queued,
+      );
+      expect(
+        await notifier.updateToiletById(
+          't1',
+          stoolType: 3,
+          notes: null,
+          current: toilet,
+        ),
+        WriteResult.queued,
+      );
+
+      expect(c.read(entriesProvider).meals.single.notes, isNull);
+      expect(c.read(entriesProvider).toiletEntries.single.notes, isNull);
+      final items = await (await c.read(outboxProvider.future))!.items();
+      expect(items, hasLength(2));
+      for (final item in items) {
+        expect(item.row.containsKey('notes'), isTrue, reason: '${item.type}');
+        expect(item.row['notes'], isNull);
+      }
+    });
+
     test('a drink logged offline shows with its name', () async {
       final day = DateTime(2026, 3, 25);
       final c = offlineContainer({});

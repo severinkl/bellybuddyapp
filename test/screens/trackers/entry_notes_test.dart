@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
+import '../../helpers/layout_checks.dart';
 
 List<Override> _overrides(
   FakeEntryRepository entries, [
@@ -187,6 +188,45 @@ void main() {
 
       expect(find.byKey(NoteField.fieldKey), findsOneWidget);
       expect(find.text('im Restaurant'), findsOneWidget);
+    });
+
+    testWidgets('Klo: a five-line note on a small screen at 200 % text '
+        'overflows nothing and Speichern stays reachable', (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 568)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final container = ProviderContainer.test(
+        overrides: _overrides(FakeEntryRepository()),
+      );
+      final errors = await collectFlutterErrors(() async {
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: const ToiletTrackerScreen(),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 700));
+        await _writeNote(tester, 'a\nb\nc\nd\ne');
+        await tester.pumpAndSettle();
+      });
+      expect(errors, isEmpty);
+
+      final save = find.text('Speichern');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      final box = tester.getRect(save);
+      expect(box.bottom, lessThanOrEqualTo(568));
+      expect(box.top, greaterThanOrEqualTo(0));
     });
   });
 }

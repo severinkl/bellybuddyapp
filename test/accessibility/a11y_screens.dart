@@ -15,7 +15,9 @@ import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/drink_tracker_provider.dart';
 import 'package:belly_buddy/providers/meal_draft_provider.dart';
+import 'package:belly_buddy/widgets/common/note_field.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
 import 'package:belly_buddy/services/meals/recent_meals.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
@@ -76,6 +78,7 @@ class A11yScreen {
     this.seed = _noSeed,
     this.pending = const {},
     this.reducedMotion = false,
+    this.afterOpen,
   });
 
   /// German screen name, e.g. 'Tagebuch'.
@@ -98,6 +101,11 @@ class A11yScreen {
   /// Never use it to hide an animated state that fails a check: it only
   /// reads a resting look; a failing frame stays a recorded concern.
   final bool reducedMotion;
+
+  /// Runs once the screen is open, before the checks: puts it in a state
+  /// the checks should also see (a row opened, a drink chosen).
+  final Future<void> Function(WidgetTester tester, ProviderContainer container)?
+  afterOpen;
 }
 
 /// The app's clock in the harness: Friday, 27 Nov 2026, 12:40.
@@ -414,6 +422,26 @@ List<Override> _recentMeals() => [
   ),
 ];
 
+/// Opens the „Notiz (optional)" row and types a five-line note.
+Future<void> _openNote(WidgetTester tester, ProviderContainer _) async {
+  await tester.ensureVisible(find.text('Notiz (optional)'));
+  await tester.tap(find.text('Notiz (optional)'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(NoteField.fieldKey), 'a\nb\nc\nd\ne');
+}
+
+/// The drink tracker with a drink and its amount chosen, then the note.
+Future<void> _chooseDrinkAndNote(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  container.read(drinkTrackerProvider.notifier)
+    ..toggleDrink(testDrink())
+    ..selectAmount(250);
+  await tester.pumpAndSettle();
+  await _openNote(tester, container);
+}
+
 // -- The screens --------------------------------------------------------------
 
 /// Every [RoutePaths] route except loading (and the not-found page, which
@@ -478,12 +506,27 @@ const a11yScreens = <A11yScreen>[
     seed: _mealToEdit,
   ),
   A11yScreen('Klo', RoutePaths.toiletTracker),
+  A11yScreen(
+    'Klo (Notiz offen)',
+    RoutePaths.toiletTracker,
+    afterOpen: _openNote,
+  ),
   A11yScreen('Bauchgefühl', RoutePaths.gutFeelingTracker),
+  A11yScreen(
+    'Bauchgefühl (Notiz offen)',
+    RoutePaths.gutFeelingTracker,
+    afterOpen: _openNote,
+  ),
   A11yScreen('Getränk', RoutePaths.drinkTracker),
   A11yScreen(
     'Getränk (ohne Verlauf)',
     RoutePaths.drinkTracker,
     base: _drinkNoHistoryBase,
+  ),
+  A11yScreen(
+    'Getränk (Notiz offen)',
+    RoutePaths.drinkTracker,
+    afterOpen: _chooseDrinkAndNote,
   ),
 
   // Entdecken.
@@ -627,4 +670,9 @@ Future<void> pumpA11yScreen(
     Uri.parse(s.path),
     reason: '${s.name} opens on its own path',
   );
+  final afterOpen = s.afterOpen;
+  if (afterOpen != null) {
+    await afterOpen(tester, container);
+    await _settle(tester);
+  }
 }

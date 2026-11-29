@@ -25,6 +25,7 @@ import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/trackers/meal/meal_tracker_screen.dart';
+import 'package:belly_buddy/widgets/common/note_field.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -611,6 +612,38 @@ void main() {
         expect(find.text('home-sentinel'), findsOneWidget);
       },
     );
+
+    testWidgets('clearing the note of an edited meal saves none', (
+      tester,
+    ) async {
+      final fakeEntries = FakeEntryRepository();
+      await _pumpEditScreen(
+        tester,
+        mealId: 'meal-42',
+        overrides: [
+          entriesProviderSeededWith([
+            _seededMeal().copyWith(notes: 'im Restaurant'),
+          ]),
+          entryRepositoryProvider.overrideWithValue(fakeEntries),
+          ingredientRepositoryProvider.overrideWithValue(
+            FakeIngredientRepository(),
+          ),
+          mealMediaRepositoryProvider.overrideWithValue(
+            FakeMealMediaRepository(),
+          ),
+          currentUserIdProvider.overrideWithValue('user-1'),
+        ],
+      );
+      expect(find.text('im Restaurant'), findsOneWidget);
+
+      await tester.enterText(find.byKey(NoteField.fieldKey), '   ');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pumpAndSettle();
+
+      expect(fakeEntries.updatedMeals.single.notes, isNull);
+    });
 
     testWidgets(
       'save after an ingredient change persists the new list and pops',

@@ -201,6 +201,25 @@ void main() {
 
       expect(container.read(drinkTrackerProvider).selectedDrink, isNull);
     });
+
+    test('deselecting drops the note: it does not return with the next '
+        'drink', () {
+      final container = makeContainer();
+      final drink = testDrink();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      notifier
+        ..toggleDrink(drink)
+        ..setNotes('mit Zitrone')
+        ..toggleDrink(drink);
+      expect(container.read(drinkTrackerProvider).notes, isNull);
+
+      notifier
+        ..toggleDrink(drink)
+        ..setNotes('mit Zitrone')
+        ..clearSelection();
+      expect(container.read(drinkTrackerProvider).notes, isNull);
+    });
   });
 
   group('DrinkTrackerNotifier amount preselection', () {
