@@ -96,40 +96,40 @@ void main() {
     });
   });
 
-  group('DrinkService.fetchDayTotal', () {
-    test('sums amount_ml values of the day', () async {
+  group('DrinkService.fetchDayAmounts', () {
+    test('the ml of each entry of the day', () async {
       final fb = mockSelectRows(
         client,
         table: 'drink_entries',
         rows: [
-          {'amount_ml': 250},
-          {'amount_ml': 500},
+          {'id': 'd1', 'amount_ml': 250},
+          {'id': 'd2', 'amount_ml': 500},
         ],
       );
       when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
       when(() => fb.gte(any(), any())).thenAnswer((_) => fb);
       when(() => fb.lt(any(), any())).thenAnswer((_) => fb);
 
-      final total = await service.fetchDayTotal(
+      final total = await service.fetchDayAmounts(
         testUserId,
         DateTime(2026, 11, 22, 15),
       );
 
-      expect(total, 750);
+      expect(total, {'d1': 250, 'd2': 500});
     });
 
-    test('returns 0 for empty results', () async {
+    test('none for an empty day', () async {
       final fb = mockSelectRows(client, table: 'drink_entries', rows: []);
       when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
       when(() => fb.gte(any(), any())).thenAnswer((_) => fb);
       when(() => fb.lt(any(), any())).thenAnswer((_) => fb);
 
-      final total = await service.fetchDayTotal(
+      final total = await service.fetchDayAmounts(
         testUserId,
         DateTime(2026, 11, 22, 15),
       );
 
-      expect(total, 0);
+      expect(total, isEmpty);
     });
 
     test('filters by user_id', () async {
@@ -138,7 +138,7 @@ void main() {
       when(() => fb.gte(any(), any())).thenAnswer((_) => fb);
       when(() => fb.lt(any(), any())).thenAnswer((_) => fb);
 
-      await service.fetchDayTotal(testUserId, DateTime(2026, 11, 22, 15));
+      await service.fetchDayAmounts(testUserId, DateTime(2026, 11, 22, 15));
 
       verify(() => fb.eq('user_id', testUserId)).called(1);
     });
@@ -149,7 +149,7 @@ void main() {
       when(() => fb.gte(any(), any())).thenAnswer((_) => fb);
       when(() => fb.lt(any(), any())).thenAnswer((_) => fb);
 
-      await service.fetchDayTotal(testUserId, DateTime(2026, 11, 22, 15));
+      await service.fetchDayAmounts(testUserId, DateTime(2026, 11, 22, 15));
 
       // Local midnights, sent as the wall clock in the UTC slot.
       verify(() => fb.gte('tracked_at', '2026-11-22T00:00:00.000Z')).called(1);

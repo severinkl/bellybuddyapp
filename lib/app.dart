@@ -158,6 +158,10 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
         // the previous account's recipes / entries / recommendations.
         ref.invalidate(userRecipesProvider);
         ref.invalidate(entriesProvider);
+        // Its own watch of the user misses a sign-out and back in by the
+        // same user while nothing listens (a paused provider whose
+        // dependency ends up the same is not rebuilt).
+        ref.invalidate(hiddenEntryIdsProvider);
         ref.invalidate(diaryEntriesProvider);
         ref.invalidate(recommendationProvider);
         ref.invalidate(ingredientSuggestionProvider);

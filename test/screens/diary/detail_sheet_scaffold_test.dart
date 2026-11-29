@@ -65,11 +65,12 @@ void main() {
   Future<ProviderContainer> openSheet(
     WidgetTester tester, {
     List<Override> overrides = const [],
+    SwitchableUserId? user,
   }) async {
     final container = createContainer(
       overrides: [
         entryRepositoryProvider.overrideWithValue(repo),
-        currentUserIdProvider.overrideWithValue(testUserId),
+        user?.override ?? currentUserIdProvider.overrideWithValue(testUserId),
         ...overrides,
       ],
     );
@@ -141,6 +142,22 @@ void main() {
     verifyNever(() => repo.deleteByType(any(), any()));
   });
 
+  testWidgets('swiped away, the SnackBar makes the delete, once', (
+    tester,
+  ) async {
+    await openSheet(tester);
+    await tapDelete(tester);
+
+    await tester.drag(find.text('Eintrag gelöscht.'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Eintrag gelöscht.'), findsNothing);
+    verify(() => repo.deleteByType('toilet', 't1')).called(1);
+    await waitOut(tester);
+    verifyNever(() => repo.deleteByType(any(), any()));
+    expect(find.text('id t1'), findsNothing);
+  });
+
   testWidgets('„Rückgängig" brings it back and never deletes', (tester) async {
     await openSheet(tester);
     await tapDelete(tester);
@@ -184,19 +201,31 @@ void main() {
       verifyNever(() => repo.deleteByType(any(), any()));
     });
 
-    testWidgets('signing out meanwhile (the entries dropped) makes it, '
-        'once', (tester) async {
-      final container = await openSheet(tester);
+    testWidgets('signing out meanwhile and back in: never deleted twice, '
+        'never hidden while it exists', (tester) async {
+      final user = SwitchableUserId();
+      final container = await openSheet(tester, user: user);
       await tapDelete(tester);
-
       await leaveDiary(tester);
-      container.invalidate(entriesProvider);
-      container.read(entriesProvider);
-      await tester.pumpAndSettle();
-      verify(() => repo.deleteByType('toilet', 't1')).called(1);
 
+      // As the app does on sign-out: the user goes, the entries are
+      // dropped.
+      user.set(container, null);
+      container.invalidate(entriesProvider);
+      container.invalidate(hiddenEntryIdsProvider);
+      container.invalidate(diaryEntriesProvider);
+      await tester.pumpAndSettle();
+      user.set(container, testUserId);
       await waitOut(tester);
+
+      // No outbox on the device in a widget test: the delete is kept, and
+      // the entry shows again rather than staying out of view.
       verifyNever(() => repo.deleteByType(any(), any()));
+      expect(container.read(hiddenEntryIdsProvider), isEmpty);
+      final ids = (await container.read(
+        diaryEntriesProvider(day).future,
+      )).map((e) => e.id);
+      expect(ids, contains('t1'));
     });
   });
 

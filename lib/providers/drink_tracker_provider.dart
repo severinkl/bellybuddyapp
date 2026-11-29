@@ -108,8 +108,8 @@ class DrinkTrackerState {
 class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   static const _log = AppLogger('DrinkTracker');
 
-  /// The server's total of [_serverDay] as fetched last.
-  int _serverTotal = 0;
+  /// The server's drinks of [_serverDay] as fetched last: id → ml.
+  Map<String, int> _serverAmounts = const {};
   DateTime? _serverDay;
 
   @override
@@ -205,10 +205,12 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   }
 
   /// Loads [DrinkTrackerState.dayTotal] for [DrinkTrackerState.trackedAt]'s
-  /// day: the server's, with the day's drinks waiting in the outbox. When
-  /// the fetch fails, the server's total fetched last for the day counts
-  /// (none: 0). A result for a day the entry has since moved away from is
-  /// dropped.
+  /// day: the server's drinks, without those deleted from the diary (still
+  /// open to „Rückgängig", [hiddenEntryIdsProvider]) or waiting to be
+  /// deleted in the outbox, with the day's drinks waiting in the outbox.
+  /// When the fetch fails, the server's drinks fetched last for the day
+  /// count (none: 0). A result for a day the entry has since moved away
+  /// from is dropped.
   Future<void> loadDayTotal() async {
     final userId = ref.read(currentUserIdProvider);
     if (userId == null) {
@@ -216,29 +218,42 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       return;
     }
     final day = startOfDay(state.trackedAt);
-    int? fetched;
+    Map<String, int>? fetched;
     try {
       fetched = await ref
           .read(drinkRepositoryProvider)
-          .fetchDayTotal(userId, day);
+          .fetchDayAmounts(userId, day);
     } catch (e, st) {
       _log.error('failed to load the day total', e, st);
     }
     if (!ref.mounted || startOfDay(state.trackedAt) != day) return;
     if (fetched != null) {
-      _serverTotal = fetched;
+      _serverAmounts = fetched;
       _serverDay = day;
     }
-    final server = _serverDay == day ? _serverTotal : 0;
-    state = state.copyWith(dayTotal: server + _queuedMl(day));
+    final hidden = ref.read(hiddenEntryIdsProvider);
+    final pending = ref.read(pendingOutboxProvider);
+    final deleting = {
+      ...hidden,
+      for (final i in pending)
+        if (i.type == DiaryEntryType.drink && i.op == OutboxOp.delete) i.id,
+    };
+    var server = 0;
+    if (_serverDay == day) {
+      for (final MapEntry(key: id, value: ml) in _serverAmounts.entries) {
+        if (!deleting.contains(id)) server += ml;
+      }
+    }
+    state = state.copyWith(dayTotal: server + _queuedMl(day, hidden));
   }
 
   /// The ml queued in the outbox that the server's total of [day] (wall
   /// clock) does not hold yet: new drinks of the day, and edits of
   /// drinks: the new amount if the entry is now on the day, minus the old
   /// one (from the edit's display snapshot, the entry as it was) if it was.
-  /// An edit without a snapshot counts nothing.
-  int _queuedMl(DateTime day) {
+  /// An edit without a snapshot counts nothing, and so does a drink in
+  /// [hidden]. A queued delete is left out of the server's drinks instead.
+  int _queuedMl(DateTime day, Set<String> hidden) {
     bool? onDay(Object? trackedAt) {
       if (trackedAt is! String) return null;
       try {
@@ -250,7 +265,9 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
 
     var total = 0;
     for (final item in ref.read(pendingOutboxProvider)) {
-      if (item.type != DiaryEntryType.drink) continue;
+      if (item.type != DiaryEntryType.drink || hidden.contains(item.id)) {
+        continue;
+      }
       switch (item.op) {
         case OutboxOp.upsert:
           final amount = item.row['amount_ml'];

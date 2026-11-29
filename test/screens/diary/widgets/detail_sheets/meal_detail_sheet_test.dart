@@ -50,7 +50,6 @@ void main() {
               builder: (context, ref, _) => MealDetailSheet(
                 entry: entry,
                 data: entry.data as MealDiaryData,
-                parentRef: ref,
                 scrollController: ScrollController(),
               ),
             ),
@@ -122,7 +121,6 @@ void main() {
                     builder: (context, ref, _) => MealDetailSheet(
                       entry: entry,
                       data: entry.data as MealDiaryData,
-                      parentRef: ref,
                       scrollController: ScrollController(),
                     ),
                   ),
@@ -202,7 +200,6 @@ void main() {
                 builder: (context, ref, _) => MealDetailSheet(
                   entry: entry,
                   data: entry.data as MealDiaryData,
-                  parentRef: ref,
                   scrollController: ScrollController(),
                 ),
               ),

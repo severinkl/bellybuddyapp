@@ -13,6 +13,8 @@ import '../providers/outbox_provider.dart';
 import '../repositories/entry_repository.dart';
 import '../services/entry_query_service.dart';
 import '../services/outbox/entry_writer.dart';
+import '../services/outbox/outbox.dart';
+import '../services/outbox/outbox_item.dart';
 import '../services/outbox/pending_merge.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
@@ -98,17 +100,19 @@ class EntriesNotifier extends Notifier<EntriesState> {
   DateTime? _serverDay;
 
   /// The deletes waiting on their „Rückgängig" ([hideForDelete]), by entry
-  /// id, with the writer to make them with (so they can still be made
-  /// when this notifier goes away).
-  final Map<String, ({DiaryEntryType type, EntryWriter writer})>
-  _pendingDeletes = {};
+  /// id, with the user who made them and that user's outbox (so they can
+  /// still be queued once this notifier, or the user's session, is gone).
+  final Map<String, _PendingDelete> _pendingDeletes = {};
 
   @override
   EntriesState build() {
     _load++;
     _forgetLatest();
     _forgetServer();
-    ref.onDispose(_commitPendingDeletes);
+    ref.onDispose(_queuePendingDeletes);
+    ref.listen(currentUserIdProvider, (previous, next) {
+      if (previous != next) _queuePendingDeletes();
+    });
     ref.listen(hiddenEntryIdsProvider, (_, _) => _remerge());
     ref.listen(pendingOutboxProvider, (previous, next) {
       if ((previous?.isEmpty ?? true) && next.isEmpty) return;
@@ -438,10 +442,20 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// Takes entry [id] out of view at once: Home's day, the diary and
   /// whatever derives from them leave it out ([hiddenEntryIdsProvider])
   /// through reloads and day swipes, until [commitDelete] deletes it or
-  /// [restore] brings it back. Should this notifier go away first (the
-  /// user signs out), the delete is made then.
+  /// [restore] brings it back. Should the user change (sign out) or this
+  /// notifier go away first, the delete is queued in the user's outbox
+  /// ([_queuePendingDeletes]).
   void hideForDelete(DiaryEntryType type, String id) {
-    _pendingDeletes[id] = (type: type, writer: ref.read(entryWriterProvider));
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    _pendingDeletes[id] = (
+      type: type,
+      userId: userId,
+      // Resolved now, while the user is signed in; none: kept.
+      outbox: ref
+          .read(outboxProvider.future)
+          .then<Outbox?>((o) => o, onError: (Object _) => null),
+    );
     ref.read(hiddenEntryIdsProvider.notifier)._hide(id);
   }
 
@@ -449,9 +463,16 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// pending for [id] (already deleted, restored, or never hidden). A
   /// deleted entry stays hidden, as a copy loaded before may still hold
   /// it. A failure brings it back and is rethrown.
+  ///
+  /// Another user signed in meanwhile (this notifier not rebuilt yet): it
+  /// is queued in its own user's outbox instead ([_queueDelete]), null.
   Future<WriteResult?> commitDelete(String id) async {
     final pending = _pendingDeletes.remove(id);
     if (pending == null) return null;
+    if (!ref.mounted || ref.read(currentUserIdProvider) != pending.userId) {
+      unawaited(_queueDelete(id, pending));
+      return null;
+    }
     try {
       return await _delete(pending.type, id);
     } catch (_) {
@@ -467,22 +488,42 @@ class EntriesNotifier extends Notifier<EntriesState> {
     ref.read(hiddenEntryIdsProvider.notifier)._show(id);
   }
 
-  /// Makes the deletes still waiting on their „Rückgängig" as this notifier
-  /// goes away (the user signs out): each with the writer it was hidden
-  /// with, as this ref is gone, and after the dispose (the writer reads
-  /// providers, not allowed during it). The entries stay hidden; a failure
-  /// (the writer gone too, as when the whole app goes) is only logged.
-  void _commitPendingDeletes() {
+  /// Queues the deletes still waiting on their „Rückgängig" in their
+  /// user's outbox, as the user changes (signs out) or this notifier goes
+  /// away: the session, and so the writer, may be gone already, and no ref
+  /// may be used during a dispose. The outbox sends them with that user's
+  /// next flush (back online, or the next sign-in); a delete of an insert
+  /// that never left the phone cancels it ([Outbox.add]). This skips
+  /// [_announce] on purpose: the user's views are being dropped, and the
+  /// runner announces what it sends ([announceReplayed]). Without an
+  /// outbox (none on the device) the entry is kept; it shows again, as the
+  /// hidden ids reset with the user ([hiddenEntryIdsProvider]).
+  void _queuePendingDeletes() {
     final pending = {..._pendingDeletes};
     _pendingDeletes.clear();
     for (final MapEntry(key: id, value: p) in pending.entries) {
-      Future(() => p.writer.delete(p.type, id))
-          .then<void>(
-            (_) {},
-            onError: (Object e, StackTrace st) =>
-                _log.error('pending delete of $id failed', e, st),
-          )
-          .ignore();
+      unawaited(_queueDelete(id, p));
+    }
+  }
+
+  static Future<void> _queueDelete(String id, _PendingDelete p) async {
+    try {
+      final outbox = await p.outbox;
+      if (outbox == null || outbox.userId != p.userId) {
+        _log.warn('pending delete kept: no outbox');
+        return;
+      }
+      await outbox.add(
+        OutboxItem(
+          id: id,
+          type: p.type,
+          op: OutboxOp.delete,
+          row: const {},
+          queuedAt: DateTime.now().toUtc(),
+        ),
+      );
+    } catch (e, st) {
+      _log.error('pending delete of $id not queued', e, st);
     }
   }
 
@@ -576,6 +617,12 @@ class EntriesNotifier extends Notifier<EntriesState> {
   }
 }
 
+typedef _PendingDelete = ({
+  DiaryEntryType type,
+  String userId,
+  Future<Outbox?> outbox,
+});
+
 final entriesProvider = NotifierProvider<EntriesNotifier, EntriesState>(
   EntriesNotifier.new,
 );
@@ -583,7 +630,12 @@ final entriesProvider = NotifierProvider<EntriesNotifier, EntriesState>(
 /// The ids of entries deleted from a diary sheet and not to be shown
 /// ([EntriesNotifier.hideForDelete]): those whose „Rückgängig" is still
 /// open, and those deleted since (a copy loaded before may still hold
-/// them). Home's day and the diary leave them out.
+/// them). Home's day and the diary leave them out. Reset when the user
+/// changes, so nothing stays out of view across a sign-out and back in.
+///
+/// A delete queued in the outbox stays hidden for the session: should the
+/// outbox drop it (the server refuses it, the queue is cleared), the entry
+/// stays out of view until the next sign-in or launch.
 final hiddenEntryIdsProvider = NotifierProvider<HiddenEntryIds, Set<String>>(
   HiddenEntryIds.new,
 );
@@ -592,7 +644,10 @@ final hiddenEntryIdsProvider = NotifierProvider<HiddenEntryIds, Set<String>>(
 /// it.
 class HiddenEntryIds extends Notifier<Set<String>> {
   @override
-  Set<String> build() => const {};
+  Set<String> build() {
+    ref.watch(currentUserIdProvider);
+    return const {};
+  }
 
   void _hide(String id) => state = {...state, id};
 

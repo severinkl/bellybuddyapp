@@ -27,17 +27,17 @@ void main() {
     });
   });
 
-  group('fetchDayTotal', () {
-    test('delegates to drinkService.fetchDayTotal', () async {
+  group('fetchDayAmounts', () {
+    test('delegates to drinkService.fetchDayAmounts', () async {
       final day = DateTime(2026, 11, 22);
       when(
-        () => drinkService.fetchDayTotal(any(), any()),
-      ).thenAnswer((_) async => 750);
+        () => drinkService.fetchDayAmounts(any(), any()),
+      ).thenAnswer((_) async => {'d1': 750});
 
-      final result = await repo.fetchDayTotal('user-123', day);
+      final result = await repo.fetchDayAmounts('user-123', day);
 
-      expect(result, equals(750));
-      verify(() => drinkService.fetchDayTotal('user-123', day)).called(1);
+      expect(result, equals({'d1': 750}));
+      verify(() => drinkService.fetchDayAmounts('user-123', day)).called(1);
     });
   });
 

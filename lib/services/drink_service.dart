@@ -33,18 +33,18 @@ class DrinkService {
     }
   }
 
-  /// The ml the user drank on [day]'s local day.
-  Future<int> fetchDayTotal(String userId, DateTime day) async {
+  /// The user's drinks of [day]'s local day: entry id → ml.
+  Future<Map<String, int>> fetchDayAmounts(String userId, DateTime day) async {
     try {
       final data = await _client
           .from('drink_entries')
-          .select('amount_ml')
+          .select('id, amount_ml')
           .eq('user_id', userId)
           .gte('tracked_at', wallClockToWire(startOfDay(day)))
           .lt('tracked_at', wallClockToWire(endOfDay(day)));
-      return data.fold<int>(0, (sum, e) => sum + (e['amount_ml'] as int));
+      return {for (final e in data) e['id'] as String: e['amount_ml'] as int};
     } catch (e, st) {
-      _log.error('fetchDayTotal failed', e, st);
+      _log.error('fetchDayAmounts failed', e, st);
       rethrow;
     }
   }

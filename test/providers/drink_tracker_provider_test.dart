@@ -10,6 +10,7 @@ import 'package:belly_buddy/models/drink.dart';
 import 'package:belly_buddy/models/drink_entry.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
+import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/drink_tracker_provider.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/services/outbox/outbox_item.dart';
@@ -458,8 +459,8 @@ void main() {
   group('DrinkTrackerNotifier day total', () {
     test("loads the total of the entry's day", () async {
       when(
-        () => mockDrinkRepo.fetchDayTotal(any(), any()),
-      ).thenAnswer((_) async => 750);
+        () => mockDrinkRepo.fetchDayAmounts(any(), any()),
+      ).thenAnswer((_) async => {'s1': 750});
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
       notifier.setTrackedAt(DateTime(2026, 11, 22, 12));
@@ -469,18 +470,18 @@ void main() {
       await notifier.loadDayTotal();
 
       verify(
-        () => mockDrinkRepo.fetchDayTotal(testUserId, DateTime(2026, 11, 22)),
+        () => mockDrinkRepo.fetchDayAmounts(testUserId, DateTime(2026, 11, 22)),
       ).called(1);
       expect(container.read(drinkTrackerProvider).dayTotal, 750);
     });
 
     test('moving the entry to another day reloads that day', () async {
       when(
-        () => mockDrinkRepo.fetchDayTotal(any(), DateTime(2026, 11, 22)),
-      ).thenAnswer((_) async => 750);
+        () => mockDrinkRepo.fetchDayAmounts(any(), DateTime(2026, 11, 22)),
+      ).thenAnswer((_) async => {'s1': 750});
       when(
-        () => mockDrinkRepo.fetchDayTotal(any(), DateTime(2026, 11, 21)),
-      ).thenAnswer((_) async => 200);
+        () => mockDrinkRepo.fetchDayAmounts(any(), DateTime(2026, 11, 21)),
+      ).thenAnswer((_) async => {'s1': 200});
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
       notifier.setTrackedAt(DateTime(2026, 11, 22, 12));
@@ -490,7 +491,7 @@ void main() {
       notifier.setTrackedAt(DateTime(2026, 11, 22, 18));
       await pumpEventQueue();
       verify(
-        () => mockDrinkRepo.fetchDayTotal(any(), DateTime(2026, 11, 22)),
+        () => mockDrinkRepo.fetchDayAmounts(any(), DateTime(2026, 11, 22)),
       ).called(1);
 
       notifier.setTrackedAt(DateTime(2026, 11, 21, 18));
@@ -523,8 +524,8 @@ void main() {
 
     test('the drinks of the day waiting in the outbox count', () async {
       when(
-        () => mockDrinkRepo.fetchDayTotal(any(), any()),
-      ).thenAnswer((_) async => 750);
+        () => mockDrinkRepo.fetchDayAmounts(any(), any()),
+      ).thenAnswer((_) async => {'s1': 750});
       final container = pendingContainer([
         queuedDrink('q1', DateTime(2026, 11, 22, 23, 30), 300),
         queuedDrink('q2', DateTime(2026, 11, 21, 9), 200), // another day
@@ -534,6 +535,62 @@ void main() {
       await pumpEventQueue();
 
       expect(container.read(drinkTrackerProvider).dayTotal, 1050);
+    });
+
+    Future<int> totalOf(
+      ProviderContainer container, {
+      void Function()? before,
+    }) async {
+      when(
+        () => mockDrinkRepo.fetchDayAmounts(any(), any()),
+      ).thenAnswer((_) async => {'s1': 750, 's2': 250});
+      before?.call();
+      container
+          .read(drinkTrackerProvider.notifier)
+          .setTrackedAt(DateTime(2026, 11, 22, 12));
+      await pumpEventQueue();
+      return container.read(drinkTrackerProvider).dayTotal;
+    }
+
+    test('a drink deleted from the diary (still open to „Rückgängig") does '
+        'not count', () async {
+      final container = pendingContainer(const []);
+      final total = await totalOf(
+        container,
+        before: () => container
+            .read(entriesProvider.notifier)
+            .hideForDelete(DiaryEntryType.drink, 's2'),
+      );
+      expect(total, 750);
+    });
+
+    test(
+      'a drink waiting in the outbox to be deleted does not count',
+      () async {
+        final container = pendingContainer([
+          OutboxItem(
+            id: 's2',
+            type: DiaryEntryType.drink,
+            op: OutboxOp.delete,
+            row: const {},
+            queuedAt: DateTime.utc(2026, 11, 22),
+          ),
+        ]);
+        expect(await totalOf(container), 750);
+      },
+    );
+
+    test('a queued drink deleted from the diary does not count', () async {
+      final container = pendingContainer([
+        queuedDrink('q1', DateTime(2026, 11, 22, 9), 300),
+      ]);
+      final total = await totalOf(
+        container,
+        before: () => container
+            .read(entriesProvider.notifier)
+            .hideForDelete(DiaryEntryType.drink, 'q1'),
+      );
+      expect(total, 1000);
     });
 
     /// A queued edit of an entry that was [was] before: [row] over it.
@@ -562,8 +619,8 @@ void main() {
 
     Future<int> totalWith(List<OutboxItem> pending) async {
       when(
-        () => mockDrinkRepo.fetchDayTotal(any(), any()),
-      ).thenAnswer((_) async => 750);
+        () => mockDrinkRepo.fetchDayAmounts(any(), any()),
+      ).thenAnswer((_) async => {'s1': 750});
       final container = pendingContainer(pending);
       container
           .read(drinkTrackerProvider.notifier)
@@ -625,9 +682,10 @@ void main() {
 
     test('offline: the last server total with the queued drinks', () async {
       var offline = false;
-      when(() => mockDrinkRepo.fetchDayTotal(any(), any())).thenAnswer(
-        (_) async =>
-            offline ? throw const SocketException('Failed host lookup') : 750,
+      when(() => mockDrinkRepo.fetchDayAmounts(any(), any())).thenAnswer(
+        (_) async => offline
+            ? throw const SocketException('Failed host lookup')
+            : {'s1': 750},
       );
       final container = pendingContainer(const []);
       final notifier = container.read(drinkTrackerProvider.notifier);
@@ -802,7 +860,7 @@ void main() {
       await notifier.archiveDrink(mate);
 
       verify(() => mockDrinkRepo.archiveDrink('mate-id')).called(1);
-      verifyNever(() => mockDrinkRepo.fetchDayTotal(any(), any()));
+      verifyNever(() => mockDrinkRepo.fetchDayAmounts(any(), any()));
       verifyNever(
         () => mockDrinkRepo.insertDrink(any(), userId: any(named: 'userId')),
       );
@@ -933,8 +991,8 @@ void main() {
           ),
         ).thenAnswer((_) async {});
         when(
-          () => mockDrinkRepo.fetchDayTotal(any(), any()),
-        ).thenAnswer((_) async => 400);
+          () => mockDrinkRepo.fetchDayAmounts(any(), any()),
+        ).thenAnswer((_) async => {'s1': 400});
         final container = makeContainer();
         final notifier = container.read(drinkTrackerProvider.notifier);
         await notifier.loadDrinks();
@@ -998,8 +1056,8 @@ void main() {
         ),
       ).thenAnswer((_) async {});
       when(
-        () => mockDrinkRepo.fetchDayTotal(any(), any()),
-      ).thenAnswer((_) async => 250);
+        () => mockDrinkRepo.fetchDayAmounts(any(), any()),
+      ).thenAnswer((_) async => {'s1': 250});
 
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);

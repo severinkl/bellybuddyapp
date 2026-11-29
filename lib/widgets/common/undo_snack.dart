@@ -15,7 +15,10 @@ void showUndoSnack(
 /// [showUndoSnack] on [messenger] (kept from a context that is gone by
 /// now, such as a closed sheet's). [onClosedWithoutUndo] runs once the
 /// SnackBar has gone without „Rückgängig": its five seconds are up, it was
-/// swiped away, or another SnackBar replaced it.
+/// swiped away, or another SnackBar replaced it. It never runs for a
+/// SnackBar dropped from the messenger's queue before it showed
+/// ([ScaffoldMessengerState.clearSnackBars] completes no `closed` of a
+/// queued one); a caller that must act then needs its own fallback.
 void showUndoSnackOn(
   ScaffoldMessengerState messenger, {
   required String message,

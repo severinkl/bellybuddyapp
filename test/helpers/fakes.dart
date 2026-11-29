@@ -554,9 +554,9 @@ class FakeDrinkRepository implements DrinkRepository {
   @override
   Future<List<Drink>> fetchAll() async => _drinks;
   @override
-  Future<int> fetchDayTotal(String userId, DateTime day) async {
+  Future<Map<String, int>> fetchDayAmounts(String userId, DateTime day) async {
     dayTotalFetches.add(day);
-    return 500;
+    return {'fake-drink-day': 500};
   }
 
   /// What [fetchLastEntry] returns; null: the user has no entries.
@@ -576,7 +576,7 @@ class FakeDrinkRepository implements DrinkRepository {
   Future<int?> fetchLastAmountFor(String userId, String drinkId) async =>
       lastAmounts[drinkId];
 
-  /// The day of every [fetchDayTotal] call, in order.
+  /// The day of every [fetchDayAmounts] call, in order.
   final List<DateTime> dayTotalFetches = [];
   @override
   Future<List<String>> fetchRecentDrinkIds(String userId) async =>

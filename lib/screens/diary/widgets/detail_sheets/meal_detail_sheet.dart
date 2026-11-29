@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../config/constants.dart';
 import '../../../../providers/diary_provider.dart';
@@ -10,14 +9,12 @@ import 'meal_detail.dart';
 class MealDetailSheet extends StatelessWidget {
   final DiaryEntry entry;
   final MealDiaryData data;
-  final WidgetRef parentRef;
   final ScrollController scrollController;
 
   const MealDetailSheet({
     super.key,
     required this.entry,
     required this.data,
-    required this.parentRef,
     required this.scrollController,
   });
 
