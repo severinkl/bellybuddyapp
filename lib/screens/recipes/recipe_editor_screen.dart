@@ -241,6 +241,7 @@ class _RecipeEditorScreenState extends ConsumerState<RecipeEditorScreen> {
                           ingredients: _ingredients,
                           suggestions: autocomplete.suggestions,
                           onSearch: autocompleteNotifier.searchIngredients,
+                          searchError: autocomplete.searchError != null,
                           onAdd: (name) {
                             final key = name.trim().toLowerCase();
                             if (_ingredients.any(

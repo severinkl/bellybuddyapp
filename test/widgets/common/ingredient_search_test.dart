@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/ingredient_search_result.dart';
 import 'package:belly_buddy/widgets/common/ingredient_search.dart';
 
@@ -28,7 +29,17 @@ class _Host extends StatefulWidget {
     this.topSpace = 0,
     this.own = const {},
     this.synonyms = const {},
+    this.failSearch = false,
+    this.deleteFails = false,
+    this.deleted,
   });
+
+  /// Every search throws: the widget shows [IngredientSearch.searchError].
+  final bool failSearch;
+
+  /// The delete callback reports a failure.
+  final bool deleteFails;
+  final List<String>? deleted;
 
   final List<String> catalog;
 
@@ -49,10 +60,18 @@ class _Host extends StatefulWidget {
 class _HostState extends State<_Host> {
   List<IngredientSearchResult> _suggestions = const [];
 
+  bool _searchError = false;
+
   void _search(String query) {
-    final q = query.toLowerCase();
+    final q = query.trim().toLowerCase();
+    if (widget.failSearch &&
+        q.length >= AppConstants.ingredientSearchMinChars) {
+      setState(() => _searchError = true);
+      return;
+    }
     setState(() {
-      _suggestions = q.length < 3
+      _searchError = false;
+      _suggestions = q.length < AppConstants.ingredientSearchMinChars
           ? const []
           : [
               for (final name in widget.catalog)
@@ -78,7 +97,11 @@ class _HostState extends State<_Host> {
               onSearch: _search,
               onAdd: (name) => setState(() => widget.added.add(name)),
               onRemove: (_) {},
-              onDeleteIngredient: (_) {},
+              searchError: _searchError,
+              onDeleteIngredient: (id) async {
+                widget.deleted?.add(id);
+                return !widget.deleteFails;
+              },
             ),
             // Like the meal tracker's buttons below the card.
             const SizedBox(height: 120),
@@ -303,6 +326,74 @@ void main() {
     final addTyped = find.byKey(IngredientSearch.addTypedKey);
     expect(addTyped.hitTestable(), findsOneWidget);
     expect(tester.getRect(addTyped).bottom, lessThanOrEqualTo(800 - 300));
+  });
+
+  testWidgets('a thrown search shows the error row and keeps the add row', (
+    tester,
+  ) async {
+    await tester.pumpWithProviders(
+      _Host(catalog: catalog, added: added, failSearch: true),
+    );
+    await tester.tap(find.text('+ Hinzufügen'));
+    await tester.pumpAndSettle();
+    await type(tester, ' Ei ');
+
+    expect(
+      find.text(
+        'Die Suche geht gerade nicht. Du kannst „Ei“ trotzdem hinzufügen.',
+      ),
+      findsOneWidget,
+    );
+    final addTyped = find.byKey(IngredientSearch.addTypedKey);
+    expect(
+      find.descendant(of: addTyped, matching: find.text('„Ei“ hinzufügen')),
+      findsOneWidget,
+    );
+    await tester.tap(addTyped);
+    await tester.pumpAndSettle();
+    expect(added, ['Ei']);
+  });
+
+  testWidgets('delete asks first and reports a failure', (tester) async {
+    final deleted = <String>[];
+    await tester.pumpWithProviders(
+      _Host(
+        catalog: catalog,
+        added: added,
+        own: const {'Haferkleie'},
+        deleteFails: true,
+        deleted: deleted,
+      ),
+    );
+    await tester.tap(find.text('+ Hinzufügen'));
+    await tester.pumpAndSettle();
+    await type(tester, 'Hafer');
+
+    // Cancel: nothing is deleted.
+    await tester.tap(find.byTooltip('Zutat löschen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Haferkleie löschen?'), findsOneWidget);
+    expect(
+      find.text(
+        'Die Zutat verschwindet aus deiner Liste. Mahlzeiten, in denen sie '
+        'vorkommt, bleiben.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    expect(deleted, isEmpty);
+
+    // Confirm: the failure shows the snack.
+    await tester.tap(find.byTooltip('Zutat löschen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Löschen'));
+    await tester.pumpAndSettle();
+    expect(deleted, ['id-Haferkleie']);
+    expect(
+      find.text('Löschen hat nicht geklappt. Versuch es bitte nochmal.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the ingredient search ✕ is „Suche schließen", 48 × 48; an own '

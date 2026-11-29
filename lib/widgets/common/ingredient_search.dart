@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../models/ingredient_search_result.dart';
+import '../../utils/error_copy.dart';
 import 'bb_icon_tap.dart';
 import 'bb_labeled_field.dart';
 import 'bb_tap_area.dart';
@@ -21,7 +22,13 @@ class IngredientSearch extends StatefulWidget {
   final ValueChanged<String> onSearch;
   final ValueChanged<String> onAdd;
   final ValueChanged<String> onRemove;
-  final ValueChanged<String> onDeleteIngredient;
+
+  /// Deletes an own ingredient (after the user confirmed); `false` = it
+  /// failed.
+  final Future<bool> Function(String id) onDeleteIngredient;
+
+  /// The last search failed: a row says so, the add row stays.
+  final bool searchError;
 
   const IngredientSearch({
     super.key,
@@ -31,6 +38,7 @@ class IngredientSearch extends StatefulWidget {
     required this.onAdd,
     required this.onRemove,
     required this.onDeleteIngredient,
+    this.searchError = false,
   });
 
   /// The row adding the typed name („Name hinzufügen").
@@ -119,6 +127,35 @@ class _IngredientSearchState extends State<IngredientSearch> {
     return null;
   }
 
+  Future<void> _confirmDelete(IngredientSearchResult s) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${s.matchedName} löschen?'),
+        content: const Text(
+          'Die Zutat verschwindet aus deiner Liste. Mahlzeiten, in denen sie '
+          'vorkommt, bleiben.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.destructive),
+            child: const Text('Löschen'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ok = await widget.onDeleteIngredient(s.id);
+    if (!ok && mounted) {
+      showErrorSnack(context, ErrorCopy.actionFailed('Löschen'));
+    }
+  }
+
   void _add(String name) {
     widget.onAdd(name);
     _close();
@@ -191,6 +228,10 @@ class _IngredientSearchState extends State<IngredientSearch> {
         .take(_maxSuggestions)
         .toList();
     final typed = _typed;
+    final showSearchError =
+        _isAdding &&
+        widget.searchError &&
+        typed.length >= AppConstants.ingredientSearchMinChars;
     final showAddTyped =
         _isAdding &&
         typed.isNotEmpty &&
@@ -304,6 +345,21 @@ class _IngredientSearchState extends State<IngredientSearch> {
                 ),
               ),
             ),
+          if (showSearchError)
+            Padding(
+              padding: const EdgeInsets.only(top: AppConstants.spacingXs),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  'Die Suche geht gerade nicht. Du kannst „$typed“ trotzdem '
+                  'hinzufügen.',
+                  style: const TextStyle(
+                    fontSize: AppTheme.fontSizeCaptionLG,
+                    color: AppTheme.mutedForeground,
+                  ),
+                ),
+              ),
+            ),
           if (_isAdding &&
               (filteredSuggestions.isNotEmpty || showAddTyped)) ...[
             Container(
@@ -352,8 +408,7 @@ class _IngredientSearchState extends State<IngredientSearch> {
                                   size: AppConstants.iconSizeClose,
                                   color: AppTheme.mutedForeground,
                                 ),
-                                onPressed: () =>
-                                    widget.onDeleteIngredient(s.id),
+                                onPressed: () => _confirmDelete(s),
                               )
                             : null,
                       ),

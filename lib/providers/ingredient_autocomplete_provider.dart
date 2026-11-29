@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/constants.dart';
 import '../models/ingredient_search_result.dart';
 import '../repositories/ingredient_repository.dart';
 import '../utils/logger.dart';
@@ -34,7 +35,7 @@ class IngredientAutocompleteNotifier
   IngredientAutocompleteState build() => const IngredientAutocompleteState();
 
   Future<void> searchIngredients(String query) async {
-    if (query.length < 3) {
+    if (query.trim().length < AppConstants.ingredientSearchMinChars) {
       _searchSeq++;
       _clearSuggestions();
       return;
@@ -78,11 +79,19 @@ class IngredientAutocompleteNotifier
     }
   }
 
-  Future<void> deleteUserIngredient(String id) async {
-    await ref.read(ingredientRepositoryProvider).deleteUserIngredient(id);
+  /// Deletes an own ingredient; `false` when it didn't work (the caller
+  /// tells the user).
+  Future<bool> deleteUserIngredient(String id) async {
+    try {
+      await ref.read(ingredientRepositoryProvider).deleteUserIngredient(id);
+    } catch (e, st) {
+      _log.error('delete failed', e, st);
+      return false;
+    }
     state = state.copyWith(
       suggestions: state.suggestions.where((s) => s.id != id).toList(),
     );
+    return true;
   }
 }
 

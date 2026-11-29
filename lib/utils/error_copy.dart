@@ -1,0 +1,41 @@
+import 'package:material_ui/material_ui.dart';
+
+/// The app's error wording (spec §5): what didn't work, and what to do.
+class ErrorCopy {
+  ErrorCopy._();
+
+  /// „Löschen hat nicht geklappt. Versuch es bitte nochmal."
+  static String actionFailed(String what) =>
+      '$what hat nicht geklappt. Versuch es bitte nochmal.';
+
+  /// „Die Tipps konnten gerade nicht geladen werden."
+  static String loadFailed(String what, {bool plural = false}) => plural
+      ? '$what konnten gerade nicht geladen werden.'
+      : '$what konnte gerade nicht geladen werden.';
+
+  static const retry = 'Nochmal versuchen';
+  static const busy =
+      'Gerade ist viel los. Versuch es in ein paar Minuten nochmal.';
+  static const offline =
+      'Du bist gerade offline. Ich speichere das und schick es, sobald du '
+      'wieder online bist.';
+  static const signedOut =
+      'Du wurdest abgemeldet. Melde dich wieder an – deine Einträge sind '
+      'sicher.';
+}
+
+/// Shows [message] in a SnackBar; with [onRetry] it has a „Nochmal" action.
+void showErrorSnack(
+  BuildContext context,
+  String message, {
+  VoidCallback? onRetry,
+}) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(message),
+      action: onRetry == null
+          ? null
+          : SnackBarAction(label: 'Nochmal', onPressed: onRetry),
+    ),
+  );
+}

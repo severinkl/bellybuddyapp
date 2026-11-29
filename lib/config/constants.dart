@@ -403,6 +403,10 @@ class AppConstants {
   // Spinner
   static const double spinnerSize = 20.0;
 
+  /// The ingredient search starts from this many letters (trimmed): „Ei" is
+  /// a food.
+  static const int ingredientSearchMinChars = 2;
+
   // Recommendation dislike comment — cap to keep DB rows sane; the label
   // counter doubles as a visible limit so the user isn't surprised.
   static const int dislikeCommentMaxLength = 1000;

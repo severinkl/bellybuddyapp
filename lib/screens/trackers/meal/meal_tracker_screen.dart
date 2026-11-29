@@ -477,6 +477,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
                 ingredients: ingredients,
                 suggestions: autocomplete.suggestions,
                 onSearch: autocompleteNotifier.searchIngredients,
+                searchError: autocomplete.searchError != null,
                 onAdd: trackerNotifier.addIngredient,
                 onRemove: trackerNotifier.removeIngredient,
                 onDeleteIngredient: autocompleteNotifier.deleteUserIngredient,
