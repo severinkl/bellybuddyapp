@@ -9,6 +9,7 @@ import '../repositories/entry_repository.dart';
 import '../services/insights/insights_engine.dart';
 import '../utils/logger.dart';
 import '../utils/retry_helper.dart';
+import '../utils/settled_value.dart';
 import 'auth_provider.dart';
 import 'buddy_provider.dart';
 import 'entry_window_notifier.dart';
@@ -23,15 +24,18 @@ import 'profile_provider.dart';
 /// unlocked by the rule while the loaded profile has no marker, it is
 /// written, once; a failure is logged and tried again on the next
 /// computation. (Patterns this device's journey rewards freed before the
-/// marker existed: `JourneyRewardsNotifier` writes it.) While they stay unlocked only through the marker
-/// ([Insights.thin]) and the window has no entry, the last entry before it
-/// is looked up (none found, or the lookup failing: unknown).
+/// marker existed: `JourneyRewardsNotifier` writes it.) While they stay
+/// unlocked only through the marker ([Insights.thin]) and the window has no
+/// entry, the last entry before it (Klo entries included) is looked up;
+/// none found, or the lookup failing: unknown.
 ///
 /// Computed again after every entry write, on a new day and on [refresh]
 /// (Home's load and pull-to-refresh), and when the marker arrives while
-/// they are locked (or while a load that read the profile before runs); a
-/// profile loaded without the marker while unlocked gets it written; see [EntryWindowNotifier], also
-/// for what the state holds after a user change.
+/// they are locked (or while a load that read the profile before runs). A
+/// profile loaded without the marker while they are unlocked gets it
+/// written, only for the signed-in user's own settled insights. See
+/// [EntryWindowNotifier], also for what the state holds after a user
+/// change.
 class InsightsNotifier extends EntryWindowNotifier<Insights> {
   static const _log = AppLogger('Insights');
 
@@ -60,7 +64,8 @@ class InsightsNotifier extends EntryWindowNotifier<Insights> {
         ),
       ),
       (_, next) {
-        final current = state.value;
+        // Not the previous user's value while the next one's loads.
+        final current = state.currentValue;
         if (current == null) {
           // A load runs: computed again only if it read the profile
           // before this change (otherwise it reads this one).
@@ -135,10 +140,12 @@ class InsightsNotifier extends EntryWindowNotifier<Insights> {
     DateTime day,
   ) async {
     try {
-      final latest = await repo.fetchLatestBefore(userId: userId, before: day);
-      final times = [?latest.meal, ?latest.drink, ?latest.gutFeeling];
-      if (times.isEmpty) return null;
-      return times.reduce((a, b) => a.isAfter(b) ? a : b);
+      final latest = await repo.fetchLatestBefore(
+        userId: userId,
+        before: day,
+        withToilet: true,
+      );
+      return latest.latest;
     } catch (e, st) {
       _log.error('Looking up the last entry failed', e, st);
       return null;

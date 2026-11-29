@@ -17,6 +17,7 @@ import 'package:belly_buddy/screens/patterns/widgets/patterns_locked.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_plus_locked.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_preview.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_unlocked.dart';
+import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 
 import '../../helpers/app_lifecycle.dart';
@@ -519,6 +520,50 @@ void main() {
         find.text('Dein letzter Eintrag ist 12 Tage her.'),
         findsOneWidget,
       );
+    });
+
+    group('nothing in 30 days, the last entry 40 days back', () {
+      FakeEntryRepository away() =>
+          FakeEntryRepository()
+            ..latestBefore = LatestEntries(meal: DateTime(2026, 10, 14, 19));
+
+      testWidgets('Plus open: the thin banner with 0 days and the last '
+          'entry', (tester) async {
+        await _pump(
+          tester,
+          away(),
+          plus: plusOpenOverrides,
+          profiles: unlockedProfile(),
+        );
+
+        expect(find.byType(PatternsUnlocked), findsOneWidget);
+        expect(
+          find.text(
+            'Deine Muster stützen sich gerade auf wenige Einträge: 0 Tage mit '
+            'Einträgen in den letzten 30 Tagen. Je mehr du einträgst, desto '
+            'genauer werden sie.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Dein letzter Eintrag ist 40 Tage her.'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('Plus on and locked: the Plus lock', (tester) async {
+        await _pump(
+          tester,
+          away(),
+          plus: plusLockedOverrides,
+          profiles: unlockedProfile(),
+        );
+
+        expect(find.byType(PatternsPlusLocked), findsOneWidget);
+        expect(find.byType(PatternsLocked), findsNothing);
+        expect(bannerFinder, findsNothing);
+        expect(lastEntryFinder, findsNothing);
+      });
     });
 
     testWidgets('within the rule: no banner', (tester) async {

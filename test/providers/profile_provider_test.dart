@@ -157,6 +157,32 @@ void main() {
       final state = container.read(profileProvider);
       expect(state.value, equals(original));
     });
+    test(
+      'an older profile without the markers keeps the loaded ones',
+      () async {
+        final original = testUserProfile(weight: 70).copyWith(
+          patternsUnlockedAt: DateTime.utc(2026, 11, 1),
+          registeredAt: DateTime.utc(2026, 10, 1),
+        );
+        when(
+          () => mockRepo.getProfile(any()),
+        ).thenAnswer((_) async => original);
+        when(
+          () => mockRepo.updateProfile(any(), any()),
+        ).thenAnswer((_) async {});
+        final container = makeContainer();
+        await container.read(profileProvider.notifier).fetchProfile();
+
+        await container
+            .read(profileProvider.notifier)
+            .updateProfile(testUserProfile(weight: 80));
+
+        final state = container.read(profileProvider).value!;
+        expect(state.weight, 80);
+        expect(state.patternsUnlockedAt, DateTime.utc(2026, 11, 1));
+        expect(state.registeredAt, DateTime.utc(2026, 10, 1));
+      },
+    );
   });
 
   group('ProfileNotifier.reset', () {

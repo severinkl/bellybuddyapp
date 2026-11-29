@@ -595,6 +595,46 @@ void main() {
       expect(insights.thin, isTrue);
     });
 
+    test(
+      'a failed backfill is logged; the insights stay as they were',
+      () async {
+        final logs = captureLogs();
+        SharedPreferences.setMockInitialValues({
+          'journey_rewards_u1': _json(
+            const JourneyRewards(earnedDay: 7, patternsFreed: true),
+          ),
+          'insight_journey_u1': true,
+        });
+        final profiles = FakeProfileRepository()
+          ..seedProfile(testUserProfile(userId: 'u1'))
+          ..patternsUnlockedError = Exception('offline');
+        final c = ProviderContainer.test(
+          overrides: [
+            _user.override,
+            entryRepositoryProvider.overrideWithValue(entries),
+            recipeRepositoryProvider.overrideWithValue(recipes),
+            profileRepositoryProvider.overrideWithValue(profiles),
+            buddyClockProvider.overrideWithValue(() => _now),
+          ],
+        );
+        await c.read(profileProvider.notifier).fetchProfile();
+        c.listen(insightsProvider, (_, _) {});
+
+        await rewardsOf(c);
+        await _settle();
+
+        expect(profiles.patternsUnlockedWrites, greaterThanOrEqualTo(1));
+        expect(c.read(profileProvider).value!.patternsUnlockedAt, isNull);
+        expect(
+          logs,
+          contains(
+            'JourneyRewards [ERROR]: Recording the freed patterns failed',
+          ),
+        );
+        expect(c.read(insightsProvider).value!.unlocked, isFalse);
+      },
+    );
+
     test('not freed: nothing written', () async {
       final profiles = FakeProfileRepository()
         ..seedProfile(testUserProfile(userId: 'u1'));

@@ -67,6 +67,7 @@ import '../../helpers/app_lifecycle.dart';
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
+import '../../helpers/logs.dart';
 import '../../helpers/riverpod_helpers.dart';
 import '../../helpers/widget_tester_helpers.dart';
 
@@ -1837,6 +1838,7 @@ void main() {
         );
       // patterns_unlocked_at can't be written (offline), so the patterns
       // lock again under the rule.
+      final logs = captureLogs();
       final profileRepo = FakeProfileRepository()
         ..seedProfile(testUserProfile())
         ..patternsUnlockedError = Exception('offline');
@@ -1879,6 +1881,10 @@ void main() {
       expect(container.read(buddyProvider).value!.announcements, [
         BuddyAnnouncement.weeklyTipsOffer,
       ]);
+      expect(
+        logs,
+        contains('Insights [ERROR]: Recording the unlocked patterns failed'),
+      );
     });
 
     testWidgets('once patterns_unlocked_at is written, the offer stays '

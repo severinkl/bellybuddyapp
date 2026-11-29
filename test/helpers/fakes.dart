@@ -437,13 +437,18 @@ class FakeEntryRepository implements EntryRepository {
   /// The `before` of every [fetchLatestBefore] call, in order.
   final List<DateTime> latestBeforeRequests = [];
 
+  /// Like the real one: the Klo entry only when asked for.
   @override
   Future<LatestEntries> fetchLatestBefore({
     required String userId,
     required DateTime before,
+    bool withToilet = false,
   }) async {
     latestBeforeRequests.add(before);
-    return latestBefore;
+    final l = latestBefore;
+    return withToilet
+        ? l
+        : LatestEntries(meal: l.meal, drink: l.drink, gutFeeling: l.gutFeeling);
   }
 
   /// When set, [fetchForDate] throws it (a day that fails to load).

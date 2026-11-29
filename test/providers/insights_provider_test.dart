@@ -21,6 +21,7 @@ import 'package:belly_buddy/services/insights/insights_engine.dart';
 import '../helpers/app_lifecycle.dart';
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
+import '../helpers/logs.dart';
 import '../helpers/riverpod_helpers.dart';
 
 Future<void> settle() async {
@@ -859,6 +860,7 @@ void main() {
     test(
       'a failed write is retried on the next load, then not again',
       () async {
+        final logs = captureLogs();
         seed();
         profiles.patternsUnlockedError = Exception('offline');
         entryRepo.insightSource = insightSourceFor(
@@ -871,6 +873,10 @@ void main() {
         await settle();
         expect(profiles.patternsUnlockedWrites, 1);
         expect(c.read(profileProvider).value!.patternsUnlockedAt, isNull);
+        expect(
+          logs,
+          contains('Insights [ERROR]: Recording the unlocked patterns failed'),
+        );
 
         profiles.patternsUnlockedError = null;
         await c.read(insightsProvider.notifier).refresh();
@@ -903,6 +909,56 @@ void main() {
         expect(entryRepo.latestBeforeRequests, [DateTime(2026, 10, 25)]);
       },
     );
+
+    test(
+      'thin, the latest entry before the window a Klo entry: counted',
+      () async {
+        seed(unlockedAt: marker);
+        entryRepo
+          ..insightSource = _noEntries
+          ..latestBefore = LatestEntries(
+            meal: DateTime(2026, 10, 1, 8),
+            toilet: DateTime(2026, 10, 10, 7),
+          );
+        final c = await loaded();
+
+        final insights = await c.read(insightsProvider.future);
+
+        expect(insights.lastEntryDay, DateTime(2026, 10, 10));
+        expect(insights.daysSinceLastEntry, 44);
+      },
+    );
+
+    test('after a user change, the previous user\'s unlocked insights never '
+        'write the next user\'s marker', () async {
+      seed(unlockedAt: marker);
+      entryRepo.insightSource = insightSourceFor(
+        activeDays: 7,
+        gutFeelings: 3,
+        now: now,
+      );
+      final c = await loaded();
+      expect((await c.read(insightsProvider.future)).unlocked, isTrue);
+
+      // u2: locked, never unlocked; their insights still loading when
+      // their profile (without the marker) arrives.
+      profiles.seedProfile(testUserProfile(userId: 'u2'));
+      entryRepo.holdInsightSource = true;
+      _user.set(c, 'u2');
+      await settle();
+      await c.read(profileProvider.notifier).fetchProfile();
+      await settle();
+
+      expect(profiles.patternsUnlockedWrites, 0);
+
+      entryRepo.heldInsightSources.single.complete(
+        insightSourceFor(activeDays: 2, gutFeelings: 1, now: now),
+      );
+      await settle();
+
+      expect(c.read(insightsProvider).value!.unlocked, isFalse);
+      expect(profiles.patternsUnlockedWrites, 0);
+    });
 
     test(
       'thin with an entry in the window: nothing fetched before it',

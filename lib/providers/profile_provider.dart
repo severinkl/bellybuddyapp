@@ -89,8 +89,20 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
     if (userId == null) throw Exception('Not authenticated');
 
     // Optimistic update — revert on failure
+    final markers = _loadedFor == userId ? state.value : null;
     _loadedFor = userId;
-    state = AsyncValue.data(_keepSwitch(profile.copyWith(userId: userId)));
+    state = AsyncValue.data(
+      _keepSwitch(
+        profile.copyWith(
+          userId: userId,
+          // Never written by profile updates: kept as loaded when the given
+          // profile (e.g. an older copy) lacks them.
+          patternsUnlockedAt:
+              profile.patternsUnlockedAt ?? markers?.patternsUnlockedAt,
+          registeredAt: profile.registeredAt ?? markers?.registeredAt,
+        ),
+      ),
+    );
 
     try {
       await ref.read(profileRepositoryProvider).updateProfile(userId, profile);

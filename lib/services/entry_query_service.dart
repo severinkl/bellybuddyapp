@@ -26,24 +26,35 @@ class EntryQueryResult {
   });
 }
 
-/// When the user last logged a meal, a drink and a Bauchgefühl before some
-/// moment; null for a kind never logged then.
+/// When the user last logged a meal, a drink, a Bauchgefühl (and, when
+/// asked for, a Klo entry) before some moment; null for a kind never logged
+/// then, or not asked for.
 class LatestEntries {
-  const LatestEntries({this.meal, this.drink, this.gutFeeling});
+  const LatestEntries({this.meal, this.drink, this.gutFeeling, this.toilet});
 
   final DateTime? meal;
   final DateTime? drink;
   final DateTime? gutFeeling;
+  final DateTime? toilet;
+
+  /// The latest of them; null without any.
+  DateTime? get latest => [
+    ?meal,
+    ?drink,
+    ?gutFeeling,
+    ?toilet,
+  ].fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
 
   @override
   bool operator ==(Object other) =>
       other is LatestEntries &&
       other.meal == meal &&
       other.drink == drink &&
-      other.gutFeeling == gutFeeling;
+      other.gutFeeling == gutFeeling &&
+      other.toilet == toilet;
 
   @override
-  int get hashCode => Object.hash(meal, drink, gutFeeling);
+  int get hashCode => Object.hash(meal, drink, gutFeeling, toilet);
 }
 
 class EntryQueryService {
@@ -133,11 +144,12 @@ class EntryQueryService {
   }
 
   /// The `tracked_at` of the latest meal, drink and Bauchgefühl before
-  /// [before]. Its string is the one [fetchEntriesForDateRange] starts a
+  /// [before], with [withToilet] also the latest Klo entry's. Its string is the one [fetchEntriesForDateRange] starts a
   /// day at, so a day and the latest entries before it meet without a gap.
   Future<LatestEntries> fetchLatestBefore({
     required String userId,
     required DateTime before,
+    bool withToilet = false,
   }) async {
     try {
       final beforeIso = wallClockToWire(before);
@@ -158,11 +170,13 @@ class EntryQueryService {
         latest('meal_entries'),
         latest('drink_entries'),
         latest('gut_feeling_entries'),
+        if (withToilet) latest('toilet_entries'),
       ]);
       return LatestEntries(
         meal: results[0],
         drink: results[1],
         gutFeeling: results[2],
+        toilet: withToilet ? results[3] : null,
       );
     } catch (e, st) {
       _log.error('fetchLatestBefore failed before $before', e, st);
