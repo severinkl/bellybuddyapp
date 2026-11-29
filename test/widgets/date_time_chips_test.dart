@@ -22,6 +22,20 @@ void main() {
       expect(find.text('15.03.2024'), findsNothing);
     });
 
+    testWidgets('the date chip names the year of a past year', (tester) async {
+      final now = DateTime(2026, 11, 29, 14, 30);
+      await tester.pumpWithProviders(
+        Scaffold(
+          body: DateTimeChips(
+            value: DateTime(2025, 11, 24, 9),
+            clock: () => now,
+            onChanged: (_) {},
+          ),
+        ),
+      );
+      expect(find.text('Mo., 24. Nov. 2025'), findsOneWidget);
+    });
+
     testWidgets('the date chip says „Heute" for today', (tester) async {
       final now = DateTime(2026, 11, 29, 14, 30);
       await tester.pumpWithProviders(

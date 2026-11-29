@@ -375,6 +375,18 @@ void main() {
         'Mo., 23. Nov.',
       );
     });
+
+    test('a day of another year names the year', () {
+      expect(
+        formatDiaryDayLabel(DateTime(2025, 11, 24), today),
+        'Mo., 24. Nov. 2025',
+      );
+      // Gestern across New Year stays „Gestern".
+      expect(
+        formatDiaryDayLabel(DateTime(2025, 12, 31), DateTime(2026, 1, 1)),
+        'Gestern',
+      );
+    });
   });
 
   group('HH:MM helpers', () {
