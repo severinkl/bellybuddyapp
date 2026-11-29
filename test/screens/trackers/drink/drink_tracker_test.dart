@@ -875,6 +875,69 @@ void main() {
       );
     }
 
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('on a phone at text scale $scale with the keypad open an '
+          'empty amount says why Speichern is off; an invalid one only the '
+          'error; a valid one nothing', (tester) async {
+        tester.view
+          ..physicalSize = const Size(393, 852)
+          ..devicePixelRatio = 1
+          ..padding = const FakeViewPadding(top: 59, bottom: 34);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final container = ProviderContainer.test(overrides: _overrides());
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: DrinkTrackerScreen()),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        container.read(drinkTrackerProvider.notifier).toggleDrink(testDrink());
+        await tester.pumpAndSettle();
+
+        final field = find.byKey(DrinkSizeSelector.customAmountKey);
+        await tester.ensureVisible(field);
+        await tester.showKeyboard(field);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 309);
+        await tester.pumpAndSettle();
+        const error = 'Bitte gib 1 bis 3000 ml ein.';
+
+        // Empty: the reason, once, in view above the keypad.
+        await tester.enterText(field, '5');
+        await tester.enterText(field, '');
+        await tester.pumpAndSettle();
+        // The caret scrolls into view again once the helper is there.
+        await tester.showKeyboard(field);
+        await tester.pumpAndSettle();
+        final hint = find.text(DrinkSizeSelector.emptyAmountHelper);
+        expect(find.text(DrinkTrackerScreen.saveHint), findsNothing);
+        expect(hint, findsOneWidget);
+        expect(find.text(error), findsNothing);
+        final viewport = tester.getRect(
+          find.ancestor(of: field, matching: find.byType(Scrollable)).first,
+        );
+        final rect = tester.getRect(hint);
+        expect(rect.top, greaterThanOrEqualTo(viewport.top));
+        expect(
+          rect.bottom,
+          lessThanOrEqualTo(viewport.bottom - AppConstants.spacingMd),
+        );
+
+        await tester.enterText(field, '99999');
+        await tester.pumpAndSettle();
+        expect(find.text(error), findsOneWidget);
+        expect(hint, findsNothing);
+
+        await tester.enterText(field, '300');
+        await tester.pumpAndSettle();
+        expect(find.text(error), findsNothing);
+        expect(hint, findsNothing);
+      });
+    }
+
     testWidgets('375×667 at 200 % text with a 41-character drink, 400 ml and '
         'the search open: no overflow, the tile name ellipsised, the summary '
         'wrapped', (tester) async {

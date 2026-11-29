@@ -20,6 +20,13 @@ class DrinkSizeSelector extends ConsumerStatefulWidget {
   static const customAmountKey = Key('drink_custom_amount');
   static Key vesselKey(int ml) => Key('drink_vessel_$ml');
 
+  /// Why Speichern is off while no amount is chosen.
+  static const pickAmountHint =
+      'Wähl noch eine Menge, dann kannst du speichern.';
+
+  /// The short form under the empty field while the keypad is open.
+  static const emptyAmountHelper = 'Gib eine Menge ein.';
+
   static const _needDrinkHint = 'Wähle zuerst ein Getränk.';
 
   @override
@@ -28,6 +35,8 @@ class DrinkSizeSelector extends ConsumerStatefulWidget {
 
 class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
   final _customController = TextEditingController();
+  final _rowKey = GlobalKey();
+  bool _helperShown = false;
 
   @override
   void dispose() {
@@ -58,6 +67,29 @@ class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
         _customController.text = next;
       }
     });
+
+    // With the keypad open the screen's line under Speichern is gone (no
+    // room): the reason shows under the empty field instead. The view's own
+    // insets: the Scaffold above removes them from the MediaQuery.
+    final helperText =
+        hasDrink &&
+            selectedAmount == null &&
+            customAmount.trim().isEmpty &&
+            View.of(context).viewInsets.bottom > 0
+        ? DrinkSizeSelector.emptyAmountHelper
+        : null;
+    if (helperText != null && !_helperShown) {
+      // The line is new under the field: bring it into view with the field.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final row = _rowKey.currentContext;
+        if (row == null || !row.mounted) return;
+        Scrollable.ensureVisible(
+          row,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      });
+    }
+    _helperShown = helperText != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -106,10 +138,14 @@ class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
             ),
           )
         else
-          _CustomAmountRow(
-            controller: _customController,
-            customAmount: customAmount,
-            onChanged: notifier.setCustomAmount,
+          KeyedSubtree(
+            key: _rowKey,
+            child: _CustomAmountRow(
+              controller: _customController,
+              customAmount: customAmount,
+              helperText: helperText,
+              onChanged: notifier.setCustomAmount,
+            ),
           ),
       ],
     );
@@ -193,11 +229,13 @@ class _CustomAmountRow extends StatelessWidget {
   const _CustomAmountRow({
     required this.controller,
     required this.customAmount,
+    required this.helperText,
     required this.onChanged,
   });
 
   final TextEditingController controller;
   final String customAmount;
+  final String? helperText;
   final ValueChanged<String> onChanged;
 
   @override
@@ -251,6 +289,12 @@ class _CustomAmountRow extends StatelessWidget {
             color: AppTheme.mutedForeground,
           ),
           errorText: error,
+          helperText: helperText,
+          helperMaxLines: AppConstants.customAmountHintMaxLines,
+          helperStyle: const TextStyle(
+            fontSize: AppTheme.fontSizeBody,
+            color: AppTheme.mutedForeground,
+          ),
           // Room to wrap in the narrow field instead of an ellipsis.
           errorMaxLines: AppConstants.customAmountHintMaxLines,
           filled: true,

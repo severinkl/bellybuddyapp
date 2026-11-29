@@ -30,7 +30,7 @@ class DrinkTrackerScreen extends ConsumerStatefulWidget {
   static const trackerKey = Key('drink_tracker_screen');
   static const summaryKey = Key('drink_summary');
   static const saveHintKey = Key('drink_tracker_save_hint');
-  static const saveHint = 'Wähl noch eine Menge, dann kannst du speichern.';
+  static const saveHint = DrinkSizeSelector.pickAmountHint;
   static const saveKey = Key('drink_save');
   static const loadErrorKey = Key('drink_load_error');
   static const loadRetryKey = Key('drink_load_retry');

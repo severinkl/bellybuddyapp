@@ -1,4 +1,3 @@
-import 'error_copy.dart' show ErrorCopy;
 import '../services/buddy/buddy_mood_logic.dart' show EntryKind;
 
 /// The words of the success page after a new entry: one headline, one
@@ -9,7 +8,7 @@ abstract final class SuccessCopy {
   static String headline(bool calm) => calm ? 'Eingetragen.' : 'Eingetragen!';
 
   /// The SnackBar after an edit of an entry (diary detail sheets, the meal
-  /// edit) was sent; one that waits on the phone says [ErrorCopy.savedOnPhone].
+  /// edit) was sent; one that waits on the phone says `ErrorCopy.savedOnPhone`.
   static const editSaved = 'Änderung gespeichert.';
 
   /// „Mahlzeit ist in deinem Tagebuch."

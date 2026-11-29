@@ -37,6 +37,8 @@ import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
 import 'package:belly_buddy/screens/trackers/meal/widgets/recent_meals_section.dart';
 import 'package:belly_buddy/utils/error_copy.dart';
+import 'package:belly_buddy/services/outbox/entry_writer.dart';
+import 'package:belly_buddy/models/diary_entry.dart' show DiaryEntryType;
 import 'package:belly_buddy/widgets/common/bb_button.dart';
 import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -96,6 +98,23 @@ MealEntry _seededMeal({
   title: title,
   ingredients: ingredients,
 );
+
+/// Puts every edit into the outbox, as offline.
+class _OfflineWriter implements EntryWriter {
+  @override
+  Future<WriteResult> update(
+    DiaryEntryType type,
+    String id,
+    Map<String, dynamic> row, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+    Map<String, dynamic> display = const {},
+  }) async => WriteResult.queued;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 const _barcode = '4000000000013';
 
@@ -626,6 +645,36 @@ void main() {
         expect(find.text('Änderung gespeichert.'), findsOneWidget);
       },
     );
+
+    testWidgets('an edit that waits on the phone says so', (tester) async {
+      await _pumpEditScreen(
+        tester,
+        mealId: 'meal-42',
+        overrides: [
+          entriesProviderSeededWith([_seededMeal()]),
+          entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),
+          entryWriterProvider.overrideWithValue(_OfflineWriter()),
+          ingredientRepositoryProvider.overrideWithValue(
+            FakeIngredientRepository(),
+          ),
+          mealMediaRepositoryProvider.overrideWithValue(
+            FakeMealMediaRepository(),
+          ),
+          currentUserIdProvider.overrideWithValue('user-1'),
+        ],
+      );
+      await tester.tap(find.byKey(MealTrackerScreen.mealTrackerTitleKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Pasta Carbonara');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MealTrackerScreen), findsNothing);
+      expect(find.text(ErrorCopy.savedOnPhone), findsOneWidget);
+      expect(find.text('Änderung gespeichert.'), findsNothing);
+    });
 
     testWidgets('clearing the note of an edited meal saves none', (
       tester,
