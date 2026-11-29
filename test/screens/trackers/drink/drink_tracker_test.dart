@@ -250,6 +250,11 @@ void main() {
         find.byKey(DrinkSizeSelector.customAmountKey),
         '99999',
       );
+      // Focused, the field's own error says it; the line is for when the
+      // keypad is gone.
+      expect(find.byKey(DrinkTrackerScreen.saveHintKey), findsNothing);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
       await tester.pump();
 
       expect(find.byKey(DrinkTrackerScreen.saveHintKey), findsOneWidget);
@@ -285,6 +290,8 @@ void main() {
         find.byKey(DrinkSizeSelector.customAmountKey),
         '99999',
       );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
       await tester.pump();
 
       expect(find.text('Pfefferminztee'), findsWidgets);
@@ -876,9 +883,9 @@ void main() {
     }
 
     for (final scale in [1.0, 2.0]) {
-      testWidgets('on a phone at text scale $scale with the keypad open an '
-          'empty amount says why Speichern is off; an invalid one only the '
-          'error; a valid one nothing', (tester) async {
+      testWidgets('on a phone at text scale $scale the focused empty amount '
+          'field says why Speichern is off (no typing needed); unfocused the '
+          'line under the button is back', (tester) async {
         tester.view
           ..physicalSize = const Size(393, 852)
           ..devicePixelRatio = 1
@@ -895,46 +902,57 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 200));
-        container.read(drinkTrackerProvider.notifier).toggleDrink(testDrink());
+        await container
+            .read(drinkTrackerProvider.notifier)
+            .toggleDrink(testDrink());
+        // No amount chosen (as after clearing the field).
+        container.read(drinkTrackerProvider.notifier).setCustomAmount('');
         await tester.pumpAndSettle();
+        final pinned = find.byKey(DrinkTrackerScreen.saveHintKey);
+        expect(pinned, findsOneWidget);
 
         final field = find.byKey(DrinkSizeSelector.customAmountKey);
         await tester.ensureVisible(field);
-        await tester.showKeyboard(field);
+        await tester.tap(field);
         tester.view.viewInsets = const FakeViewPadding(bottom: 309);
         await tester.pumpAndSettle();
-        const error = 'Bitte gib 1 bis 3000 ml ein.';
 
-        // Empty: the reason, once, in view above the keypad.
-        await tester.enterText(field, '5');
-        await tester.enterText(field, '');
-        await tester.pumpAndSettle();
-        // The caret scrolls into view again once the helper is there.
-        await tester.showKeyboard(field);
-        await tester.pumpAndSettle();
-        final hint = find.text(DrinkSizeSelector.emptyAmountHelper);
-        expect(find.text(DrinkTrackerScreen.saveHint), findsNothing);
-        expect(hint, findsOneWidget);
-        expect(find.text(error), findsNothing);
+        final helper = find.text(DrinkSizeSelector.emptyAmountHelper);
+        expect(helper, findsOneWidget);
+        expect(pinned, findsNothing);
         final viewport = tester.getRect(
           find.ancestor(of: field, matching: find.byType(Scrollable)).first,
         );
-        final rect = tester.getRect(hint);
+        final rect = tester.getRect(helper);
         expect(rect.top, greaterThanOrEqualTo(viewport.top));
         expect(
           rect.bottom,
           lessThanOrEqualTo(viewport.bottom - AppConstants.spacingMd),
         );
 
+        // An invalid value: only the error.
+        const error = 'Bitte gib 1 bis 3000 ml ein.';
         await tester.enterText(field, '99999');
         await tester.pumpAndSettle();
         expect(find.text(error), findsOneWidget);
-        expect(hint, findsNothing);
+        expect(helper, findsNothing);
 
+        // A valid one: nothing.
         await tester.enterText(field, '300');
         await tester.pumpAndSettle();
         expect(find.text(error), findsNothing);
-        expect(hint, findsNothing);
+        expect(helper, findsNothing);
+
+        // Clear, then unfocus: the helper goes, the line under the button
+        // is back.
+        await tester.enterText(field, '');
+        await tester.pumpAndSettle();
+        expect(helper, findsOneWidget);
+        FocusManager.instance.primaryFocus?.unfocus();
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pumpAndSettle();
+        expect(helper, findsNothing);
+        expect(pinned, findsOneWidget);
       });
     }
 

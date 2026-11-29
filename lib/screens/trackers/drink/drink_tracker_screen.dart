@@ -95,7 +95,8 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
         ),
       ),
     );
-    final keypadOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // The amount field has focus (the keypad is up): it says why itself.
+    final keypadOpen = ref.watch(amountFieldFocusProvider);
     final notifier = ref.read(drinkTrackerProvider.notifier);
     final moment = logMoment;
 

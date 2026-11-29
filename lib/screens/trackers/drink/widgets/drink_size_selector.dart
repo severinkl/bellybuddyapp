@@ -12,6 +12,20 @@ import '../../../../widgets/common/bb_tap_area.dart';
 import 'drink_glyph.dart';
 import 'drink_tile_grid.dart';
 
+/// Whether the „Andere Menge" field has focus (the keypad is up): the screen
+/// then leaves its line under Speichern out (no room) and the field says
+/// why Speichern is off itself.
+class AmountFieldFocus extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  // ignore: use_setters_to_change_properties
+  void set(bool focused) => state = focused;
+}
+
+final amountFieldFocusProvider =
+    NotifierProvider.autoDispose<AmountFieldFocus, bool>(AmountFieldFocus.new);
+
 /// The „Wie viel?" section: four vessel tiles and „Andere Menge". The
 /// tiles are disabled (and say why) until a drink is chosen.
 class DrinkSizeSelector extends ConsumerStatefulWidget {
@@ -36,10 +50,27 @@ class DrinkSizeSelector extends ConsumerStatefulWidget {
 class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
   final _customController = TextEditingController();
   final _rowKey = GlobalKey();
+  final _focus = FocusNode();
   bool _helperShown = false;
 
   @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocus);
+  }
+
+  void _onFocus() {
+    final focused = _focus.hasFocus;
+    // After the frame: a focus change may come while the tree builds.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(amountFieldFocusProvider.notifier).set(focused);
+    });
+  }
+
+  @override
   void dispose() {
+    _focus.removeListener(_onFocus);
+    _focus.dispose();
     _customController.dispose();
     super.dispose();
   }
@@ -68,14 +99,14 @@ class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
       }
     });
 
-    // With the keypad open the screen's line under Speichern is gone (no
-    // room): the reason shows under the empty field instead. The view's own
-    // insets: the Scaffold above removes them from the MediaQuery.
+    // While the field has focus the screen's line under Speichern is gone
+    // (no room): the reason shows under the empty field instead.
+    final focused = ref.watch(amountFieldFocusProvider);
     final helperText =
         hasDrink &&
+            focused &&
             selectedAmount == null &&
-            customAmount.trim().isEmpty &&
-            View.of(context).viewInsets.bottom > 0
+            customAmount.trim().isEmpty
         ? DrinkSizeSelector.emptyAmountHelper
         : null;
     if (helperText != null && !_helperShown) {
@@ -138,10 +169,14 @@ class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
             ),
           )
         else
-          KeyedSubtree(
+          // Room below, so scrolled to the end the helper is not flush with
+          // the edge.
+          Padding(
             key: _rowKey,
+            padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
             child: _CustomAmountRow(
               controller: _customController,
+              focusNode: _focus,
               customAmount: customAmount,
               helperText: helperText,
               onChanged: notifier.setCustomAmount,
@@ -228,12 +263,14 @@ class _VesselTile extends StatelessWidget {
 class _CustomAmountRow extends StatelessWidget {
   const _CustomAmountRow({
     required this.controller,
+    required this.focusNode,
     required this.customAmount,
     required this.helperText,
     required this.onChanged,
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final String customAmount;
   final String? helperText;
   final ValueChanged<String> onChanged;
@@ -264,6 +301,7 @@ class _CustomAmountRow extends StatelessWidget {
       child: TextField(
         key: DrinkSizeSelector.customAmountKey,
         controller: controller,
+        focusNode: focusNode,
         keyboardType: TextInputType.number,
         textAlign: TextAlign.end,
         style: const TextStyle(
