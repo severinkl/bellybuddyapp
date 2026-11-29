@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:intl/intl.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../utils/date_format_utils.dart';
@@ -13,6 +12,7 @@ class DateTimeChips extends StatelessWidget {
     required this.onChanged,
     this.chipColor = AppTheme.background,
     this.showQuickTimes = true,
+    this.now,
   });
 
   final DateTime value;
@@ -26,12 +26,17 @@ class DateTimeChips extends StatelessWidget {
   /// have them, the diary edit sheets do not.
   final bool showQuickTimes;
 
+  /// The current wall clock; defaults to [DateTime.now()] (tests pass one).
+  final DateTime? now;
+
+  DateTime get _now => now ?? DateTime.now();
+
   Future<void> _pickDate(BuildContext context) async {
     final date = await showDatePicker(
       context: context,
       initialDate: value,
       firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      lastDate: _now,
       locale: const Locale('de'),
     );
     if (date != null && context.mounted) {
@@ -54,11 +59,11 @@ class DateTimeChips extends StatelessWidget {
   }
 
   /// Passes [picked] on, stopped at now.
-  void _change(DateTime picked) =>
-      onChanged(clampToNow(picked, DateTime.now()));
+  void _change(DateTime picked) => onChanged(clampToNow(picked, _now));
 
   @override
   Widget build(BuildContext context) {
+    final current = _now;
     // Side by side when they fit; on a narrow sheet or with larger text the
     // time moves below the date instead of overflowing.
     return Column(
@@ -67,6 +72,7 @@ class DateTimeChips extends StatelessWidget {
         if (showQuickTimes) ...[
           QuickTimeChips(
             value: value,
+            now: current,
             onChanged: _change,
             chipColor: chipColor,
           ),
@@ -79,7 +85,8 @@ class DateTimeChips extends StatelessWidget {
             runSpacing: AppConstants.spacingSm,
             children: [
               _DateTimeChip(
-                label: DateFormat('dd.MM.yyyy').format(value),
+                // „Heute" / „Gestern" / „Mo., 23. Nov.", as in the diary.
+                label: formatDiaryDayLabel(value, current),
                 semanticLabel: 'Datum',
                 semanticValue: formatDateWeekdayLong(value),
                 icon: Icons.calendar_today_outlined,

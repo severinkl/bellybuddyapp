@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:belly_buddy/utils/date_format_utils.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
@@ -255,7 +256,10 @@ void main() {
             .widget<DateTimeChips>(find.byType(DateTimeChips))
             .onChanged(moved);
         await tester.pump();
-        expect(find.text('22.03.2026'), findsOneWidget);
+        expect(
+          find.text(formatDiaryDayLabel(moved, DateTime.now())),
+          findsOneWidget,
+        );
         expect(find.text('08:15'), findsOneWidget);
 
         await tester.ensureVisible(find.text('Speichern'));
