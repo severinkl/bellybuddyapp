@@ -103,37 +103,29 @@ void main() {
     );
   });
 
-  for (final tips in [false]) {
-    testWidgets('Plus locked, weekly tips $tips: free first '
-        'tip, only the entries go out', (tester) async {
+  for (final (tips, shown, hidden) in [
+    (false, _bodyLocked, _bodyLockedTipsOn), // only the entries go out
+    (true, _bodyLockedTipsOn, _bodyLocked), // what the weekly tips send
+    (null, _bodyLockedTipsOn, _bodyLocked), // unknown: never under-state
+  ]) {
+    testWidgets('Plus locked, weekly tips ${tips ?? 'unknown'}: free first '
+        'tip and what it sends', (tester) async {
       plusLocked = true;
       weeklyTips = tips;
       await pumpOpener(tester, []);
       await openSheet(tester);
 
-      expect(FirstTipOfferSheet.bodyLocked, _bodyLocked);
-      expect(find.text(_bodyLocked), findsOneWidget);
+      expect(find.text(shown), findsOneWidget);
+      expect(find.text(hidden), findsNothing);
       expect(find.text(_body), findsNothing);
-      expect(find.text(_bodyLockedTipsOn), findsNothing);
       expect(find.text(glueClosingSymbol(_line)), findsOneWidget);
     });
   }
 
-  for (final tips in [true, null]) {
-    testWidgets(
-      'Plus locked, weekly tips ${tips ?? 'unknown'}: what they send',
-      (tester) async {
-        plusLocked = true;
-        weeklyTips = tips;
-        await pumpOpener(tester, []);
-        await openSheet(tester);
-
-        expect(FirstTipOfferSheet.bodyLockedTipsOn, _bodyLockedTipsOn);
-        expect(find.text(_bodyLockedTipsOn), findsOneWidget);
-        expect(find.text(_bodyLocked), findsNothing);
-      },
-    );
-  }
+  test('the locked texts are the constants the sheet shows', () {
+    expect(FirstTipOfferSheet.bodyLocked, _bodyLocked);
+    expect(FirstTipOfferSheet.bodyLockedTipsOn, _bodyLockedTipsOn);
+  });
 
   testWidgets('Plus open, weekly tips on: still the original body', (
     tester,

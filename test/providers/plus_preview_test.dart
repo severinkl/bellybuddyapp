@@ -103,9 +103,7 @@ void main() {
     await readAll(c);
     expect(gateway.calls, isEmpty);
 
-    (c.read(profileProvider.notifier) as _Profile).seed(
-      _profile(_a, preview: true),
-    );
+    _profileOf(c).seed(_profile(_a, preview: true));
     await readAll(c);
 
     expect(c.read(paywallEnabledProvider), isTrue);
@@ -121,7 +119,7 @@ void main() {
       final seen = <bool>[];
       c.listen(paywallEnabledProvider, (_, next) => seen.add(next));
 
-      final profile = c.read(profileProvider.notifier) as _Profile;
+      final profile = _profileOf(c);
       profile.reload();
       await _settle();
       profile.fail();
@@ -139,7 +137,7 @@ void main() {
     final c = make(on: false, profile: _profile(_a, preview: true));
     await readAll(c);
     user.set(c, null);
-    (c.read(profileProvider.notifier) as _Profile).seed(null);
+    _profileOf(c).seed(null);
     await readAll(c);
     expect(c.read(paywallEnabledProvider), isFalse);
 
@@ -147,9 +145,7 @@ void main() {
     user.set(c, _a);
     await _settle();
     expect(c.read(paywallEnabledProvider), isFalse);
-    (c.read(profileProvider.notifier) as _Profile).seed(
-      _profile(_a, preview: true),
-    );
+    _profileOf(c).seed(_profile(_a, preview: true));
     await _settle();
     expect(c.read(paywallEnabledProvider), isTrue);
   });
@@ -166,9 +162,7 @@ void main() {
     expect(c.read(paywallEnabledProvider), isFalse);
     expect(c.read(plusUserProvider), isNull);
 
-    (c.read(profileProvider.notifier) as _Profile).seed(
-      _profile(_b, preview: false),
-    );
+    _profileOf(c).seed(_profile(_b, preview: false));
     await readAll(c);
 
     expect(c.read(paywallEnabledProvider), isFalse);
@@ -194,3 +188,6 @@ void main() {
     expect(c.read(paywallEnabledProvider), isTrue);
   });
 }
+
+_Profile _profileOf(ProviderContainer c) =>
+    c.read(profileProvider.notifier) as _Profile;

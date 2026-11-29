@@ -48,6 +48,14 @@ class FirstTipOfferSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final String text;
+    if (!ref.watch(plusLockedProvider)) {
+      text = body;
+    } else if (ref.watch(weeklyTipsEnabledProvider) == false) {
+      text = bodyLocked;
+    } else {
+      text = bodyLockedTipsOn;
+    }
     return BuddyAskSheet(
       line: line,
       actions: BuddySheetActions(
@@ -58,13 +66,7 @@ class FirstTipOfferSheet extends ConsumerWidget {
         secondary: no,
         onSecondary: () => Navigator.pop(context, FirstTipAnswer.no),
       ),
-      child: BuddySheetText(
-        !ref.watch(plusLockedProvider)
-            ? body
-            : ref.watch(weeklyTipsEnabledProvider) == false
-            ? bodyLocked
-            : bodyLockedTipsOn,
-      ),
+      child: BuddySheetText(text),
     );
   }
 }
