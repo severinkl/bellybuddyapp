@@ -70,6 +70,7 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
             amountMl: _amountMl!,
             notes: drink.notes,
             trackedAt: movedTo,
+            current: drink,
           );
       refreshDiaryDays(widget.parentRef, movedTo: movedTo);
     });

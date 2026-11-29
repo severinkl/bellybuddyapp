@@ -39,12 +39,13 @@ final outboxRootProvider = FutureProvider<Directory?>(
 );
 
 /// The signed-in user's outbox; null when signed out (or without a root).
-/// One instance per user, so its writes stay in order.
+/// One instance per user ([Outbox.forUser], also across a sign-out and
+/// back in), so its writes stay in order.
 final outboxProvider = FutureProvider<Outbox?>((ref) async {
   final userId = ref.watch(currentUserIdProvider);
   if (userId == null) return null;
   final root = await ref.watch(outboxRootProvider.future);
-  return root == null ? null : Outbox(root, userId);
+  return root == null ? null : Outbox.forUser(root, userId);
 }, retry: (_, _) => null);
 
 /// The signed-in user's queued items, in queue order. Read from the device
@@ -146,13 +147,17 @@ Future<void> _refreshPending(Ref ref) async {
 }
 
 /// Sends the outbox in the background ([OutboxRunner.flush]); a failure is
-/// logged by its kind only.
-void flushOutboxInBackground(Ref ref) => unawaited(
-  ref
-      .read(outboxRunnerProvider)
-      .flush()
-      .catchError((Object e) => _log.warn('flush failed (${e.runtimeType})')),
-);
+/// logged by its kind only. Nothing once [ref] is gone (the next trigger
+/// sends it).
+void flushOutboxInBackground(Ref ref) {
+  if (!ref.mounted) return;
+  unawaited(
+    ref
+        .read(outboxRunnerProvider)
+        .flush()
+        .catchError((Object e) => _log.warn('flush failed (${e.runtimeType})')),
+  );
+}
 
 /// Every entry write goes through it (see [EntryWriter]).
 final entryWriterProvider = Provider<EntryWriter>(

@@ -188,13 +188,17 @@ class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
   }
 }
 
-/// Says that an edit or delete from a detail sheet waits in the outbox
-/// ([ErrorCopy.offline]) when it does: the sheet closes without other
-/// feedback. [messenger] is the page's ([BbSheetMessenger.pageOf]), so the
-/// SnackBar stays once the sheet is gone.
+/// Says that an edit or delete from a detail sheet waits on the phone
+/// ([ErrorCopy.savedOnPhone], a plain note, not an error: it may be online
+/// and only follow a write still queued) when it does; the sheet closes
+/// without other feedback. [messenger] is the page's
+/// ([BbSheetMessenger.pageOf]), so the SnackBar stays once the sheet is
+/// gone.
 void showIfQueued(ScaffoldMessengerState messenger, WriteResult result) {
   if (result == WriteResult.queued) {
-    showErrorSnackOn(messenger, ErrorCopy.offline);
+    messenger.showSnackBar(
+      const SnackBar(content: Text(ErrorCopy.savedOnPhone)),
+    );
   }
 }
 

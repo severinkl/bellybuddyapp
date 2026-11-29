@@ -15,16 +15,16 @@ import 'outbox_item.dart';
 ///   replaces a server copy with its id (one of another day hides it);
 /// - a queued update applies its fields over the server entry with its id
 ///   (moved to another day by its `tracked_at`, the entry is hidden); one
-///   whose entry is not on the day's server list is ignored, even when it
-///   moves the entry into the day, as its row holds only the changed
-///   fields;
+///   whose entry is not on the day's server list (moved into the day)
+///   builds it from the item's display snapshot ([OutboxItem.display]),
+///   and without one is ignored, as its row holds only the changed fields;
 /// - a queued delete hides its id.
 ///
 /// The day of a row is its `tracked_at` wall clock ([wallClockFromWire]).
 /// A row that cannot be read leaves the server copy alone. A drink built
 /// from a row takes its name from [drinkNames] (drink id → name), else
-/// from the server copy, else the model's default. Lists come newest
-/// first.
+/// from the item's display data, else from the server copy, else the
+/// model's default. Lists come newest first.
 EntryQueryResult mergePending(
   EntryQueryResult server,
   List<OutboxItem> pending,
@@ -38,8 +38,10 @@ EntryQueryResult mergePending(
 
   DrinkEntry drinkFromRow(Map<String, dynamic> row, DrinkEntry? old) {
     final drink = DrinkEntry.fromDbRow(row);
+    final joined = row['drinks'];
     final name =
         drinkNames[drink.drinkId] ??
+        (joined is Map ? joined['name'] as String? : null) ??
         (old?.drinkId == drink.drinkId ? old?.drinkName : null);
     return name == null ? drink : drink.copyWith(drinkName: name);
   }
@@ -127,12 +129,18 @@ List<E> _merge<E>(
     switch (item.op) {
       case OutboxOp.delete:
         byId.remove(item.id);
+      // Display data only fills in: the server copy and the row win.
       case OutboxOp.upsert:
-        put(item.id, {...item.row, 'id': item.id});
+        put(item.id, {...item.display, ...item.row, 'id': item.id});
       case OutboxOp.update:
         final old = byId[item.id];
-        if (old == null) continue;
-        put(item.id, {...toRow(old), ...item.row, 'id': item.id});
+        if (old == null && item.display.isEmpty) continue;
+        put(item.id, {
+          ...item.display,
+          if (old != null) ...toRow(old),
+          ...item.row,
+          'id': item.id,
+        });
     }
   }
   return byId.values.toList()..sort((a, b) => at(b).compareTo(at(a)));

@@ -274,12 +274,14 @@ class EntriesNotifier extends Notifier<EntriesState> {
   void announceReplayed() =>
       _announce(refreshesBuddy: true, movesLatest: false);
 
+  /// [display] as in [EntryWriter.upsert]: only shown while it waits.
   Future<WriteResult> _insert(
     DiaryEntryType type,
     Map<String, dynamic> data, {
     Uint8List? photo,
     String? photoExt,
     void Function(String url)? onUploaded,
+    Map<String, dynamic> display = const {},
   }) {
     final day = state.day;
     final trackedAt = data['tracked_at'];
@@ -290,6 +292,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
         photo: photo,
         photoExt: photoExt,
         onUploaded: onUploaded,
+        display: display,
       ),
       movesLatest:
           day != null &&
@@ -298,6 +301,9 @@ class EntriesNotifier extends Notifier<EntriesState> {
     );
   }
 
+  /// [display]: the whole entry as it is (or was before [data]), so a
+  /// queued edit shows on a day the server has no copy for (a move there);
+  /// only shown while it waits ([EntryWriter.update]).
   Future<WriteResult> _update(
     DiaryEntryType type,
     String id,
@@ -305,6 +311,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     Uint8List? photo,
     String? photoExt,
     void Function(String url)? onUploaded,
+    Map<String, dynamic> display = const {},
   }) => _write(
     (w) => w.update(
       type,
@@ -313,6 +320,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
       photo: photo,
       photoExt: photoExt,
       onUploaded: onUploaded,
+      display: display,
     ),
     refreshesBuddy: true,
   );
@@ -350,6 +358,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     photo: photo,
     photoExt: photoExt,
     onUploaded: onUploaded,
+    display: meal.toJson(),
   );
 
   Future<WriteResult> deleteMeal(String id) => _delete(DiaryEntryType.meal, id);
@@ -359,8 +368,12 @@ class EntriesNotifier extends Notifier<EntriesState> {
   Future<WriteResult> addToiletEntry(ToiletEntry entry) =>
       _insert(DiaryEntryType.toilet, entry.toJson());
 
-  Future<WriteResult> updateToiletEntry(ToiletEntry entry) =>
-      _update(DiaryEntryType.toilet, entry.id, entry.toJson());
+  Future<WriteResult> updateToiletEntry(ToiletEntry entry) => _update(
+    DiaryEntryType.toilet,
+    entry.id,
+    entry.toJson(),
+    display: entry.toJson(),
+  );
 
   Future<WriteResult> deleteToiletEntry(String id) =>
       _delete(DiaryEntryType.toilet, id);
@@ -370,19 +383,39 @@ class EntriesNotifier extends Notifier<EntriesState> {
   Future<WriteResult> addGutFeeling(GutFeelingEntry entry) =>
       _insert(DiaryEntryType.gutFeeling, entry.toJson());
 
-  Future<WriteResult> updateGutFeeling(GutFeelingEntry entry) =>
-      _update(DiaryEntryType.gutFeeling, entry.id, entry.toJson());
+  Future<WriteResult> updateGutFeeling(GutFeelingEntry entry) => _update(
+    DiaryEntryType.gutFeeling,
+    entry.id,
+    entry.toJson(),
+    display: entry.toJson(),
+  );
 
   Future<WriteResult> deleteGutFeeling(String id) =>
       _delete(DiaryEntryType.gutFeeling, id);
 
   // -- Drink CRUD --
 
-  Future<WriteResult> addDrinkEntry(DrinkEntry entry) =>
-      _insert(DiaryEntryType.drink, {'id': entry.id, ...entry.toInsertJson()});
+  Future<WriteResult> addDrinkEntry(DrinkEntry entry) => _insert(
+    DiaryEntryType.drink,
+    {'id': entry.id, ...entry.toInsertJson()},
+    display: _drinkDisplay(entry),
+  );
 
-  Future<WriteResult> updateDrinkEntry(DrinkEntry entry) =>
-      _update(DiaryEntryType.drink, entry.id, entry.toInsertJson());
+  Future<WriteResult> updateDrinkEntry(DrinkEntry entry) => _update(
+    DiaryEntryType.drink,
+    entry.id,
+    entry.toInsertJson(),
+    display: _drinkDisplay(entry),
+  );
+
+  /// [entry] as a row with its drink's name joined as the server does
+  /// (`drinks: {name}`): a queued drink shows with its name.
+  static Map<String, dynamic> _drinkDisplay(DrinkEntry entry) => {
+    'id': entry.id,
+    'user_id': entry.userId,
+    ...entry.toInsertJson(),
+    'drinks': {'name': entry.drinkName},
+  };
 
   Future<WriteResult> deleteDrinkEntry(String id) =>
       _delete(DiaryEntryType.drink, id);
@@ -393,7 +426,9 @@ class EntriesNotifier extends Notifier<EntriesState> {
       _delete(DiaryEntryType.values.byName(type), id);
 
   // -- Typed update by ID (used by diary detail sheets) --
-  // A non-null [trackedAt] moves the entry to that date and time.
+  // A non-null [trackedAt] moves the entry to that date and time. [current]
+  // is the entry as shown before the edit: a queued edit shows with it on
+  // a day the server has no copy for (moved there).
 
   Future<WriteResult> updateGutFeelingById(
     String id, {
@@ -407,6 +442,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     int? focus,
     int? bodyFeel,
     DateTime? trackedAt,
+    GutFeelingEntry? current,
   }) => _update(DiaryEntryType.gutFeeling, id, {
     'bloating': bloating,
     'gas': gas,
@@ -418,27 +454,29 @@ class EntriesNotifier extends Notifier<EntriesState> {
     'focus': focus,
     'body_feel': bodyFeel,
     ..._trackedAtJson(trackedAt),
-  });
+  }, display: current?.toJson() ?? const {});
 
   Future<WriteResult> updateToiletById(
     String id, {
     required int stoolType,
     DateTime? trackedAt,
+    ToiletEntry? current,
   }) => _update(DiaryEntryType.toilet, id, {
     'stool_type': stoolType,
     ..._trackedAtJson(trackedAt),
-  });
+  }, display: current?.toJson() ?? const {});
 
   Future<WriteResult> updateDrinkById(
     String id, {
     required int amountMl,
     String? notes,
     DateTime? trackedAt,
+    DrinkEntry? current,
   }) => _update(DiaryEntryType.drink, id, {
     'amount_ml': amountMl,
     'notes': notes,
     ..._trackedAtJson(trackedAt),
-  });
+  }, display: current == null ? const {} : _drinkDisplay(current));
 
   /// `tracked_at` as the entry models write it, or nothing for null.
   static Map<String, dynamic> _trackedAtJson(DateTime? trackedAt) => {

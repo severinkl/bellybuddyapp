@@ -11,7 +11,17 @@ class OutboxItem {
   final String id;
   final DiaryEntryType type;
   final OutboxOp op;
+
+  /// What is sent: the whole row for an insert, the changed fields for an
+  /// update.
   final Map<String, dynamic> row;
+
+  /// Display only, never sent (nor logged): what shows the entry while it
+  /// waits needs beyond [row]. For an update the whole entry as it was
+  /// before ([row] applies over it), so it can show on a day the server
+  /// has no copy of it for (moved there); for a drink its name as the
+  /// server would join it (`drinks: {name}`). Empty when nothing is known.
+  final Map<String, dynamic> display;
 
   /// Absolute path of the photo file stored with the item, if any.
   final String? photoPath;
@@ -36,6 +46,7 @@ class OutboxItem {
     required this.op,
     required this.row,
     required this.queuedAt,
+    this.display = const {},
     this.photoPath,
     this.photoExt,
     this.attempts = 0,
@@ -48,6 +59,7 @@ class OutboxItem {
     DiaryEntryType? type,
     OutboxOp? op,
     Map<String, dynamic>? row,
+    Map<String, dynamic>? display,
     String? photoPath,
     String? photoExt,
     DateTime? queuedAt,
@@ -59,6 +71,7 @@ class OutboxItem {
     type: type ?? this.type,
     op: op ?? this.op,
     row: row ?? this.row,
+    display: display ?? this.display,
     photoPath: clearPhoto ? null : photoPath ?? this.photoPath,
     photoExt: clearPhoto ? null : photoExt ?? this.photoExt,
     queuedAt: queuedAt ?? this.queuedAt,
@@ -71,6 +84,7 @@ class OutboxItem {
     'type': type.name,
     'op': op.name,
     'row': row,
+    if (display.isNotEmpty) 'display': display,
     'photoPath': photoPath,
     'photoExt': photoExt,
     'queuedAt': queuedAt.toUtc().toIso8601String(),
@@ -83,6 +97,9 @@ class OutboxItem {
     type: DiaryEntryType.values.byName(json['type'] as String),
     op: OutboxOp.values.byName(json['op'] as String),
     row: Map<String, dynamic>.from(json['row'] as Map),
+    display: json['display'] == null
+        ? const {}
+        : Map<String, dynamic>.from(json['display'] as Map),
     photoPath: json['photoPath'] as String?,
     photoExt: json['photoExt'] as String?,
     queuedAt: DateTime.parse(json['queuedAt'] as String),

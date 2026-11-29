@@ -84,6 +84,7 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
             focus: _focus,
             bodyFeel: _bodyFeel,
             trackedAt: movedTo,
+            current: widget.data.gutFeeling,
           );
       refreshDiaryDays(widget.parentRef, movedTo: movedTo);
     });

@@ -57,6 +57,7 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
             widget.entry.id,
             stoolType: _stoolType,
             trackedAt: movedTo,
+            current: widget.data.toilet,
           );
       refreshDiaryDays(widget.parentRef, movedTo: movedTo);
     });

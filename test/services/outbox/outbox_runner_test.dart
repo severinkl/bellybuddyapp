@@ -734,5 +734,58 @@ void main() {
       await c.read(pendingOutboxProvider.notifier).refresh();
       expect(c.read(pendingEntryIdsProvider), isEmpty);
     });
+
+    test('the same user signed in again gets the same outbox', () async {
+      final users = SwitchableUserId('u1');
+      final c = createContainer(
+        overrides: [
+          outboxRootProvider.overrideWith((ref) async => root),
+          entryRepositoryProvider.overrideWithValue(server),
+          users.override,
+        ],
+      );
+      final first = await c.read(outboxProvider.future);
+      users.set(c, null);
+      expect(await c.read(outboxProvider.future), isNull);
+      users.set(c, 'u1');
+
+      final again = await c.read(outboxProvider.future);
+      expect(identical(again, first), isTrue);
+      // The account deletion clears that one too ([Outbox.forUser]).
+      expect(identical(Outbox.forUser(root, 'u1'), first), isTrue);
+    });
+
+    test('an outbox cleared during a pass stays gone', () async {
+      final c = createContainer(
+        overrides: [
+          outboxRootProvider.overrideWith((ref) async => root),
+          entryRepositoryProvider.overrideWithValue(server),
+          SwitchableUserId('u1').override,
+        ],
+      );
+      server.offline = true;
+      final notifier = c.read(entriesProvider.notifier);
+      await notifier.addToiletEntry(
+        ToiletEntry(id: 't1', trackedAt: DateTime(2026, 11, 29), stoolType: 4),
+      );
+      await notifier.addToiletEntry(
+        ToiletEntry(id: 't2', trackedAt: DateTime(2026, 11, 29), stoolType: 5),
+      );
+      server.offline = false;
+      server.hold = Completer<void>();
+
+      final run = c.read(outboxRunnerProvider).flush();
+      await server.held.future;
+      // The account is deleted while t1 is on its way (as _clearOutbox).
+      await Outbox.forUser(root, 'u1').clear();
+      final h = server.hold!;
+      server.hold = null;
+      server.offline = true; // t2 fails: its marks must not write either
+      h.complete();
+      await run;
+
+      expect(Directory('${root.path}/u1').existsSync(), isFalse);
+      expect(await Outbox.forUser(root, 'u1').items(), isEmpty);
+    });
   });
 }

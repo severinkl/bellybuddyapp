@@ -153,6 +153,125 @@ void main() {
       final items = await o.items();
       expect(File(items.single.photoPath!).readAsBytesSync(), [1]);
     });
+
+    test('an update that removes the photo drops the queued one', () async {
+      final o = Outbox(root, 'u1');
+      await o.add(
+        item(
+          'a',
+          OutboxOp.update,
+          type: DiaryEntryType.meal,
+          row: {'image_url': 'u1/old.jpg'},
+        ),
+        photo: Uint8List.fromList([1]),
+      );
+      await o.add(
+        item(
+          'a',
+          OutboxOp.update,
+          type: DiaryEntryType.meal,
+          row: {'image_url': null},
+        ),
+      );
+      final left = (await o.items()).single;
+      expect(left.photoPath, isNull);
+      expect(left.photoExt, isNull);
+      expect(left.row['image_url'], isNull);
+      expect(_photoFiles(userDir('u1')), isEmpty);
+    });
+
+    test('an edit that leaves image_url as it was keeps the photo', () async {
+      // A queued meal's photo is not shown yet (no URL): an edit of the
+      // meal sends image_url null again, the photo stays.
+      final o = Outbox(root, 'u1');
+      await o.add(
+        item(
+          'a',
+          OutboxOp.upsert,
+          type: DiaryEntryType.meal,
+          row: {'image_url': null, 'title': 'A'},
+        ),
+        photo: Uint8List.fromList([1]),
+      );
+      await o.add(
+        item(
+          'a',
+          OutboxOp.update,
+          type: DiaryEntryType.meal,
+          row: {'image_url': null, 'title': 'B'},
+        ),
+      );
+      final left = (await o.items()).single;
+      expect(File(left.photoPath!).readAsBytesSync(), [1]);
+    });
+
+    test(
+      'display data merges and survives a reload; a delete drops it',
+      () async {
+        final o = Outbox(root, 'u1');
+        await o.add(
+          item(
+            'a',
+            OutboxOp.update,
+            row: {'x': 2},
+          ).copyWith(display: {'x': 1, 'y': 1}),
+        );
+        await o.add(item('a', OutboxOp.update, row: {'y': 2}));
+        final kept = (await Outbox(root, 'u1').items()).single;
+        expect(kept.row, {'x': 2, 'y': 2});
+        expect(kept.display, {'x': 1, 'y': 1});
+
+        await o.add(
+          item('a', OutboxOp.update).copyWith(display: {'y': 3, 'z': 3}),
+        );
+        expect((await o.items()).single.display, {'x': 1, 'y': 3, 'z': 3});
+
+        await o.add(item('a', OutboxOp.delete));
+        expect((await o.items()).single.display, isEmpty);
+      },
+    );
+
+    test('add says whether something is left to send', () async {
+      final o = Outbox(root, 'u1');
+      expect(await o.add(item('a', OutboxOp.upsert)), isTrue);
+      // An insert that never left the phone: cancelled, nothing to send.
+      expect(await o.add(item('a', OutboxOp.delete)), isFalse);
+      expect(await o.items(), isEmpty);
+      expect(await o.add(item('b', OutboxOp.delete)), isTrue);
+    });
+  });
+
+  group('forUser', () {
+    test('one instance per user directory', () {
+      expect(
+        identical(Outbox.forUser(root, 'u1'), Outbox.forUser(root, 'u1')),
+        isTrue,
+      );
+      expect(
+        identical(Outbox.forUser(root, 'u1'), Outbox.forUser(root, 'u2')),
+        isFalse,
+      );
+    });
+
+    test(
+      'a cleared outbox writes nothing more; forUser gives a new one',
+      () async {
+        final o = Outbox.forUser(root, 'u1');
+        await o.add(item('a', OutboxOp.upsert, row: {'x': 1}));
+        final sent = (await o.items()).single;
+        await o.clear();
+
+        await o.markSent(sent);
+        await o.bumpAttempts('a');
+        expect(await o.add(item('b', OutboxOp.upsert)), isFalse);
+        expect(userDir('u1').existsSync(), isFalse);
+
+        final fresh = Outbox.forUser(root, 'u1');
+        expect(identical(fresh, o), isFalse);
+        expect(await fresh.add(item('c', OutboxOp.upsert)), isTrue);
+        expect((await fresh.items()).single.id, 'c');
+      },
+    );
   });
 
   test('photo is written on add and removed with remove()', () async {

@@ -274,4 +274,17 @@ void main() {
       },
     );
   });
+
+  test('a flush asked for once its ref is gone does nothing, never throws', () {
+    final runner = _CountingRunner();
+    final refOf = Provider<Ref>((ref) => ref);
+    final c = ProviderContainer(
+      overrides: [outboxRunnerProvider.overrideWithValue(runner)],
+    );
+    final ref = c.read(refOf);
+    c.dispose();
+
+    expect(() => flushOutboxInBackground(ref), returnsNormally);
+    expect(runner.flushes, 0);
+  });
 }

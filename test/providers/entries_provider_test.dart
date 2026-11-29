@@ -6,15 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/care_log_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
+import 'package:belly_buddy/providers/diary_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/services/outbox/outbox_item.dart';
+import 'package:belly_buddy/utils/date_format_utils.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
@@ -1070,6 +1071,119 @@ void main() {
       push(c, [queuedMeal('m2', DateTime(2026, 3, 25, 9))]);
 
       expect(c.read(entriesProvider).meals, isEmpty);
+    });
+  });
+
+  group('offline writes show with what the outbox keeps to show them', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('entries_display'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    /// Offline for writes; [days] answers the day fetches (others empty).
+    ProviderContainer offlineContainer(Map<DateTime, EntryQueryResult> days) {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer(
+        (inv) async =>
+            days[startOfDay(inv.namedArguments[#date] as DateTime)] ??
+            EntryQueryResult.empty,
+      );
+      const offline = SocketException('Failed host lookup: core');
+      when(
+        () => mockRepo.insertEntry(
+          any(),
+          any(),
+          userId: any(named: 'userId'),
+          overwrite: any(named: 'overwrite'),
+        ),
+      ).thenThrow(offline);
+      when(() => mockRepo.updateEntry(any(), any(), any())).thenThrow(offline);
+      return createContainer(
+        overrides: [
+          outboxRootProvider.overrideWith((ref) async => root),
+          entryRepositoryProvider.overrideWithValue(mockRepo),
+          currentUserIdProvider.overrideWithValue(testUserId),
+        ],
+      );
+    }
+
+    test('an entry moved Monday → Tuesday offline leaves Monday and shows '
+        'on Tuesday', () async {
+      final monday = DateTime(2026, 3, 23);
+      final tuesday = DateTime(2026, 3, 24);
+      final toilet = testToiletEntry(
+        id: 't1',
+        trackedAt: DateTime(2026, 3, 23, 8),
+        stoolType: 3,
+      );
+      final c = offlineContainer({
+        monday: testEntryQueryResult(
+          meals: [],
+          toiletEntries: [toilet],
+          gutFeelings: [],
+          drinks: [],
+        ),
+      });
+      final notifier = c.read(entriesProvider.notifier);
+      await notifier.loadEntries(monday);
+
+      final result = await notifier.updateToiletById(
+        't1',
+        stoolType: 6,
+        trackedAt: DateTime(2026, 3, 24, 9),
+        current: toilet,
+      );
+      expect(result, WriteResult.queued);
+      // What is sent holds only the changed fields.
+      expect(
+        (await c.read(
+          outboxProvider.future,
+        ))!.items().then((items) => items.single.row.keys.toSet()),
+        completion({'stool_type', 'tracked_at'}),
+      );
+
+      await notifier.loadEntries(monday);
+      expect(c.read(entriesProvider).toiletEntries, isEmpty);
+      expect(await c.read(diaryEntriesProvider(monday).future), isEmpty);
+
+      await notifier.loadEntries(tuesday);
+      final shown = c.read(entriesProvider).toiletEntries.single;
+      expect(shown.id, 't1');
+      expect(shown.stoolType, 6);
+      expect(shown.trackedAt, DateTime(2026, 3, 24, 9));
+      final diary = await c.read(diaryEntriesProvider(tuesday).future);
+      expect(diary.single.id, 't1');
+    });
+
+    test('a drink logged offline shows with its name', () async {
+      final day = DateTime(2026, 3, 25);
+      final c = offlineContainer({});
+      final notifier = c.read(entriesProvider.notifier);
+      await notifier.loadEntries(day);
+
+      await notifier.addDrinkEntry(
+        testDrinkEntry(
+          id: 'd1',
+          trackedAt: DateTime(2026, 3, 25, 10),
+          drinkName: 'Tee',
+        ),
+      );
+
+      expect(c.read(entriesProvider).drinks.single.drinkName, 'Tee');
+      final diary = await c.read(diaryEntriesProvider(day).future);
+      expect((diary.single.data as DrinkDiaryData).drink.drinkName, 'Tee');
+      // The name is only shown: the row sent has none.
+      final item = (await (await c.read(
+        outboxProvider.future,
+      ))!.items()).single;
+      expect(item.row.containsKey('drinks'), isFalse);
+      expect(item.display['drinks'], {'name': 'Tee'});
     });
   });
 }

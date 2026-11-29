@@ -166,8 +166,54 @@ void main() {
     expect(merged.toiletEntries, isEmpty);
   });
 
+  test('a queued update moving an entry into the day shows it from its '
+      'display snapshot', () {
+    final toilet = testToiletEntry(
+      id: 't9',
+      trackedAt: DateTime(2026, 3, 24, 8),
+      stoolType: 3,
+    );
+    final merged = mergePending(empty(), [
+      OutboxItem(
+        id: 't9',
+        type: DiaryEntryType.toilet,
+        op: OutboxOp.update,
+        row: {
+          'stool_type': 2,
+          'tracked_at': wallClockToWire(DateTime(2026, 3, 25, 8)),
+        },
+        display: toilet.toJson(),
+        queuedAt: queuedAt,
+      ),
+    ], day);
+
+    final shown = merged.toiletEntries.single;
+    expect(shown.id, 't9');
+    expect(shown.stoolType, 2);
+    expect(shown.trackedAt, DateTime(2026, 3, 25, 8));
+  });
+
+  test('a queued or just-sent drink takes its name from its display data', () {
+    final drink = testDrinkEntry(id: 'd', drinkId: 'x');
+    final merged = mergePending(empty(), [
+      OutboxItem(
+        id: 'd',
+        type: DiaryEntryType.drink,
+        op: OutboxOp.upsert,
+        row: {'id': 'd', ...drink.toInsertJson()},
+        display: const {
+          'drinks': {'name': 'Kombucha'},
+        },
+        queuedAt: queuedAt,
+      ),
+    ], day);
+
+    expect(merged.drinks.single.drinkName, 'Kombucha');
+  });
+
   test('a queued update of an entry not on the day is ignored', () {
-    // Even one moving into the day: its row holds only the changed fields.
+    // Without a display snapshot, even one moving into the day: its row
+    // holds only the changed fields.
     final merged = mergePending(empty(), [
       item(DiaryEntryType.toilet, OutboxOp.update, 't9', {
         'stool_type': 2,

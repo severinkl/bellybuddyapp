@@ -105,7 +105,7 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     if (userId == null) return;
     try {
       final root = await ref.read(outboxRootProvider.future);
-      if (root != null) await Outbox(root, userId).clear();
+      if (root != null) await Outbox.forUser(root, userId).clear();
     } catch (e) {
       _log.warn('clearing the outbox failed (${e.runtimeType})');
     }

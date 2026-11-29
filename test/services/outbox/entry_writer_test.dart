@@ -175,6 +175,52 @@ void main() {
     },
   );
 
+  test('a delete that cancels an insert never sent reports sent', () async {
+    server.offline = true;
+    // Queued untried: the upload of its photo failed, the row never left.
+    uploads.offline = true;
+    await writer.upsert(DiaryEntryType.meal, {
+      'id': 'm1',
+      'tracked_at': '2026-11-29T12:00:00.000Z',
+    }, photo: Uint8List.fromList([1]));
+    expect((await outbox.items()).single.tried, isFalse);
+    final online = EntryWriter(
+      repo: server,
+      upload: uploads.call,
+      userId: 'u1',
+      outbox: () async => outbox,
+      isQueued: (id) async => id == 'm1',
+      onQueued: () async => queuedSignals++,
+      requestFlush: () => flushRequests++,
+    );
+
+    final result = await online.delete(DiaryEntryType.meal, 'm1');
+
+    expect(result, WriteResult.sent);
+    expect(await outbox.items(), isEmpty);
+    expect(flushRequests, 0);
+  });
+
+  test('display data is queued with the write, never sent', () async {
+    server.offline = true;
+    await writer.upsert(
+      DiaryEntryType.toilet,
+      toilet('t1'),
+      display: {'note': 'only shown'},
+    );
+    expect((await outbox.items()).single.display, {'note': 'only shown'});
+    expect((await outbox.items()).single.row.containsKey('note'), isFalse);
+
+    server.offline = false;
+    await writer.update(
+      DiaryEntryType.toilet,
+      't2',
+      {'stool_type': 3},
+      display: {'note': 'only shown'},
+    );
+    expect(server.calls.last, 'update toilet_entries t2');
+  });
+
   group('with a photo', () {
     final photo = Uint8List.fromList([1, 2, 3]);
 

@@ -137,6 +137,7 @@ class QueuedEntryWriter implements EntryWriter {
     Uint8List? photo,
     String? photoExt,
     void Function(String url)? onUploaded,
+    Map<String, dynamic> display = const {},
   }) async => WriteResult.queued;
 
   @override

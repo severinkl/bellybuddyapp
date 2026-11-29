@@ -15,12 +15,30 @@ import 'outbox_item.dart';
 /// relative to the user directory, so a moved app container stays valid.
 /// The user's meal draft ([MealDraftStore]) lives in the same directory.
 /// Logs only counts, never content.
+///
+/// The app takes its outboxes from [Outbox.forUser]: one instance per user
+/// directory, so every write to a user's queue goes through one lock.
 class Outbox {
   static const _log = AppLogger('Outbox');
   static const _queueFile = 'queue.json';
 
+  /// The shared instances, by user directory ([forUser]).
+  static final _instances = <String, Outbox>{};
+
+  /// The one instance for [userId]'s directory under [root]: whoever writes
+  /// that queue (the writer, the runner, an account deletion) shares its
+  /// lock and what it knows is being sent. A [clear]ed one is replaced.
+  factory Outbox.forUser(Directory root, String userId) =>
+      _instances.putIfAbsent(_key(root, userId), () => Outbox(root, userId));
+
+  static String _key(Directory root, String userId) => '${root.path}/$userId';
+
   final Directory root;
   final String userId;
+
+  /// Set by [clear]: from then on the instance writes nothing, so a pass or
+  /// a write still running cannot bring the deleted queue back.
+  bool _cleared = false;
 
   /// Keeps this instance's reads and writes of the queue in order.
   final _lock = SerialQueue();
@@ -40,7 +58,12 @@ class Outbox {
 
   Future<List<OutboxItem>> items() => _lock.run(_read);
 
-  Future<void> add(OutboxItem item, {Uint8List? photo}) => _lock.run(() async {
+  /// Queues [item], coalesced with the one queued for its id. Returns
+  /// whether something is queued for the id afterwards: false when a delete
+  /// cancelled an insert that never left the phone (nothing to send), or
+  /// the outbox was [clear]ed.
+  Future<bool> add(OutboxItem item, {Uint8List? photo}) => _lock.run(() async {
+    if (_cleared) return false;
     final list = await _read();
     final index = list.indexWhere((e) => e.id == item.id);
     String? photoToDelete;
@@ -70,6 +93,7 @@ class Outbox {
             type: item.type,
             op: OutboxOp.delete,
             row: item.row,
+            display: const {},
             tried: false,
             clearPhoto: true,
           );
@@ -78,15 +102,24 @@ class Outbox {
         // A write after a queued delete is not expected; the newest wins.
         list[index] = item.copyWith(photoPath: newPhotoPath ?? item.photoPath);
       } else {
-        if (newPhotoPath != null) photoToDelete = old.photoPath;
+        // A new photo replaces the old; so does a new `image_url` (the photo
+        // removed, or one uploaded already).
+        final dropsPhoto =
+            newPhotoPath == null &&
+            item.row.containsKey('image_url') &&
+            item.row['image_url'] != old.row['image_url'];
+        if (newPhotoPath != null || dropsPhoto) photoToDelete = old.photoPath;
         final upsert = old.op == OutboxOp.upsert || item.op == OutboxOp.upsert;
         list[index] = old.copyWith(
           type: item.type,
           op: upsert ? OutboxOp.upsert : OutboxOp.update,
           row: {...old.row, ...item.row},
+          // The rows merged apply over it, so the newest of each field wins.
+          display: {...old.display, ...item.display},
           photoPath: newPhotoPath ?? old.photoPath,
           photoExt: newPhotoPath != null ? item.photoExt : null,
           tried: old.tried || item.tried,
+          clearPhoto: dropsPhoto,
         );
       }
     }
@@ -94,6 +127,7 @@ class Outbox {
     // After the queue is saved: a crash leaves an orphan file, never an item
     // pointing at a missing photo.
     await deleteIfExists(photoToDelete);
+    return list.any((e) => e.id == item.id);
   });
 
   /// Under the lock, replaces the item queued for [id] with what [change]
@@ -232,8 +266,13 @@ class Outbox {
     return dropped;
   }
 
-  /// Deletes this user's whole directory (queue and photos).
+  /// Deletes this user's whole directory (queue and photos). The instance
+  /// writes nothing after it (a pass still running finds no item, its marks
+  /// change nothing) and [forUser] gives a new one.
   Future<void> clear() => _lock.run(() async {
+    _cleared = true;
+    final key = _key(root, userId);
+    if (identical(_instances[key], this)) _instances.remove(key);
     if (await _dir.exists()) await _dir.delete(recursive: true);
     _revision++;
   });
@@ -272,7 +311,7 @@ class Outbox {
   }
 
   Future<void> _write(List<OutboxItem> list) async {
-    if (list.isEmpty && !await _dir.exists()) return;
+    if (_cleared || (list.isEmpty && !await _dir.exists())) return;
     await _dir.create(recursive: true);
     final prefix = '${_dir.path}/';
     final json = [

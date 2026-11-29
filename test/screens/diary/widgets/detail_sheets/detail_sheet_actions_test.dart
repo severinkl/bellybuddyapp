@@ -30,6 +30,9 @@ DiaryEntry _entryOf(DiaryEntryType type) => DiaryHelpers.buildEntries(
 
 /// Puts every edit and delete into the outbox, as offline.
 class _OfflineWriter implements EntryWriter {
+  /// The display snapshot of the last edit.
+  Map<String, dynamic>? display;
+
   @override
   Future<WriteResult> update(
     DiaryEntryType type,
@@ -38,7 +41,11 @@ class _OfflineWriter implements EntryWriter {
     Uint8List? photo,
     String? photoExt,
     void Function(String url)? onUploaded,
-  }) async => WriteResult.queued;
+    Map<String, dynamic> display = const {},
+  }) async {
+    this.display = display;
+    return WriteResult.queued;
+  }
 
   @override
   Future<WriteResult> delete(DiaryEntryType type, String id) async =>
@@ -186,16 +193,21 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Eintrag löschen'), findsNothing);
-      expect(find.text(ErrorCopy.offline), findsOneWidget);
+      // A plain note, not the offline error: it may be online and only
+      // follow a write still queued.
+      expect(find.text(ErrorCopy.savedOnPhone), findsOneWidget);
+      expect(find.text(ErrorCopy.offline), findsNothing);
     });
 
     testWidgets('a queued edit closes the sheet and says it waits', (
       tester,
     ) async {
+      final writer = _OfflineWriter();
+      final entry = _entryOf(DiaryEntryType.toilet);
       await openSheet(
         tester,
-        _entryOf(DiaryEntryType.toilet),
-        overrides: offline,
+        entry,
+        overrides: [entryWriterProvider.overrideWithValue(writer)],
       );
       await tester.tap(find.byIcon(Icons.edit));
       await tester.pumpAndSettle();
@@ -205,7 +217,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Speichern'), findsNothing);
-      expect(find.text(ErrorCopy.offline), findsOneWidget);
+      expect(find.text(ErrorCopy.savedOnPhone), findsOneWidget);
+      expect(find.text(ErrorCopy.offline), findsNothing);
+      // The whole entry goes along to show it (a move to another day).
+      expect(writer.display?['id'], entry.id);
+      expect(writer.display?['tracked_at'], isA<String>());
     });
 
     testWidgets('a delete that was sent shows nothing', (tester) async {
@@ -216,6 +232,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(ErrorCopy.offline), findsNothing);
+      expect(find.text(ErrorCopy.savedOnPhone), findsNothing);
     });
   });
 
