@@ -376,10 +376,14 @@ void main() {
       );
     });
 
-    test('a day of another year names the year', () {
+    test('a day of another year names the year, without the weekday', () {
       expect(
         formatDiaryDayLabel(DateTime(2025, 11, 24), today),
-        'Mo., 24. Nov. 2025',
+        '24. Nov. 2025',
+      );
+      expect(
+        formatDiaryDayLabel(DateTime(2025, 9, 24), today),
+        '24. Sept. 2025',
       );
       // Gestern across New Year stays „Gestern".
       expect(

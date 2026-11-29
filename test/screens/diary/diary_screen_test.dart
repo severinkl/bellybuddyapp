@@ -367,6 +367,27 @@ void main() {
       );
     });
 
+    testWidgets('a day of another year: the label names the year, read out '
+        'as the full date', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+      final lastYear = DateTime(DateTime.now().year - 1, 9, 24);
+      ProviderScope.containerOf(
+        tester.element(find.byType(DiaryScreen)),
+      ).read(diaryDateProvider.notifier).set(lastYear);
+      await tester.pumpAndSettle();
+
+      expect(find.text('24. Sept. ${lastYear.year}'), findsOneWidget);
+      final label = tester.getSemantics(find.byKey(DiaryScreen.dayLabelKey));
+      expect(label.label, formatDateWeekdayLong(lastYear));
+      expect(label.flagsCollection.isHeader, isTrue);
+      semantics.dispose();
+    });
+
     testWidgets('renders navigation chevrons', (tester) async {
       await tester.pumpWithProviders(
         const DiaryScreen(),

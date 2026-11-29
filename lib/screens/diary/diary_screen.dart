@@ -124,6 +124,12 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
             Expanded(
               child: Semantics(
                 header: true,
+                // A day of another year shows short (no weekday, so it fits
+                // at larger text); read out, it is the full date.
+                label: date.year == _today.year
+                    ? null
+                    : formatDateWeekdayLong(date),
+                excludeSemantics: date.year != _today.year,
                 child: Text(
                   formatDiaryDayLabel(date, _today),
                   key: DiaryScreen.dayLabelKey,

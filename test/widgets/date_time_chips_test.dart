@@ -23,6 +23,7 @@ void main() {
     });
 
     testWidgets('the date chip names the year of a past year', (tester) async {
+      final handle = tester.ensureSemantics();
       final now = DateTime(2026, 11, 29, 14, 30);
       await tester.pumpWithProviders(
         Scaffold(
@@ -33,7 +34,13 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Mo., 24. Nov. 2025'), findsOneWidget);
+      expect(find.text('24. Nov. 2025'), findsOneWidget);
+      // Read out in full, weekday included.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Datum')).value,
+        allOf(contains('Montag'), contains('2025')),
+      );
+      handle.dispose();
     });
 
     testWidgets('the date chip says „Heute" for today', (tester) async {

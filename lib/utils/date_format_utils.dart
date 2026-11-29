@@ -230,7 +230,8 @@ String formatRecentDayTime(DateTime at, DateTime now) {
 
 /// The diary's day switcher label: „Heute", „Gestern" or „Mo., 23. Nov."
 /// (by calendar days back from [today]); a day of another year than
-/// [today]'s names it („Mo., 24. Nov. 2025").
+/// [today]'s names the year instead of the weekday („24. Nov. 2025"), so
+/// the label stays short (a screen reader gets the full date elsewhere).
 String formatDiaryDayLabel(DateTime date, DateTime today) =>
     isSameDay(date, today)
     ? 'Heute'
@@ -241,7 +242,7 @@ String formatDiaryDayLabel(DateTime date, DateTime today) =>
     : _diaryDayYearFormat.format(date);
 
 final _diaryDayFormat = DateFormat('E, d. MMM', 'de_DE');
-final _diaryDayYearFormat = DateFormat('E, d. MMM y', 'de_DE');
+final _diaryDayYearFormat = DateFormat('d. MMM y', 'de_DE');
 
 /// Said when an entry's time is later than now.
 const futureTimeMessage =
