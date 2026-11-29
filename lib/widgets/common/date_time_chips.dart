@@ -4,6 +4,7 @@ import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../utils/date_format_utils.dart';
 import 'bb_tap_area.dart';
+import 'quick_time_chips.dart';
 
 class DateTimeChips extends StatelessWidget {
   const DateTimeChips({
@@ -55,30 +56,37 @@ class DateTimeChips extends StatelessWidget {
   Widget build(BuildContext context) {
     // Side by side when they fit; on a narrow sheet or with larger text the
     // time moves below the date instead of overflowing.
-    return Center(
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: AppConstants.spacingSm,
-        runSpacing: AppConstants.spacingSm,
-        children: [
-          _DateTimeChip(
-            label: DateFormat('dd.MM.yyyy').format(value),
-            semanticLabel: 'Datum',
-            semanticValue: formatDateWeekdayLong(value),
-            icon: Icons.calendar_today_outlined,
-            color: chipColor,
-            onTap: () => _pickDate(context),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        QuickTimeChips(value: value, onChanged: _change, chipColor: chipColor),
+        AppConstants.gap8,
+        Center(
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: AppConstants.spacingSm,
+            runSpacing: AppConstants.spacingSm,
+            children: [
+              _DateTimeChip(
+                label: DateFormat('dd.MM.yyyy').format(value),
+                semanticLabel: 'Datum',
+                semanticValue: formatDateWeekdayLong(value),
+                icon: Icons.calendar_today_outlined,
+                color: chipColor,
+                onTap: () => _pickDate(context),
+              ),
+              _DateTimeChip(
+                label: formatTime(value),
+                semanticLabel: 'Uhrzeit',
+                semanticValue: formatTime(value),
+                icon: Icons.access_time_outlined,
+                color: chipColor,
+                onTap: () => _pickTime(context),
+              ),
+            ],
           ),
-          _DateTimeChip(
-            label: formatTime(value),
-            semanticLabel: 'Uhrzeit',
-            semanticValue: formatTime(value),
-            icon: Icons.access_time_outlined,
-            color: chipColor,
-            onTap: () => _pickTime(context),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

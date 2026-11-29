@@ -366,6 +366,9 @@ void main() {
 
       await tester.enterText(find.byType(TextField), '750');
       await tester.pump();
+      // The quick time chips make the edit sheet taller: scroll Speichern in.
+      await tester.ensureVisible(find.text('Speichern'));
+      await tester.pump();
       await tester.tap(find.text('Speichern'));
       await tester.pumpAndSettle();
 

@@ -79,49 +79,60 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
         successIllustration: moment == null
             ? null
             : LogSuccessHero(moment: moment),
-        body: Padding(
-          padding: AppConstants.paddingLg,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Date & Time chips
-              DateTimeChips(
-                value: _trackedAt,
-                onChanged: (dt) => setState(() => _trackedAt = dt),
+        // Scrolls when the quick time chips and large text need more than
+        // the screen; otherwise Speichern stays at the bottom.
+        body: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: AppConstants.paddingLg,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: constraints.maxHeight - AppConstants.spacingLg * 2,
               ),
-              AppConstants.gap32,
+              child: IntrinsicHeight(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Date & Time chips
+                    DateTimeChips(
+                      value: _trackedAt,
+                      onChanged: (dt) => setState(() => _trackedAt = dt),
+                    ),
+                    AppConstants.gap32,
 
-              // Konsistenz label
-              const Text(
-                'Konsistenz?',
-                style: TextStyle(
-                  fontSize: AppTheme.fontSizeTitle,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.foreground,
+                    // Konsistenz label
+                    const Text(
+                      'Konsistenz?',
+                      style: TextStyle(
+                        fontSize: AppTheme.fontSizeTitle,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.foreground,
+                      ),
+                    ),
+                    AppConstants.gap24,
+                    BbSlider(
+                      value: _stoolType,
+                      min: 1,
+                      max: 5,
+                      variant: SliderVariant.stool,
+                      onChanged: (v) => setState(() => _stoolType = v),
+                      leftLabel: 'sehr hart',
+                      centerLabel: 'normal',
+                      rightLabel: 'flüssig',
+                      semanticLabel: 'Konsistenz',
+                      semanticValue: (v) =>
+                          '${AppConstants.stoolTypeDescriptions[v]}, $v von 5',
+                    ),
+
+                    const Spacer(),
+                    BbButton(
+                      label: 'Speichern',
+                      isLoading: _isSaving,
+                      onPressed: _save,
+                    ),
+                  ],
                 ),
               ),
-              AppConstants.gap24,
-              BbSlider(
-                value: _stoolType,
-                min: 1,
-                max: 5,
-                variant: SliderVariant.stool,
-                onChanged: (v) => setState(() => _stoolType = v),
-                leftLabel: 'sehr hart',
-                centerLabel: 'normal',
-                rightLabel: 'flüssig',
-                semanticLabel: 'Konsistenz',
-                semanticValue: (v) =>
-                    '${AppConstants.stoolTypeDescriptions[v]}, $v von 5',
-              ),
-
-              const Spacer(),
-              BbButton(
-                label: 'Speichern',
-                isLoading: _isSaving,
-                onPressed: _save,
-              ),
-            ],
+            ),
           ),
         ),
       ),
