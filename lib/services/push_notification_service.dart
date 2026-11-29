@@ -190,24 +190,30 @@ class PushNotificationService {
     final token = _token ?? await _currentToken(waitForApns: false);
     if (token == null) return;
     // Each on its own: a failing one never skips the other.
-    try {
-      await client
-          .from('push_tokens')
-          .delete()
-          .eq('user_id', userId)
-          .eq('device_token', token);
-    } catch (e) {
-      _log.error('failed to delete the push token', e);
-    }
-    try {
-      await client
-          .from('profiles')
-          .update({'fcm_token': null})
-          .eq('user_id', userId)
-          .eq('fcm_token', token);
-    } catch (e) {
-      _log.error('failed to clear fcm_token', e);
-    }
+    await Future.wait([
+      () async {
+        try {
+          await client
+              .from('push_tokens')
+              .delete()
+              .eq('user_id', userId)
+              .eq('device_token', token);
+        } catch (e) {
+          _log.error('failed to delete the push token', e);
+        }
+      }(),
+      () async {
+        try {
+          await client
+              .from('profiles')
+              .update({'fcm_token': null})
+              .eq('user_id', userId)
+              .eq('fcm_token', token);
+        } catch (e) {
+          _log.error('failed to clear fcm_token', e);
+        }
+      }(),
+    ]);
     _token = null;
     _log.debug('cleared FCM token');
   }

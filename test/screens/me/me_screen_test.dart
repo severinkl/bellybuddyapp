@@ -1100,7 +1100,7 @@ void main() {
     Finder row() => find.byKey(MeScreen.remindersKey);
 
     for (final (name, off) in [
-      ('every type', (UserProfile p) => p.withNotifications(false)),
+      ('every type', (UserProfile p) => p.withEveryTypeOff()),
       (
         'the master',
         (UserProfile p) => p.copyWith(notificationsEnabled: false),
@@ -1109,7 +1109,7 @@ void main() {
       testWidgets('$name off in the app: „Einschalten" opens the notification '
           'centre, the OS is not asked', (tester) async {
         os.permission = NotificationPermission.notDetermined;
-        await pumpWith(tester, off(testUserProfile().withNotifications(true)));
+        await pumpWith(tester, off(testUserProfile().enableAll()));
 
         expect(row(), findsOneWidget);
         await tapRow(tester, MeScreen.remindersKey);
@@ -1126,7 +1126,7 @@ void main() {
     testWidgets('on in the app, the OS not asked yet: „Einschalten" asks the '
         'OS and the row goes once they are allowed', (tester) async {
       os.permission = NotificationPermission.notDetermined;
-      await pumpWith(tester, testUserProfile().withNotifications(true));
+      await pumpWith(tester, testUserProfile().enableAll());
 
       expect(row(), findsOneWidget);
       expect(
@@ -1150,7 +1150,7 @@ void main() {
     testWidgets('shows while the OS doesn\'t allow them; denied for good, '
         '„Einschalten" opens the system settings', (tester) async {
       os.permission = NotificationPermission.denied;
-      await pumpWith(tester, testUserProfile().withNotifications(true));
+      await pumpWith(tester, testUserProfile().enableAll());
 
       expect(row(), findsOneWidget);
       await tapRow(tester, MeScreen.remindersKey);
@@ -1159,7 +1159,7 @@ void main() {
     });
 
     testWidgets('hidden while they are on', (tester) async {
-      await pumpWith(tester, testUserProfile().withNotifications(true));
+      await pumpWith(tester, testUserProfile().enableAll());
       expect(row(), findsNothing);
       expect(find.text('Erinnerungen sind aus'), findsNothing);
     });

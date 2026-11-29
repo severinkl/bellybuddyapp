@@ -36,37 +36,36 @@ void main() {
   group('syncNotifications', () {
     test('with permission: schedules the plan', () async {
       final plan = [_n(1100), _n(1101)];
-      await repo.syncNotifications(plan);
+      await repo.syncNotifications(plan, granted: true);
 
       verify(() => scheduler.scheduleAll(plan)).called(1);
     });
 
-    for (final s in [
-      AuthorizationStatus.denied,
-      AuthorizationStatus.notDetermined,
-    ]) {
-      test('without permission ($s): only cancels the pending plan', () async {
-        status = s;
-        await repo.syncNotifications([_n(1100)]);
-
-        final plan =
-            verify(() => scheduler.scheduleAll(captureAny())).captured.single
-                as List<PlannedNotification>;
-        expect(plan, isEmpty);
-      });
-    }
-
-    test('a permission that cannot be read counts as missing', () async {
-      repo = NotificationRepository(
-        scheduler,
-        authorizationStatus: () async => throw StateError('no Firebase'),
-      );
-      await repo.syncNotifications([_n(1100)]);
+    test('without permission: only cancels the pending plan', () async {
+      await repo.syncNotifications([_n(1100)], granted: false);
 
       final plan =
           verify(() => scheduler.scheduleAll(captureAny())).captured.single
               as List<PlannedNotification>;
       expect(plan, isEmpty);
+    });
+  });
+
+  group('permissionStatus', () {
+    test('denied reads as denied', () async {
+      status = AuthorizationStatus.denied;
+      expect(await repo.permissionStatus(), NotificationPermission.denied);
+    });
+
+    test('a permission that cannot be read counts as never asked', () async {
+      repo = NotificationRepository(
+        scheduler,
+        authorizationStatus: () async => throw StateError('no Firebase'),
+      );
+      expect(
+        await repo.permissionStatus(),
+        NotificationPermission.notDetermined,
+      );
     });
   });
 

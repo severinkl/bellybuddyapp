@@ -1039,7 +1039,10 @@ class FakeNotificationRepository implements NotificationRepository {
   final plans = <List<PlannedNotification>>[];
 
   @override
-  Future<void> syncNotifications(List<PlannedNotification> plan) async {
+  Future<void> syncNotifications(
+    List<PlannedNotification> plan, {
+    required bool granted,
+  }) async {
     syncCount++;
     plans.add(plan);
   }

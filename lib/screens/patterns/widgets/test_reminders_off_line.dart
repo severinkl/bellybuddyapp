@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,39 +6,20 @@ import '../../../config/constants.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../repositories/notification_repository.dart';
-import '../../dashboard/widgets/reminders_ask_sheet.dart';
+import '../../dashboard/widgets/reminders_turn_on_button.dart';
 
 /// „Erinnerungen für deinen Test sind auf diesem Handy aus." [Einschalten]
 /// (spec §10a): while the user wants the test reminders (the master and
 /// „Verträglichkeits-Test" on) but this device's OS doesn't allow
 /// notifications. „Einschalten" takes the opt-in path
-/// ([turnOnRemindersOrSay]). Nothing otherwise.
-class TestRemindersOffLine extends ConsumerStatefulWidget {
+/// ([RemindersTurnOnButton]). Nothing otherwise.
+class TestRemindersOffLine extends ConsumerWidget {
   const TestRemindersOffLine({super.key});
 
   static const text = 'Erinnerungen für deinen Test sind auf diesem Handy aus.';
 
   @override
-  ConsumerState<TestRemindersOffLine> createState() =>
-      _TestRemindersOffLineState();
-}
-
-class _TestRemindersOffLineState extends ConsumerState<TestRemindersOffLine> {
-  bool _busy = false;
-
-  Future<void> _turnOn() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      // The permission is read again after the request ([enableReminders]).
-      await turnOnRemindersOrSay(context, ref);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final wanted = ref.watch(
       profileProvider.select((s) {
         final p = s.value;
@@ -52,23 +31,16 @@ class _TestRemindersOffLineState extends ConsumerState<TestRemindersOffLine> {
     if (permission == null || permission == NotificationPermission.granted) {
       return const SizedBox.shrink();
     }
-    return Row(
+    return const Row(
       children: [
-        const Expanded(
+        Expanded(
           child: Text(
             TestRemindersOffLine.text,
             style: AppTheme.bodyMutedStyle,
           ),
         ),
-        const SizedBox(width: AppConstants.spacingSm),
-        TextButton(
-          onPressed: _busy ? null : () => unawaited(_turnOn()),
-          style: TextButton.styleFrom(
-            minimumSize: AppConstants.minTapSize,
-            foregroundColor: AppTheme.primaryForeground,
-          ),
-          child: const Text(remindersTurnOnLabel),
-        ),
+        SizedBox(width: AppConstants.spacingSm),
+        RemindersTurnOnButton(),
       ],
     );
   }

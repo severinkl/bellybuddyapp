@@ -208,13 +208,13 @@ void main() {
     });
   });
 
-  group('postponeReminders („Später")', () {
+  group('markNotificationOptInOffered („Später")', () {
     for (final permission in NotificationPermission.values) {
       testWidgets('writes nothing on the server ($permission)', (tester) async {
         os.permission = permission;
         await pump(tester);
 
-        await postponeReminders(widgetRef);
+        await markNotificationOptInOffered(widgetRef);
 
         expect(profiles.updateWrites, 0);
         expect(profiles.optInWrites, 0);
@@ -253,7 +253,7 @@ void main() {
     testWidgets('allowed there, meals and evening off: the first answer '
         'turns them on with „Neue Tipps"', (tester) async {
       os.permission = NotificationPermission.denied;
-      await pump(tester, withProfile: wishes.withNotifications(false));
+      await pump(tester, withProfile: wishes.withEveryTypeOff());
       await turnOnReminders(widgetRef);
 
       os.permission = NotificationPermission.granted;
@@ -335,7 +335,7 @@ void main() {
         'them: still not answered', (tester) async {
       await pump(tester);
       await listen(tester); // first start: not an existing user
-      await postponeReminders(widgetRef);
+      await markNotificationOptInOffered(widgetRef);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool(AppConstants.keyNotificationModalShown), isTrue);
 
@@ -383,7 +383,7 @@ void main() {
         ),
       );
       await listen(tester);
-      await postponeReminders(widgetRef);
+      await markNotificationOptInOffered(widgetRef);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool(AppConstants.keyNotificationModalShown), isTrue);
       final kept = {for (final k in prefs.getKeys()) k: prefs.get(k)!};

@@ -6,7 +6,7 @@ import '../../../utils/date_format_utils.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_drag_handle.dart';
 import '../../../widgets/common/bb_tap_area.dart';
-import 'reminder_time_picker.dart';
+import '../../../widgets/common/time_picker_24h.dart';
 
 /// „Ruhezeiten": pick their start („Von") and end („Bis"), both `HH:MM`.
 /// Returns the pair on „Speichern", null when dismissed.
@@ -39,23 +39,22 @@ class _QuietHoursSheetState extends State<QuietHoursSheet> {
   late String _start = widget.start;
   late String _end = widget.end;
 
-  static TimeOfDay _parse(String hhmm) {
-    final parts = hhmm.split(':');
-    return TimeOfDay(
-      hour: int.tryParse(parts.first) ?? 0,
-      minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
-    );
-  }
-
-  Future<String?> _pick(String current, String helpText) async {
+  /// Picks a time for the row showing [current]; [store] takes it.
+  Future<void> _pickInto(
+    String current,
+    String helpText,
+    void Function(String time) store,
+  ) async {
     final picked = await showTimePicker24h(
       context: context,
-      initialTime: _parse(current),
+      // A malformed time opens at 00:00.
+      initialTime:
+          timeOfDayOfHhmm(current) ?? const TimeOfDay(hour: 0, minute: 0),
       helpText: helpText,
       confirmText: 'OK',
     );
-    if (picked == null || !mounted) return null;
-    return formatHourMinute(picked.hour, picked.minute);
+    if (picked == null || !mounted) return;
+    setState(() => store(formatTimeOfDay(picked)));
   }
 
   @override
@@ -92,10 +91,8 @@ class _QuietHoursSheetState extends State<QuietHoursSheet> {
               tapKey: QuietHoursSheet.startKey,
               label: 'Von',
               time: _start,
-              onTap: () async {
-                final t = await _pick(_start, 'Ruhezeiten ab');
-                if (t != null) setState(() => _start = t);
-              },
+              onTap: () =>
+                  _pickInto(_start, 'Ruhezeiten ab', (t) => _start = t),
             ),
             const Divider(
               color: AppTheme.border,
@@ -105,10 +102,7 @@ class _QuietHoursSheetState extends State<QuietHoursSheet> {
               tapKey: QuietHoursSheet.endKey,
               label: 'Bis',
               time: _end,
-              onTap: () async {
-                final t = await _pick(_end, 'Ruhezeiten bis');
-                if (t != null) setState(() => _end = t);
-              },
+              onTap: () => _pickInto(_end, 'Ruhezeiten bis', (t) => _end = t),
             ),
             AppConstants.gap20,
             BbButton(

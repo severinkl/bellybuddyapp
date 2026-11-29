@@ -56,11 +56,14 @@ class NotificationRepository {
            authorizationStatus ?? PushNotificationService.authorizationStatus;
 
   /// Schedules [plan] ([planNotifications]) in place of the pending one
-  /// while the OS allows notifications on this device; without the
-  /// permission the pending one is only cancelled. Never writes a switch
-  /// (a device without permission changes nothing on the server).
-  Future<void> syncNotifications(List<PlannedNotification> plan) async {
-    final granted = await permissionStatus() == NotificationPermission.granted;
+  /// while the OS allows notifications on this device ([granted], read by
+  /// the caller); without the permission the pending one is only
+  /// cancelled. Never writes a switch (a device without permission changes
+  /// nothing on the server).
+  Future<void> syncNotifications(
+    List<PlannedNotification> plan, {
+    required bool granted,
+  }) async {
     await _scheduler.scheduleAll(granted ? plan : const []);
     _log.debug(
       granted

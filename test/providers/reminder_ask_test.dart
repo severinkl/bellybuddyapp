@@ -124,7 +124,10 @@ void main() {
     }) async {
       SharedPreferences.setMockInitialValues(prefs);
       final seeded =
-          withProfile ?? testUserProfile().withNotifications(remindersOn);
+          withProfile ??
+          (remindersOn
+              ? testUserProfile().enableAll()
+              : testUserProfile().withEveryTypeOff());
       profiles = FakeProfileRepository()..seedProfile(seeded);
       container = ProviderContainer.test(
         overrides: [
@@ -227,9 +230,9 @@ void main() {
     group('reminderAskProvider', () {
       /// The user wants notifications and answered the opt-in (on another
       /// device, or before a reinstall).
-      final known = testUserProfile()
-          .withNotifications(true)
-          .copyWith(notificationOptInAt: DateTime.utc(2026, 11, 1));
+      final known = testUserProfile().enableAll().copyWith(
+        notificationOptInAt: DateTime.utc(2026, 11, 1),
+      );
 
       Future<ReminderAsk?> ask() async {
         final sub = container.listen(reminderAskProvider, (_, _) {});
@@ -280,7 +283,7 @@ void main() {
       ) async {
         await pump(
           tester,
-          withProfile: known.withNotifications(false),
+          withProfile: known.withEveryTypeOff(),
           activeDays: 30,
         );
         expect(await ask(), isNull);
@@ -299,7 +302,7 @@ void main() {
         await pump(tester, activeDays: 30, prefs: const {});
         expect(await ask(), ReminderAsk.optIn);
 
-        await postponeReminders(widgetRef);
+        await markNotificationOptInOffered(widgetRef);
         expect(await ask(), isNull);
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getBool(AppConstants.keyNotificationModalShown), isTrue);
@@ -319,7 +322,7 @@ void main() {
         await pump(
           tester,
           activeDays: 30,
-          withProfile: testUserProfile().withNotifications(true),
+          withProfile: testUserProfile().enableAll(),
           prefs: {
             AppConstants.keyNotificationModalShown: true,
             '${AppConstants.keyReminderAskedOnPrefix}u1': '2026-11-19',

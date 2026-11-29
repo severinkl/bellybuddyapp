@@ -117,18 +117,14 @@ abstract class UserProfile with _$UserProfile {
           testReminders ||
           weeklyRecapReminder);
 
-  /// This profile with every notification type [on] (or off), the user's
-  /// own choice (never for a missing OS permission). On also turns the
-  /// master switch on. The opt-in ones (the weekly recap, the daily
-  /// review's evening notice) are switched off with the rest, never on.
-  UserProfile withNotifications(bool on) => copyWith(
-    notificationsEnabled: on || notificationsEnabled,
-    remindersEnabled: on,
-    dailySummaryEnabled: on,
-    pushEnabled: on,
-    dietitianTipPush: on,
-    testReminders: on,
-    weeklyRecapReminder: on && weeklyRecapReminder,
-    dailyReviewReminder: on && dailyReviewReminder,
+  /// The master and every type on; the opt-in ones (the weekly recap, the
+  /// daily review's evening notice) stay as they are.
+  UserProfile enableAll() => copyWith(
+    notificationsEnabled: true,
+    remindersEnabled: true,
+    dailySummaryEnabled: true,
+    pushEnabled: true,
+    dietitianTipPush: true,
+    testReminders: true,
   );
 }

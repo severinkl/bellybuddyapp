@@ -17,20 +17,15 @@ import '../../../widgets/common/bb_async_state.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/settings_section_card.dart';
 import '../../../widgets/common/weekly_tips_switch.dart';
-import '../../dashboard/widgets/reminders_ask_sheet.dart';
+import '../../dashboard/widgets/reminders_turn_on_button.dart';
+import '../../../widgets/common/time_picker_24h.dart';
 import 'quiet_hours_sheet.dart';
 import 'reminder_time_picker.dart';
 
-/// The notification centre (spec §10a): one list. The master switch
-/// „Benachrichtigungen" with this device's OS permission below it
-/// („Einschalten" takes the opt-in path, [turnOnRemindersOrSay]); one row
-/// per type with its time(s) and switch; „Ruhezeiten". The rows show the
-/// user's wishes (the profile), whatever the OS allows; the master off
-/// greys them, keeping their values (the „Am Abend" time stays editable:
-/// it also sets when Home shows the daily review). No switch is ever
-/// written because of the OS permission. Times picked inside the quiet
-/// hours are refused ([insideQuietHours]); saved ones the quiet hours came
-/// to cover later are marked ([quietHoursHint]), not changed (R-T5-24).
+/// The notification centre (spec §10a). The rows show the user's wishes
+/// (the profile), never rewritten for the OS permission; the master off
+/// greys them but keeps the „Am Abend" time editable (it also sets the
+/// daily review). Quiet-hour times: new ones refused, saved ones marked.
 class SettingsNotificationsScreen extends ConsumerStatefulWidget {
   const SettingsNotificationsScreen({super.key});
 
@@ -60,9 +55,6 @@ class _SettingsNotificationsScreenState
     extends ConsumerState<SettingsNotificationsScreen> {
   static const _log = AppLogger('NotificationSettings');
 
-  /// „Einschalten" is under way.
-  bool _turningOn = false;
-
   /// Saves [change] applied to the profile as it is now
   /// ([ProfileNotifier.updateWith]), so writes close together never undo
   /// each other. A failure says so.
@@ -87,17 +79,6 @@ class _SettingsNotificationsScreenState
     ).catchError((Object e) => _log.error('storing the hold-off failed', e));
   }
 
-  Future<void> _turnOn() async {
-    if (_turningOn) return;
-    setState(() => _turningOn = true);
-    try {
-      // The permission is read again after the request ([enableReminders]).
-      await turnOnRemindersOrSay(context, ref);
-    } finally {
-      if (mounted) setState(() => _turningOn = false);
-    }
-  }
-
   /// The message for [time] inside the quiet hours, else null.
   String? _refuse(String time) {
     final profile = ref.read(profileProvider).value;
@@ -113,13 +94,11 @@ class _SettingsNotificationsScreenState
     final minutes = reviewMinutesOf(profile.dailyReviewTime);
     final picked = await showTimePicker24h(
       context: context,
-      initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+      initialTime: timeOfDayOfMinutes(minutes),
       helpText: 'Uhrzeit wählen',
     );
     if (picked == null || !mounted) return;
-    final time = _formatMinutes(
-      clampReviewMinutes(picked.hour * 60 + picked.minute),
-    );
+    final time = formatMinutes(clampReviewMinutes(minutesOfTimeOfDay(picked)));
     final refusal = _refuse(time);
     if (refusal != null) {
       showErrorSnack(context, refusal);
@@ -138,9 +117,6 @@ class _SettingsNotificationsScreenState
     if (picked == null || !mounted) return;
     _save((p) => p.copyWith(quietStart: picked.start, quietEnd: picked.end));
   }
-
-  static String _formatMinutes(int minutes) =>
-      formatHourMinute(minutes ~/ 60, minutes % 60);
 
   @override
   Widget build(BuildContext context) {
@@ -196,9 +172,7 @@ class _SettingsNotificationsScreenState
     );
 
     Widget greyed(Widget child) => _Greyed(enabled: master, child: child);
-    final eveningTime = _formatMinutes(
-      reviewMinutesOf(profile.dailyReviewTime),
-    );
+    final eveningTime = formatMinutes(reviewMinutesOf(profile.dailyReviewTime));
 
     return SingleChildScrollView(
       padding: AppConstants.paddingLg,
@@ -219,8 +193,6 @@ class _SettingsNotificationsScreenState
                 if (permission != null)
                   _DeviceStatus(
                     allowed: permission == NotificationPermission.granted,
-                    busy: _turningOn,
-                    onTurnOn: () => unawaited(_turnOn()),
                   ),
               ],
             ),
@@ -242,11 +214,8 @@ class _SettingsNotificationsScreenState
                       ReminderTimePicker(
                         selectedTimes: profile.mealReminderTimes,
                         refuse: _refuse,
-                        onChanged: master
-                            ? (times) => _save(
-                                (p) => p.copyWith(mealReminderTimes: times),
-                              )
-                            : null,
+                        onChanged: (times) =>
+                            _save((p) => p.copyWith(mealReminderTimes: times)),
                       ),
                       for (final time in profile.mealReminderTimes)
                         if (insideQuietHours(profile, time))
@@ -326,7 +295,7 @@ class _SettingsNotificationsScreenState
                     tapKey: SettingsNotificationsScreen.quietHoursKey,
                     text: '${profile.quietStart} – ${profile.quietEnd}',
                     label: 'Ruhezeiten ändern',
-                    onTap: master ? () => _editQuietHours(profile) : null,
+                    onTap: () => _editQuietHours(profile),
                   ),
                   AppConstants.gap8,
                 ],
@@ -354,15 +323,9 @@ class _SettingsNotificationsScreenState
 
 /// „Auf diesem Handy erlaubt" / „Auf diesem Handy aus" [Einschalten].
 class _DeviceStatus extends StatelessWidget {
-  const _DeviceStatus({
-    required this.allowed,
-    required this.busy,
-    required this.onTurnOn,
-  });
+  const _DeviceStatus({required this.allowed});
 
   final bool allowed;
-  final bool busy;
-  final VoidCallback onTurnOn;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -381,15 +344,7 @@ class _DeviceStatus extends StatelessWidget {
           style: AppTheme.captionMutedStyle,
         ),
       ),
-      if (!allowed)
-        TextButton(
-          onPressed: busy ? null : onTurnOn,
-          style: TextButton.styleFrom(
-            minimumSize: AppConstants.minTapSize,
-            foregroundColor: AppTheme.primaryForeground,
-          ),
-          child: const Text(remindersTurnOnLabel),
-        ),
+      if (!allowed) const RemindersTurnOnButton(),
     ],
   );
 }
@@ -411,8 +366,8 @@ class _QuietHoursHint extends StatelessWidget {
   );
 }
 
-/// [child] dimmed unless [enabled] (the master switch off); its controls
-/// are disabled by their own callbacks.
+/// [child] dimmed and inert unless [enabled] (the master switch off):
+/// IgnorePointer also blocks its semantics actions, the values stay read.
 class _Greyed extends StatelessWidget {
   const _Greyed({required this.enabled, required this.child});
 
@@ -420,9 +375,12 @@ class _Greyed extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedOpacity(
-    opacity: enabled ? 1.0 : AppConstants.disabledOpacity,
-    duration: AppConstants.animFast,
-    child: child,
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: !enabled,
+    child: AnimatedOpacity(
+      opacity: enabled ? 1.0 : AppConstants.disabledOpacity,
+      duration: AppConstants.animFast,
+      child: child,
+    ),
   );
 }

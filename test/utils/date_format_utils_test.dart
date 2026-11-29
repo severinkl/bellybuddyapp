@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show TimeOfDay;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
 
@@ -360,6 +361,25 @@ void main() {
     test('an earlier time stays', () {
       final t = DateTime(2026, 11, 22, 23, 30);
       expect(clampToNow(t, now), t);
+    });
+  });
+
+  group('HH:MM helpers', () {
+    test('minutesOfHhmm: valid times; malformed or out of range is null', () {
+      expect(minutesOfHhmm('00:00'), 0);
+      expect(minutesOfHhmm('07:05'), 425);
+      expect(minutesOfHhmm('23:59'), 1439);
+      for (final bad in ['', '7', '24:00', '12:60', 'ab:cd', '1:2:3']) {
+        expect(minutesOfHhmm(bad), isNull, reason: bad);
+      }
+    });
+
+    test('formatMinutes and the TimeOfDay round trip', () {
+      expect(formatMinutes(425), '07:05');
+      expect(timeOfDayOfHhmm('18:30'), const TimeOfDay(hour: 18, minute: 30));
+      expect(timeOfDayOfHhmm('25:00'), isNull);
+      expect(formatTimeOfDay(timeOfDayOfMinutes(1290)), '21:30');
+      expect(minutesOfTimeOfDay(const TimeOfDay(hour: 1, minute: 2)), 62);
     });
   });
 }

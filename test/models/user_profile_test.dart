@@ -137,18 +137,9 @@ void main() {
       );
     });
 
-    test('withNotifications switches every type; the opt-in ones (weekly '
-        'recap, daily review notice) are never turned on by it', () {
-      final off = const UserProfile(
-        weeklyRecapReminder: true,
-        dailyReviewReminder: true,
-      ).withNotifications(false);
-      expect(off, allOff.copyWith(dailyReviewReminder: false));
-      expect(off.anyNotificationOn, isFalse);
-
-      final on = allOff
-          .copyWith(notificationsEnabled: false)
-          .withNotifications(true);
+    test('enableAll turns the master and every type on; the opt-in ones '
+        '(weekly recap, daily review notice) stay as they are', () {
+      final on = allOff.copyWith(notificationsEnabled: false).enableAll();
       expect(on.notificationsEnabled, isTrue);
       expect(on.remindersEnabled, isTrue);
       expect(on.dailySummaryEnabled, isTrue);
@@ -157,6 +148,12 @@ void main() {
       expect(on.testReminders, isTrue);
       expect(on.weeklyRecapReminder, isFalse);
       expect(on.dailyReviewReminder, isFalse);
+
+      final kept = allOff
+          .copyWith(weeklyRecapReminder: true, dailyReviewReminder: true)
+          .enableAll();
+      expect(kept.weeklyRecapReminder, isTrue);
+      expect(kept.dailyReviewReminder, isTrue);
     });
   });
 }

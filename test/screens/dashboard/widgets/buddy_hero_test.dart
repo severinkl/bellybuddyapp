@@ -197,9 +197,9 @@ const _sheetTitle = 'Dein Streak';
 
 /// A user who wants notifications and answered the opt-in (on another phone,
 /// or before a reinstall).
-UserProfile _knownUser() => testUserProfile()
-    .withNotifications(true)
-    .copyWith(notificationOptInAt: DateTime.utc(2026, 11, 1));
+UserProfile _knownUser() => testUserProfile().enableAll().copyWith(
+  notificationOptInAt: DateTime.utc(2026, 11, 1),
+);
 
 /// A device whose OS was never asked for notifications.
 FakeNotificationRepository _notAskedYet() =>
@@ -3710,7 +3710,7 @@ void main() {
     });
 
     for (final (name, switchedOff) in [
-      ('every type', (UserProfile p) => p.withNotifications(false)),
+      ('every type', (UserProfile p) => p.withEveryTypeOff()),
       (
         'the master',
         (UserProfile p) => p.copyWith(notificationsEnabled: false),
@@ -3832,7 +3832,7 @@ void main() {
     testWidgets('due while „Dein Streak" is open: waits until it closes', (
       tester,
     ) async {
-      profile = _knownUser().withNotifications(false);
+      profile = _knownUser().withEveryTypeOff();
       final container = await pumpAsking(tester);
       await advance(tester, const Duration(seconds: 3));
       await openSheet(tester);
@@ -3880,7 +3880,7 @@ void main() {
       buddy = _FakeBuddy(
         () => _status(announcements: const [BuddyAnnouncement.weeklyTipsOffer]),
       );
-      profile = _knownUser().withNotifications(false);
+      profile = _knownUser().withEveryTypeOff();
       final container = await pumpAsking(tester);
       await tick(tester);
       await afterWave(tester);

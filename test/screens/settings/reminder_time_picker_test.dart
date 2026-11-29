@@ -100,18 +100,5 @@ void main() {
       );
       expect(find.text('+ Zeit'), findsNothing);
     });
-
-    testWidgets('without onChanged nothing can be changed', (tester) async {
-      await tester.pumpWithProviders(
-        const ReminderTimePicker(
-          selectedTimes: ['08:00', '12:00'],
-          onChanged: null,
-        ),
-      );
-      expect(find.byIcon(Icons.close), findsNothing);
-      await tester.tap(find.text('08:00'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsNothing);
-    });
   });
 }

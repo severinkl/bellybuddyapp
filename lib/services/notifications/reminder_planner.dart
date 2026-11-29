@@ -90,61 +90,57 @@ List<PlannedNotification> planNotifications({
       DateTime(now.year, now.month, now.day + day, minutes ~/ 60, minutes % 60);
 
   final plan = <PlannedNotification>[];
+  void add(int id, PlannedKind kind, DateTime at, String body, String route) =>
+      plan.add(
+        PlannedNotification(
+          id: id,
+          kind: kind,
+          at: at,
+          body: body,
+          route: route,
+        ),
+      );
 
   if (profile.remindersEnabled) {
     final slots = profile.mealReminderTimes.take(maxMealSlots).toList();
     final mealTimes = [for (final m in todayMeals) _wallClock(m.trackedAt)];
     for (var day = 0; day < plannedDays; day++) {
       for (var slot = 0; slot < slots.length; slot++) {
-        final minutes = _minutesOf(slots[slot]);
+        final minutes = minutesOfHhmm(slots[slot]);
         if (minutes == null) continue;
         final at = on(day, minutes);
         if (inside(at)) continue;
         if (day == 0 && _loggedBefore(mealTimes, at)) continue;
-        plan.add(
-          PlannedNotification(
-            id: mealIdBase + day * 10 + slot,
-            kind: PlannedKind.meal,
-            at: at,
-            body: ReminderCopy.pickMealBody(
-              at.hour,
-              random,
-              buddyName: buddyName,
-            ),
-            route: RoutePaths.mealTracker,
-          ),
+        add(
+          mealIdBase + day * 10 + slot,
+          PlannedKind.meal,
+          at,
+          ReminderCopy.pickMealBody(at.hour, random, buddyName: buddyName),
+          RoutePaths.mealTracker,
         );
       }
     }
   }
 
-  final eveningMinutes = _minutesOf(profile.dailyReviewTime);
+  final eveningMinutes = minutesOfHhmm(profile.dailyReviewTime);
   if (profile.dailySummaryEnabled && eveningMinutes != null) {
     for (var day = 0; day < plannedDays; day++) {
       final at = on(day, eveningMinutes);
       if (inside(at)) continue;
-      final (body, route) = switch (day) {
+      final ({String body, String route})? text = switch (day) {
         0 when !gutFeelingToday => (
-          ReminderCopy.eveningGutFeeling,
-          RoutePaths.gutFeelingTracker,
+          body: ReminderCopy.eveningGutFeeling,
+          route: RoutePaths.gutFeelingTracker,
         ),
         0 when !reviewDoneToday => (
-          ReminderCopy.eveningReview,
-          RoutePaths.dashboard,
+          body: ReminderCopy.eveningReview,
+          route: RoutePaths.dashboard,
         ),
-        0 => (null, null),
-        _ => (ReminderCopy.eveningAhead, RoutePaths.dashboard),
+        0 => null,
+        _ => (body: ReminderCopy.eveningAhead, route: RoutePaths.dashboard),
       };
-      if (body == null || route == null) continue;
-      plan.add(
-        PlannedNotification(
-          id: eveningIdBase + day,
-          kind: PlannedKind.evening,
-          at: at,
-          body: body,
-          route: route,
-        ),
-      );
+      if (text == null) continue;
+      add(eveningIdBase + day, PlannedKind.evening, at, text.body, text.route);
     }
   }
 
@@ -176,15 +172,7 @@ List<PlannedNotification> planNotifications({
         final end = quiet!.end;
         at = DateTime(day.year, day.month, day.day, end ~/ 60, end % 60);
       }
-      plan.add(
-        PlannedNotification(
-          id: id,
-          kind: kind,
-          at: at,
-          body: body,
-          route: RoutePaths.toleranceTest,
-        ),
-      );
+      add(id, kind, at, body, RoutePaths.toleranceTest);
     }
   }
 
@@ -193,15 +181,13 @@ List<PlannedNotification> planNotifications({
     final at = on(day, _morningHour * 60);
     final thisWeeksMonday = day == 0;
     if (!inside(at) && !(thisWeeksMonday && recapOpenedThisWeek)) {
-      plan.add(
-        PlannedNotification(
-          id: weeklyRecapId,
-          kind: PlannedKind.weeklyRecap,
-          at: at,
-          body: ReminderCopy.weeklyRecap,
-          // No recap screen yet (T6): Home.
-          route: RoutePaths.dashboard,
-        ),
+      // No recap screen yet (T6): Home.
+      add(
+        weeklyRecapId,
+        PlannedKind.weeklyRecap,
+        at,
+        ReminderCopy.weeklyRecap,
+        RoutePaths.dashboard,
       );
     }
   }
@@ -223,24 +209,12 @@ bool _loggedBefore(List<DateTime> meals, DateTime slot) {
 DateTime _wallClock(DateTime t) =>
     DateTime(t.year, t.month, t.day, t.hour, t.minute, t.second);
 
-/// 'HH:MM' as minutes of the day; null when malformed.
-int? _minutesOf(String hhmm) {
-  final parts = hhmm.split(':');
-  if (parts.length != 2) return null;
-  final h = int.tryParse(parts[0]);
-  final m = int.tryParse(parts[1]);
-  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
-    return null;
-  }
-  return h * 60 + m;
-}
-
 /// Whether the time of day [hhmm] lies inside [profile]'s quiet hours while
 /// they are on: the planner's rule ([_QuietHours.contains]), for a time
 /// the user picks. A malformed time or quiet hours are never inside.
 bool insideQuietHours(UserProfile profile, String hhmm) {
   if (!profile.quietHoursEnabled) return false;
-  final minutes = _minutesOf(hhmm);
+  final minutes = minutesOfHhmm(hhmm);
   final quiet = _QuietHours.parse(profile.quietStart, profile.quietEnd);
   return minutes != null && quiet != null && quiet.contains(minutes);
 }
@@ -254,8 +228,8 @@ class _QuietHours {
   final int end;
 
   static _QuietHours? parse(String start, String end) {
-    final s = _minutesOf(start);
-    final e = _minutesOf(end);
+    final s = minutesOfHhmm(start);
+    final e = minutesOfHhmm(end);
     return s == null || e == null ? null : _QuietHours(s, e);
   }
 

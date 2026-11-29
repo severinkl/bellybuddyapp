@@ -38,15 +38,22 @@ final notificationRandomProvider = Provider<Random Function()>(
 class NotificationSyncQueue {
   NotificationSyncQueue(this._sync);
 
-  final Future<void> Function(List<PlannedNotification> plan) _sync;
+  final Future<void> Function(
+    List<PlannedNotification> plan, {
+    required bool granted,
+  })
+  _sync;
   final _runner = CoalescedRunner();
   Timer? _timer;
-  List<PlannedNotification> Function()? _next;
+  ({List<PlannedNotification> Function() plan, bool granted})? _next;
 
-  /// Plans with [plan] (called when the run starts, so its „now" is fresh)
-  /// once the requests settle.
-  void request(List<PlannedNotification> Function() plan) {
-    _next = plan;
+  /// Plans with [plan] once the requests settle; called when the run
+  /// starts, so its „now" is fresh. [granted]: this device's OS permission.
+  void request(
+    List<PlannedNotification> Function() plan, {
+    required bool granted,
+  }) {
+    _next = (plan: plan, granted: granted);
     _timer?.cancel();
     _timer = Timer(notificationSyncDelay, _fire);
   }
@@ -54,20 +61,20 @@ class NotificationSyncQueue {
   /// Cancels the plan at once (signed out), dropping a waiting request.
   void cancel() {
     _timer?.cancel();
-    _next = () => const [];
+    _next = (plan: () => const [], granted: false);
     _fire();
   }
 
   void _fire() {
     _timer = null;
     _runner.run(() async {
-      final plan = _next;
+      final next = _next;
       _next = null;
-      if (plan == null) return;
+      if (next == null) return;
       // Caught here, not by the runner: a throw would end its run and
       // drop a request that joined meanwhile.
       try {
-        await _sync(plan());
+        await _sync(next.plan(), granted: next.granted);
       } catch (e, st) {
         _log.error('failed to sync notifications', e, st);
       }
@@ -84,21 +91,36 @@ final notificationSyncQueueProvider = Provider<NotificationSyncQueue>((ref) {
   return queue;
 });
 
-/// Plans the local notifications ([planNotifications]) again on every
-/// change that moves them: the profile, today's meals and Bauchgefühl
-/// ([entriesProvider] while it holds today), the review closed, the active
-/// tolerance test, the day ([todayProvider]), a return to the foreground,
-/// this device's OS permission ([notificationPermissionProvider], read
-/// again after every request), the Buddy's name. Debounced ([NotificationSyncQueue]). Waits for the
-/// profile, today's entries, the closed day and the Buddy's first load
-/// (so a cold start plans once, with his name). Signed out: cancelled.
+/// Re-plans the local notifications ([planNotifications]) on every change of
+/// their inputs, debounced ([NotificationSyncQueue]); waits for the first
+/// loads so a cold start plans once. Signed out: cancelled.
 final notificationSyncProvider = Provider<void>((ref) {
   final queue = ref.watch(notificationSyncQueueProvider);
   if (ref.watch(currentUserIdProvider) == null) {
     queue.cancel();
     return;
   }
-  final profile = ref.watch(profileProvider.select((s) => s.value));
+  // Only the planner's inputs re-plan (not e.g. a weight or diet change).
+  final planning = ref.watch(
+    profileProvider.select((s) {
+      final p = s.value;
+      if (p == null) return null;
+      return (
+        p.notificationsEnabled,
+        p.remindersEnabled,
+        p.mealReminderTimes.join(','),
+        p.dailySummaryEnabled,
+        p.dailyReviewTime,
+        p.testReminders,
+        p.weeklyRecapReminder,
+        p.quietHoursEnabled,
+        p.quietStart,
+        p.quietEnd,
+      );
+    }),
+  );
+  // The current profile for those inputs ([planning] holds its fields).
+  final profile = planning == null ? null : ref.read(profileProvider).value;
   // Only the first load settling, a rename (or the row appearing) re-plans;
   // streak changes do not.
   final buddy = ref.watch(
@@ -112,9 +134,10 @@ final notificationSyncProvider = Provider<void>((ref) {
   );
   final today = ref.watch(todayProvider);
   ref.watch(appForegroundProvider);
-  // Allowed (or not) since the last plan: the plan follows; the repository
-  // reads the permission itself as it schedules.
-  ref.watch(notificationPermissionProvider.select((s) => s.value));
+  // Allowed (or not) since the last plan: the plan follows.
+  final permission = ref.watch(
+    notificationPermissionProvider.select((s) => s.value),
+  );
   // Null while the entries hold another day, none yet, are loading, or
   // failed to load (nothing known: the pending plan stays). A failed reload
   // keeps the day's entries and counts.
@@ -129,13 +152,17 @@ final notificationSyncProvider = Provider<void>((ref) {
     }),
   );
   final closed = ref.watch(dailyReviewClosedProvider);
-  // Known locked (an unknown status reads open): no test, no stats load.
-  final test = ref.watch(plusLockedProvider)
+  // Known locked (an unknown status reads open), or no test reminders
+  // wanted: no test, no stats load.
+  final wantsTest =
+      profile != null && profile.notificationsEnabled && profile.testReminders;
+  final test = !wantsTest || ref.watch(plusLockedProvider)
       ? null
       : ref.watch(
           patternStatsProvider.select((s) => s.isLocked ? null : s.value?.test),
         );
   if (profile == null || buddy.firstLoad || todays == null) return;
+  if (permission == null) return;
   if (closed.isLoading) return;
 
   final meals = [
@@ -164,6 +191,7 @@ final notificationSyncProvider = Provider<void>((ref) {
       buddyName: buddy.name,
       random: random(),
     ),
+    granted: permission == NotificationPermission.granted,
   );
 });
 
@@ -175,14 +203,9 @@ final notificationSyncProvider = Provider<void>((ref) {
 // (on any device); the first answer with permission turns „Neue Tipps"
 // (`pushEnabled`) on, and meals and the evening too while both are off.
 
-/// Turns reminders on: asks the OS for notification permissions, remembers
-/// on this device that the opt-in was offered ([markNotificationOptInOffered],
-/// so the Buddy's first-run opt-in doesn't come again) and records the answer
-/// ([ProfileNotifier.markNotificationOptIn]). The first answer with
-/// permission turns „Neue Tipps" on ([_answerOptIn]); no switch is ever
-/// written off. The OS permission is read again afterwards
-/// ([notificationPermissionProvider]: the plan, Ich's row and the centre
-/// follow it). Returns whether permission was granted.
+/// Turns reminders on: asks the OS, marks the opt-in offered here and
+/// records the answer ([_answerOptIn]); no switch is ever written off.
+/// Returns whether permission was granted.
 ///
 /// Does nothing and returns false while no profile is loaded. Errors (e.g.
 /// saving the profile) are rethrown to the caller.
@@ -203,12 +226,9 @@ Future<bool> enableReminders(WidgetRef ref) async {
   return granted;
 }
 
-/// Records the opt-in's answer; the first one with permission [granted]
-/// turns „Neue Tipps" on (spec §6: off until the user allows notifications,
-/// then on). While meals and the evening are both off then, too (R-T5-16),
-/// it turns every type on ([UserProfile.withNotifications]): allowing
-/// notifications with none to come would bring nothing. Never on a later
-/// answer.
+/// Records the opt-in's answer. Only the first one with permission writes:
+/// „Neue Tipps" on (spec §6), or every type while meals and the evening are
+/// both off (R-T5-16: allowing them with none to come would bring nothing).
 Future<void> _answerOptIn(
   ProfileNotifier profiles, {
   required bool granted,
@@ -217,17 +237,11 @@ Future<void> _answerOptIn(
   if (!granted || !first) return;
   await profiles.updateWith((p) {
     if (!p.remindersEnabled && !p.dailySummaryEnabled) {
-      return p.withNotifications(true);
+      return p.enableAll();
     }
     return p.pushEnabled ? p : p.copyWith(pushEnabled: true);
   });
 }
-
-/// The reminder opt-in answered with „Später": only remembers on this
-/// device that it was offered. Nothing is written on the server, and the
-/// opt-in counts as not answered yet (`notificationOptInAt` stays).
-Future<void> postponeReminders(WidgetRef ref) =>
-    markNotificationOptInOffered(ref);
 
 /// First start of this build for an existing user whose device allows
 /// notifications already: records the opt-in as answered
@@ -298,6 +312,8 @@ final pushTokenRegistrationProvider = Provider<void>((ref) {
 /// ([AppConstants.keyNotificationModalShown]), so the Buddy's first-run
 /// opt-in ([ReminderAsk.optIn]) doesn't come (again), and holds his device
 /// ask off for a week from today, as an ask would ([reminderAskScheduled]).
+/// Also all that „Später" does: nothing on the server, the opt-in stays
+/// unanswered (`notificationOptInAt`).
 Future<void> markNotificationOptInOffered(WidgetRef ref) =>
     _optInOffered(ref)();
 
@@ -349,10 +365,10 @@ const reminderAskInterval = 30;
 /// from switching them off in Einstellungen, to the first).
 const reminderAskMinGap = 7;
 
-/// Whether the Buddy's next device ask ([ReminderAsk.device]) is due [today], after [asks]
-/// asks, the last one on [lastAsk], with [activeDays] days with an entry
-/// (the insights' `activeDays`): the first once there are
-/// [reminderAskFirstDays], the second once there are
+/// Whether the Buddy's next device ask ([ReminderAsk.device]) is due
+/// [today], after [asks] asks, the last one on [lastAsk], with [activeDays]
+/// days with an entry (the insights' `activeDays`): the first once there
+/// are [reminderAskFirstDays], the second once there are
 /// [reminderAskSecondDays], then [reminderAskInterval] days after the
 /// last; at most [reminderAsksMax] in all, and never within
 /// [reminderAskMinGap] days of [lastAsk] (which the first offer and a
@@ -386,14 +402,9 @@ enum ReminderAsk {
   device,
 }
 
-/// Which ask is due now, if any. [ReminderAsk.optIn] right away on the
-/// first run. [ReminderAsk.device] once his next ask is due
-/// ([reminderAskScheduled]), while the master switch and at least one type
-/// are on, the OS doesn't allow notifications on this device (read again
-/// whenever the app is back in the foreground) and the user hasn't said
-/// „Nicht auf diesem Handy" here ([declineRemindersOnDevice]). Never while
-/// every type or the master is off: the user switched them off. Follows the
-/// day, the profile, the OS permission and the active days.
+/// Which ask is due now, if any: the opt-in on the first run; the device
+/// ask on schedule ([reminderAskScheduled]) while the user wants
+/// notifications but this device doesn't allow them and wasn't declined.
 final reminderAskProvider = FutureProvider.autoDispose<ReminderAsk?>((
   ref,
 ) async {
@@ -416,9 +427,7 @@ final reminderAskProvider = FutureProvider.autoDispose<ReminderAsk?>((
       (prefs.getBool(AppConstants.keyDeviceOptInDeclined) ?? false)) {
     return null;
   }
-  final permission = await ref
-      .read(notificationRepositoryProvider)
-      .permissionStatus();
+  final permission = await ref.watch(notificationPermissionProvider.future);
   if (permission == NotificationPermission.granted) return null;
   // Only then: the insights load only for this.
   final activeDays = await ref.watch(
@@ -436,8 +445,7 @@ final reminderAskProvider = FutureProvider.autoDispose<ReminderAsk?>((
   return scheduled ? ReminderAsk.device : null;
 });
 
-/// Whether one of the Buddy's asks for notifications is due
-/// ([reminderAskProvider]).
+/// Whether an ask is due ([reminderAskProvider]).
 final reminderAskDueProvider = FutureProvider.autoDispose<bool>(
   (ref) async => await ref.watch(reminderAskProvider.future) != null,
 );

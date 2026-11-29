@@ -24,15 +24,12 @@ class ReminderPreview extends StatelessWidget {
   /// Reminder times and switches; the model defaults when unknown.
   final UserProfile? profile;
 
-  static int _hour(String time) => int.tryParse(time.split(':').first) ?? 18;
+  /// The hour of an „HH:MM" time; 18 when malformed (also out of range).
+  static int _hour(String time) => (minutesOfHhmm(time) ?? 18 * 60) ~/ 60;
 
-  /// Minutes since midnight of an „HH:mm" time (unparsable last).
-  static int _minutes(String time) {
-    final parts = time.split(':');
-    final hour = int.tryParse(parts.first);
-    final minute = parts.length > 1 ? int.tryParse(parts[1]) : null;
-    return hour == null || minute == null ? 24 * 60 : hour * 60 + minute;
-  }
+  /// Minutes since midnight of an „HH:MM" time (malformed, also out of
+  /// range, last).
+  static int _minutes(String time) => minutesOfHhmm(time) ?? 24 * 60;
 
   /// The earliest of [times], if any.
   static String? _earliest(List<String> times) => times.isEmpty

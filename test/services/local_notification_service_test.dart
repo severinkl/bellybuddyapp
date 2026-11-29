@@ -129,11 +129,15 @@ void main() {
     /// Ids whose cancel fails.
     late Set<int> failingCancels;
 
+    /// Ids whose schedule fails.
+    late Set<int> failingSchedules;
+
     setUp(() {
       TestWidgetsFlutterBinding.ensureInitialized();
       calls = [];
       pending = LocalNotificationService.planIds;
       failingCancels = {};
+      failingSchedules = {};
       FlutterLocalNotificationsPlatform.instance =
           AndroidFlutterLocalNotificationsPlugin();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -149,6 +153,10 @@ void main() {
             }
             if (call.method == 'cancel' &&
                 failingCancels.contains((call.arguments as Map)['id'])) {
+              throw PlatformException(code: 'boom');
+            }
+            if (call.method == 'zonedSchedule' &&
+                failingSchedules.contains((call.arguments as Map)['id'])) {
               throw PlatformException(code: 'boom');
             }
             return null;
@@ -170,8 +178,9 @@ void main() {
         if (c.method == 'cancel') (c.arguments as Map)['id'],
     ];
 
-    test('cancels every plan and legacy id first, then schedules each '
-        'one-shot at its wall-clock time', () async {
+    test('cancels every pending plan and legacy id the plan doesn\'t '
+        'reschedule first, then schedules each one-shot at its wall-clock '
+        'time', () async {
       await LocalNotificationService.scheduleAll([
         _n(1100, DateTime(2099, 3, 6, 12, 30)),
         _n(
@@ -183,8 +192,12 @@ void main() {
         ),
       ]);
 
-      // Everything pending here: every id cancelled.
-      expect(cancelled(), LocalNotificationService.planIds);
+      // Everything pending here: every id but the rescheduled ones
+      // cancelled (zonedSchedule replaces those).
+      expect(cancelled(), [
+        for (final id in LocalNotificationService.planIds)
+          if (id != 1100 && id != 2100) id,
+      ]);
       final firstSchedule = calls.indexWhere(
         (c) => c.method == 'zonedSchedule',
       );
@@ -229,13 +242,17 @@ void main() {
       expect(cancelled(), isNot(contains(2100)));
     });
 
-    test('pending ones that can\'t be read: every id is cancelled', () async {
+    test('pending ones that can\'t be read: every id but the rescheduled '
+        'is cancelled', () async {
       pending = null;
       await LocalNotificationService.scheduleAll([
         _n(1101, DateTime(2099, 3, 6, 18, 30)),
       ]);
 
-      expect(cancelled(), LocalNotificationService.planIds);
+      expect(cancelled(), [
+        for (final id in LocalNotificationService.planIds)
+          if (id != 1101) id,
+      ]);
       expect([for (final n in scheduled()) n['id']], [1101]);
     });
 
@@ -246,7 +263,10 @@ void main() {
         _n(1101, DateTime(2099, 3, 6, 18, 30)),
       ]);
 
-      expect(cancelled(), LocalNotificationService.planIds);
+      expect(cancelled(), [
+        for (final id in LocalNotificationService.planIds)
+          if (id != 1101) id,
+      ]);
       expect([for (final n in scheduled()) n['id']], [1101]);
     });
 
@@ -272,6 +292,21 @@ void main() {
       ]);
 
       expect([for (final n in scheduled()) n['id']], [1101]);
+      // Its pending id is no longer rescheduled: cancelled.
+      expect(cancelled(), contains(1100));
+    });
+
+    test('a rescheduled pending id is replaced, not cancelled; a failing '
+        'schedule cancels its old one', () async {
+      pending = [1100, 1101, 2100];
+      failingSchedules = {1101};
+      await LocalNotificationService.scheduleAll([
+        _n(1100, DateTime(2099, 3, 6, 12, 30)),
+        _n(1101, DateTime(2099, 3, 6, 18, 30)),
+      ]);
+
+      expect(cancelled(), [2100, 1101]);
+      expect([for (final n in scheduled()) n['id']], [1100, 1101]);
     });
   });
 }

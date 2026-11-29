@@ -154,9 +154,9 @@ List<Override> _deviceOptInBase() {
   return baseOverrides(
     profiles: FakeProfileRepository()
       ..seedProfile(
-        testUserProfile()
-            .withNotifications(true)
-            .copyWith(notificationOptInAt: DateTime.utc(2026, 11, 1)),
+        testUserProfile().enableAll().copyWith(
+          notificationOptInAt: DateTime.utc(2026, 11, 1),
+        ),
       ),
     notifications: FakeNotificationRepository()
       ..permission = NotificationPermission.notDetermined,

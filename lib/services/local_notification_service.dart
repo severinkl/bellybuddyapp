@@ -144,24 +144,35 @@ class LocalNotificationService {
     weeklyRecapId,
   ];
 
-  /// Replaces the pending plan with [plan]: cancels every pending
-  /// [planIds] id ([_pendingPlanIds]), then schedules each one-shot at its
-  /// wall-clock time in the device zone ([scheduledAt]). A cancel or a
-  /// schedule that fails is logged and skipped, as is a time no longer
-  /// ahead. An empty [plan] only cancels.
+  /// Replaces the pending plan with [plan]: schedules each one-shot at its
+  /// wall-clock time in the device zone ([scheduledAt]; an id already
+  /// pending is replaced), and cancels the pending [planIds] ids
+  /// ([_pendingPlanIds]) the plan doesn't schedule again. A cancel or a
+  /// schedule that fails is logged and skipped (its old pending one
+  /// cancelled); a time no longer ahead is skipped. An empty [plan] only
+  /// cancels.
   static Future<void> scheduleAll(List<PlannedNotification> plan) async {
-    for (final id in await _pendingPlanIds()) {
+    final now = tz.TZDateTime.now(tz.local);
+    final ahead = [
+      for (final n in plan)
+        if (scheduledAt(n.at).isAfter(now)) n,
+    ];
+    final rescheduled = {for (final n in ahead) n.id};
+    Future<void> cancel(int id) async {
       try {
         await _plugin.cancel(id: id);
       } catch (e, st) {
         _log.error('notification $id failed to cancel', e, st);
       }
     }
-    final now = tz.TZDateTime.now(tz.local);
+
+    final pending = await _pendingPlanIds();
+    for (final id in pending) {
+      if (!rescheduled.contains(id)) await cancel(id);
+    }
     var scheduled = 0;
-    for (final n in plan) {
+    for (final n in ahead) {
       final at = scheduledAt(n.at);
-      if (!at.isAfter(now)) continue;
       final channel = channelFor(n.kind);
       try {
         await _plugin.zonedSchedule(
@@ -185,6 +196,8 @@ class LocalNotificationService {
         scheduled++;
       } catch (e, st) {
         _log.error('notification ${n.id} failed to schedule', e, st);
+        // The old one under this id must not stay pending.
+        if (pending.contains(n.id)) await cancel(n.id);
       }
     }
     _log.debug('plan scheduled: $scheduled of ${plan.length}');

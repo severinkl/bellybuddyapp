@@ -373,3 +373,17 @@ Insights lockedInsights({
   pick: const NothingYetPick(),
   journey: journey,
 );
+
+/// Every notification type off (the master as it is), as a user switching
+/// them off one by one.
+extension EveryNotificationTypeOff on UserProfile {
+  UserProfile withEveryTypeOff() => copyWith(
+    remindersEnabled: false,
+    dailySummaryEnabled: false,
+    pushEnabled: false,
+    dietitianTipPush: false,
+    testReminders: false,
+    weeklyRecapReminder: false,
+    dailyReviewReminder: false,
+  );
+}

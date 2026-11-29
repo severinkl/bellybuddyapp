@@ -60,17 +60,10 @@ class DeviceOptInSheet extends StatelessWidget {
 const notificationOptInDeclined =
     'Du kannst Benachrichtigungen jederzeit in den Einstellungen aktivieren.';
 
-/// The Buddy's ask for notifications that is due ([reminderAskProvider];
-/// his cue on Home, [context] and [ref] the hero's). The first run
-/// ([ReminderAsk.optIn]): the opt-in ([NotificationOptInSheet]);
-/// „Aktivieren" turns them on ([enableReminders]), ✕ or a dismissal
-/// postpones them ([postponeReminders], nothing on the server). On a device
-/// without the permission ([ReminderAsk.device]): the device ask ([DeviceOptInSheet]), counted as one ask
-/// ([recordReminderAsk]) as it opens; „Einschalten" turns them on
-/// ([turnOnRemindersOrSay]), „Nicht auf diesem Handy" ends his asks on this
-/// device ([declineRemindersOnDevice], nothing on the server). No ask
-/// known (none due, or not loaded): no sheet. Returns whether they are on
-/// on this device now. Never throws.
+/// Shows the Buddy's due ask ([reminderAskProvider]): the first-run opt-in
+/// or, on a device without the permission, the device ask (counted as it
+/// opens). Returns whether notifications are on on this device now; never
+/// throws.
 Future<bool> askForNotifications(BuildContext context, WidgetRef ref) =>
     switch (ref.read(reminderAskProvider).value) {
       ReminderAsk.optIn => _offerOptIn(context, ref),
@@ -84,7 +77,8 @@ Future<bool> _offerOptIn(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     if (!activate) {
-      await postponeReminders(ref);
+      // „Später": nothing on the server.
+      await markNotificationOptInOffered(ref);
       return false;
     }
     final granted = await enableReminders(ref);

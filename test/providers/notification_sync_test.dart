@@ -292,7 +292,7 @@ void main() {
 
   test('every type off schedules nothing', () {
     fakeAsync((async) {
-      make(initial: _profile.withNotifications(false));
+      make(initial: _profile.withEveryTypeOff());
       settle(async);
       expect(scheduler.plans.single, isEmpty);
     });
