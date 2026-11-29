@@ -13,6 +13,7 @@ import '../providers/outbox_provider.dart';
 import '../repositories/entry_repository.dart';
 import '../services/entry_query_service.dart';
 import '../services/outbox/entry_writer.dart';
+import '../services/outbox/pending_merge.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/wall_clock.dart';
@@ -71,7 +72,9 @@ class EntriesState {
 
 /// The entries of one day. Every write through it reloads that day, so the
 /// state stays current whoever wrote (a tracker, the diary), and raises
-/// [entriesRevisionProvider].
+/// [entriesRevisionProvider]. The day's entries include the writes waiting
+/// in the outbox ([mergePending]); a change of the outbox merges them again
+/// over the day loaded last, without fetching it again.
 class EntriesNotifier extends Notifier<EntriesState> {
   static const _log = AppLogger('EntriesNotifier');
 
@@ -87,11 +90,38 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// it, or a pull to refresh, so the next load fetches it again.
   bool _latestCurrent = false;
 
+  /// The server's entries of [_serverDay], as loaded last; null before.
+  EntryQueryResult? _server;
+  DateTime? _serverDay;
+
   @override
   EntriesState build() {
     _load++;
     _forgetLatest();
+    _forgetServer();
+    ref.listen(pendingOutboxProvider, (_, _) => _remerge());
     return const EntriesState();
+  }
+
+  void _forgetServer() {
+    _server = null;
+    _serverDay = null;
+  }
+
+  /// [_server] with the outbox's writes for its day.
+  EntryQueryResult _merged() =>
+      mergePending(_server!, ref.read(pendingOutboxProvider), _serverDay!);
+
+  void _remerge() {
+    if (_server == null || _serverDay != state.day) return;
+    final merged = _merged();
+    state = state.copyWith(
+      meals: merged.meals,
+      toiletEntries: merged.toiletEntries,
+      gutFeelings: merged.gutFeelings,
+      drinks: merged.drinks,
+      error: state.error,
+    );
   }
 
   void _forgetLatest() {
@@ -146,11 +176,14 @@ class EntriesNotifier extends Notifier<EntriesState> {
           latestBefore = const LatestEntries();
         }
       }
+      _server = result;
+      _serverDay = day;
+      final merged = _merged();
       state = state.copyWith(
-        meals: result.meals,
-        toiletEntries: result.toiletEntries,
-        gutFeelings: result.gutFeelings,
-        drinks: result.drinks,
+        meals: merged.meals,
+        toiletEntries: merged.toiletEntries,
+        gutFeelings: merged.gutFeelings,
+        drinks: merged.drinks,
         latestBefore: latestBefore,
         isLoading: false,
       );
@@ -390,6 +423,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
   void reset() {
     _load++;
     _forgetLatest();
+    _forgetServer();
     state = const EntriesState();
   }
 }

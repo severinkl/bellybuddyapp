@@ -5,16 +5,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/care_log_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/mocks.dart';
+import '../helpers/outbox_fakes.dart';
 import '../helpers/riverpod_helpers.dart';
 
 void main() {
@@ -870,6 +874,92 @@ void main() {
       expect(state.drinks, isEmpty);
       expect(state.isLoading, isFalse);
       expect(state.error, isNull);
+    });
+  });
+
+  group('EntriesNotifier shows the entries waiting in the outbox', () {
+    final day = DateTime(2026, 3, 25);
+    final queuedAt = DateTime.utc(2026, 3, 25, 12);
+
+    OutboxItem queuedMeal(String id, DateTime at) => OutboxItem(
+      id: id,
+      type: DiaryEntryType.meal,
+      op: OutboxOp.upsert,
+      row: testMealEntry(id: id, trackedAt: at).toJson(),
+      queuedAt: queuedAt,
+    );
+
+    void push(ProviderContainer c, List<OutboxItem> items) =>
+        (c.read(pendingOutboxProvider.notifier) as FakePendingOutbox).push(
+          items,
+        );
+
+    ProviderContainer makePendingContainer(List<OutboxItem> initial) {
+      // careLogProvider's minute needs the binding.
+      TestWidgetsFlutterBinding.ensureInitialized();
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer((_) async => testEntryQueryResult(meals: []));
+      return createContainer(
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(mockRepo),
+          currentUserIdProvider.overrideWithValue(testUserId),
+          pendingOutboxProvider.overrideWith(() => FakePendingOutbox(initial)),
+        ],
+      );
+    }
+
+    test(
+      'a pending meal of the day is in the state; the meters count it',
+      () async {
+        final c = makePendingContainer([
+          queuedMeal('m-pending', DateTime(2026, 3, 25, 9, 15)),
+          queuedMeal('m-other-day', DateTime(2026, 3, 24, 20)),
+        ]);
+        c.listen(careLogProvider, (_, _) {});
+
+        await c.read(entriesProvider.notifier).loadEntries(day);
+
+        expect(c.read(entriesProvider).meals.map((m) => m.id), ['m-pending']);
+        expect(
+          c.read(careLogProvider).lastMealAt,
+          DateTime(2026, 3, 25, 9, 15),
+        );
+      },
+    );
+
+    test('a change of the outbox re-merges without fetching again', () async {
+      final c = makePendingContainer(const []);
+      await c.read(entriesProvider.notifier).loadEntries(day);
+      expect(c.read(entriesProvider).meals, isEmpty);
+
+      push(c, [queuedMeal('m1', DateTime(2026, 3, 25, 8))]);
+      expect(c.read(entriesProvider).meals.single.id, 'm1');
+
+      push(c, const []);
+      expect(c.read(entriesProvider).meals, isEmpty);
+      verify(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).called(1);
+    });
+
+    test('before the first load a pending entry shows nothing', () {
+      final c = makePendingContainer([
+        queuedMeal('m1', DateTime(2026, 3, 25, 8)),
+      ]);
+      c.read(entriesProvider);
+
+      push(c, [queuedMeal('m2', DateTime(2026, 3, 25, 9))]);
+
+      expect(c.read(entriesProvider).meals, isEmpty);
     });
   });
 }

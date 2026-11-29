@@ -14,6 +14,7 @@ import 'providers/discover_news_provider.dart';
 import 'providers/entries_provider.dart';
 import 'providers/ingredient_suggestion_provider.dart';
 import 'providers/notification_provider.dart';
+import 'providers/outbox_triggers_provider.dart';
 import 'providers/profile_provider.dart';
 import 'providers/recommendation_provider.dart';
 import 'providers/upgrade_gate_provider.dart';
@@ -135,6 +136,8 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
     ref.watch(toleranceTestCompleterProvider);
     // Keeps the tips and the Alternativen loaded (sign-in, foreground).
     ref.watch(discoverNewsProvider);
+    // Sends the outbox (start, sign-in, back online, foreground, timer).
+    ref.watch(outboxTriggersProvider);
 
     // Owns the upgrade decision for the whole app lifetime (not the splash),
     // so a slow app_config fetch that resolves after the splash is gone still

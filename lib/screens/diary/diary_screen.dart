@@ -5,6 +5,7 @@ import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../providers/buddy_provider.dart';
 import '../../providers/diary_provider.dart';
+import '../../providers/outbox_provider.dart';
 import '../../services/haptic_service.dart';
 import '../../utils/date_format_utils.dart';
 import '../../utils/diary_helpers.dart';
@@ -221,6 +222,7 @@ class _DiaryBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entriesAsync = ref.watch(diaryEntriesProvider(date));
+    final pending = ref.watch(pendingEntryIdsProvider);
 
     return RefreshIndicator(
       color: AppTheme.primary,
@@ -287,6 +289,7 @@ class _DiaryBody extends ConsumerWidget {
               final entry = entries[index - head];
               return DiaryEntryCard(
                 entry: entry,
+                pending: pending.contains(entry.id),
                 onTap: () => showDiaryDetailSheet(context, ref, entry),
               );
             },

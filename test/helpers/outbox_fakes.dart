@@ -3,8 +3,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:belly_buddy/models/diary_entry.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/services/outbox/entry_writer.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
 
 /// A server for the outbox tests: entry rows by table and id, with the
 /// semantics the app relies on. An insert is an upsert ignoring duplicates
@@ -141,4 +143,21 @@ class QueuedEntryWriter implements EntryWriter {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The signed-in user's queued items without a device: starts with
+/// [_initial]; [push] replaces them, as a write that queued or a flush
+/// would.
+class FakePendingOutbox extends PendingOutboxNotifier {
+  FakePendingOutbox([this._initial = const []]);
+
+  final List<OutboxItem> _initial;
+
+  @override
+  List<OutboxItem> build() => _initial;
+
+  @override
+  Future<void> refresh() async {}
+
+  void push(List<OutboxItem> items) => state = items;
 }

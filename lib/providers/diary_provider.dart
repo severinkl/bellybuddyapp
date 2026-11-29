@@ -1,7 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/diary_entry.dart';
 import '../providers/core_providers.dart';
+import 'drink_tracker_provider.dart';
+import 'outbox_provider.dart';
 import '../repositories/entry_repository.dart';
+import '../services/entry_query_service.dart';
+import '../services/outbox/pending_merge.dart';
 import '../utils/diary_helpers.dart';
 import '../utils/logger.dart';
 
@@ -27,22 +31,58 @@ final diaryDateProvider = NotifierProvider<_DiaryDateNotifier, DateTime>(
   _DiaryDateNotifier.new,
 );
 
-/// Fetches and merges all entry types for the selected date
-final diaryEntriesProvider = FutureProvider.family<List<DiaryEntry>, DateTime>((
-  ref,
-  date,
-) async {
-  final userId = ref.read(currentUserIdProvider);
-  if (userId == null) return [];
+/// The entries of one local day [date] for the diary, newest first: the
+/// server's, with the writes waiting in the outbox ([mergePending]). A
+/// change of the outbox merges them again without fetching the day again;
+/// invalidated, it fetches it again.
+class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
+  DiaryEntriesNotifier(this.date);
 
-  try {
-    final result = await ref
-        .read(entryRepositoryProvider)
-        .fetchForDate(userId: userId, date: date);
+  final DateTime date;
 
-    return DiaryHelpers.buildEntries(result);
-  } catch (e, st) {
-    _log.error('failed to load diary entries for $date', e, st);
-    rethrow;
+  /// The day as fetched last by this build; null while it fetches.
+  EntryQueryResult? _server;
+
+  @override
+  Future<List<DiaryEntry>> build() async {
+    _server = null;
+    ref.listen(pendingOutboxProvider, (_, _) {
+      final server = _server;
+      if (server != null) state = AsyncData(_entries(server));
+    });
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return [];
+
+    try {
+      final result = await ref
+          .read(entryRepositoryProvider)
+          .fetchForDate(userId: userId, date: date);
+      if (!ref.mounted) return const [];
+      _server = result;
+      return _entries(result);
+    } catch (e, st) {
+      _log.error('failed to load diary entries for $date', e, st);
+      rethrow;
+    }
   }
-});
+
+  List<DiaryEntry> _entries(EntryQueryResult server) =>
+      DiaryHelpers.buildEntries(
+        mergePending(
+          server,
+          ref.read(pendingOutboxProvider),
+          date,
+          drinkNames: {
+            for (final d in ref.read(drinkTrackerProvider).allDrinks)
+              d.id: d.name,
+          },
+        ),
+      );
+}
+
+final diaryEntriesProvider =
+    AsyncNotifierProvider.family<
+      DiaryEntriesNotifier,
+      List<DiaryEntry>,
+      DateTime
+    >(DiaryEntriesNotifier.new);
