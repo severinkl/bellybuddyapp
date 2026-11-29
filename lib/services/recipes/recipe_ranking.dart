@@ -6,7 +6,9 @@ import '../../models/recipe.dart';
 import '../../utils/food_words.dart';
 import '../../utils/german_list.dart';
 import '../../utils/ingredient_key.dart';
+import '../learned/learned_foods.dart';
 import 'recipe_fit.dart';
+import 'recipe_learned.dart';
 
 /// What the user's entries say about ingredients, for the ranking: the
 /// foods, keyed like the insights key them (`ingredientKey`), that rank a
@@ -16,8 +18,9 @@ class RankingSignals {
 
   /// No insights: no signals. Locked: the calm-day ingredients rank up and
   /// nothing down. Unlocked: the shown good days' „oft dabei" rank up, the
-  /// shown certain „Fällt mir auf" items down.
-  factory RankingSignals.of(Insights? insights) {
+  /// shown certain „Fällt mir auf" items down, except those [learned]
+  /// quiets (a tolerated test: no penalty).
+  factory RankingSignals.of(Insights? insights, {LearnedFoods? learned}) {
     if (insights == null) return const RankingSignals();
     if (!insights.unlocked) {
       return RankingSignals(good: insights.calmDayIngredients);
@@ -30,7 +33,8 @@ class RankingSignals {
       noticed: {
         if (insights.showNoticed)
           for (final n in insights.noticed)
-            if (!n.uncertain) ingredientKey(n.name),
+            if (!n.uncertain && !(learned?.quiet(n.name) ?? false))
+              ingredientKey(n.name),
       },
     );
   }
@@ -101,7 +105,8 @@ class RankedRecipes {
   final int hiddenByDiet;
 }
 
-/// [recipes] that fit [diet], each with its fit, best first: by
+/// [recipes] that fit [diet], each with its fit ([learned]: the avoid list
+/// counts like an intolerance), best first: by
 /// [recipeScore] (higher first), fewer kritisch ingredients, newer
 /// `created_at` (without one last; imported recipes often share one), then
 /// title in German order, case ignored (and id, so the order is the same on
@@ -111,11 +116,12 @@ RankedRecipes rankRecipes(
   required String? diet,
   required UserIntolerances user,
   required RankingSignals signals,
+  RecipeLearned? learned,
 }) {
   final kept = recipes.where((r) => fitsDiet(r, diet)).toList();
   final foods = _SignalFoods(signals);
   final scored = [
-    for (final fit in kept.map(user.fit))
+    for (final fit in kept.map((r) => user.fit(r, learned: learned)))
       (fit: fit, score: foods.score(fit.recipe), kritisch: fit.kritischCount),
   ]..sort(_compare);
   return RankedRecipes(

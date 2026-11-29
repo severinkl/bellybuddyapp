@@ -4,10 +4,14 @@ import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
 import 'package:belly_buddy/models/meal_entry.dart';
 import 'package:belly_buddy/models/replacement_ingredient.dart';
 import 'package:belly_buddy/services/alternatives/alternative_ranking.dart';
+import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/services/daily_review/daily_review_rules.dart';
+import 'package:belly_buddy/services/learned/learned_foods.dart';
 import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/learned_fixtures.dart';
 
 const _t = 19 * 60 + 30;
 final _day = DateTime(2026, 11, 26);
@@ -208,14 +212,89 @@ void main() {
       List<IngredientSuggestionGroup> groups, {
       Set<String> ids = const {'today'},
       Set<(String, String)> chosen = const {},
+      LearnedFoods? learned,
     }) => pickAlternative(
       groups: groups,
       dayMealIds: ids,
       chosen: chosen,
       day: _day,
+      learned: learned,
     );
 
     final today = _md('today', _wall(2026, 11, 26, 12));
+
+    group('what was learned', () {
+      IngredientSuggestionGroup named(String name, {int extra = 0}) => _group(
+        name,
+        [
+          today,
+          for (var i = 0; i < extra; i++) _md('m$name$i', _wall(2026, 11, 20)),
+        ],
+        name: name,
+      );
+      final onion = named('Zwiebel', extra: 2);
+      final garlic = named('Knoblauch', extra: 1);
+      final rice = named('Reis');
+
+      test('a quiet food is never proposed', () {
+        final quiet = learnedFoods(
+          tested: [learnedTest(learnedFructans, TestOutcome.better)],
+        );
+        // Onion has fructans only: quiet; garlic two groups: still.
+        expect(
+          pick([onion, garlic], learned: quiet)!.group.ingredientName,
+          'Knoblauch',
+        );
+        expect(pick([onion], learned: quiet), isNull);
+        expect(pick([onion, garlic])!.group.ingredientName, 'Zwiebel');
+      });
+
+      test("the running test's food is never proposed", () {
+        expect(
+          pick(
+            [onion, rice],
+            learned: learnedFoods(runningTest: learnedOnion),
+          )!.group.ingredientName,
+          'Reis',
+        );
+        // A group test: none of its foods.
+        expect(
+          pick(
+            [onion, garlic, rice],
+            learned: learnedFoods(runningTest: learnedFructans),
+          )!.group.ingredientName,
+          'Reis',
+        );
+      });
+
+      test('an avoided food is proposed first', () {
+        final avoid = learnedFoods(avoided: [learnedAvoid(learnedGarlic)]);
+        expect(
+          pick([onion, garlic, rice], learned: avoid)!.group.ingredientName,
+          'Knoblauch',
+        );
+        final rested = learnedFoods(
+          avoided: [learnedAvoid(learnedGarlic)],
+          tested: [learnedTest(learnedGarlic, TestOutcome.worse)],
+        );
+        expect(
+          pick([rice, garlic], learned: rested)!.group.ingredientName,
+          'Knoblauch',
+        );
+      });
+
+      test('buildDailyReview passes it on', () {
+        final r = buildDailyReview(
+          day: ReviewDay(_day, yesterday: false),
+          meals: [_meal('today', _wall(2026, 11, 26, 12))],
+          gutFeelings: const [],
+          groups: [onion, rice],
+          chosen: const {},
+          learned: learnedFoods(runningTest: learnedOnion),
+        )!;
+        expect(r.alternative!.group.ingredientName, 'Reis');
+      });
+    });
 
     test('only groups with a meal of the day are candidates', () {
       final other = _group('x', [_md('old', _wall(2026, 11, 25))]);

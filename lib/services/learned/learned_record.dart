@@ -26,6 +26,9 @@ class LearnedRecord {
   /// The avoid-list entry of [s]; null when it is not avoided.
   AvoidedFood? avoidOf(TestSubject s) => _avoided[_id(s)];
 
+  /// The avoid list („Meide ich gerade"), one entry per subject.
+  Iterable<AvoidedFood> get avoidList => _avoided.values;
+
   bool _toleratedRecently(String kind, String key, DateTime today) {
     final t = _tested[(kind, key)];
     if (t == null) return false;

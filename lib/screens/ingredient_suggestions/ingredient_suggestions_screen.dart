@@ -5,7 +5,9 @@ import '../../utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../models/ingredient_suggestion_group.dart';
 import '../../providers/ingredient_suggestion_provider.dart';
+import '../../providers/learned_record_provider.dart';
 import '../../providers/plus_provider.dart';
+import '../../services/alternatives/alternative_ranking.dart';
 import '../../services/plus/plus_copy.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_labeled_field.dart';
@@ -95,6 +97,7 @@ class _IngredientSuggestionsScreenState
   Widget build(BuildContext context) {
     final state = ref.watch(ingredientSuggestionProvider);
     final plusLocked = ref.watch(plusLockedProvider);
+    final learned = ref.watch(learnedFoodsProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Alternativen')),
@@ -136,16 +139,19 @@ class _IngredientSuggestionsScreenState
               ),
               data: (groups) {
                 _precacheImages(groups);
-                final filtered = [
-                  for (final g in groups)
-                    if (_searchQuery.isEmpty ||
-                        g.ingredientName.toLowerCase().contains(
-                          _searchQuery.toLowerCase(),
-                        ))
-                      _newOnOpening.contains(g.ingredientId)
-                          ? g.copyWith(isNew: true)
-                          : g,
-                ]..sort(IngredientSuggestionGroup.compareNewFirst);
+                final filtered = avoidedFirst(
+                  [
+                    for (final g in groups)
+                      if (_searchQuery.isEmpty ||
+                          g.ingredientName.toLowerCase().contains(
+                            _searchQuery.toLowerCase(),
+                          ))
+                        _newOnOpening.contains(g.ingredientId)
+                            ? g.copyWith(isNew: true)
+                            : g,
+                  ]..sort(IngredientSuggestionGroup.compareNewFirst),
+                  learned,
+                );
 
                 // None received while Plus is locked: where they come from.
                 if (groups.isEmpty && plusLocked) {

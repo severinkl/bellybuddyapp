@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/intolerance_rules.dart';
 import '../../models/recipe.dart';
 import 'recipe_copy.dart';
+import 'recipe_learned.dart';
 
 /// How one ingredient line fits the user.
 enum LineMark {
@@ -11,10 +12,12 @@ enum LineMark {
   fits,
 
   /// Nothing of the intolerances the catalog can judge, while the user has
-  /// one it can't (Histamin): no ✓, which would read like a verdict on it.
+  /// one it can't (Histamin), or a food the user's findings flag
+  /// ([RecipeLearned.flagged]): no ✓, which would read like a verdict.
   neutral,
 
-  /// Hits one of the user's intolerances (⚠ „— meidest du").
+  /// Hits one of the user's intolerances or their avoid list (⚠ „—
+  /// meidest du").
   kritisch,
 
   /// Not in the catalog while an intolerance needs its FODMAP flags
@@ -29,7 +32,8 @@ class LineFit {
   final RecipeIngredient line;
   final LineMark mark;
 
-  /// The intolerances a kritisch line hits, in profile order („wegen …").
+  /// The intolerances a kritisch line hits, in profile order, then the
+  /// avoid entries it hits („wegen …").
   final List<String> because;
 }
 
@@ -114,9 +118,13 @@ class RecipeFit {
     this.selfCheck = const [],
     this.judged = false,
     this.offDiet,
-  }) : kritischCount = lines.where((l) => l.mark == LineMark.kritisch).length;
+    RecipeLearned? learned,
+  }) : _learned = learned ?? RecipeLearned.none,
+       kritischCount = lines.where((l) => l.mark == LineMark.kritisch).length;
 
   final Recipe recipe;
+
+  final RecipeLearned _learned;
 
   /// The profile's diet (`vegan`, `vegetarisch`) when the recipe doesn't
   /// fit it ([fitsDiet]); null when it does or none is set. Such a recipe
@@ -169,6 +177,11 @@ class RecipeFit {
   /// verdict on Histamin).
   LineMark get cleanMark =>
       checked && selfCheck.isEmpty ? LineMark.fits : LineMark.neutral;
+
+  /// [cleanMark] for an adapted line named [name]: neutral while the avoid
+  /// list or the findings name it ([RecipeLearned.flaggedName]).
+  LineMark cleanMarkFor(String name) =>
+      _learned.flaggedName(name) ? LineMark.neutral : cleanMark;
 }
 
 /// How [recipe] fits a user with [intolerances] (profile values) by
@@ -224,6 +237,9 @@ class UserIntolerances {
   /// The intolerances whose rule is not judgeable, in profile order.
   final List<String> selfCheck;
 
+  /// The FODMAP keys the user's intolerances cover; none while unchecked.
+  Set<String> get fodmapGroups => {for (final r in _named) ...r.rule.fodmaps};
+
   /// The user's rules, in profile order; intolerances missing from the
   /// table hit nothing. All of them decide which lines are kritisch.
   final List<_NamedRule> _named;
@@ -233,17 +249,19 @@ class UserIntolerances {
   Iterable<_NamedRule> get _judgeable => _named.where((r) => r.rule.judgeable);
 
   /// How [recipe] fits; against the profile's [diet], no line gets a ✓
-  /// ([RecipeFit.offDiet]).
-  RecipeFit fit(Recipe recipe, {String? diet}) {
+  /// ([RecipeFit.offDiet]). [learned] marks avoided lines kritisch and
+  /// takes the ✓ of flagged ones (only once [checked]).
+  RecipeFit fit(Recipe recipe, {String? diet, RecipeLearned? learned}) {
     final offDiet = fitsDiet(recipe, diet) ? null : diet;
     if (!checked) {
       return RecipeFit(recipe: recipe, checked: false, offDiet: offDiet);
     }
+    final known = learned ?? RecipeLearned.none;
     final clean = selfCheck.isEmpty && offDiet == null
         ? LineMark.fits
         : LineMark.neutral;
     final lines = [
-      for (final line in recipe.ingredients) _lineFit(line, clean),
+      for (final line in recipe.ingredients) _lineFit(line, clean, known),
     ];
     final judged =
         !lines.any((l) => l.mark == LineMark.unknown) &&
@@ -255,6 +273,7 @@ class UserIntolerances {
       selfCheck: selfCheck,
       judged: judged,
       offDiet: offDiet,
+      learned: known,
     );
   }
 
@@ -269,18 +288,27 @@ class UserIntolerances {
   @override
   int get hashCode => Object.hash(checked, Object.hashAll(_named));
 
-  /// [line]'s fit; [clean] when it hits nothing and can be judged.
-  LineFit _lineFit(RecipeIngredient line, LineMark clean) {
+  /// [line]'s fit; [clean] when it hits nothing, can be judged and is not
+  /// flagged by [learned].
+  LineFit _lineFit(
+    RecipeIngredient line,
+    LineMark clean,
+    RecipeLearned learned,
+  ) {
     final because = [
       for (final r in _named)
         if (_hits(r.rule, line)) r.name,
     ];
+    for (final name in learned.avoidedBecause(line)) {
+      if (!because.contains(name)) because.add(name);
+    }
     if (because.isNotEmpty) {
       return LineFit(line, LineMark.kritisch, because: because);
     }
     if (!line.mapped && _judgeable.any((r) => r.rule.fodmaps.isNotEmpty)) {
       return LineFit(line, LineMark.unknown);
     }
+    if (learned.flagged(line)) return LineFit(line, LineMark.neutral);
     return LineFit(line, clean);
   }
 

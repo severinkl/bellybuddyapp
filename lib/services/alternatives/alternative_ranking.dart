@@ -3,6 +3,7 @@ import '../../models/ingredient_suggestion_group.dart';
 import '../../models/ranked_replacement.dart';
 import '../../models/replacement_ingredient.dart';
 import '../../utils/date_format_utils.dart';
+import '../learned/learned_foods.dart';
 
 export '../../models/ranked_replacement.dart';
 
@@ -172,3 +173,11 @@ List<IngredientSuggestionGroup> rerankGroups(
             ),
   ];
 }
+
+/// [groups] with the alternatives of what the user avoids
+/// ([LearnedFoods.avoided]: the avoid list or an intolerance) first, each
+/// part in its order (spec §9 „Not tolerated").
+List<IngredientSuggestionGroup> avoidedFirst(
+  Iterable<IngredientSuggestionGroup> groups,
+  LearnedFoods learned,
+) => firstWhere(groups, (g) => learned.avoided(g.ingredientName));

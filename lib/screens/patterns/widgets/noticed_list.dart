@@ -1,61 +1,80 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/insights.dart';
+import '../../../providers/learned_record_provider.dart';
 import '../../../services/insights/insight_copy.dart';
+import '../../../services/learned/learned_foods.dart';
 import '../../../widgets/common/bb_card.dart';
 
 /// „Fällt mir auf": a row per item, the „noch unsicher" ones last with
-/// their badge; or that nothing stands out yet.
-class NoticedList extends StatelessWidget {
+/// their badge, one a tolerated test quiets muted with its „getestet"
+/// badge ([quietBadge]); or that nothing stands out yet.
+class NoticedList extends ConsumerWidget {
   const NoticedList({super.key, required this.noticed});
 
   /// [Insights.noticed].
   final List<Noticed> noticed;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final learned = ref.watch(learnedFoodsProvider);
     return BbCard(
       child: noticed.isEmpty
           ? const Text(InsightCopy.nothingYet, style: AppTheme.bodyMutedStyle)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppConstants.spacing12,
-              children: [for (final n in noticed) _NoticedRow(n)],
+              children: [
+                for (final n in noticed)
+                  _NoticedRow(n, tested: quietBadge(n, learned)),
+              ],
             ),
     );
   }
 }
 
 /// „Zwiebel · an 4 von 5 schweren Tagen dabei · an guten Tagen: 1 von 6",
-/// read with its badge when uncertain.
+/// read with its badges: „noch unsicher" when uncertain, [tested] (muted
+/// row) when a tolerated test quiets it.
 class _NoticedRow extends StatelessWidget {
-  const _NoticedRow(this.noticed);
+  const _NoticedRow(this.noticed, {this.tested});
 
   final Noticed noticed;
 
+  /// „getestet: kein Problem"; null when not quiet.
+  final String? tested;
+
   @override
   Widget build(BuildContext context) {
+    final muted = noticed.uncertain || tested != null;
     final text = Text(
       InsightCopy.noticedRow(noticed),
-      style: noticed.uncertain ? AppTheme.bodyMutedStyle : AppTheme.bodyStyle,
+      style: muted ? AppTheme.bodyMutedStyle : AppTheme.bodyStyle,
     );
-    if (!noticed.uncertain) return text;
+    if (!muted) return text;
     return MergeSemantics(
       child: Wrap(
         spacing: AppConstants.spacingSm,
         runSpacing: AppConstants.spacingXs,
         crossAxisAlignment: WrapCrossAlignment.center,
-        children: [text, const _UncertainBadge()],
+        children: [
+          text,
+          if (noticed.uncertain) const _Badge(InsightCopy.uncertain),
+          if (tested case final t?) _Badge(t),
+        ],
       ),
     );
   }
 }
 
-/// „noch unsicher".
-class _UncertainBadge extends StatelessWidget {
-  const _UncertainBadge();
+/// A small pill: „noch unsicher", „getestet: kein Problem".
+class _Badge extends StatelessWidget {
+  const _Badge(this.label);
+
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -68,9 +87,9 @@ class _UncertainBadge extends StatelessWidget {
         color: AppTheme.muted,
         borderRadius: BorderRadius.circular(AppConstants.radiusFull),
       ),
-      child: const Text(
-        InsightCopy.uncertain,
-        style: TextStyle(
+      child: Text(
+        label,
+        style: const TextStyle(
           fontSize: AppTheme.fontSizeCaption,
           fontWeight: FontWeight.w600,
           color: AppTheme.foreground,

@@ -16,6 +16,7 @@ import 'buddy_onboarding_gate_provider.dart';
 import 'diary_provider.dart';
 import 'entries_provider.dart';
 import 'ingredient_suggestion_provider.dart';
+import 'learned_record_provider.dart';
 import 'minute_provider.dart';
 import 'pattern_stats_provider.dart';
 import 'plus_provider.dart';
@@ -183,6 +184,7 @@ final dailyReviewProvider = Provider<DailyReview?>((ref) {
     alternativeLocked: ref.watch(dailyReviewAlternativeLockedProvider),
     alternativePending: _firstLoad(suggestions) || choicesPending,
     extras: ref.watch(dailyReviewExtrasProvider),
+    learned: ref.watch(learnedFoodsProvider),
   );
 });
 

@@ -5,9 +5,12 @@ import 'package:belly_buddy/models/insight_progress.dart';
 import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/models/recipe.dart';
 import 'package:belly_buddy/services/recipes/recipe_fit.dart';
+import 'package:belly_buddy/models/tolerance_test.dart';
+import 'package:belly_buddy/services/recipes/recipe_learned.dart';
 import 'package:belly_buddy/services/recipes/recipe_ranking.dart';
 
 import '../../helpers/fixtures.dart';
+import '../../helpers/learned_fixtures.dart';
 
 final _rules = testIntoleranceRules();
 
@@ -472,6 +475,69 @@ void main() {
         ),
         ['pfanne'],
       );
+    });
+  });
+
+  group('what was learned', () {
+    final zwiebel = testRecipe(
+      id: 'zwiebel',
+      title: 'A',
+      ingredients: [testLine('Zwiebel')],
+    );
+    final reis = testRecipe(id: 'reis', title: 'B');
+    final noticed = _insights(
+      unlocked: true,
+      hardDays: const DayColumn(days: 3),
+      noticed: [_noticed('Zwiebel')],
+    );
+
+    test('a quiet „Fällt mir auf" item ranks nothing down', () {
+      final quiet = learnedFoods(
+        tested: [learnedTest(learnedOnion, TestOutcome.better)],
+      );
+      expect(RankingSignals.of(noticed, learned: quiet).noticed, isEmpty);
+      expect(RankingSignals.of(noticed, learned: learnedFoods()).noticed, {
+        'zwiebel',
+      });
+      expect(
+        _ids(
+          _rank([
+            zwiebel,
+            reis,
+          ], signals: RankingSignals.of(noticed, learned: quiet)).fits,
+        ),
+        ['zwiebel', 'reis'],
+      );
+      expect(
+        _ids(_rank([zwiebel, reis], signals: RankingSignals.of(noticed)).fits),
+        ['reis', 'zwiebel'],
+      );
+    });
+
+    test('an avoided food ranks down like an intolerance, out of „Passt"', () {
+      final ranked = rankRecipes(
+        [zwiebel, reis],
+        diet: null,
+        user: UserIntolerances(_rules, const []),
+        signals: const RankingSignals(),
+        learned: RecipeLearned.of(
+          learnedFoods(avoided: [learnedAvoid(learnedOnion)]),
+        ),
+      );
+      expect(_ids(ranked.fits), ['reis', 'zwiebel']);
+      expect(ranked.fits.last.kritischCount, 1);
+      expect(_ids(filterRecipes(ranked.fits, fitsOnly: true)), ['reis']);
+      // Without the avoid list both pass, by title.
+      final open = rankRecipes(
+        [zwiebel, reis],
+        diet: null,
+        user: UserIntolerances(_rules, const []),
+        signals: const RankingSignals(),
+      );
+      expect(_ids(filterRecipes(open.fits, fitsOnly: true)), [
+        'zwiebel',
+        'reis',
+      ]);
     });
   });
 }

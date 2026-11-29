@@ -14,6 +14,7 @@ import '../../providers/discover_news_provider.dart';
 import '../../providers/entries_provider.dart';
 import '../../providers/home_cover_provider.dart';
 import '../../providers/insights_provider.dart';
+import '../../providers/learned_record_provider.dart';
 import '../../providers/journey_provider.dart';
 import '../../providers/journey_rewards_provider.dart';
 import '../../providers/meal_draft_provider.dart';
@@ -270,6 +271,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     key: TutorialKeys.insight,
                     insights: ref.watch(insightsProvider),
                     journey: ref.watch(journeyProvider),
+                    pick: ref.watch(learnedInsightPickProvider),
                     journeyReward:
                         ref.watch(
                           journeyRewardLineProvider.select(

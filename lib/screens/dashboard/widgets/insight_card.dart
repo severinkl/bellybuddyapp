@@ -35,6 +35,7 @@ class InsightCard extends StatelessWidget {
     required this.insights,
     this.journey,
     this.journeyReward,
+    this.pick,
   });
 
   static const cardKey = Key('insight_card');
@@ -48,6 +49,9 @@ class InsightCard extends StatelessWidget {
   /// on it doesn't open Muster), reaching the card's edges with its own
   /// padding.
   final Widget? journeyReward;
+
+  /// The unlocked card's pick with what was learned; null: [Insights.pick].
+  final InsightPick? pick;
 
   static const _padding = EdgeInsets.fromLTRB(
     AppConstants.spacingMd,
@@ -105,7 +109,9 @@ class InsightCard extends StatelessWidget {
       return patternsButton(
         card(
           tappable(
-            value.unlocked ? _Unlocked(value.pick) : _Locked(value.progress),
+            value.unlocked
+                ? _Unlocked(pick ?? value.pick)
+                : _Locked(value.progress),
             round,
           ),
         ),

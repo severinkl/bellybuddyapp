@@ -28,11 +28,13 @@ Future<GoRouter> _pump(
   Widget? journeyReward,
   String? line,
   bool scrolling = true,
+  InsightPick? pick,
 }) async {
   final card = InsightCard(
     insights: insights,
     journey: journey,
     journeyReward: journeyReward,
+    pick: pick,
   );
   const padding = EdgeInsets.all(AppConstants.spacingLg);
   final router = GoRouter(
@@ -610,5 +612,23 @@ void main() {
         handle.dispose();
       });
     });
+  });
+
+  testWidgets('a learned pick replaces the insights\' (quiet item skipped)', (
+    tester,
+  ) async {
+    const garlic = Noticed(
+      name: 'Knoblauch',
+      hard: 3,
+      hardDays: 5,
+      good: 0,
+      goodDays: 6,
+    );
+    await _pump(tester, _noticed(), pick: const NoticedPick(garlic));
+    expect(
+      find.text('Knoblauch war an 3 von 5 schweren Tagen dabei.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Zwiebel'), findsNothing);
   });
 }

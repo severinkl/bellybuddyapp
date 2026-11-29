@@ -7,6 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:belly_buddy/providers/learned_record_provider.dart';
+import 'package:belly_buddy/services/learned/learned_foods.dart';
+import 'package:belly_buddy/services/recipes/recipe_learned.dart';
 import 'package:belly_buddy/models/insight_source.dart';
 import 'package:belly_buddy/models/journey_rewards.dart';
 import 'package:belly_buddy/models/recipe.dart';
@@ -98,6 +101,9 @@ void main() {
         ),
       ),
       buddyClockProvider.overrideWithValue(() => now ?? _now),
+      // Nothing learned (no pattern stats or avoid list to fetch).
+      learnedFoodsProvider.overrideWithValue(LearnedFoods.none),
+      recipeLearnedProvider.overrideWithValue(RecipeLearned.none),
       ...overrides,
     ],
   );
