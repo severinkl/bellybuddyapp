@@ -122,6 +122,8 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
           pick.replacement.id,
         )),
       );
+      // Captured now: the card may be gone when „Rückgängig" is tapped.
+      final choices = ref.read(alternativeChoicesProvider.notifier);
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -134,12 +136,12 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
             ),
             action: SnackBarAction(
               label: DailyReviewCopy.undo,
-              onPressed: () {
-                if (stored != null) {
-                  unawaited(
-                    ref
-                        .read(alternativeChoicesProvider.notifier)
-                        .remove(stored.id),
+              onPressed: () async {
+                final removed =
+                    stored != null && await choices.remove(stored.id);
+                if (!removed) {
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text(DailyReviewCopy.failed)),
                   );
                 }
               },

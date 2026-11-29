@@ -99,9 +99,13 @@ class _Service implements AlternativeChoiceService {
   }
 
   final deleted = <String>[];
+  bool deleteFails = false;
 
   @override
-  Future<void> delete(String id) async => deleted.add(id);
+  Future<void> delete(String id) async {
+    if (deleteFails) throw Exception('offline');
+    deleted.add(id);
+  }
 }
 
 /// Counts [fetchSuggestions]; holds no groups of its own.
@@ -167,6 +171,7 @@ class _Harness {
   final suggestions = _Suggestions();
   final closed = _Closed();
   final visible = ValueNotifier(true);
+  final showCard = ValueNotifier(true);
   late final GoRouter router;
 
   /// The review the provider would build: the pick skips what was chosen.
@@ -216,7 +221,11 @@ class _Harness {
                 valueListenable: visible,
                 builder: (_, on, child) =>
                     TickerMode(enabled: on, child: child!),
-                child: const DailyReviewCard(),
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: showCard,
+                  builder: (_, show, _) =>
+                      show ? const DailyReviewCard() : const SizedBox(),
+                ),
               ),
             ),
           ),
@@ -231,6 +240,7 @@ class _Harness {
     );
     addTearDown(router.dispose);
     addTearDown(visible.dispose);
+    addTearDown(showCard.dispose);
     await tester.pumpWidget(
       ProviderScope(overrides: overrides, child: germanRouterApp(router)),
     );
@@ -481,6 +491,47 @@ void main() {
         find.text('Statt Zwiebel könntest du morgen Lauchgrün probieren.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('Rückgängig after the card is gone: the skip row is removed, '
+        'no exception', (tester) async {
+      final h = _Harness();
+      await h.pump(tester);
+
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      // The card leaves the tree; the SnackBar (on the scaffold) stays.
+      h.visible.value = false;
+      h.showCard.value = false;
+      await tester.pump();
+      expect(find.byType(DailyReviewCard), findsNothing);
+
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(h.service.deleted, ['c-1']);
+    });
+
+    testWidgets('Rückgängig cannot remove: the failure SnackBar shows', (
+      tester,
+    ) async {
+      final h = _Harness();
+      await h.pump(tester);
+
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      h.service.deleteFails = true;
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      expect(find.text(DailyReviewCopy.failed), findsOneWidget);
     });
 
     testWidgets('Passt nicht für mich fails: SnackBar, the line as before', (
