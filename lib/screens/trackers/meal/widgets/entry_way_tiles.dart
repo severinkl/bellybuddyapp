@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
+import '../../../../widgets/common/bb_card.dart';
 import '../../../../widgets/common/bb_tap_area.dart';
 
 /// The ways into a meal, as equal tiles in a row: „Foto" (camera),
@@ -36,14 +37,14 @@ class EntryWayTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     VoidCallback? live(VoidCallback action) => enabled ? action : null;
     final tiles = [
-      EntryWayTile(
+      _EntryWayTile(
         icon: Icons.camera_alt,
         label: 'Foto',
         semanticLabel: 'Foto aufnehmen',
         color: AppTheme.primary,
         onTap: live(onPhoto),
       ),
-      EntryWayTile(
+      _EntryWayTile(
         icon: Icons.photo_library,
         label: 'Galerie',
         semanticLabel: 'Foto aus der Galerie',
@@ -51,7 +52,7 @@ class EntryWayTiles extends StatelessWidget {
         onTap: live(onGallery),
       ),
       if (onRecipe case final onRecipe?)
-        EntryWayTile(
+        _EntryWayTile(
           icon: Icons.restaurant_menu,
           label: 'Rezept',
           semanticLabel: 'Rezept wählen',
@@ -59,7 +60,7 @@ class EntryWayTiles extends StatelessWidget {
           onTap: live(onRecipe),
         ),
       if (onBarcode case final onBarcode?)
-        EntryWayTile(
+        _EntryWayTile(
           tapKey: barcodeKey,
           icon: Icons.qr_code_scanner,
           label: 'Barcode',
@@ -84,9 +85,8 @@ class EntryWayTiles extends StatelessWidget {
 
 /// One tile of [EntryWayTiles]: an icon in a coloured circle over its
 /// [label]; one button named [semanticLabel] to assistive tech.
-class EntryWayTile extends StatelessWidget {
-  const EntryWayTile({
-    super.key,
+class _EntryWayTile extends StatelessWidget {
+  const _EntryWayTile({
     this.tapKey,
     required this.icon,
     required this.label,
@@ -111,16 +111,12 @@ class EntryWayTile extends StatelessWidget {
       excludeChild: true,
       child: Opacity(
         opacity: onTap == null ? AppConstants.disabledOpacity : 1,
-        child: Container(
+        child: BbCard(
           padding: const EdgeInsets.symmetric(
             vertical: AppConstants.spacing12,
             horizontal: AppConstants.spacingXs,
           ),
-          decoration: BoxDecoration(
-            color: AppTheme.card,
-            borderRadius: BorderRadius.circular(AppConstants.radiusLg),
-            border: Border.all(color: AppTheme.border),
-          ),
+          borderWidth: AppConstants.borderWidthDefault,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,

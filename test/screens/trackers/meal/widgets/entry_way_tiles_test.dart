@@ -7,6 +7,12 @@ Widget _wrap(Widget child) => MaterialApp(
   home: Scaffold(body: SizedBox(width: 360, child: child)),
 );
 
+/// The tiles: each fills one [Expanded] slot of the row.
+final _tiles = find.descendant(
+  of: find.byType(EntryWayTiles),
+  matching: find.byType(Expanded),
+);
+
 void main() {
   testWidgets('four equal tiles „Foto", „Galerie", „Rezept", „Barcode"; '
       'each fires its own action', (tester) async {
@@ -27,9 +33,7 @@ void main() {
     expect(tapped, ['foto', 'galerie', 'rezept', 'barcode']);
 
     final widths = {
-      for (final tile in tester.widgetList<EntryWayTile>(
-        find.byType(EntryWayTile),
-      ))
+      for (final tile in tester.widgetList<Expanded>(_tiles))
         tester.getSize(find.byWidget(tile)).width,
     };
     expect(widths, hasLength(1), reason: 'equal tiles');
@@ -41,8 +45,8 @@ void main() {
       _wrap(EntryWayTiles(onPhoto: () {}, onGallery: () {}, onBarcode: () {})),
     );
     expect(find.text('Rezept'), findsNothing);
-    expect(find.byType(EntryWayTile), findsNWidgets(3));
-    final width = tester.getSize(find.byType(EntryWayTile).first).width;
+    expect(_tiles, findsNWidgets(3));
+    final width = tester.getSize(_tiles.first).width;
     expect(width, greaterThan(360 / 4 + 8));
     expect(width, closeTo(360 / 3, 8));
   });

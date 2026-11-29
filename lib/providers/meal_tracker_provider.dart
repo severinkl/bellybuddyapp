@@ -111,6 +111,8 @@ class MealTrackerState {
   static bool _listEq(List<String> a, List<String> b) =>
       a.length == b.length && a.toSet().containsAll(b);
 
+  static const _unset = Object();
+
   MealTrackerState copyWith({
     MealEntry? seed,
     String? imageUrl,
@@ -121,9 +123,8 @@ class MealTrackerState {
     bool? isAnalyzing,
     bool? isSaving,
     bool? showSuccess,
-    String? notes,
+    Object? notes = _unset,
     DateTime? trackedAt,
-    bool clearNotes = false,
     bool clearImageUrl =
         false, // explicit clear (since ?? can't distinguish null)
     bool clearImageBytes = false,
@@ -147,7 +148,7 @@ class MealTrackerState {
       isAnalyzing: isAnalyzing ?? this.isAnalyzing,
       isSaving: isSaving ?? this.isSaving,
       showSuccess: showSuccess ?? this.showSuccess,
-      notes: clearNotes ? null : (notes ?? this.notes),
+      notes: identical(notes, _unset) ? this.notes : notes as String?,
       trackedAt: trackedAt ?? this.trackedAt,
       savedImageUrl: clearSavedImageUrl
           ? null
@@ -231,31 +232,26 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// Pre-fills the tracker from a recipe (create-mode only).
   /// Clears any locally-picked image bytes/name so they don't leak into a
   /// subsequent save; sets the recipe's remote image URL instead.
-  void prefillFromRecipe(MealPrefill recipe) {
-    // Always clear the old imageUrl first so that a recipe with no image
-    // doesn't retain a previously loaded remote URL.
-    _photoTitle = null;
-    state = state.copyWith(
-      title: recipe.title,
-      ingredients: List.of(recipe.ingredients),
-      clearImageUrl: recipe.imageUrl == null,
-      imageUrl: recipe.imageUrl,
-      clearImageBytes: true,
-      analysisOutcome: AnalysisOutcome.none,
-    );
-  }
+  void prefillFromRecipe(MealPrefill recipe) => _prefill(recipe);
 
   /// Fills the tracker with [meal] to edit before saving: its title and
-  /// ingredients, no photo.
-  void prefillFromRecent(RecentMeal meal) {
-    _analysisGeneration++;
+  /// ingredients, no photo; an analysis still running is dropped.
+  void prefillFromRecent(RecentMeal meal) =>
+      _prefill(meal.toPrefill(), cancelAnalysis: true);
+
+  /// Puts [prefill]'s title, ingredients and image in the form; a recipe
+  /// with no image clears a previously loaded remote URL, and a picked
+  /// photo is dropped. [cancelAnalysis] drops a running analysis.
+  void _prefill(MealPrefill prefill, {bool cancelAnalysis = false}) {
+    if (cancelAnalysis) _analysisGeneration++;
     _photoTitle = null;
     state = state.copyWith(
-      title: meal.title,
-      ingredients: List.of(meal.ingredients),
-      clearImageUrl: true,
+      title: prefill.title,
+      ingredients: List.of(prefill.ingredients),
+      clearImageUrl: prefill.imageUrl == null,
+      imageUrl: prefill.imageUrl,
       clearImageBytes: true,
-      isAnalyzing: false,
+      isAnalyzing: cancelAnalysis ? false : null,
       analysisOutcome: AnalysisOutcome.none,
     );
   }
@@ -282,8 +278,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   }
 
   void setTitle(String title) => state = state.copyWith(title: title);
-  void setNotes(String? notes) =>
-      state = state.copyWith(notes: notes, clearNotes: notes == null);
+  void setNotes(String? notes) => state = state.copyWith(notes: notes);
   void setTrackedAt(DateTime dt) => state = state.copyWith(trackedAt: dt);
 
   @visibleForTesting
@@ -496,8 +491,8 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   }
 }
 
-/// How many of the user's latest meals „Zuletzt gegessen" reads; the
-/// [recentMealsWindow] is applied to them.
+/// How many of the user's latest meals of the [recentMealsWindow]
+/// „Zuletzt gegessen" reads.
 const _recentMealsFetchLimit = 100;
 
 /// „Zuletzt gegessen": up to three distinct meals of the last 14 days, the
@@ -510,7 +505,14 @@ final recentMealsProvider = FutureProvider.autoDispose<List<RecentMeal>>((
   if (userId == null) return const [];
   final meals = await ref
       .read(entryRepositoryProvider)
-      .fetchRecentMeals(userId: userId, limit: _recentMealsFetchLimit);
+      .fetchRecentMeals(
+        userId: userId,
+        limit: _recentMealsFetchLimit,
+        // Only what the ranking reads, and only its window (from before the
+        // fetch: it holds every meal ranked after it).
+        since: DateTime.now().subtract(recentMealsWindow),
+        columns: 'id, tracked_at, title, ingredients',
+      );
   return rankRecentMeals(meals, DateTime.now());
 });
 

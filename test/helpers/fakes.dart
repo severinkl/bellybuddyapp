@@ -496,6 +496,8 @@ class FakeEntryRepository implements EntryRepository {
   Future<List<MealEntry>> fetchRecentMeals({
     required String userId,
     int? limit,
+    DateTime? since,
+    String columns = '*',
   }) async => _result.meals;
 
   /// What [fetchLatestBefore] answers.

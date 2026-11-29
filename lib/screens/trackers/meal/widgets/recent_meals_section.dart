@@ -4,13 +4,15 @@ import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../services/meals/recent_meals.dart';
 import '../../../../widgets/common/bb_button.dart';
+import '../../../../widgets/common/bb_card.dart';
 import '../../../../widgets/common/bb_tap_area.dart';
 
 /// „Zuletzt gegessen": the [meals] to log again, one row each (title,
 /// ingredients, „Oft um diese Zeit" when [RecentMeal.usual]). Tapping a row
 /// fills the tracker with it ([onFill]); its „Nochmal" logs it right away
 /// ([onRepeat]). While one is saved ([saving]) it shows the spinner and no
-/// other „Nochmal" reacts. Nothing at all when [meals] is empty.
+/// other „Nochmal" reacts. Nothing at all when [meals] is empty; otherwise
+/// it keeps [AppConstants.spacingMd] below itself.
 class RecentMealsSection extends StatelessWidget {
   const RecentMealsSection({
     super.key,
@@ -44,7 +46,7 @@ class RecentMealsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     if (meals.isEmpty) return const SizedBox.shrink();
     final busy = saving != null || !enabled;
-    return Column(
+    final section = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
@@ -71,6 +73,10 @@ class RecentMealsSection extends StatelessWidget {
         ],
       ],
     );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
+      child: section,
+    );
   }
 }
 
@@ -94,16 +100,13 @@ class _RecentMealRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final summary = meal.summary;
-    return Container(
+    return BbCard(
       padding: const EdgeInsets.only(
         left: AppConstants.spacing12,
         right: AppConstants.spacingSm,
       ),
-      decoration: BoxDecoration(
-        color: AppTheme.card,
-        borderRadius: BorderRadius.circular(AppConstants.radiusMd),
-        border: Border.all(color: AppTheme.border),
-      ),
+      radius: AppConstants.radiusMd,
+      borderWidth: AppConstants.borderWidthDefault,
       child: Row(
         children: [
           Expanded(

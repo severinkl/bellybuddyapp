@@ -84,16 +84,24 @@ class EntryQueryService {
   final SupabaseClient _client;
   EntryQueryService(this._client);
 
+  /// [userId]'s meals, newest first: at most [limit], none before [since]
+  /// (wall clock), with only [columns] (all by default; a [MealEntry] needs
+  /// at least `id`, `tracked_at` and `title`).
   Future<List<MealEntry>> fetchRecentMeals({
     required String userId,
     int? limit,
+    DateTime? since,
+    String columns = '*',
   }) async {
     try {
-      var query = _client
+      var filter = _client
           .from('meal_entries')
-          .select()
-          .eq('user_id', userId)
-          .order('tracked_at', ascending: false);
+          .select(columns)
+          .eq('user_id', userId);
+      if (since != null) {
+        filter = filter.gte('tracked_at', wallClockToWire(since));
+      }
+      final query = filter.order('tracked_at', ascending: false);
       final data = limit != null ? await query.limit(limit) : await query;
       return data.map((e) => MealEntry.fromJson(e)).toList();
     } catch (e, st) {

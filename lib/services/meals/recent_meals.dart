@@ -1,4 +1,6 @@
 import '../../models/meal_entry.dart';
+import '../../models/meal_prefill.dart';
+import '../../utils/ingredient_key.dart';
 import '../../utils/german_list.dart';
 import '../reminder_copy.dart';
 
@@ -28,15 +30,18 @@ class RecentMeal {
   /// Eaten often enough in this slot to be labelled „Oft um diese Zeit".
   bool get usual => slotCount >= 3;
 
+  /// This meal as the tracker's prefill (no photo).
+  MealPrefill toPrefill() =>
+      MealPrefill(title: title, ingredients: ingredients);
+
   /// The first three ingredients as German copy („Reis, Tofu und Brokkoli").
   String get summary => joinGerman(ingredients.take(3).toList());
 }
 
 /// The same meal whatever the case, spacing or ingredient order.
 String _keyOf(MealEntry meal) {
-  final ingredients =
-      meal.ingredients.map((i) => i.trim().toLowerCase()).toList()..sort();
-  return '${meal.title.trim().toLowerCase()}\u0000${ingredients.join('\u0000')}';
+  final ingredients = meal.ingredients.map(ingredientKey).toList()..sort();
+  return '${ingredientKey(meal.title)}\u0000${ingredients.join('\u0000')}';
 }
 
 /// Up to [max] distinct meals of [meals] eaten in the [recentMealsWindow]

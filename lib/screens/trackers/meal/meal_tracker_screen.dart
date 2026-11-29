@@ -117,8 +117,8 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// discard.
   bool _closing = false;
 
-  /// Renews the note row once the meal is seeded, repeated or restored: its
-  /// note arrives after the first frame.
+  /// Renews the note row once the meal is seeded, repeated or restored with
+  /// another note: it arrives after the first frame.
   int _noteGen = 0;
 
   @override
@@ -136,8 +136,11 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     // ("Neue Mahlzeit" + empty ingredients) before the seeded data paints.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final notesBefore = ref.read(mealTrackerProvider).notes;
       _init();
-      setState(() => _noteGen++);
+      if (ref.read(mealTrackerProvider).notes != notesBefore) {
+        setState(() => _noteGen++);
+      }
     });
   }
 
@@ -155,11 +158,9 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       if (widget.draft != null) notifier.restoreDraft(widget.draft!);
       final repeat = _repeatMeal;
       if (repeat != null) {
-        notifier.prefillFromRecent(RecentMeal.of(repeat));
-        _prefill = MealPrefill(
-          title: repeat.title,
-          ingredients: repeat.ingredients,
-        );
+        final meal = RecentMeal.of(repeat);
+        notifier.prefillFromRecent(meal);
+        _prefill = meal.toPrefill();
       }
       return;
     }
@@ -573,8 +574,8 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             },
           ),
           AppConstants.gap8,
-          // Keyed by [_noteGen]: a seeded, repeated or restored meal brings
-          // its note after the first frame.
+          // Keyed by [_noteGen]: a seeded or restored meal brings its note
+          // after the first frame.
           NoteRow(
             key: ValueKey(_noteGen),
             initial: state.notes,
@@ -617,17 +618,12 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// „Zuletzt gegessen", hidden while it loads, when empty or when it
   /// could not be loaded (it is a shortcut, the form works without it).
   Widget _buildRecentMeals(MealTrackerState state) {
-    final meals = ref.watch(recentMealsProvider).value ?? const [];
-    if (meals.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
-      child: RecentMealsSection(
-        meals: meals,
-        saving: _repeating,
-        enabled: !state.isSaving && !state.isAnalyzing && !_closing,
-        onFill: ref.read(mealTrackerProvider.notifier).prefillFromRecent,
-        onRepeat: _repeat,
-      ),
+    return RecentMealsSection(
+      meals: ref.watch(recentMealsProvider).value ?? const [],
+      saving: _repeating,
+      enabled: !state.isSaving && !state.isAnalyzing && !_closing,
+      onFill: ref.read(mealTrackerProvider.notifier).prefillFromRecent,
+      onRepeat: _repeat,
     );
   }
 
