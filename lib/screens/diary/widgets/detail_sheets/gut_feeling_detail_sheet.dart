@@ -116,13 +116,7 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
       }),
       onSavePressed: _save,
       onTrackedAtChanged: (dt) => setState(() => _trackedAt = dt),
-      onDelete: () async {
-        final result = await widget.parentRef
-            .read(entriesProvider.notifier)
-            .deleteByType(widget.entry.type.name, widget.entry.id);
-        refreshDiaryDays(widget.parentRef);
-        return result;
-      },
+      entry: widget.entry,
       content: GutFeelingDetail(
         gut: widget.data.gutFeeling,
         isEditing: _isEditing,

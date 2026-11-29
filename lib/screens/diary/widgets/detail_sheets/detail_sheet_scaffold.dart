@@ -6,12 +6,14 @@ import '../../../../config/constants.dart';
 import '../../../../providers/diary_provider.dart';
 import '../../../../services/outbox/entry_writer.dart' show WriteResult;
 import '../../../../utils/date_format_utils.dart';
-import '../../../../utils/save_helper.dart';
+import '../../../../providers/entries_provider.dart';
+import '../../../../utils/logger.dart';
+import '../../../../widgets/common/undo_snack.dart';
 import '../../../../widgets/common/bb_button.dart';
 import '../../../../widgets/common/date_time_chips.dart';
 import '../../../../utils/error_copy.dart';
 
-class DetailSheetScaffold extends StatefulWidget {
+class DetailSheetScaffold extends StatelessWidget {
   final String title;
 
   /// When the entry was logged; while editing, the edited value.
@@ -28,10 +30,9 @@ class DetailSheetScaffold extends StatefulWidget {
   /// sheet shows the date only.
   final ValueChanged<DateTime>? onTrackedAtChanged;
 
-  /// Deletes the entry. The sheet asks first, keeps open while it runs and
-  /// closes once it succeeded (a delete that waits in the outbox says so,
-  /// [showIfQueued]); a failure is shown and the sheet stays.
-  final Future<WriteResult> Function() onDelete;
+  /// The entry „Eintrag löschen" deletes, with „Rückgängig"
+  /// ([deleteWithUndo]).
+  final DiaryEntry entry;
   final Widget content;
 
   const DetailSheetScaffold({
@@ -46,60 +47,16 @@ class DetailSheetScaffold extends StatefulWidget {
     this.onCancelPressed,
     this.onSavePressed,
     this.onTrackedAtChanged,
-    required this.onDelete,
+    required this.entry,
     required this.content,
   });
 
   @override
-  State<DetailSheetScaffold> createState() => _DetailSheetScaffoldState();
-}
-
-class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
-  bool _deleting = false;
-
-  Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Eintrag löschen?'),
-        content: const Text('Der Eintrag wird aus deinem Tagebuch entfernt.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Abbrechen'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.destructive),
-            child: const Text('Löschen'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _deleting = true);
-    final messenger = BbSheetMessenger.pageOf(context);
-    WriteResult? result;
-    final ok = await saveWithFeedback(
-      context,
-      () async => result = await widget.onDelete(),
-      errorMessage: ErrorCopy.actionFailed('Löschen'),
-    );
-    if (ok) showIfQueued(messenger, result!);
-    if (!mounted) return;
-    if (ok) {
-      Navigator.pop(context);
-    } else {
-      setState(() => _deleting = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final onTrackedAtChanged = widget.onTrackedAtChanged;
+    final onTrackedAtChanged = this.onTrackedAtChanged;
 
     return SingleChildScrollView(
-      controller: widget.scrollController,
+      controller: scrollController,
       padding: AppConstants.paddingLg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -108,50 +65,50 @@ class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
             children: [
               Expanded(
                 child: Text(
-                  widget.title,
+                  title,
                   style: const TextStyle(
                     fontSize: AppTheme.fontSizeHeading,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              if (widget.canEdit && !widget.isEditing)
+              if (canEdit && !isEditing)
                 TextButton.icon(
                   icon: const Icon(Icons.edit, size: AppConstants.iconSizeSm),
                   label: const Text('Bearbeiten'),
                   style: TextButton.styleFrom(
                     minimumSize: AppConstants.minTapSize,
                   ),
-                  onPressed: widget.onEditPressed,
+                  onPressed: onEditPressed,
                 ),
             ],
           ),
           AppConstants.gap4,
-          if (widget.isEditing && onTrackedAtChanged != null) ...[
+          if (isEditing && onTrackedAtChanged != null) ...[
             AppConstants.gap8,
             DateTimeChips(
-              value: widget.trackedAt,
+              value: trackedAt,
               onChanged: onTrackedAtChanged,
               chipColor: AppTheme.secondary,
               showQuickTimes: false,
             ),
           ] else
             Text(
-              formatDateTimeFull(widget.trackedAt),
+              formatDateTimeFull(trackedAt),
               style: const TextStyle(
                 fontSize: AppTheme.fontSizeBody,
                 color: AppTheme.mutedForeground,
               ),
             ),
           AppConstants.gap24,
-          widget.content,
+          content,
           AppConstants.gap24,
-          if (widget.isEditing) ...[
+          if (isEditing) ...[
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: widget.saving ? null : widget.onCancelPressed,
+                    onPressed: saving ? null : onCancelPressed,
                     child: const Text('Abbrechen'),
                   ),
                 ),
@@ -159,8 +116,8 @@ class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
                 Expanded(
                   child: BbButton(
                     label: 'Speichern',
-                    isLoading: widget.saving,
-                    onPressed: widget.onSavePressed,
+                    isLoading: saving,
+                    onPressed: onSavePressed,
                   ),
                 ),
               ],
@@ -169,27 +126,56 @@ class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton(
-                onPressed: _deleting ? null : _delete,
+                onPressed: () => deleteWithUndo(context, entry),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppTheme.destructive,
                   side: const BorderSide(color: AppTheme.destructive),
                 ),
-                child: _deleting
-                    ? const SizedBox(
-                        width: AppConstants.spacing20,
-                        height: AppConstants.spacing20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppTheme.destructive,
-                        ),
-                      )
-                    : const Text('Eintrag löschen'),
+                child: const Text('Eintrag löschen'),
               ),
             ),
         ],
       ),
     );
   }
+}
+
+const _log = AppLogger('DetailSheet');
+
+/// Deletes [entry] from its detail sheet (whose [context] it is) without
+/// asking: the sheet closes, the entry leaves Home and the diary at once
+/// ([EntriesNotifier.hideForDelete]) and „Eintrag gelöscht." offers
+/// „Rückgängig" for five seconds. Once the SnackBar has gone without it,
+/// the delete is made, once ([EntriesNotifier.commitDelete]; one that waits
+/// in the outbox says so, [showIfQueued]); a failure is shown and brings
+/// the entry back. Everything needed later is kept now: the sheet, and
+/// perhaps the diary, are gone by then.
+void deleteWithUndo(BuildContext context, DiaryEntry entry) {
+  final messenger = BbSheetMessenger.pageOf(context);
+  final entries = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(entriesProvider.notifier);
+  entries.hideForDelete(entry.type, entry.id);
+  Navigator.pop(context);
+  showUndoSnackOn(
+    messenger,
+    message: 'Eintrag gelöscht.',
+    onUndo: () async => entries.restore(entry.id),
+    onClosedWithoutUndo: () async {
+      try {
+        final result = await entries.commitDelete(entry.id);
+        if (result != null && messenger.mounted) {
+          showIfQueued(messenger, result);
+        }
+      } catch (e, st) {
+        _log.error('delete of ${entry.id} failed', e, st);
+        if (messenger.mounted) {
+          showErrorSnackOn(messenger, ErrorCopy.actionFailed('Löschen'));
+        }
+      }
+    },
+  );
 }
 
 /// Says that an edit or delete from a detail sheet waits on the phone

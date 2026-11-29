@@ -97,11 +97,19 @@ class EntriesNotifier extends Notifier<EntriesState> {
   EntryQueryResult? _server;
   DateTime? _serverDay;
 
+  /// The deletes waiting on their „Rückgängig" ([hideForDelete]), by entry
+  /// id, with the writer to make them with (so they can still be made
+  /// when this notifier goes away).
+  final Map<String, ({DiaryEntryType type, EntryWriter writer})>
+  _pendingDeletes = {};
+
   @override
   EntriesState build() {
     _load++;
     _forgetLatest();
     _forgetServer();
+    ref.onDispose(_commitPendingDeletes);
+    ref.listen(hiddenEntryIdsProvider, (_, _) => _remerge());
     ref.listen(pendingOutboxProvider, (previous, next) {
       if ((previous?.isEmpty ?? true) && next.isEmpty) return;
       _remerge();
@@ -132,7 +140,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
       _server!,
       ref.read(pendingOutboxProvider),
       _serverDay!,
-    );
+    ).without(ref.read(hiddenEntryIdsProvider));
     return state.copyWith(
       meals: merged.meals,
       toiletEntries: merged.toiletEntries,
@@ -425,6 +433,59 @@ class EntriesNotifier extends Notifier<EntriesState> {
   Future<WriteResult> deleteByType(String type, String id) =>
       _delete(DiaryEntryType.values.byName(type), id);
 
+  // -- Delete with „Rückgängig" (diary detail sheets) --
+
+  /// Takes entry [id] out of view at once: Home's day, the diary and
+  /// whatever derives from them leave it out ([hiddenEntryIdsProvider])
+  /// through reloads and day swipes, until [commitDelete] deletes it or
+  /// [restore] brings it back. Should this notifier go away first (the
+  /// user signs out), the delete is made then.
+  void hideForDelete(DiaryEntryType type, String id) {
+    _pendingDeletes[id] = (type: type, writer: ref.read(entryWriterProvider));
+    ref.read(hiddenEntryIdsProvider.notifier)._hide(id);
+  }
+
+  /// Deletes the entry hidden by [hideForDelete], once: null when none is
+  /// pending for [id] (already deleted, restored, or never hidden). A
+  /// deleted entry stays hidden, as a copy loaded before may still hold
+  /// it. A failure brings it back and is rethrown.
+  Future<WriteResult?> commitDelete(String id) async {
+    final pending = _pendingDeletes.remove(id);
+    if (pending == null) return null;
+    try {
+      return await _delete(pending.type, id);
+    } catch (_) {
+      if (ref.mounted) ref.read(hiddenEntryIdsProvider.notifier)._show(id);
+      rethrow;
+    }
+  }
+
+  /// Brings back the entry hidden by [hideForDelete] without deleting it
+  /// („Rückgängig"); nothing when it is not pending any more.
+  void restore(String id) {
+    if (_pendingDeletes.remove(id) == null) return;
+    ref.read(hiddenEntryIdsProvider.notifier)._show(id);
+  }
+
+  /// Makes the deletes still waiting on their „Rückgängig" as this notifier
+  /// goes away (the user signs out): each with the writer it was hidden
+  /// with, as this ref is gone, and after the dispose (the writer reads
+  /// providers, not allowed during it). The entries stay hidden; a failure
+  /// (the writer gone too, as when the whole app goes) is only logged.
+  void _commitPendingDeletes() {
+    final pending = {..._pendingDeletes};
+    _pendingDeletes.clear();
+    for (final MapEntry(key: id, value: p) in pending.entries) {
+      Future(() => p.writer.delete(p.type, id))
+          .then<void>(
+            (_) {},
+            onError: (Object e, StackTrace st) =>
+                _log.error('pending delete of $id failed', e, st),
+          )
+          .ignore();
+    }
+  }
+
   // -- Typed update by ID (used by diary detail sheets) --
   // A non-null [trackedAt] moves the entry to that date and time. [current]
   // is the entry as shown before the edit: a queued edit shows with it on
@@ -518,6 +579,25 @@ class EntriesNotifier extends Notifier<EntriesState> {
 final entriesProvider = NotifierProvider<EntriesNotifier, EntriesState>(
   EntriesNotifier.new,
 );
+
+/// The ids of entries deleted from a diary sheet and not to be shown
+/// ([EntriesNotifier.hideForDelete]): those whose „Rückgängig" is still
+/// open, and those deleted since (a copy loaded before may still hold
+/// them). Home's day and the diary leave them out.
+final hiddenEntryIdsProvider = NotifierProvider<HiddenEntryIds, Set<String>>(
+  HiddenEntryIds.new,
+);
+
+/// The set behind [hiddenEntryIdsProvider]; only [EntriesNotifier] changes
+/// it.
+class HiddenEntryIds extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void _hide(String id) => state = {...state, id};
+
+  void _show(String id) => state = {...state}..remove(id);
+}
 
 /// The entry-write signal: rises by one after every entry write that went
 /// through [EntriesNotifier] (insert, update, delete of any kind: a

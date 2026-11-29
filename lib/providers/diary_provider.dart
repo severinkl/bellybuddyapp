@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/diary_entry.dart';
 import '../providers/core_providers.dart';
 import 'drink_tracker_provider.dart';
+import 'entries_provider.dart' show hiddenEntryIdsProvider;
 import 'outbox_provider.dart';
 import '../repositories/entry_repository.dart';
 import '../services/entry_query_service.dart';
@@ -71,6 +72,10 @@ class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
       _server = mergePending(server, sent, date, drinkNames: _drinkNames(sent));
       _publish(_server!);
     });
+    ref.listen(hiddenEntryIdsProvider, (_, _) {
+      final server = _server;
+      if (server != null) _publish(server);
+    });
     final userId = ref.read(currentUserIdProvider);
     if (userId == null) return [];
 
@@ -107,7 +112,12 @@ class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
   List<DiaryEntry> _entries(EntryQueryResult server) {
     final pending = ref.read(pendingOutboxProvider);
     return DiaryHelpers.buildEntries(
-      mergePending(server, pending, date, drinkNames: _drinkNames(pending)),
+      mergePending(
+        server,
+        pending,
+        date,
+        drinkNames: _drinkNames(pending),
+      ).without(ref.read(hiddenEntryIdsProvider)),
     );
   }
 

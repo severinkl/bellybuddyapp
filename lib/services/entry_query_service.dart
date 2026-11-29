@@ -32,6 +32,16 @@ class EntryQueryResult {
     gutFeelings: [],
     drinks: [],
   );
+
+  /// These entries without the ones whose id is in [ids].
+  EntryQueryResult without(Set<String> ids) => ids.isEmpty
+      ? this
+      : EntryQueryResult(
+          meals: [...meals.where((e) => !ids.contains(e.id))],
+          toiletEntries: [...toiletEntries.where((e) => !ids.contains(e.id))],
+          gutFeelings: [...gutFeelings.where((e) => !ids.contains(e.id))],
+          drinks: [...drinks.where((e) => !ids.contains(e.id))],
+        );
 }
 
 /// When the user last logged a meal, a drink, a Bauchgefühl (and, when

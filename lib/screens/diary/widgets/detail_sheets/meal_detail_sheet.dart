@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../config/constants.dart';
 import '../../../../providers/diary_provider.dart';
-import '../../../../providers/entries_provider.dart';
 import '../../../../router/route_names.dart';
 import 'detail_sheet_scaffold.dart';
 import 'meal_detail.dart';
@@ -33,13 +32,7 @@ class MealDetailSheet extends StatelessWidget {
       canEdit: false,
       isEditing: false,
       saving: false,
-      onDelete: () async {
-        final result = await parentRef
-            .read(entriesProvider.notifier)
-            .deleteByType(entry.type.name, entry.id);
-        refreshDiaryDays(parentRef);
-        return result;
-      },
+      entry: entry,
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

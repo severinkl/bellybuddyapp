@@ -6,14 +6,37 @@ void showUndoSnack(
   BuildContext context, {
   required String message,
   required Future<void> Function() onUndo,
+}) => showUndoSnackOn(
+  ScaffoldMessenger.of(context),
+  message: message,
+  onUndo: onUndo,
+);
+
+/// [showUndoSnack] on [messenger] (kept from a context that is gone by
+/// now, such as a closed sheet's). [onClosedWithoutUndo] runs once the
+/// SnackBar has gone without „Rückgängig": its five seconds are up, it was
+/// swiped away, or another SnackBar replaced it.
+void showUndoSnackOn(
+  ScaffoldMessengerState messenger, {
+  required String message,
+  required Future<void> Function() onUndo,
+  VoidCallback? onClosedWithoutUndo,
 }) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(label: 'Rückgängig', onPressed: onUndo),
-      ),
-    );
+  messenger.hideCurrentSnackBar();
+  final closed = messenger
+      .showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 5),
+          // With an action a SnackBar would otherwise stay until tapped.
+          persist: false,
+          action: SnackBarAction(label: 'Rückgängig', onPressed: onUndo),
+        ),
+      )
+      .closed;
+  if (onClosedWithoutUndo != null) {
+    closed.then((reason) {
+      if (reason != SnackBarClosedReason.action) onClosedWithoutUndo();
+    });
+  }
 }
