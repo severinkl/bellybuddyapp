@@ -205,6 +205,52 @@ void main() {
       expect(dismissed, 1);
     });
 
+    testWidgets('with a screen reader on it stays until tapped', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+        ),
+      );
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+      expect(dismissed, 0);
+
+      await tester.tap(find.text('Gespeichert!'));
+      expect(dismissed, 1);
+    });
+
+    testWidgets('a screen reader turned on while it shows stops the timer', (
+      tester,
+    ) async {
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+        ),
+      );
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      await tester.pump();
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+      expect(dismissed, 0);
+    });
+
     testWidgets('autoClose: false stays until tapped', (tester) async {
       var dismissed = 0;
       await _pumpOverlay(

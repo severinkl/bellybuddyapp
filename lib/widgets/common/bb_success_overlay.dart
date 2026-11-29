@@ -118,8 +118,23 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
       begin: const Offset(0.0, 0.5), // ~20px down
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _textController, curve: Curves.easeOut));
+  }
 
-    // Closes itself, unless there are actions to take or more to see.
+  /// Whether the auto-close timer was started (once, see [_followScreenReader]).
+  bool _autoCloseStarted = false;
+
+  /// Closes itself, unless there are actions to take or more to see, or a
+  /// screen reader is on ([MediaQuery.accessibleNavigationOf]): its user
+  /// needs the time to hear it and reaches „Schließen" themselves. Turned on
+  /// while it shows, the timer stops.
+  void _followScreenReader() {
+    if (MediaQuery.accessibleNavigationOf(context)) {
+      _autoCloseTimer?.cancel();
+      _autoCloseTimer = null;
+      return;
+    }
+    if (_autoCloseStarted) return;
+    _autoCloseStarted = true;
     final hasActions = widget.actions != null && widget.actions!.isNotEmpty;
     if (widget.autoClose && !hasActions) {
       _autoCloseTimer = Timer(
@@ -138,6 +153,7 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _followScreenReader();
     if (_introStarted) return;
     _introStarted = true;
 
