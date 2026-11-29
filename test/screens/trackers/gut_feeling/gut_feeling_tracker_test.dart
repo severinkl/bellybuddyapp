@@ -716,6 +716,27 @@ void main() {
         expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
       });
 
+      testWidgets('a failed save on a clean form, then a change: „Nochmal" '
+          'asks before it drops the change', (tester) async {
+        final entries = FakeEntryRepository()..insertFailures = 1;
+        await pumpRouted(tester, entries);
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
+
+        // Changed while the error shows.
+        await tapMascot(tester, AppConstants.mascotCramp);
+        await tester.tap(find.text(ErrorCopy.retryShort));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+        await tester.tap(find.text('Weiter bearbeiten'));
+        await tester.pumpAndSettle();
+        expect(entries.inserted, isEmpty);
+        expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
+      });
+
       testWidgets('Rückgängig deletes the entry', (tester) async {
         final entries = FakeEntryRepository();
         await pumpRouted(tester, entries);
