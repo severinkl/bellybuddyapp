@@ -242,9 +242,12 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
   }
 
   /// What the empty screen says about the weekly tips: they are off (with
-  /// the switch), or when they come.
+  /// the switch), or when they come. Nothing while the switch is unknown
+  /// (the profile is loading or failed to load).
   Widget _emptyTipsNote() {
-    final off = ref.watch(weeklyTipsEnabledProvider) == false;
+    final enabled = ref.watch(weeklyTipsEnabledProvider);
+    if (enabled == null) return const SizedBox.shrink();
+    final off = !enabled;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppConstants.spacingXl),
       child: Column(

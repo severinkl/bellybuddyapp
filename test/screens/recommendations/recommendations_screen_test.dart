@@ -324,6 +324,28 @@ void main() {
       expect(find.textContaining('sind aus'), findsNothing);
     });
 
+    testWidgets('empty state, weekly tips unknown (profile loading or '
+        'failed): promises neither', (tester) async {
+      await tester.pumpWithProviders(
+        const RecommendationsScreen(),
+        overrides: [
+          ..._overridesFor(const []),
+          ...plusOpenOverrides,
+          weeklyTipsEnabledProvider.overrideWithValue(null),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.textContaining('jeden Montag'), findsNothing);
+      expect(find.textContaining('sind aus'), findsNothing);
+      expect(find.byKey(WeeklyTipsSwitch.switchKey), findsNothing);
+      expect(
+        find.byKey(RecommendationsScreen.emptyStateRefreshKey),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('empty state, Plus switch off, weekly tips off: same as open', (
       tester,
     ) async {
@@ -990,7 +1012,11 @@ void main() {
       addTearDown(router.dispose);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [..._overridesFor(recs), plus],
+          overrides: [
+            ..._overridesFor(recs),
+            plus,
+            weeklyTipsEnabledProvider.overrideWithValue(true),
+          ],
           child: germanRouterApp(router),
         ),
       );
