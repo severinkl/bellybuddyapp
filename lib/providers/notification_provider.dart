@@ -152,6 +152,10 @@ final notificationSyncProvider = Provider<void>((ref) {
       return (meals: e.meals, gutFeelings: e.gutFeelings);
     }),
   );
+  // The day's entries include the writes waiting in the outbox, so a meal
+  // logged offline already counts. A write (or the outbox sending queued
+  // ones later) re-plans too, whether or not the merged lists changed.
+  ref.watch(entriesRevisionProvider);
   final closed = ref.watch(dailyReviewClosedProvider);
   // Known locked (an unknown status reads open), or no test reminders
   // wanted: no test, no stats load.

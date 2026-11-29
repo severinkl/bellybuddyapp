@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/models/gut_feeling_entry.dart';
 import 'package:belly_buddy/models/meal_entry.dart';
 import 'package:belly_buddy/models/pattern_stats.dart';
@@ -17,18 +18,22 @@ import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/daily_review_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/notification_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/today_provider.dart';
+import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/services/notifications/reminder_planner.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
 import 'package:belly_buddy/services/reminder_copy.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
+import '../helpers/outbox_fakes.dart';
 import '../helpers/riverpod_helpers.dart';
 
 /// 10:00 on a Sunday: today's 12:30 / 18:30 meals and 20:00 evening ahead.
@@ -81,6 +86,12 @@ class _Stats extends PatternStatsNotifier {
 class _Today extends TodayNotifier {
   @override
   DateTime build() => _today;
+}
+
+/// The write count, raised by the test (only [EntriesNotifier] does in
+/// the app).
+class _Revision extends EntriesRevision {
+  void bump() => state++;
 }
 
 class _Foreground extends AppForegroundNotifier {
@@ -147,6 +158,7 @@ void main() {
   late _Entries entries;
   late _Stats stats;
   late _Foreground foreground;
+  late _Revision revision;
   late AuthorizationStatus permission;
 
   ProviderContainer make({
@@ -157,6 +169,7 @@ void main() {
     FakeBuddyNotifier? buddy,
     SwitchableUserId? user,
     bool plusLocked = false,
+    FakeEntryRepository? server,
   }) {
     scheduler = FakeNotificationScheduler();
     profiles = FakeProfileRepository();
@@ -164,6 +177,7 @@ void main() {
     entries = _Entries(today ?? _entries());
     stats = _Stats(patternStats);
     foreground = _Foreground();
+    revision = _Revision();
     final c = createContainer(
       overrides: [
         notificationRepositoryProvider.overrideWithValue(
@@ -176,12 +190,18 @@ void main() {
         profileProvider.overrideWith(() => profile),
         (user ?? SwitchableUserId()).override,
         buddyProvider.overrideWith(() => buddy ?? FakeBuddyNotifier()),
-        entriesProvider.overrideWith(() => entries),
+        if (server == null)
+          entriesProvider.overrideWith(() => entries)
+        else ...[
+          entryRepositoryProvider.overrideWithValue(server),
+          pendingOutboxProvider.overrideWith(FakePendingOutbox.new),
+        ],
         dailyReviewClosedProvider.overrideWith(() => _Closed(closedDay)),
         patternStatsProvider.overrideWith(() => stats),
         plusLockedProvider.overrideWithValue(plusLocked),
         todayProvider.overrideWith(_Today.new),
         appForegroundProvider.overrideWith(() => foreground),
+        entriesRevisionProvider.overrideWith(() => revision),
         buddyClockProvider.overrideWithValue(() => _now),
         notificationRandomProvider.overrideWithValue(() => Random(1)),
       ],
@@ -499,6 +519,62 @@ void main() {
       );
       settle(async);
       expect(_ids(scheduler.plans.single), isNot(contains(1100)));
+    });
+  });
+
+  test('a write announced without a change of the day\'s lists re-plans '
+      '(entriesRevisionProvider)', () {
+    fakeAsync((async) {
+      make();
+      settle(async);
+      expect(scheduler.plans, hasLength(1));
+
+      revision.bump();
+      settle(async);
+
+      expect(scheduler.plans, hasLength(2));
+    });
+  });
+
+  test('a meal logged offline counts at once (it waits in the outbox); the '
+      'outbox sending it later re-plans and keeps today\'s slot dropped', () {
+    fakeAsync((async) {
+      final server = FakeEntryRepository()
+        ..seedResult(testEntryQueryResult(meals: []));
+      final c = make(server: server);
+      c.read(entriesProvider.notifier).loadEntries(_today).ignore();
+      settle(async);
+      expect(_ids(scheduler.plans.last), contains(1100));
+
+      // Offline: the meal waits in the outbox, the day shows it.
+      final meal = OutboxItem(
+        id: 'm-offline',
+        type: DiaryEntryType.meal,
+        op: OutboxOp.upsert,
+        row: _meal(DateTime(2026, 11, 29, 9, 45)).toJson(),
+        queuedAt: _now.toUtc(),
+      );
+      final outbox = c.read(pendingOutboxProvider.notifier) as FakePendingOutbox
+        ..push([meal]);
+      settle(async);
+      expect(c.read(entriesProvider).meals.map((m) => m.id), ['m-offline']);
+      expect(_ids(scheduler.plans.last), isNot(contains(1100)));
+      final plans = scheduler.plans.length;
+
+      // Back online: the runner announces what it sent, the queue empties,
+      // the server has the meal and the replay is announced.
+      server.seedResult(
+        testEntryQueryResult(meals: [_meal(DateTime(2026, 11, 29, 9, 45))]),
+      );
+      c.read(outboxSentProvider.notifier).announce([meal]);
+      outbox.push(const []);
+      c.read(entriesProvider.notifier).announceReplayed();
+      settle(async);
+
+      expect(revision.state, 1);
+      expect(scheduler.plans.length, greaterThan(plans));
+      expect(_ids(scheduler.plans.last), isNot(contains(1100)));
+      expect(_ids(scheduler.plans.last), contains(1101));
     });
   });
 
