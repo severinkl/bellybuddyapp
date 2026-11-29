@@ -433,8 +433,16 @@ void main() {
       expect((await MealDraftStore(root, 'u1').load())!.title, 'Mittag');
     });
 
-    test('stay after a failed deletion', () async {
-      when(() => mockRepo.currentUser).thenReturn(null);
+    test('stay after a failed deletion, still signed in', () async {
+      when(() => mockRepo.currentUser).thenReturn(
+        const User(
+          id: 'u1',
+          appMetadata: {},
+          userMetadata: {},
+          aud: 'authenticated',
+          createdAt: '2026-01-01T00:00:00Z',
+        ),
+      );
       when(() => mockRepo.deleteAccount()).thenThrow(Exception('offline'));
       final c = await seeded();
       await expectLater(
@@ -442,6 +450,20 @@ void main() {
         throwsA(isA<Exception>()),
       );
       expect((await Outbox(root, 'u1').items()).single.id, 't1');
+    });
+
+    test('go when the deletion signed out and then failed', () async {
+      // The account was deleted; a later step (sign-out) failed.
+      when(() => mockRepo.currentUser).thenReturn(null);
+      when(() => mockRepo.deleteAccount()).thenThrow(Exception('offline'));
+      final c = await seeded();
+      await expectLater(
+        c.read(authNotifierProvider.notifier).deleteAccount(),
+        throwsA(isA<Exception>()),
+      );
+      expect(await Outbox(root, 'u1').items(), isEmpty);
+      expect(await MealDraftStore(root, 'u1').load(), isNull);
+      expect((await Outbox(root, 'u2').items()).single.id, 't2');
     });
   });
 }

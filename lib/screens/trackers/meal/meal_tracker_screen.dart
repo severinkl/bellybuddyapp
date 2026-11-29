@@ -35,6 +35,7 @@ import 'widgets/meal_image_section.dart';
 import 'widgets/meal_title_sheet.dart';
 import 'widgets/product_finder_sheet.dart';
 import 'widgets/recipe_selector_sheet.dart';
+import '../../../utils/settled_value.dart';
 
 const _log = AppLogger('MealTrackerScreen');
 
@@ -222,7 +223,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// the device has a place for it.
   bool _offersDraft(MealTrackerState state) =>
       widget.mealId == null &&
-      ref.watch(mealDraftStoreProvider).value != null &&
+      ref.watch(mealDraftStoreProvider).currentValue != null &&
       (state.imageBytes != null ||
           state.imageUrl != null ||
           state.ingredients.isNotEmpty);

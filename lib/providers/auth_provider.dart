@@ -215,7 +215,11 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     } catch (e, st) {
       // gotrue drops the local session before its server call: signed out
       // on this device although the call failed, the secrets go too.
-      if (_repo.currentUser == null) await _clearShareSecrets(userId);
+      if (_repo.currentUser == null) {
+        await _clearShareSecrets(userId);
+        // The account may be gone already: its entries on the device too.
+        await _clearOutbox(userId);
+      }
       state = AsyncValue.error(e, st);
       rethrow;
     }
