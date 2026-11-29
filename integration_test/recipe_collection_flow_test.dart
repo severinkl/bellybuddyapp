@@ -129,7 +129,7 @@ void main() {
 
   setUp(setNotificationModalShown);
 
-  testWidgets('Für dich → the list → „Passt zu mir" → a kritisch recipe '
+  testWidgets('Für dich → the list → „Passt zu dir" → a kritisch recipe '
       '→ Für mich anpassen → saved, „Angepasst" in Meine Rezepte', (
     tester,
   ) async {
@@ -191,7 +191,7 @@ void main() {
     await tester.tapVisible(_in(CollectionScreen, find.text(_porridge)));
 
     expect(find.byType(CollectionRecipeScreen), findsOneWidget);
-    expect(find.text('Honig — für dich kritisch'), findsOneWidget);
+    expect(find.text('Honig — meidest du'), findsOneWidget);
     // Nothing is sent before the user asks.
     expect(recipeRepo.adaptCalls, 0);
 
