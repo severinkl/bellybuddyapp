@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/plus_status.dart';
+import '../models/user_profile.dart';
 import '../services/edge_function_service.dart';
 import '../services/purchases/purchases_gateway.dart';
 import '../utils/logger.dart';
@@ -10,16 +11,54 @@ import '../utils/retry_helper.dart';
 import 'app_config_provider.dart';
 import 'app_foreground_provider.dart';
 import 'auth_provider.dart';
+import 'profile_provider.dart';
 
 const _log = AppLogger('Plus');
 
-/// The Belly Buddy Plus switch (`app_config.paywall_enabled`). While the
-/// config loads or cannot be read the switch counts as off (decision 11).
+/// The Belly Buddy Plus switch, as the server sees it: the global
+/// `app_config.paywall_enabled` OR the signed-in user's Paywall-Vorschau
+/// ([paywallPreviewProvider]). "The switch" everywhere in Plus means this.
+/// While the config loads or cannot be read the global part counts as off
+/// (decision 11).
 final paywallEnabledProvider = Provider<bool>(
-  (ref) => ref.watch(appConfigProvider).value?.paywallEnabled ?? false,
+  (ref) =>
+      (ref.watch(appConfigProvider).value?.paywallEnabled ?? false) ||
+      ref.watch(paywallPreviewProvider),
 );
 
-/// The user id Plus can act for: the switch is on, somebody is signed in and
+/// The signed-in user's Paywall-Vorschau (`profiles.paywall_preview`, set by
+/// an admin for store review / the owner): Plus is on for them while the
+/// global switch is off. Counts only once their own profile is loaded, so a
+/// previous user's preview never applies to the next one; a reload of the
+/// same user's profile (loading, failed) keeps the last value, so the
+/// paywall does not close and the SDK is not asked again meanwhile.
+final paywallPreviewProvider = NotifierProvider<_PaywallPreview, bool>(
+  _PaywallPreview.new,
+);
+
+class _PaywallPreview extends Notifier<bool> {
+  @override
+  bool build() {
+    final userId = ref.watch(currentUserIdProvider);
+    if (userId == null) return false;
+    ref.listen(profileProvider, (_, next) {
+      final preview = _previewOf(next, userId);
+      if (preview != null) state = preview;
+    });
+    return _previewOf(ref.read(profileProvider), userId) ?? false;
+  }
+
+  /// [userId]'s preview from [profile]; null while it loads or failed
+  /// (unknown: keep what is known). No profile or another user's → off.
+  static bool? _previewOf(AsyncValue<UserProfile?> profile, String userId) {
+    if (profile.isLoading || profile.hasError) return null;
+    final loaded = profile.value;
+    return loaded != null && loaded.userId == userId && loaded.paywallPreview;
+  }
+}
+
+/// The user id Plus can act for: the switch ([paywallEnabledProvider],
+/// global or preview) is on, somebody is signed in and
 /// the build has a purchases SDK key. Null otherwise (nothing to identify,
 /// nothing can be bought).
 final plusUserProvider = Provider<String?>((ref) {
@@ -30,7 +69,8 @@ final plusUserProvider = Provider<String?>((ref) {
 
 /// The signed-in user's Plus status from the purchases SDK.
 ///
-/// Switch off, nobody signed in or no SDK key → [PlusStatus.none] without any
+/// Switch ([paywallEnabledProvider]: global or this user's preview) off,
+/// nobody signed in or no SDK key → [PlusStatus.none] without any
 /// SDK call (no anonymous customers, decision 13). The first user configures
 /// the SDK with their Supabase id, a later different user switches with
 /// `logIn`; sign-out calls nothing (R12: `logOut` would create an anonymous
