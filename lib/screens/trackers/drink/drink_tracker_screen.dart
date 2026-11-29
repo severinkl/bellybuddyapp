@@ -40,6 +40,9 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
   /// autofocused search among it).
   bool _ready = false;
 
+  /// The time the screen started with; another one is a change to lose.
+  DateTime? _startedAt;
+
   @override
   void initState() {
     super.initState();
@@ -49,7 +52,10 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       notifier.reset(trackedAt: widget.initialTrackedAt);
-      setState(() => _ready = true);
+      setState(() {
+        _ready = true;
+        _startedAt = ref.read(drinkTrackerProvider).trackedAt;
+      });
       notifier.loadDrinks();
       notifier.loadDayTotal();
     });
@@ -66,6 +72,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
       :loadFailed,
       :isSaving,
       :showSuccess,
+      :trackedAt,
     ) = ref.watch(
       drinkTrackerProvider.select(
         (s) => (
@@ -76,15 +83,20 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
           loadFailed: s.loadFailed,
           isSaving: s.isSaving,
           showSuccess: s.showSuccess,
+          trackedAt: s.trackedAt,
         ),
       ),
     );
     final notifier = ref.read(drinkTrackerProvider.notifier);
     final moment = logMoment;
 
-    // A drink or amount chosen is something to lose (a saved one is not).
+    // A drink or amount chosen, or another time, is something to lose (a
+    // saved one is not).
     return DiscardGuard(
-      dirty: _ready && !showSuccess && (drink != null || amount != null),
+      dirty:
+          _ready &&
+          !showSuccess &&
+          (drink != null || amount != null || trackedAt != _startedAt),
       child: TrackerScreenScaffold(
         trackerKey: DrinkTrackerScreen.trackerKey,
         title: 'Was hast du getrunken?',

@@ -7,6 +7,7 @@ import 'package:riverpod/src/internals.dart' show Override;
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
+import 'package:belly_buddy/providers/drink_tracker_provider.dart';
 import 'package:belly_buddy/repositories/drink_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/screens/trackers/drink/drink_tracker_screen.dart';
@@ -167,6 +168,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text(futureTimeMessage), findsOneWidget);
       expect(entries.inserted, isEmpty);
+    });
+
+    testWidgets('back after changing the time asks', (tester) async {
+      await _pump(tester, const DrinkTrackerScreen());
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DrinkTrackerScreen)),
+      );
+      final notifier = container.read(drinkTrackerProvider.notifier);
+      final startedAt = container.read(drinkTrackerProvider).trackedAt;
+      notifier.setTrackedAt(startedAt.subtract(const Duration(hours: 1)));
+      await tester.pump();
+      await _back(tester);
+      expect(find.text(_askTitle), findsOneWidget);
     });
 
     testWidgets('back after choosing a drink asks', (tester) async {
