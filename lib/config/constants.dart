@@ -193,7 +193,6 @@ class AppConstants {
   static const Duration careDrinkDrain = Duration(hours: 3);
   static const Duration careGutFeelingDrain = Duration(hours: 24);
   static const double careMeterFloor = 0.15;
-
   static const double careMeterLow = 0.35;
   static const double careMeterHigh = 0.7;
 

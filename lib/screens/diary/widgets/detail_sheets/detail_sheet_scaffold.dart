@@ -7,7 +7,7 @@ import '../../../../utils/date_format_utils.dart';
 import '../../../../utils/save_helper.dart';
 import '../../../../widgets/common/bb_button.dart';
 import '../../../../widgets/common/date_time_chips.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../../../utils/error_copy.dart';
 
 class DetailSheetScaffold extends StatefulWidget {
   final String title;

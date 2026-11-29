@@ -5,7 +5,7 @@ import '../../../providers/notification_provider.dart';
 import '../../../services/buddy/buddy_copy.dart';
 import '../../../utils/logger.dart';
 import '../../../widgets/buddy/buddy_ask_sheet.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../../utils/error_copy.dart';
 
 /// The Buddy asks again for reminders while they are off
 /// ([RemindersAskSheet]), over the bottom bar. True for „Einschalten";

@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import 'mascot_image.dart';

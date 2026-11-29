@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../config/constants.dart';
 import '../../models/gut_feeling_entry.dart';
 import 'relief_content.dart';
 
@@ -60,5 +61,5 @@ bool offersRelief(GutFeelingEntry entry, {required DateTime now}) {
   ].any((v) => v >= 4);
   return strong &&
       !entry.trackedAt.isBefore(now.subtract(const Duration(hours: 2))) &&
-      !entry.trackedAt.isAfter(now.add(const Duration(minutes: 5)));
+      !entry.trackedAt.isAfter(now.add(AppConstants.futureEntryTolerance));
 }

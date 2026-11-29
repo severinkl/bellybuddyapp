@@ -130,7 +130,7 @@ abstract final class ProgressCopy {
   static const emptyAction = 'Bauchgefühl eintragen';
 
   static final loadError = ErrorCopy.loadFailed('Dein Verlauf');
-  static const retry = 'Nochmal versuchen';
+  static const retry = ErrorCopy.retry;
 
   static const trendTitle = 'Beschwerden pro Woche';
   static const trendCaption =

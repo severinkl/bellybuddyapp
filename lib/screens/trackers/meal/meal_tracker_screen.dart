@@ -388,9 +388,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       _log.error('save as recipe failed', e, st);
       if (!mounted) return;
       setState(() => _savingAsRecipe = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ErrorCopy.actionFailed('Speichern'))),
-      );
+      showErrorSnack(context, ErrorCopy.actionFailed('Speichern'));
     }
   }
 

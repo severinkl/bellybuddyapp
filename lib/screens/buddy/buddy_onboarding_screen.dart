@@ -385,9 +385,7 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
       return;
     }
     if (failure != null) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(ErrorCopy.actionFailed('Speichern'))),
-      );
+      showErrorSnackOn(messenger, ErrorCopy.actionFailed('Speichern'));
     }
     _advance();
     final reaction = wizardReaction('name:confirmed');
@@ -503,9 +501,7 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
       return;
     }
     _setBusy(false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text(ErrorCopy.generic)));
+    showErrorSnack(context, ErrorCopy.generic);
   }
 
   // ---------------------------------------------------------------------------

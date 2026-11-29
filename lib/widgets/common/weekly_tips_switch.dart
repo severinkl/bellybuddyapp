@@ -43,9 +43,9 @@ class _WeeklyTipsSwitchState extends ConsumerState<WeeklyTipsSwitch> {
       await ref.read(profileProvider.notifier).setWeeklyTips(enabled);
     } catch (e, st) {
       _log.error('saving the weekly tips failed', e, st);
-      messenger?.showSnackBar(
-        SnackBar(content: Text(WeeklyTipsSwitch.failure)),
-      );
+      if (messenger != null) {
+        showErrorSnackOn(messenger, WeeklyTipsSwitch.failure);
+      }
     } finally {
       _saving = false;
     }

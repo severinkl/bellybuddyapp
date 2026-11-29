@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthApiException;
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../../utils/error_copy.dart';
 import '../../../config/app_theme.dart';
 import '../../../providers/auth_provider.dart';
 

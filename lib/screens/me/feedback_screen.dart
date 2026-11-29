@@ -16,7 +16,7 @@ import '../../widgets/common/bb_button.dart';
 import '../../widgets/common/bb_chip_selector.dart';
 import '../../widgets/common/bb_labeled_field.dart';
 import '../shares/widgets/share_terms_form.dart' show ShareFormHeading;
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../utils/error_copy.dart';
 
 /// „Feedback geben": a category, the message (at most
 /// [AppConstants.feedbackMaxLength] characters a person sees), „Antwort

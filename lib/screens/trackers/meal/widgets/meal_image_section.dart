@@ -11,7 +11,7 @@ import '../../../../utils/url_utils.dart';
 import '../../../../widgets/common/circle_icon_button.dart';
 import '../../../../widgets/common/dashed_border_painter.dart';
 import '../../../../widgets/common/signed_path_image.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../../../utils/error_copy.dart';
 
 /// Picks a photo from [source]; null when the user cancels.
 typedef MealImagePicker = Future<XFile?> Function(ImageSource source);

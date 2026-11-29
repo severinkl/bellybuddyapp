@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../../../utils/error_copy.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/drink.dart';
@@ -84,9 +84,7 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
       }
     } catch (_) {
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(ErrorCopy.actionFailed('Anlegen'))),
-        );
+        showErrorSnackOn(messenger, ErrorCopy.actionFailed('Anlegen'));
       }
     }
   }
@@ -124,10 +122,12 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
         ),
       );
     } catch (_) {
-      messenger.showSnackBar(
-        _retrySnack(ErrorCopy.actionFailed('Entfernen'), () {
+      showErrorSnackOn(
+        messenger,
+        ErrorCopy.actionFailed('Entfernen'),
+        onRetry: () {
           if (mounted) unawaited(_archive(messenger, notifier, drink));
-        }),
+        },
       );
     }
   }
@@ -140,21 +140,13 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
     try {
       await notifier.restoreDrink(drink);
     } catch (_) {
-      messenger.showSnackBar(
-        _retrySnack(
-          ErrorCopy.actionFailed('Zurückholen'),
-          () => unawaited(_restoreDrink(messenger, notifier, drink)),
-        ),
+      showErrorSnackOn(
+        messenger,
+        ErrorCopy.actionFailed('Zurückholen'),
+        onRetry: () => unawaited(_restoreDrink(messenger, notifier, drink)),
       );
     }
   }
-
-  /// An error SnackBar with „Nochmal" (as [showErrorSnack], on a messenger
-  /// kept from before an await).
-  static SnackBar _retrySnack(String message, VoidCallback onRetry) => SnackBar(
-    content: Text(message),
-    action: SnackBarAction(label: ErrorCopy.retryShort, onPressed: onRetry),
-  );
 
   @override
   Widget build(BuildContext context) {

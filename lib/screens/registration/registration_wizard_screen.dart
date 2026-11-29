@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../config/buddy_reactions.dart';
 import '../../config/constants.dart';
@@ -141,8 +141,14 @@ class _RegistrationWizardScreenState
   /// wizard whose account consented to the current policy already.
   late final bool _askConsent;
 
-  /// The steps shown, in order (the PageView's pages).
-  List<int> get _flow => [
+  /// The steps shown, in order (the PageView's pages); rebuilt only when
+  /// [_showEmailCapture] flips.
+  late List<int> _flow = _buildFlow();
+
+  /// The position of [_currentStep] in [_flow].
+  int get _pageIndex => _flow.indexOf(_currentStep);
+
+  List<int> _buildFlow() => [
     _nameStep,
     if (_askConsent) _consentStep,
     for (var step = _birthYearStep; step <= _intolerancesStep; step++) step,
@@ -306,7 +312,7 @@ class _RegistrationWizardScreenState
 
   void _next() {
     final flow = _flow;
-    final index = flow.indexOf(_currentStep);
+    final index = _pageIndex;
     if (index < flow.length - 1 && _canAdvance) {
       HapticService.light();
       FocusManager.instance.primaryFocus?.unfocus();
@@ -319,8 +325,7 @@ class _RegistrationWizardScreenState
 
   void _back() {
     HapticService.light();
-    final flow = _flow;
-    _goToStep(flow[flow.indexOf(_currentStep) - 1]);
+    _goToStep(_flow[_pageIndex - 1]);
   }
 
   bool _needsEmailCapture(User? user) {
@@ -551,7 +556,10 @@ class _RegistrationWizardScreenState
     if (!mounted) return;
     final user = ref.read(authRepositoryProvider).currentUser;
     if (_needsEmailCapture(user)) {
-      setState(() => _showEmailCapture = true);
+      setState(() {
+        _showEmailCapture = true;
+        _flow = _buildFlow();
+      });
       // Defer _goToStep until after the rebuild that materialises the
       // email-capture PageView child; animating to an index that doesn't
       // exist yet is undefined behaviour.
@@ -709,7 +717,7 @@ class _RegistrationWizardScreenState
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(AppConstants.radiusXs),
                 child: LinearProgressIndicator(
-                  value: (_flow.indexOf(_currentStep) + 1) / _flow.length,
+                  value: (_pageIndex + 1) / _flow.length,
                   backgroundColor: AppTheme.muted,
                   valueColor: const AlwaysStoppedAnimation(AppTheme.primary),
                   minHeight: 6,

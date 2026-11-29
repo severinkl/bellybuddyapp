@@ -12,7 +12,7 @@ import '../../../utils/logger.dart';
 import '../../../utils/share_origin.dart';
 import '../../../widgets/common/bb_bottom_sheet.dart';
 import '../../../widgets/common/bb_button.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../../utils/error_copy.dart';
 
 /// Shows the link and code of a share: the link to send or copy, the code
 /// to tell separately. [title] is „Link und Code" for an existing share.

@@ -22,7 +22,7 @@ import 'widgets/dietitian_share_tile.dart';
 import 'widgets/share_created_sheet.dart';
 import 'widgets/share_terms_form.dart';
 import 'widgets/share_tile.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../utils/error_copy.dart';
 
 /// Ended, expired and locked shares stay in the list this long.
 const _inactiveShownDays = 90;

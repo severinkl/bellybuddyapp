@@ -53,10 +53,11 @@ class _GutFeelingTrackerScreenState
   bool _offerRelief = false;
 
   // Bauchgefuehl values
-  int _bloating = 1;
-  int _gas = 1;
-  int _cramps = 1;
-  int _fullness = 1;
+  static const _defaultLevel = 1;
+  int _bloating = _defaultLevel;
+  int _gas = _defaultLevel;
+  int _cramps = _defaultLevel;
+  int _fullness = _defaultLevel;
 
   // Stimmung values: optional, null until the user sets them
   int? _stress;
@@ -69,10 +70,10 @@ class _GutFeelingTrackerScreenState
   /// or the time.
   bool get _dirty =>
       !_saved &&
-      (_bloating != 1 ||
-          _gas != 1 ||
-          _cramps != 1 ||
-          _fullness != 1 ||
+      (_bloating != _defaultLevel ||
+          _gas != _defaultLevel ||
+          _cramps != _defaultLevel ||
+          _fullness != _defaultLevel ||
           _stress != null ||
           _happiness != null ||
           _energy != null ||

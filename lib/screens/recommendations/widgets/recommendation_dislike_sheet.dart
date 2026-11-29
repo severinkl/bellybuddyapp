@@ -5,7 +5,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/recommendation.dart';
 import '../../../providers/recommendation_provider.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../../utils/error_copy.dart';
 
 /// Opens the "Warum nicht hilfreich?" bottom sheet for the given
 /// recommendation. Callers do not await the returned Future unless they

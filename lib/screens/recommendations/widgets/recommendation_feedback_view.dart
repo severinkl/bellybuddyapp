@@ -6,7 +6,7 @@ import '../../../models/recommendation.dart';
 import '../../../providers/recommendation_provider.dart';
 import '../../../widgets/common/tap_target.dart';
 import 'recommendation_dislike_sheet.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../../utils/error_copy.dart';
 
 /// Feedback row shown at the bottom of a single recommendation page. Two
 /// segmented pills ("Hilfreich" / "Nicht hilfreich"); tapping the latter

@@ -35,6 +35,7 @@ import '../../../services/daily_review/daily_review_copy.dart';
 import '../../../services/insights/test_copy.dart';
 import '../../../services/journey/journey_copy.dart';
 import '../../../utils/date_format_utils.dart';
+import '../../../utils/error_copy.dart';
 import '../../../utils/logger.dart';
 import '../../../utils/url_utils.dart';
 import '../../../widgets/buddy/buddy.dart';
@@ -1007,9 +1008,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         _say(JourneyCopy.firstTipStarted);
         _holdStage();
       case FirstTipOutcome.optInFailed:
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text(WeeklyTipsSwitch.failure)));
+        showErrorSnack(context, WeeklyTipsSwitch.failure);
         _nextCue();
       case FirstTipOutcome.notReady:
         _endUnshown();

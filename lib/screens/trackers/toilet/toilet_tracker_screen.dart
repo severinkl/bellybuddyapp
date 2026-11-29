@@ -28,12 +28,14 @@ class ToiletTrackerScreen extends ConsumerStatefulWidget {
 
 class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     with EntryLogger {
-  int _stoolType = 3;
+  static const _defaultStoolType = 3;
+  int _stoolType = _defaultStoolType;
   late DateTime _trackedAt = buildTrackedAt(widget.initialDate);
   late final DateTime _startedAt = _trackedAt;
   bool _isSaving = false;
 
-  bool get _dirty => !_saved && (_stoolType != 3 || _trackedAt != _startedAt);
+  bool get _dirty =>
+      !_saved && (_stoolType != _defaultStoolType || _trackedAt != _startedAt);
 
   /// Set once the entry is saved; shows the success screen.
   bool _saved = false;

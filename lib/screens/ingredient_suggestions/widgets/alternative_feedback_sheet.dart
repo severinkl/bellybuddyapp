@@ -9,7 +9,7 @@ import '../../../models/replacement_ingredient.dart';
 import '../../../providers/alternative_choices_provider.dart';
 import '../../../services/daily_review/daily_review_copy.dart';
 import '../../../widgets/common/bb_drag_handle.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
+import '../../../utils/error_copy.dart';
 
 /// The words of a verdict on an alternative, one wording across the app.
 abstract final class AlternativeVerdictCopy {

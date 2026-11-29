@@ -37,7 +37,16 @@ void showErrorSnack(
   String message, {
   VoidCallback? onRetry,
 }) {
-  ScaffoldMessenger.of(context).showSnackBar(
+  showErrorSnackOn(ScaffoldMessenger.of(context), message, onRetry: onRetry);
+}
+
+/// [showErrorSnack] on a messenger kept from before an await.
+void showErrorSnackOn(
+  ScaffoldMessengerState messenger,
+  String message, {
+  VoidCallback? onRetry,
+}) {
+  messenger.showSnackBar(
     SnackBar(
       content: Text(message),
       action: onRetry == null
