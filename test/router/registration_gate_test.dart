@@ -48,6 +48,45 @@ Future<ProviderContainer> _pumpHost(
   return container;
 }
 
+/// A profile repository whose reads take [delay] (a slow network), or
+/// fail after it while [fail] is set.
+class _SlowProfiles extends FakeProfileRepository {
+  _SlowProfiles(this.delay);
+
+  final Duration delay;
+  bool fail = false;
+
+  @override
+  Future<UserProfile?> getProfile(String userId) async {
+    await Future<void>.delayed(delay);
+    if (fail) throw Exception('profile read failed');
+    return super.getProfile(userId);
+  }
+}
+
+/// Signs in with Google from the auth screen („Ich habe schon ein Konto")
+/// and pumps frames over [total], expecting no frame of Home.
+Future<void> _signInWithGoogleExpectingNoHome(
+  WidgetTester tester,
+  ProviderContainer container, {
+  required Duration total,
+}) async {
+  container.read(routerProvider).go(RoutePaths.auth);
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.widgetWithText(BbSocialButton, 'Mit Google fortfahren'),
+  );
+  const frame = Duration(milliseconds: 100);
+  for (var t = Duration.zero; t < total; t += frame) {
+    await tester.pump(frame);
+    expect(
+      find.byType(DashboardScreen, skipOffstage: false),
+      findsNothing,
+      reason: 'Home showed after $t',
+    );
+  }
+}
+
 void main() {
   setUp(() {
     // Keep the dashboard's notification opt-in dialog out of the way.
@@ -178,6 +217,59 @@ void main() {
       expect(find.byType(RegistrationWizardScreen), findsOneWidget);
       expect(find.byKey(BuddyNameStep.titleKey), findsOneWidget);
       expect(find.byType(DashboardScreen), findsNothing);
+    });
+
+    testWidgets('new social account on a slow network (profile read longer '
+        'than the Buddy gate\'s wait): never Home, then the resumed wizard', (
+      tester,
+    ) async {
+      final profiles = _SlowProfiles(const Duration(seconds: 5));
+      final auth = FakeAuthRepository(
+        signedIn: false,
+        signInEmail: 'new@example.com',
+      )..onSignedIn = (_) => profiles.simulateTriggerRow();
+      final container = await _pumpHost(
+        tester,
+        auth: auth,
+        profiles: profiles,
+        buddies: FakeBuddyRepository(),
+      );
+
+      await _signInWithGoogleExpectingNoHome(
+        tester,
+        container,
+        total: const Duration(seconds: 6),
+      );
+      await tester.pumpAndSettle();
+
+      expect(_location(container).toString(), _resume);
+      expect(find.byType(RegistrationWizardScreen), findsOneWidget);
+    });
+
+    testWidgets('a failed profile read after sign-in never blocks the app', (
+      tester,
+    ) async {
+      final profiles = _SlowProfiles(const Duration(seconds: 1))
+        ..seedProfile(testUserProfile())
+        ..fail = true;
+      final container = await _pumpHost(
+        tester,
+        auth: FakeAuthRepository(signedIn: false),
+        profiles: profiles,
+        buddies: FakeBuddyRepository(),
+      );
+      container.read(routerProvider).go(RoutePaths.auth);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(BbSocialButton, 'Mit Google fortfahren'),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(_location(container).path, RoutePaths.dashboard);
+      // Let Home's own (slow) profile read finish.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
     });
   });
 }

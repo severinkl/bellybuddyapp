@@ -8,9 +8,9 @@ import '../providers/buddy_onboarding_gate_provider.dart';
 
 /// `/loading`: where the dashboard and the diary wait after sign-in or an
 /// app start until the Buddy onboarding gate knows where the user goes
-/// ([buddyOnboardingGatePendingProvider]). Stops waiting after
-/// [AppConstants.buddyGateMaxWait], so a hanging backend never blocks the
-/// app.
+/// ([buddyOnboardingGatePendingProvider]). Stops waiting for the Buddy
+/// after [AppConstants.buddyGateMaxWait], so a hanging Buddy backend never
+/// blocks the app; the profile is waited for until it loads or fails.
 class LoadingScreen extends ConsumerStatefulWidget {
   const LoadingScreen({super.key});
 
@@ -26,7 +26,7 @@ class _LoadingScreenState extends ConsumerState<LoadingScreen> {
     super.initState();
     _giveUp = Timer(
       AppConstants.buddyGateMaxWait,
-      () => ref.read(buddyOnboardingGatePendingProvider.notifier).release(),
+      () => ref.read(buddyOnboardingGatePendingProvider.notifier).giveUp(),
     );
   }
 

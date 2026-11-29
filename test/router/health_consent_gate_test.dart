@@ -72,6 +72,7 @@ Future<ProviderContainer> _pumpHost(
   WidgetTester tester,
   List<Override> overrides, {
   bool followAuth = false,
+  bool settle = true,
 }) async {
   final container = ProviderContainer.test(overrides: overrides);
   await tester.pumpWidget(
@@ -80,7 +81,13 @@ Future<ProviderContainer> _pumpHost(
       child: AppTestHost(followAuth: followAuth),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    // The app waits on /loading for the profile (its spinner never
+    // settles).
+    await tester.pump(AppConstants.buddyGateMaxWait * 2);
+  }
   return container;
 }
 
@@ -389,7 +396,11 @@ void main() {
     ) async {
       final profiles = _SlowProfileRepository()
         ..seedProfile(testUserProfile(hasHealthConsent: false));
-      final container = await _pumpHost(tester, _overrides(profiles: profiles));
+      final container = await _pumpHost(
+        tester,
+        _overrides(profiles: profiles),
+        settle: false,
+      );
 
       // Profile still loading: no consent screen yet.
       expect(container.read(profileProvider).isLoading, isTrue);
