@@ -563,6 +563,7 @@ void main() {
         // No network round-trip happened.
         expect(fakeEntries.updatedMeals, isEmpty);
         expect(fakeEntries.addedMeals, isEmpty);
+        expect(find.text('Änderung gespeichert.'), findsNothing);
       },
     );
 
@@ -611,6 +612,8 @@ void main() {
         // Screen popped.
         expect(find.byType(MealTrackerScreen), findsNothing);
         expect(find.text('home-sentinel'), findsOneWidget);
+        // The page it lands on says it was saved.
+        expect(find.text('Änderung gespeichert.'), findsOneWidget);
       },
     );
 

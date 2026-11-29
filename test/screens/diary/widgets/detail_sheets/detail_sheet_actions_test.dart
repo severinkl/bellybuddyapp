@@ -157,6 +157,27 @@ void main() {
     });
   });
 
+  group('Änderung speichern', () {
+    for (final type in DiaryEntryType.values.where(
+      (t) => t != DiaryEntryType.meal,
+    )) {
+      testWidgets('${type.name}: the sheet closes and the page says '
+          '„Änderung gespeichert."', (tester) async {
+        await openSheet(tester, _entryOf(type));
+        await tester.tap(find.byIcon(Icons.edit));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('Speichern'));
+        await tester.tap(find.text('Speichern'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Speichern'), findsNothing);
+        expect(find.text('Änderung gespeichert.'), findsOneWidget);
+        expect(find.text(ErrorCopy.savedOnPhone), findsNothing);
+      });
+    }
+  });
+
   group('offline', () {
     final offline = [entryWriterProvider.overrideWithValue(_OfflineWriter())];
 
@@ -196,6 +217,7 @@ void main() {
 
       expect(find.text('Speichern'), findsNothing);
       expect(find.text(ErrorCopy.savedOnPhone), findsOneWidget);
+      expect(find.text('Änderung gespeichert.'), findsNothing);
       expect(find.text(ErrorCopy.offline), findsNothing);
       // The whole entry goes along to show it (a move to another day).
       expect(writer.display?['id'], entry.id);

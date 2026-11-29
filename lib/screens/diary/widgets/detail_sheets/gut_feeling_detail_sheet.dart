@@ -91,7 +91,7 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
           );
       refreshDiaryDays(widget.parentRef, movedTo: movedTo);
     });
-    if (ok) showIfQueued(messenger, result!);
+    if (ok) showEditSaved(messenger, result!);
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);

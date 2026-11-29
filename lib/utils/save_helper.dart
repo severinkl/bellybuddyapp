@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:belly_buddy/services/outbox/entry_writer.dart' show WriteResult;
 import 'package:belly_buddy/utils/error_copy.dart';
+import 'package:belly_buddy/utils/success_copy.dart';
 
 /// Drops keyboard focus and yields one microtask so any focus-loss
 /// listener (notably EditableAppBarTitle) commits its pending value
@@ -35,4 +37,20 @@ Future<bool> saveWithFeedback(
     }
     return false;
   }
+}
+
+/// Says that an edit was saved: „Änderung gespeichert." once sent,
+/// [ErrorCopy.savedOnPhone] when it waits in the outbox. [messenger] is the
+/// page's (a sheet's: `BbSheetMessenger.pageOf`), so the SnackBar stays once the sheet
+/// has closed.
+void showEditSaved(ScaffoldMessengerState messenger, WriteResult result) {
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        result == WriteResult.queued
+            ? ErrorCopy.savedOnPhone
+            : SuccessCopy.editSaved,
+      ),
+    ),
+  );
 }
