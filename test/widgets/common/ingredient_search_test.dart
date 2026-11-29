@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/ingredient_search_result.dart';
 import 'package:belly_buddy/widgets/common/ingredient_search.dart';
@@ -37,7 +38,7 @@ class _Host extends StatefulWidget {
   /// Every search throws: the widget shows [IngredientSearch.searchError].
   final bool failSearch;
 
-  /// The delete callback reports a failure.
+  /// The first delete reports a failure (a retry succeeds).
   final bool deleteFails;
   final List<String>? deleted;
 
@@ -100,7 +101,7 @@ class _HostState extends State<_Host> {
               searchError: _searchError,
               onDeleteIngredient: (id) async {
                 widget.deleted?.add(id);
-                return !widget.deleteFails;
+                return !widget.deleteFails || widget.deleted!.length > 1;
               },
             ),
             // Like the meal tracker's buttons below the card.
@@ -354,7 +355,9 @@ void main() {
     expect(added, ['Ei']);
   });
 
-  testWidgets('delete asks first and reports a failure', (tester) async {
+  testWidgets('delete asks first, reports a failure and retries it', (
+    tester,
+  ) async {
     final deleted = <String>[];
     await tester.pumpWithProviders(
       _Host(
@@ -394,6 +397,12 @@ void main() {
       find.text('Löschen hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
+
+    // „Nochmal" deletes again, without asking again.
+    await tester.tap(find.text(ErrorCopy.retryShort));
+    await tester.pumpAndSettle();
+    expect(deleted, ['id-Haferkleie', 'id-Haferkleie']);
+    expect(find.text('Haferkleie löschen?'), findsNothing);
   });
 
   testWidgets('the ingredient search ✕ is „Suche schließen", 48 × 48; an own '

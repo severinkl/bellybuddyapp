@@ -9,22 +9,28 @@ Future<void> flushFocusBeforeSave() async {
   await Future<void>.microtask(() {});
 }
 
-/// Executes [action] and shows a SnackBar on failure.
+/// Executes [action] and shows a SnackBar on failure, with a „Nochmal"
+/// action running [onRetry] (while [context] is still mounted) when given.
 /// Returns `true` if the action succeeded, `false` otherwise.
 Future<bool> saveWithFeedback(
   BuildContext context,
   Future<void> Function() action, {
   String? errorMessage,
+  VoidCallback? onRetry,
 }) async {
   try {
     await action();
     return true;
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(errorMessage ?? ErrorCopy.actionFailed('Speichern')),
-        ),
+      showErrorSnack(
+        context,
+        errorMessage ?? ErrorCopy.actionFailed('Speichern'),
+        onRetry: onRetry == null
+            ? null
+            : () {
+                if (context.mounted) onRetry();
+              },
       );
     }
     return false;

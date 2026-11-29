@@ -13,6 +13,7 @@ import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_reaction_view.dart';
 import 'package:belly_buddy/widgets/buddy/log_success_hero.dart';
 import 'package:belly_buddy/widgets/buddy/need_meter.dart';
@@ -22,8 +23,8 @@ import 'package:belly_buddy/widgets/common/mascot_image.dart';
 import '../../../helpers/fakes.dart';
 import '../../../helpers/riverpod_helpers.dart';
 
-List<Override> _overrides() => [
-  entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),
+List<Override> _overrides({FakeEntryRepository? entries}) => [
+  entryRepositoryProvider.overrideWithValue(entries ?? FakeEntryRepository()),
   buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
   currentUserIdProvider.overrideWithValue('test-user'),
 ];
@@ -122,6 +123,34 @@ void main() {
         tester.widget<BbSuccessOverlay>(find.byType(BbSuccessOverlay)).calm,
         isFalse,
       );
+    });
+
+    testWidgets('a failed save offers „Nochmal", which saves it', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final entries = FakeEntryRepository()..insertFailures = 1;
+      final container = ProviderContainer.test(
+        overrides: _overrides(entries: entries),
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: ToiletTrackerScreen()),
+        ),
+      );
+
+      await tester.tap(find.text('Speichern'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
+      expect(entries.inserted, isEmpty);
+
+      await tester.tap(find.text(ErrorCopy.retryShort));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(entries.inserted, hasLength(1));
+      expect(find.text('Klo-Eintrag gespeichert!'), findsOneWidget);
     });
 
     testWidgets('the Klo success page has no circle', (tester) async {

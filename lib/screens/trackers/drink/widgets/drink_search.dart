@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:belly_buddy/utils/error_copy.dart';
@@ -101,6 +103,15 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
       destructive: true,
     );
     if (!confirmed) return;
+    await _archive(messenger, notifier, drink);
+  }
+
+  /// Archives [drink], offering „Rückgängig" (or „Nochmal" on a failure).
+  Future<void> _archive(
+    ScaffoldMessengerState messenger,
+    DrinkTrackerNotifier notifier,
+    Drink drink,
+  ) async {
     try {
       await notifier.archiveDrink(drink);
       messenger.showSnackBar(
@@ -114,11 +125,9 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
       );
     } catch (_) {
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Entfernen hat nicht geklappt. Versuch es bitte nochmal.',
-          ),
-        ),
+        _retrySnack(ErrorCopy.actionFailed('Entfernen'), () {
+          if (mounted) unawaited(_archive(messenger, notifier, drink));
+        }),
       );
     }
   }
@@ -132,14 +141,20 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
       await notifier.restoreDrink(drink);
     } catch (_) {
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Zurückholen hat nicht geklappt. Versuch es bitte nochmal.',
-          ),
+        _retrySnack(
+          ErrorCopy.actionFailed('Zurückholen'),
+          () => unawaited(_restoreDrink(messenger, notifier, drink)),
         ),
       );
     }
   }
+
+  /// An error SnackBar with „Nochmal" (as [showErrorSnack], on a messenger
+  /// kept from before an await).
+  static SnackBar _retrySnack(String message, VoidCallback onRetry) => SnackBar(
+    content: Text(message),
+    action: SnackBarAction(label: ErrorCopy.retryShort, onPressed: onRetry),
+  );
 
   @override
   Widget build(BuildContext context) {

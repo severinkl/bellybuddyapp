@@ -894,7 +894,7 @@ void main() {
       await pickGoal(tester, '7 Tage');
       expect(find.text('dashboard-stub'), findsNothing);
       expect(
-        find.text('Das hat nicht geklappt. Bitte versuch es noch einmal.'),
+        find.text('Das hat nicht geklappt. Versuch es bitte nochmal.'),
         findsOneWidget,
       );
       expect(find.text(_streakTitle), findsOneWidget);

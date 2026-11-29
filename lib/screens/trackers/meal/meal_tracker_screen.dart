@@ -170,6 +170,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         kind: EntryKind.meal,
         trackedAt: ref.read(mealTrackerProvider).trackedAt,
         save: notifier.save,
+        onRetry: _save,
       );
       return;
     }
@@ -180,7 +181,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       DateTime.now(),
     );
     if (futureError != null) return showErrorSnack(context, futureError);
-    final ok = await saveWithFeedback(context, notifier.save);
+    final ok = await saveWithFeedback(context, notifier.save, onRetry: _save);
     if (mounted && ok) context.popOrGoDashboard();
   }
 

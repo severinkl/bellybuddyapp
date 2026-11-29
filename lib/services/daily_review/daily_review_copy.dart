@@ -1,3 +1,4 @@
+import '../../utils/error_copy.dart';
 import '../../utils/gut_feeling_rating.dart';
 import 'daily_review_rules.dart';
 
@@ -49,8 +50,7 @@ abstract final class DailyReviewCopy {
       'Mit Belly Buddy Plus schaue ich jeden Abend nach einer Alternative '
       'für dich.';
   static const String upsell = 'Mehr erfahren';
-  static const String failed =
-      'Das hat nicht geklappt. Versuch es bitte nochmal.';
+  static const String failed = ErrorCopy.generic;
   static const String close = 'Schließen';
 
   /// Alternativen: removes a „Probiere ich" choice.

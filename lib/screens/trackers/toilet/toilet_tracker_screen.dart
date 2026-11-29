@@ -39,6 +39,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
   bool _saved = false;
 
   Future<void> _save() async {
+    if (_isSaving) return;
     setState(() => _isSaving = true);
     final entry = ToiletEntry(
       id: const Uuid().v4(),
@@ -50,6 +51,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
       trackedAt: entry.trackedAt,
       sentiment: sentimentForToilet(entry),
       save: () => ref.read(entriesProvider.notifier).addToiletEntry(entry),
+      onRetry: _save,
     );
     if (!mounted) return;
     if (!logged) return setState(() => _isSaving = false);

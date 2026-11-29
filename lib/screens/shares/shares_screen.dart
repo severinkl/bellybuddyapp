@@ -178,7 +178,7 @@ class _SharesScreenState extends ConsumerState<SharesScreen> {
           ? _content(shares.requireValue)
           : shares.hasError
           ? BbErrorState(
-              message: 'Deine Freigaben konnten nicht geladen werden.',
+              message: ErrorCopy.loadFailed('Deine Freigaben', plural: true),
               onRetry: () => ref.invalidate(sharesProvider),
             )
           : const BbLoadingState(),

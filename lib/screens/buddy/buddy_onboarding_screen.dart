@@ -18,6 +18,7 @@ import '../../router/route_names.dart';
 import '../../services/buddy/buddy_mood_logic.dart';
 import '../../utils/buddy_name.dart';
 import '../../utils/date_format_utils.dart';
+import '../../utils/error_copy.dart';
 import '../../utils/logger.dart';
 import '../../widgets/buddy/buddy.dart';
 import '../../widgets/buddy/buddy_side_header.dart';
@@ -26,7 +27,6 @@ import '../registration/steps/buddy_name_step.dart';
 import 'streak_goal_picker.dart';
 import 'widgets/reminder_preview.dart';
 import 'widgets/streak_moment.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
 
 /// Where `/buddy-onboarding` was opened from.
 enum BuddyOnboardingEntry {
@@ -503,11 +503,9 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
       return;
     }
     _setBusy(false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Das hat nicht geklappt. Bitte versuch es noch einmal.'),
-      ),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text(ErrorCopy.generic)));
   }
 
   // ---------------------------------------------------------------------------

@@ -339,7 +339,10 @@ void main() {
     repo.collectionError = Exception('down');
     await pump(tester);
     expect(find.byType(BbErrorState), findsOneWidget);
-    expect(find.text('Rezepte konnten nicht geladen werden.'), findsOneWidget);
+    expect(
+      find.text('Rezepte konnten gerade nicht geladen werden.'),
+      findsOneWidget,
+    );
 
     repo.collectionError = null;
     await tester.tap(find.text('Nochmal versuchen'));

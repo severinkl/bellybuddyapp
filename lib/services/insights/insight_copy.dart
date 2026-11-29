@@ -4,6 +4,7 @@ import '../../models/insight_progress.dart';
 import '../../models/insight_rules.dart';
 import '../../models/insights.dart';
 import '../../utils/date_format_utils.dart';
+import '../../utils/error_copy.dart';
 import '../../utils/german_list.dart';
 
 /// A part of a line of copy and whether it is set strong.
@@ -150,8 +151,8 @@ class InsightCopy {
   /// Its app bar.
   static const patternsTitle = 'Muster';
 
-  static const loadError = 'Muster konnten nicht geladen werden.';
-  static const retry = 'Nochmal versuchen';
+  static final loadError = ErrorCopy.loadFailed('Muster', plural: true);
+  static const retry = ErrorCopy.retry;
 
   // The Muster page, while locked.
 

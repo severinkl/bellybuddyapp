@@ -6,6 +6,7 @@ import '../../providers/plus_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../services/plus/plus_copy.dart';
+import '../../utils/error_copy.dart';
 import '../../utils/logger.dart';
 
 /// The „Wöchentliche Tipps" opt-in, with what it sends. It controls whether
@@ -23,9 +24,7 @@ class WeeklyTipsSwitch extends ConsumerStatefulWidget {
       'Dafür schicke ich deine Einträge der letzten Wochen, die Muster daraus, '
       'deine Tests, die Alternativen, die nicht zu dir passen, und deine '
       'Bewertungen meiner Tipps an unseren KI-Dienst.';
-  static const failure =
-      'Die wöchentlichen Tipps konnten nicht gespeichert werden. '
-      'Versuch es bitte nochmal.';
+  static final failure = ErrorCopy.actionFailed('Speichern');
   static const switchKey = Key('weekly_tips_switch');
 
   @override
@@ -45,7 +44,7 @@ class _WeeklyTipsSwitchState extends ConsumerState<WeeklyTipsSwitch> {
     } catch (e, st) {
       _log.error('saving the weekly tips failed', e, st);
       messenger?.showSnackBar(
-        const SnackBar(content: Text(WeeklyTipsSwitch.failure)),
+        SnackBar(content: Text(WeeklyTipsSwitch.failure)),
       );
     } finally {
       _saving = false;

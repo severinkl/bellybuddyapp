@@ -17,6 +17,9 @@ class ErrorCopy {
   static const generic = 'Das hat nicht geklappt. Versuch es bitte nochmal.';
 
   static const retry = 'Nochmal versuchen';
+
+  /// The short retry of an error SnackBar ([showErrorSnack]).
+  static const retryShort = 'Nochmal';
   static const busy =
       'Gerade ist viel los. Versuch es in ein paar Minuten nochmal.';
   static const offline =
@@ -27,7 +30,8 @@ class ErrorCopy {
       'sicher.';
 }
 
-/// Shows [message] in a SnackBar; with [onRetry] it has a „Nochmal" action.
+/// Shows [message] in a SnackBar; with [onRetry] it has a „Nochmal" action
+/// ([ErrorCopy.retryShort]).
 void showErrorSnack(
   BuildContext context,
   String message, {
@@ -38,7 +42,7 @@ void showErrorSnack(
       content: Text(message),
       action: onRetry == null
           ? null
-          : SnackBarAction(label: 'Nochmal', onPressed: onRetry),
+          : SnackBarAction(label: ErrorCopy.retryShort, onPressed: onRetry),
     ),
   );
 }

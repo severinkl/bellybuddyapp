@@ -377,14 +377,20 @@ void main() {
     final entries = _entries(2, 1)..insightSourceError = Exception('down');
     await _pump(tester, entries);
 
-    expect(find.text('Muster konnten nicht geladen werden.'), findsOneWidget);
+    expect(
+      find.text('Muster konnten gerade nicht geladen werden.'),
+      findsOneWidget,
+    );
     expect(find.text('Ich sammle noch!'), findsNothing);
 
     entries.insightSourceError = null;
     await tester.tap(find.text('Nochmal versuchen'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Muster konnten nicht geladen werden.'), findsNothing);
+    expect(
+      find.text('Muster konnten gerade nicht geladen werden.'),
+      findsNothing,
+    );
     expect(find.text('Ich sammle noch!'), findsOneWidget);
   });
 

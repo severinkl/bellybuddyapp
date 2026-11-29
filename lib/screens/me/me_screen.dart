@@ -21,6 +21,7 @@ import '../../services/plus/plus_copy.dart';
 import '../../services/progress/progress_copy.dart';
 import '../../services/purchases/purchases_gateway.dart';
 import '../../utils/buddy_name.dart';
+import '../../utils/error_copy.dart';
 import '../../utils/logger.dart';
 import '../../utils/share_origin.dart';
 import '../../widgets/buddy/buddy.dart';
@@ -29,7 +30,6 @@ import '../../widgets/common/bb_settings_item.dart';
 import '../dashboard/widgets/reminders_ask_sheet.dart';
 import '../dashboard/widgets/streak_sheet.dart';
 import 'widgets/rename_buddy_dialog.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
 
 /// The Ich tab, without an app bar (its body sits in a [SafeArea], as
 /// Home's does; the Buddy's name is the screen's heading): the Buddy with
@@ -202,7 +202,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
     } catch (e, st) {
       _log.error('Opening the share sheet for the invite failed', e, st);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Das Teilen hat nicht geklappt.')),
+        SnackBar(content: Text(ErrorCopy.actionFailed('Teilen'))),
       );
     } finally {
       _sharing = false;

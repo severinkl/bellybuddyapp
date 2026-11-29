@@ -57,7 +57,8 @@ void main() {
     RegExp(r'Bitte erneut'),
     RegExp(r'später (noch ?)?(einmal|mal)'),
     RegExp(r'später nochmal'),
-    RegExp(r'[Kk]onnte nicht (gespeichert|gelöscht)'),
+    RegExp(r'[Kk]onnten? nicht (gespeichert|gelöscht|geladen)'),
+    RegExp(r'[Bb]itte versuch es noch einmal'),
     RegExp(r'ausgelastet'),
     // Glossary (spec 4): one word per concept.
     RegExp(r'\bkritisch'),

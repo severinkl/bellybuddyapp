@@ -11,6 +11,7 @@ import '../../router/navigation_extensions.dart';
 import '../../router/route_names.dart';
 import '../../services/recipes/recipe_copy.dart';
 import '../../services/recipes/recipe_ranking.dart';
+import '../../utils/error_copy.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_labeled_field.dart';
 import '../../widgets/common/bb_chip_selector.dart';
@@ -64,7 +65,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           ? _buildList(ranked)
           : async.hasError
           ? BbErrorState(
-              message: 'Rezepte konnten nicht geladen werden.',
+              message: ErrorCopy.loadFailed('Rezepte', plural: true),
               onRetry: () => unawaited(_refresh()),
             )
           : const BbLoadingState(message: 'Laden…'),

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/drink_repository.dart';
@@ -119,6 +120,44 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repo.restoreCalls, ['lemon']);
+    });
+
+    testWidgets('a failed Entfernen offers „Nochmal", which removes it', (
+      tester,
+    ) async {
+      final repo = await openSuggestions(tester);
+      repo.archiveFailures = 1;
+
+      await tester.tap(find.byTooltip('Aus der Liste entfernen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Entfernen'));
+      await tester.pumpAndSettle();
+      expect(find.text(ErrorCopy.actionFailed('Entfernen')), findsOneWidget);
+
+      await tester.tap(find.text(ErrorCopy.retryShort));
+      await tester.pumpAndSettle();
+      expect(repo.archiveCalls, ['lemon', 'lemon']);
+      expect(find.text('Wasser mit Zitrone entfernt.'), findsOneWidget);
+    });
+
+    testWidgets('a failed Rückgängig offers „Nochmal", which restores it', (
+      tester,
+    ) async {
+      final repo = await openSuggestions(tester);
+      repo.restoreFailures = 1;
+
+      await tester.tap(find.byTooltip('Aus der Liste entfernen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Entfernen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pumpAndSettle();
+      expect(find.text(ErrorCopy.actionFailed('Zurückholen')), findsOneWidget);
+
+      await tester.tap(find.text(ErrorCopy.retryShort));
+      await tester.pumpAndSettle();
+      expect(repo.restoreCalls, ['lemon', 'lemon']);
+      expect(repo.archivedDrinks, isEmpty);
     });
   });
 }

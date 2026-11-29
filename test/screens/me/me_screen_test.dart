@@ -913,7 +913,10 @@ void main() {
 
       await tapRow(tester, MeScreen.inviteKey);
 
-      expect(find.text('Das Teilen hat nicht geklappt.'), findsOneWidget);
+      expect(
+        find.text('Teilen hat nicht geklappt. Versuch es bitte nochmal.'),
+        findsOneWidget,
+      );
       await tapRow(tester, MeScreen.feedbackKey);
       expect(find.text('page:${RoutePaths.feedback}'), findsOneWidget);
     });

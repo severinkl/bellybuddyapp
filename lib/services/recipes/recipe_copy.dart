@@ -112,10 +112,12 @@ abstract final class RecipeCopy {
   /// The quiet line in „Meine Rezepte" when the saved recipes couldn't be
   /// loaded (the own ones and „Erstes Rezept erstellen" stay), and its
   /// retry.
-  static const savedFailed = 'Gemerkte Rezepte konnten nicht geladen werden.';
-  static const retry = 'Nochmal versuchen';
+  static final savedFailed = ErrorCopy.loadFailed(
+    'Gemerkte Rezepte',
+    plural: true,
+  );
+  static const retry = ErrorCopy.retry;
 
   /// When saving an adapted recipe in „Meine Rezepte" failed.
-  static const adaptSaveFailed =
-      'Speichern hat nicht geklappt. Versuch es bitte nochmal.';
+  static final adaptSaveFailed = ErrorCopy.actionFailed('Speichern');
 }

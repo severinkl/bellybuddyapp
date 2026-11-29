@@ -1007,9 +1007,9 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         _say(JourneyCopy.firstTipStarted);
         _holdStage();
       case FirstTipOutcome.optInFailed:
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text(WeeklyTipsSwitch.failure)),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(WeeklyTipsSwitch.failure)));
         _nextCue();
       case FirstTipOutcome.notReady:
         _endUnshown();

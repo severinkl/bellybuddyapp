@@ -163,6 +163,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
     // A save is a no-op without a drink and amount; only a stored entry
     // (shown as success) is a log the Buddy reacts to.
     stored: () => ref.read(drinkTrackerProvider).showSuccess,
+    onRetry: () => _log(save),
   );
 }
 

@@ -327,6 +327,9 @@ class FakeEntryRepository implements EntryRepository {
 
   final List<Map<String, dynamic>> _inserted = [];
 
+  /// How many of the next [insertEntry] calls fail.
+  int insertFailures = 0;
+
   /// Meal payloads that were inserted via [insertEntry], reconstructed as
   /// [MealEntry]s for easy assertions in tests.
   final List<MealEntry> addedMeals = [];
@@ -488,6 +491,10 @@ class FakeEntryRepository implements EntryRepository {
     Map<String, dynamic> data, {
     required String userId,
   }) async {
+    if (insertFailures > 0) {
+      insertFailures--;
+      throw Exception('fake insert failure');
+    }
     _inserted.add(data);
     if (table == 'meal_entries') {
       addedMeals.add(MealEntry.fromJson(data));
@@ -567,9 +574,17 @@ class FakeDrinkRepository implements DrinkRepository {
   /// The ids [restoreDrink] was called with, in order.
   final List<String> restoreCalls = [];
 
+  /// How many of the next [archiveDrink] / [restoreDrink] calls fail.
+  int archiveFailures = 0;
+  int restoreFailures = 0;
+
   @override
   Future<void> archiveDrink(String drinkId) async {
     archiveCalls.add(drinkId);
+    if (archiveFailures > 0) {
+      archiveFailures--;
+      throw Exception('fake archive failure');
+    }
     archivedDrinks = [
       ...archivedDrinks,
       ..._drinks.where((d) => d.id == drinkId),
@@ -580,6 +595,10 @@ class FakeDrinkRepository implements DrinkRepository {
   @override
   Future<void> restoreDrink(String drinkId) async {
     restoreCalls.add(drinkId);
+    if (restoreFailures > 0) {
+      restoreFailures--;
+      throw Exception('fake restore failure');
+    }
     _drinks = [..._drinks, ...archivedDrinks.where((d) => d.id == drinkId)];
     archivedDrinks = archivedDrinks.where((d) => d.id != drinkId).toList();
   }

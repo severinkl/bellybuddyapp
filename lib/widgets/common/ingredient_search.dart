@@ -140,9 +140,20 @@ class _IngredientSearchState extends State<IngredientSearch> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
+    await _delete(s);
+  }
+
+  /// Deletes [s]; a failure offers „Nochmal".
+  Future<void> _delete(IngredientSearchResult s) async {
     final ok = await widget.onDeleteIngredient(s.id);
     if (!ok && mounted) {
-      showErrorSnack(context, ErrorCopy.actionFailed('Löschen'));
+      showErrorSnack(
+        context,
+        ErrorCopy.actionFailed('Löschen'),
+        onRetry: () {
+          if (mounted) unawaited(_delete(s));
+        },
+      );
     }
   }
 

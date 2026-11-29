@@ -422,12 +422,12 @@ class _RegistrationWizardScreenState
     } catch (e) {
       _log.error('resumed registration failed', e);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Das Speichern hat nicht geklappt. Versuch es bitte nochmal.',
-            ),
-          ),
+        showErrorSnack(
+          context,
+          ErrorCopy.actionFailed('Speichern'),
+          onRetry: () {
+            if (mounted) unawaited(_finishResumed());
+          },
         );
       }
     } finally {
@@ -443,13 +443,7 @@ class _RegistrationWizardScreenState
     } catch (e, st) {
       _log.error('signOut failed', e, st);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Das Abmelden hat nicht geklappt. Versuch es bitte nochmal.',
-            ),
-          ),
-        );
+        showErrorSnack(context, ErrorCopy.actionFailed('Abmelden'));
       }
     }
   }

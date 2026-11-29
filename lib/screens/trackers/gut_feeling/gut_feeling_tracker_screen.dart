@@ -148,6 +148,7 @@ class _GutFeelingTrackerScreenState
   }
 
   Future<void> _save() async {
+    if (_isSaving) return;
     setState(() => _isSaving = true);
     final entry = GutFeelingEntry(
       id: const Uuid().v4(),
@@ -168,6 +169,7 @@ class _GutFeelingTrackerScreenState
       sentiment: sentimentForGutFeeling(entry),
       gutFeeling: calculateGutFeelingRating(entry).level,
       save: () => ref.read(entriesProvider.notifier).addGutFeeling(entry),
+      onRetry: _save,
     );
     if (!mounted) return;
     if (!logged) return setState(() => _isSaving = false);

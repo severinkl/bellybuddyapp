@@ -298,7 +298,7 @@ void main() {
 
       expect(find.text('Tipps'), findsNothing);
       expect(find.byKey(DiscoverScreen.tipsKey), findsNothing);
-      expect(find.textContaining('konnten nicht geladen werden'), findsNothing);
+      expect(find.textContaining('nicht geladen werden'), findsNothing);
     });
 
     testWidgets('off, with tips: set card and opt-in', (tester) async {
@@ -658,7 +658,7 @@ void main() {
     ).read(discoverNewsProvider.notifier).refresh();
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('konnten nicht geladen werden'), findsNothing);
+    expect(find.textContaining('nicht geladen werden'), findsNothing);
     expect(inSection(DiscoverScreen.tipsKey, find.text('Neu')), findsOneWidget);
     expect(find.text('Woche 47'), findsOneWidget);
     expect(find.text('Zwiebel'), findsOneWidget);
@@ -1109,7 +1109,7 @@ void main() {
       await pump(tester, myRecipes: [testUserRecipe(title: 'Eigenes')]);
 
       expect(
-        forYou(find.text('Rezepte konnten nicht geladen werden.')),
+        forYou(find.text('Rezepte konnten gerade nicht geladen werden.')),
         findsOneWidget,
       );
       expect(mine(find.byType(RecipeCard)), findsOneWidget);
@@ -1338,7 +1338,10 @@ void main() {
     knowledge.fetchError = Exception('offline');
     await pump(tester);
 
-    expect(find.text('Artikel konnten nicht geladen werden.'), findsOneWidget);
+    expect(
+      find.text('Artikel konnten gerade nicht geladen werden.'),
+      findsOneWidget,
+    );
     expect(
       inSection(DiscoverScreen.knowledgeKey, find.text('Alle ›')),
       findsNothing,

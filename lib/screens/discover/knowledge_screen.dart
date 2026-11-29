@@ -10,6 +10,7 @@ import '../../models/knowledge_article.dart';
 import '../../providers/for_you_provider.dart';
 import '../../providers/knowledge_provider.dart';
 import '../../services/knowledge/knowledge_matcher.dart';
+import '../../utils/error_copy.dart';
 import '../../utils/url_utils.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_chip_selector.dart';
@@ -58,8 +59,8 @@ class _KnowledgeScreenState extends ConsumerState<KnowledgeScreen> {
           ? _buildList(feed, picks)
           : async.hasError
           ? BbErrorState(
-              message: 'Die Artikel konnten nicht geladen werden.',
-              retryLabel: 'Nochmal versuchen',
+              message: ErrorCopy.loadFailed('Die Artikel', plural: true),
+              retryLabel: ErrorCopy.retry,
               mascotAsset: AppConstants.mascotClueless,
               onRetry: () => unawaited(_refresh()),
             )
