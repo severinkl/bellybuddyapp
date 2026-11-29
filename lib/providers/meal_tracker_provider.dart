@@ -4,7 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
 import '../models/product.dart';
-import '../providers/core_providers.dart';
+import '../providers/outbox_provider.dart' show WriteResult;
 import '../repositories/meal_media_repository.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
@@ -353,22 +353,18 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     );
   }
 
-  Future<void> save() async {
+  /// Stores the meal. A new photo goes to the writer with the meal (it is
+  /// uploaded first, or kept with the meal in the outbox while offline).
+  /// Returns whether the meal was sent or waits on the phone.
+  Future<WriteResult> save() async {
     state = state.copyWith(isSaving: true);
     try {
       final existingSeed = state.seed;
 
       String? resolvedImageUrl = state.imageUrl;
-      if (state.imageBytes != null && state.imageFileName != null) {
-        final ext = state.imageFileName!.split('.').last;
-        resolvedImageUrl = await ref
-            .read(mealMediaRepositoryProvider)
-            .uploadMealImage(
-              userId: ref.read(currentUserIdProvider)!,
-              fileBytes: state.imageBytes!,
-              extension: ext,
-            );
-      }
+      final photo = state.imageBytes;
+      final fileName = state.imageFileName;
+      final hasPhoto = photo != null && fileName != null;
 
       final meal = MealEntry(
         id: existingSeed?.id ?? const Uuid().v4(),
@@ -378,12 +374,24 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         imageUrl: resolvedImageUrl,
         notes: state.notes,
       );
-
-      if (existingSeed == null) {
-        await ref.read(entriesProvider.notifier).addMeal(meal);
-      } else {
-        await ref.read(entriesProvider.notifier).updateMeal(meal);
-      }
+      void onUploaded(String url) => resolvedImageUrl = url;
+      final photoExt = hasPhoto ? fileName.split('.').last : null;
+      final entries = ref.read(entriesProvider.notifier);
+      final result = existingSeed == null
+          ? await entries.addMeal(
+              meal,
+              photo: hasPhoto ? photo : null,
+              photoExt: photoExt,
+              onUploaded: onUploaded,
+            )
+          : await entries.updateMeal(
+              meal,
+              photo: hasPhoto ? photo : null,
+              photoExt: photoExt,
+              onUploaded: onUploaded,
+            );
+      // A photo that waits in the outbox has no URL yet.
+      if (result == WriteResult.queued && hasPhoto) resolvedImageUrl = null;
 
       // Invalidate affected diary days (new date always; old date too if it moved).
       final newDay = startOfDay(state.trackedAt);
@@ -395,7 +403,9 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         );
       }
 
-      refreshIngredientSuggestionsAfterMeal(ref);
+      if (result == WriteResult.sent) {
+        refreshIngredientSuggestionsAfterMeal(ref);
+      }
 
       // showSuccess is the create-mode "nice job" screen. Edit mode pops
       // instead — the screen listens to isSaving transitions and pops.
@@ -409,6 +419,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         savedMealId: existingSeed == null ? meal.id : null,
         clearSavedMealId: existingSeed != null,
       );
+      return result;
     } catch (e) {
       state = state.copyWith(isSaving: false);
       rethrow;

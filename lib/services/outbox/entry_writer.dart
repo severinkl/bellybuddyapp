@@ -18,6 +18,10 @@ enum WriteResult { sent, queued }
 typedef PhotoUpload =
     Future<String> Function(String userId, Uint8List bytes, String extension);
 
+/// How long a photo upload may take before it counts as a network failure
+/// (the storage client has no timeout of its own).
+const photoUploadTimeout = Duration(seconds: 60);
+
 /// Whether [error] means the server could not be reached (no answer), as
 /// opposed to an answer saying no. The supabase packages let these through
 /// unwrapped (checked: postgrest 2.9, storage_client 2.8; gotrue wraps its
@@ -53,7 +57,9 @@ class EntryWriter {
     required Future<bool> Function(String id) isQueued,
     required Future<void> Function() onQueued,
     required void Function() requestFlush,
-  }) : _repo = repo,
+    Duration uploadTimeout = photoUploadTimeout,
+  }) : _uploadTimeout = uploadTimeout,
+       _repo = repo,
        _upload = upload,
        _userId = userId,
        _outbox = outbox,
@@ -68,14 +74,17 @@ class EntryWriter {
   final Future<bool> Function(String id) _isQueued;
   final Future<void> Function() _onQueued;
   final void Function() _requestFlush;
+  final Duration _uploadTimeout;
 
   /// Inserts [row] under its client `id`. A [photo] is uploaded first and
-  /// its path set as `image_url`.
+  /// its path set as `image_url`; [onUploaded] gets that path once the
+  /// upload is done (not when the photo waits in the outbox).
   Future<WriteResult> upsert(
     DiaryEntryType type,
     Map<String, dynamic> row, {
     Uint8List? photo,
     String? photoExt,
+    void Function(String url)? onUploaded,
   }) => _write(
     type,
     OutboxOp.upsert,
@@ -83,17 +92,27 @@ class EntryWriter {
     row,
     photo: photo,
     photoExt: photoExt,
+    onUploaded: onUploaded,
   );
 
-  /// Changes the fields in [row] of entry [id]; a [photo] as in [upsert].
+  /// Changes the fields in [row] of entry [id]; a [photo] and [onUploaded]
+  /// as in [upsert].
   Future<WriteResult> update(
     DiaryEntryType type,
     String id,
     Map<String, dynamic> row, {
     Uint8List? photo,
     String? photoExt,
-  }) =>
-      _write(type, OutboxOp.update, id, row, photo: photo, photoExt: photoExt);
+    void Function(String url)? onUploaded,
+  }) => _write(
+    type,
+    OutboxOp.update,
+    id,
+    row,
+    photo: photo,
+    photoExt: photoExt,
+    onUploaded: onUploaded,
+  );
 
   Future<WriteResult> delete(DiaryEntryType type, String id) =>
       _write(type, OutboxOp.delete, id, const {});
@@ -105,6 +124,7 @@ class EntryWriter {
     Map<String, dynamic> row, {
     Uint8List? photo,
     String? photoExt,
+    void Function(String url)? onUploaded,
   }) async {
     final userId = _userId;
     if (userId == null) throw StateError('entry write without a user');
@@ -118,7 +138,8 @@ class EntryWriter {
     var sent = false;
     try {
       if (photo != null) {
-        final url = await _upload(userId, photo, ext);
+        final url = await _upload(userId, photo, ext).timeout(_uploadTimeout);
+        onUploaded?.call(url);
         sendRow = {...row, 'image_url': url};
         photo = null;
       }

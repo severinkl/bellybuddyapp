@@ -342,6 +342,27 @@ void main() {
       expect(server.calls, isEmpty);
     });
 
+    test('a stalled upload times out: the item stays, the run ends', () async {
+      await queueMealWithPhoto();
+      uploads.hold = Completer<void>();
+      final stalling = OutboxRunner(
+        repo: server,
+        upload: uploads.call,
+        outbox: () async => outbox,
+        currentUserId: () => currentUser,
+        onChanged: () async {},
+        onSent: sentBatches.add,
+        uploadTimeout: const Duration(milliseconds: 20),
+      );
+
+      await stalling.flush();
+
+      final item = (await outbox.items()).single;
+      expect(await File(item.photoPath!).readAsBytes(), photo);
+      expect(server.calls, isEmpty);
+      expect(sentBatches, isEmpty);
+    });
+
     test('uploaded, then the row fails on the network: the next flush '
         'does not upload again and sends image_url', () async {
       await queueMealWithPhoto();

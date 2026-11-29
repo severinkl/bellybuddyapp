@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/meal_entry.dart';
@@ -215,11 +216,23 @@ class EntriesNotifier extends Notifier<EntriesState> {
   void announceReplayed() =>
       _announce(refreshesBuddy: true, movesLatest: false);
 
-  Future<WriteResult> _insert(DiaryEntryType type, Map<String, dynamic> data) {
+  Future<WriteResult> _insert(
+    DiaryEntryType type,
+    Map<String, dynamic> data, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+  }) {
     final day = state.day;
     final trackedAt = data['tracked_at'];
     return _write(
-      (w) => w.upsert(type, data),
+      (w) => w.upsert(
+        type,
+        data,
+        photo: photo,
+        photoExt: photoExt,
+        onUploaded: onUploaded,
+      ),
       movesLatest:
           day != null &&
           trackedAt is String &&
@@ -230,19 +243,56 @@ class EntriesNotifier extends Notifier<EntriesState> {
   Future<WriteResult> _update(
     DiaryEntryType type,
     String id,
-    Map<String, dynamic> data,
-  ) => _write((w) => w.update(type, id, data), refreshesBuddy: true);
+    Map<String, dynamic> data, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+  }) => _write(
+    (w) => w.update(
+      type,
+      id,
+      data,
+      photo: photo,
+      photoExt: photoExt,
+      onUploaded: onUploaded,
+    ),
+    refreshesBuddy: true,
+  );
 
   Future<WriteResult> _delete(DiaryEntryType type, String id) =>
       _write((w) => w.delete(type, id), refreshesBuddy: true);
 
   // -- Meal CRUD --
 
-  Future<WriteResult> addMeal(MealEntry meal) =>
-      _insert(DiaryEntryType.meal, meal.toJson());
+  /// A [photo] (file extension [photoExt]) is uploaded with the write and
+  /// replaces the meal's `imageUrl`; [onUploaded] gets the stored URL when
+  /// the upload happened now (not when the photo waits in the outbox).
+  Future<WriteResult> addMeal(
+    MealEntry meal, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+  }) => _insert(
+    DiaryEntryType.meal,
+    meal.toJson(),
+    photo: photo,
+    photoExt: photoExt,
+    onUploaded: onUploaded,
+  );
 
-  Future<WriteResult> updateMeal(MealEntry meal) =>
-      _update(DiaryEntryType.meal, meal.id, meal.toJson());
+  Future<WriteResult> updateMeal(
+    MealEntry meal, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+  }) => _update(
+    DiaryEntryType.meal,
+    meal.id,
+    meal.toJson(),
+    photo: photo,
+    photoExt: photoExt,
+    onUploaded: onUploaded,
+  );
 
   Future<WriteResult> deleteMeal(String id) => _delete(DiaryEntryType.meal, id);
 

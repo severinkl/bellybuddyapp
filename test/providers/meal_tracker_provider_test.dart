@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,8 @@ import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/diary_provider.dart';
 import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
+import 'package:belly_buddy/services/outbox/outbox.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
@@ -20,6 +23,7 @@ import 'package:belly_buddy/utils/meal_helpers.dart';
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/mocks.dart';
+import '../helpers/outbox_fakes.dart';
 import '../helpers/riverpod_helpers.dart';
 
 void main() {
@@ -892,6 +896,95 @@ void main() {
       expect(container.read(mealTrackerProvider).isDirty, isFalse);
       notifier.applyProduct(product(const [ProductIngredient(name: 'Hafer')]));
       expect(container.read(mealTrackerProvider).isDirty, isTrue);
+    });
+  });
+
+  group('MealTrackerNotifier.save through the writer', () {
+    late Directory root;
+    late FakeEntryServer server;
+    final bytes = Uint8List.fromList([1, 2, 3]);
+
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('meal_save_test');
+      server = FakeEntryServer();
+      when(
+        () => mockMealMediaRepo.refreshSuggestions(),
+      ).thenAnswer((_) async => 0);
+      when(
+        () => mockIngredientRepo.fetchSuggestionGroups(any()),
+      ).thenAnswer((_) async => []);
+    });
+    tearDown(() => root.deleteSync(recursive: true));
+
+    ProviderContainer container() => createContainer(
+      overrides: [
+        mealMediaRepositoryProvider.overrideWithValue(mockMealMediaRepo),
+        ingredientRepositoryProvider.overrideWithValue(mockIngredientRepo),
+        entryRepositoryProvider.overrideWithValue(server),
+        outboxRootProvider.overrideWith((ref) async => root),
+        currentUserIdProvider.overrideWithValue(testUserId),
+      ],
+    );
+
+    void stubUpload() => when(
+      () => mockMealMediaRepo.uploadMealImage(
+        userId: any(named: 'userId'),
+        fileBytes: any(named: 'fileBytes'),
+        extension: any(named: 'extension'),
+      ),
+    ).thenAnswer((_) async => 'https://cdn.example/m.jpg');
+
+    test('online: the photo is uploaded by the writer, the row and the '
+        'state carry its URL, suggestions refresh', () async {
+      stubUpload();
+      final c = container();
+      final notifier = c.read(mealTrackerProvider.notifier)
+        ..setImage(bytes, 'photo.png');
+
+      final result = await notifier.save();
+
+      expect(result, WriteResult.sent);
+      verify(
+        () => mockMealMediaRepo.uploadMealImage(
+          userId: testUserId,
+          fileBytes: bytes,
+          extension: 'png',
+        ),
+      ).called(1);
+      final state = c.read(mealTrackerProvider);
+      final row = server.tables['meal_entries']!.values.single;
+      expect(row['image_url'], 'https://cdn.example/m.jpg');
+      expect(row['id'], state.savedMealId);
+      expect(state.savedImageUrl, 'https://cdn.example/m.jpg');
+      verify(() => mockMealMediaRepo.refreshSuggestions()).called(1);
+    });
+
+    test('offline: the photo waits in the outbox item, no image URL, no '
+        'suggestions refresh, the id is the real one', () async {
+      server.offline = true;
+      when(
+        () => mockMealMediaRepo.uploadMealImage(
+          userId: any(named: 'userId'),
+          fileBytes: any(named: 'fileBytes'),
+          extension: any(named: 'extension'),
+        ),
+      ).thenThrow(const SocketException('Failed host lookup: core'));
+      final c = container();
+      final notifier = c.read(mealTrackerProvider.notifier)
+        ..setImage(bytes, 'photo.png');
+
+      final result = await notifier.save();
+
+      expect(result, WriteResult.queued);
+      final state = c.read(mealTrackerProvider);
+      expect(state.showSuccess, isTrue);
+      expect(state.savedImageUrl, isNull);
+      final item = (await Outbox(root, testUserId).items()).single;
+      expect(item.id, state.savedMealId);
+      expect(item.photoExt, 'png');
+      expect(await File(item.photoPath!).readAsBytes(), bytes);
+      expect(server.rowCount('meal_entries'), 0);
+      verifyNever(() => mockMealMediaRepo.refreshSuggestions());
     });
   });
 }

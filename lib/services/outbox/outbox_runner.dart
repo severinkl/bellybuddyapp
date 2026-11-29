@@ -36,7 +36,9 @@ class OutboxRunner {
     required String? Function() currentUserId,
     required Future<void> Function() onChanged,
     required void Function(List<OutboxItem> sent) onSent,
-  }) : _repo = repo,
+    Duration uploadTimeout = photoUploadTimeout,
+  }) : _uploadTimeout = uploadTimeout,
+       _repo = repo,
        _upload = upload,
        _outbox = outbox,
        _currentUserId = currentUserId,
@@ -45,6 +47,7 @@ class OutboxRunner {
 
   final EntryRepository _repo;
   final PhotoUpload _upload;
+  final Duration _uploadTimeout;
   final Future<Outbox?> Function() _outbox;
   final String? Function() _currentUserId;
 
@@ -111,7 +114,11 @@ class OutboxRunner {
         if ((await outbox.item(item.id))?.photoPath != photoPath) return null;
         rethrow;
       }
-      final url = await _upload(outbox.userId, bytes, item.photoExt ?? 'jpg');
+      final url = await _upload(
+        outbox.userId,
+        bytes,
+        item.photoExt ?? 'jpg',
+      ).timeout(_uploadTimeout);
       final updated = await outbox.setImageUrl(
         item.id,
         url,

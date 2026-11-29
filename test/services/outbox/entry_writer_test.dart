@@ -226,6 +226,53 @@ void main() {
       },
     );
 
+    test('onUploaded gets the stored path once the upload is done', () async {
+      String? url;
+      await writer.upsert(
+        DiaryEntryType.meal,
+        {'id': 'm1', 'title': 'Reis'},
+        photo: photo,
+        photoExt: 'png',
+        onUploaded: (u) => url = u,
+      );
+
+      expect(url, 'u1/1.png');
+    });
+
+    test('a stalled upload times out and queues the write with the photo '
+        '(no onUploaded)', () async {
+      uploads.hold = Completer<void>();
+      final stalling = EntryWriter(
+        repo: server,
+        upload: uploads.call,
+        userId: 'u1',
+        outbox: () async => outbox,
+        isQueued: (id) async => false,
+        onQueued: () async {},
+        requestFlush: () {},
+        uploadTimeout: const Duration(milliseconds: 20),
+      );
+      String? url;
+
+      final result = await stalling.upsert(
+        DiaryEntryType.meal,
+        {'id': 'm1', 'title': 'Reis'},
+        photo: photo,
+        photoExt: 'png',
+        onUploaded: (u) => url = u,
+      );
+
+      expect(result, WriteResult.queued);
+      expect(url, isNull);
+      expect(server.calls, isEmpty);
+      final item = (await outbox.items()).single;
+      expect(await File(item.photoPath!).readAsBytes(), photo);
+    });
+
+    test('the upload timeout is 60 seconds', () {
+      expect(photoUploadTimeout, const Duration(seconds: 60));
+    });
+
     test(
       'uploaded but the row fails on the network: queues the URL, no photo',
       () async {

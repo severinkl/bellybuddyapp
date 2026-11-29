@@ -10,6 +10,7 @@ import '../utils/drink_helpers.dart';
 import '../utils/logger.dart';
 import 'diary_provider.dart';
 import 'entries_provider.dart';
+import 'outbox_provider.dart' show WriteResult;
 
 class DrinkTrackerState {
   final List<Drink> allDrinks;
@@ -339,20 +340,22 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
 
   /// Stores the last drink and its amount at [DrinkTrackerState.trackedAt];
   /// the selection stays untouched.
-  Future<void> saveLast() async {
+  /// Null when there is no last drink.
+  Future<WriteResult?> saveLast() async {
     final last = state.lastDrink;
-    if (last == null) return;
-    await _store(last.drink, last.amountMl);
+    if (last == null) return null;
+    return _store(last.drink, last.amountMl);
   }
 
-  Future<void> save() async {
+  /// Null when no drink and amount is chosen.
+  Future<WriteResult?> save() async {
     final drink = state.selectedDrink;
     final amount = state.selectedAmount;
-    if (drink == null || amount == null) return;
-    await _store(drink, amount);
+    if (drink == null || amount == null) return null;
+    return _store(drink, amount);
   }
 
-  Future<void> _store(Drink drink, int amountMl) async {
+  Future<WriteResult> _store(Drink drink, int amountMl) async {
     state = state.copyWith(isSaving: true);
     try {
       final entry = DrinkEntry(
@@ -362,7 +365,9 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         drinkName: drink.name,
         amountMl: amountMl,
       );
-      await ref.read(entriesProvider.notifier).addDrinkEntry(entry);
+      final result = await ref
+          .read(entriesProvider.notifier)
+          .addDrinkEntry(entry);
       await loadDayTotal();
 
       // Invalidate diary cache so it refetches with the new entry
@@ -374,6 +379,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       ref.invalidate(diaryEntriesProvider(date));
 
       state = state.copyWith(isSaving: false, showSuccess: true);
+      return result;
     } catch (e) {
       state = state.copyWith(isSaving: false);
       rethrow;

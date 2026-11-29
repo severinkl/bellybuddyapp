@@ -247,6 +247,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         ),
         showSuccess: state.showSuccess,
         successMessage: 'Mahlzeit gespeichert!',
+        successSubMessage: savedOnPhoneNote,
         successIllustration: moment == null
             ? null
             : LogSuccessHero(moment: moment, foodImageBytes: state.imageBytes),
@@ -272,7 +273,8 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             ),
           ),
         ],
-        successBottomCallout: state.showSuccess
+        // A meal that waits on the phone is no recipe to save yet.
+        successBottomCallout: state.showSuccess && !queued
             ? _buildSaveAsRecipeBottom(state)
             : null,
         onSuccessDismissed: _dismissSuccess,

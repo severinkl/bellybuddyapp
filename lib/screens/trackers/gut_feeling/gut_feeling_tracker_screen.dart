@@ -211,7 +211,8 @@ class _GutFeelingTrackerScreenState
       return BbSuccessOverlay(
         message: hardDay ? 'Eintrag gespeichert.' : 'Eintrag gespeichert!',
         calm: hardDay,
-        subMessage: 'Ist jetzt in deinem Tagebuch eingetragen.',
+        subMessage:
+            savedOnPhoneNote ?? 'Ist jetzt in deinem Tagebuch eingetragen.',
         illustration: LogSuccessHero(moment: moment),
         actions: _offerRelief
             ? [

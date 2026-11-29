@@ -25,6 +25,11 @@ class ErrorCopy {
   static const offline =
       'Du bist gerade offline. Ich speichere das und schick es, sobald du '
       'wieder online bist.';
+
+  /// The success sub-line of an entry that waits in the outbox.
+  static const savedOnPhone =
+      'Gespeichert auf deinem Handy. Ich schick\'s, sobald du wieder online '
+      'bist.';
   static const signedOut =
       'Du wurdest abgemeldet. Melde dich wieder an – deine Einträge sind '
       'sicher.';

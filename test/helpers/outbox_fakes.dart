@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
+import 'package:belly_buddy/services/outbox/entry_writer.dart';
 
 /// A server for the outbox tests: entry rows by table and id, with the
 /// semantics the app relies on. An insert is an upsert ignoring duplicates
@@ -123,4 +125,20 @@ class FakePhotoUploads {
     uploads.add((userId: userId, bytes: bytes, extension: extension));
     return '$userId/${uploads.length}.$extension';
   }
+}
+
+/// A writer for widget tests (no disk): every write counts as waiting in
+/// the outbox ([WriteResult.queued]) and nothing is sent.
+class QueuedEntryWriter implements EntryWriter {
+  @override
+  Future<WriteResult> upsert(
+    DiaryEntryType type,
+    Map<String, dynamic> row, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+  }) async => WriteResult.queued;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
