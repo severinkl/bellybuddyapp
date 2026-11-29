@@ -213,15 +213,27 @@ void main() {
       Set<String> ids = const {'today'},
       Set<(String, String)> chosen = const {},
       LearnedFoods? learned,
+      Set<(String, String)> notToday = const {},
     }) => pickAlternative(
       groups: groups,
       dayMealIds: ids,
       chosen: chosen,
       day: _day,
       learned: learned,
+      notToday: notToday,
     );
 
     final today = _md('today', _wall(2026, 11, 26, 12));
+
+    test('„Heute nicht" pairs are skipped like chosen ones', () {
+      final g = _group('Zwiebel', [_md('today', _wall(2026, 11, 26, 12))]);
+      final first = pick([g])!;
+      final next = pick(
+        [g],
+        notToday: {(g.ingredientId, first.replacement.id)},
+      );
+      expect(next?.replacement.id, isNot(first.replacement.id));
+    });
 
     group('what was learned', () {
       IngredientSuggestionGroup named(String name, {int extra = 0}) => _group(

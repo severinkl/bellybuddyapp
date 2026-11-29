@@ -36,6 +36,7 @@ class DailyReviewCard extends ConsumerStatefulWidget {
   static const closeKey = Key('daily_review_close');
   static const tryKey = Key('daily_review_try');
   static const skipKey = Key('daily_review_skip');
+  static const notTodayKey = Key('daily_review_not_today');
   static const savedOpenKey = Key('daily_review_saved_open');
   static const gutAskKey = Key('daily_review_gut_ask');
   static const upsellKey = Key('daily_review_upsell');
@@ -109,12 +110,52 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
       _pending = null;
       if (ok && kind == AlternativeChoiceKind.tryIt) _saved = true;
     });
+    final messenger = ScaffoldMessenger.of(context);
     if (!ok) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text(DailyReviewCopy.failed)));
+      messenger.showSnackBar(
+        const SnackBar(content: Text(DailyReviewCopy.failed)),
+      );
+    } else if (kind == AlternativeChoiceKind.skip) {
+      final stored = ref.read(
+        alternativeChoiceForPairProvider((
+          pick.group.ingredientId,
+          pick.replacement.id,
+        )),
+      );
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              DailyReviewCopy.skipped(
+                pick.replacement.name,
+                pick.group.ingredientName,
+              ),
+            ),
+            action: SnackBarAction(
+              label: DailyReviewCopy.undo,
+              onPressed: () {
+                if (stored != null) {
+                  unawaited(
+                    ref
+                        .read(alternativeChoicesProvider.notifier)
+                        .remove(stored.id),
+                  );
+                }
+              },
+            ),
+          ),
+        );
     }
   }
+
+  /// „Heute nicht": this pair not again today, on this device only.
+  void _notToday(AlternativePick pick) => unawaited(
+    ref.read(dailyReviewNotTodayProvider.notifier).add((
+      pick.group.ingredientId,
+      pick.replacement.id,
+    )),
+  );
 
   Widget line(String text, {TextStyle style = _lineStyle}) =>
       Text(text, style: style);
@@ -274,6 +315,13 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
         onPressed: busy
             ? null
             : () => _choose(pick, AlternativeChoiceKind.tryIt),
+      ),
+      Center(
+        child: TextButton(
+          key: DailyReviewCard.notTodayKey,
+          onPressed: busy ? null : () => _notToday(pick),
+          child: const Text(DailyReviewCopy.notToday),
+        ),
       ),
       Center(
         child: TextButton(

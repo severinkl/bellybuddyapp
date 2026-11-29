@@ -98,8 +98,10 @@ class _Service implements AlternativeChoiceService {
     };
   }
 
+  final deleted = <String>[];
+
   @override
-  Future<void> delete(String id) async {}
+  Future<void> delete(String id) async => deleted.add(id);
 }
 
 /// Counts [fetchSuggestions]; holds no groups of its own.
@@ -191,6 +193,7 @@ class _Harness {
                 groups: ref.watch(groupsProvider),
                 dayMealIds: const {'m1'},
                 chosen: ref.watch(chosenAlternativesProvider),
+                notToday: ref.watch(notTodayAlternativesProvider),
                 day: _day,
               ),
         alternativeLocked: plus == null
@@ -433,6 +436,49 @@ void main() {
         find.text(
           'Für morgen hab ich keine Alternative für dich. Genieß deinen Abend!',
         ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Heute nicht: the pair goes, nothing is stored as a choice, '
+        'the next one shows', (tester) async {
+      final h = _Harness();
+      await h.pump(tester);
+
+      await tester.tap(find.byKey(DailyReviewCard.notTodayKey));
+      await tester.pump();
+      await tester.pump();
+
+      expect(h.service.calls, isEmpty);
+      expect(
+        find.text('Statt Zwiebel könntest du morgen Schnittlauch probieren.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Passt nicht für mich: honest SnackBar, Rückgängig brings the '
+        'pair back', (tester) async {
+      final h = _Harness();
+      await h.pump(tester);
+
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.text(
+          'Okay, ich schlag dir Lauchgrün statt Zwiebel nicht mehr vor.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Rückgängig'), findsOneWidget);
+
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pump();
+      await tester.pump();
+      expect(h.service.deleted, ['c-1']);
+      expect(
+        find.text('Statt Zwiebel könntest du morgen Lauchgrün probieren.'),
         findsOneWidget,
       );
     });

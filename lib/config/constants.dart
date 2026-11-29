@@ -566,6 +566,10 @@ class AppConstants {
   /// (`daily_review_said_<userId>`, yyyy-MM-dd).
   static const String keyDailyReviewSaidPrefix = 'daily_review_said_';
 
+  /// Prefix of the pairs „Heute nicht" put aside on the daily review
+  /// (`daily_review_not_today_<userId>` = `{date, pairs}`).
+  static const String keyDailyReviewNotTodayPrefix = 'daily_review_not_today_';
+
   /// Until this hour (local) yesterday's review stays open.
   static const int dailyReviewCarryOverHour = 11;
 

@@ -280,6 +280,40 @@ void main() {
     expect(c.read(dailyReviewProvider), isNull);
   });
 
+  test('„Heute nicht" at 23:50: kept per user, gone at 00:10 (new wall-clock '
+      'day), a stale stored day counts as none', () async {
+    final c = container(
+      now: _at(_today, 23, 50),
+      todayMeals: [_meal('m1', _today)],
+    );
+    await settle(c);
+    await c.read(dailyReviewNotTodayProvider.future);
+    await c.read(dailyReviewNotTodayProvider.notifier).add(('i1', 'r1'));
+    expect(c.read(notTodayAlternativesProvider), {('i1', 'r1')});
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('daily_review_not_today_a'),
+      '{"date":"2026-11-27","pairs":["i1|r1"]}',
+    );
+
+    tick(c, _at(_today, 23, 59));
+    expect(c.read(notTodayAlternativesProvider), {('i1', 'r1')});
+    tick(c, _at(_today.add(const Duration(days: 1)), 0, 10));
+    expect(c.read(notTodayAlternativesProvider), isEmpty);
+
+    user.set(c, 'b');
+    await settle(c);
+    await c.read(dailyReviewNotTodayProvider.future);
+    expect(c.read(notTodayAlternativesProvider), isEmpty);
+
+    // A fresh start on the next day: the stored day is stale.
+    final next = container(
+      now: _at(_today.add(const Duration(days: 1)), 0, 10),
+    );
+    await next.read(dailyReviewNotTodayProvider.future);
+    expect(next.read(notTodayAlternativesProvider), isEmpty);
+  });
+
   test('profile time changed to 21:00 at 20:00 → null until 21:00', () async {
     final c = container(
       now: _at(_today, 20),

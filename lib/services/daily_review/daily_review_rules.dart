@@ -103,13 +103,15 @@ const _neverPickedTier = 3;
 /// name the user skipped on any pairing ([RankedReplacement.tier] ≥ 3; the
 /// groups are ranked with the choices). With [learned] (spec §9): never for
 /// a food a tolerated test quiets or the running test's food; the
-/// alternatives of avoided foods come first.
+/// alternatives of avoided foods come first. [notToday]: pairs put aside
+/// for today („Heute nicht"), skipped like [chosen].
 AlternativePick? pickAlternative({
   required List<IngredientSuggestionGroup> groups,
   required Set<String> dayMealIds,
   required Set<(String, String)> chosen,
   required DateTime day,
   LearnedFoods? learned,
+  Set<(String, String)> notToday = const {},
 }) {
   final candidates = [
     for (final g in groups)
@@ -140,7 +142,8 @@ AlternativePick? pickAlternative({
   for (final c in candidates) {
     for (final r in c.group.replacements) {
       if (r.tier < _neverPickedTier &&
-          !chosen.contains((c.group.ingredientId, r.id))) {
+          !chosen.contains((c.group.ingredientId, r.id)) &&
+          !notToday.contains((c.group.ingredientId, r.id))) {
         return AlternativePick(
           group: c.group,
           replacement: r.replacement,
@@ -197,6 +200,7 @@ DailyReview? buildDailyReview({
   bool alternativePending = false,
   List<DailyReviewLine> extras = const [],
   LearnedFoods? learned,
+  Set<(String, String)> notToday = const {},
 }) {
   final dayMeals = meals.where((m) => onWallClockDay(m.trackedAt, day.day));
   if (dayMeals.isEmpty) return null;
@@ -217,6 +221,7 @@ DailyReview? buildDailyReview({
             chosen: chosen,
             day: day.day,
             learned: learned,
+            notToday: notToday,
           ),
     alternativeLocked: alternativeLocked,
     alternativePending: alternativePending,
