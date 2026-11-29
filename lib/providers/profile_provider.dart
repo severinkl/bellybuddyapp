@@ -126,6 +126,8 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
           patternsUnlockedAt:
               profile.patternsUnlockedAt ?? markers?.patternsUnlockedAt,
           registeredAt: profile.registeredAt ?? markers?.registeredAt,
+          // Server-only: the loaded value wins over an older copy's.
+          paywallPreview: markers?.paywallPreview ?? profile.paywallPreview,
         ),
       ),
     );

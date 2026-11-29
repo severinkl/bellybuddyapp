@@ -18,8 +18,9 @@ class AppConfig {
   final String latest;
 
   /// Belly Buddy Plus switch (`paywall_enabled`): on only for the exact value
-  /// `'true'`. Off ⇒ the app behaves as before Plus and never touches the
-  /// purchases SDK.
+  /// `'true'`. The app's switch is this OR the user's `paywall_preview`
+  /// (`paywallEnabledProvider`); both off ⇒ the app behaves as before Plus
+  /// and never touches the purchases SDK.
   final bool paywallEnabled;
 
   /// Remote switch of "Ruhe für den Bauch" (`akuthilfe_enabled`); only the

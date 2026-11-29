@@ -70,6 +70,12 @@ abstract class UserProfile with _$UserProfile {
     // When the registration wizard finished. Never sent by profile updates;
     // the server never clears it.
     @JsonKey(name: 'registered_at') DateTime? registeredAt,
+    // Paywall-Vorschau: Plus is on for this user while the global switch is
+    // off (store review, owner). Set only by an admin on the server; app
+    // roles cannot write it, so it is never sent (includeToJson: false).
+    @JsonKey(name: 'paywall_preview', includeToJson: false)
+    @Default(false)
+    bool paywallPreview,
   }) = _UserProfile;
 
   const UserProfile._();
