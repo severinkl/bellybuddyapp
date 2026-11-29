@@ -13,7 +13,7 @@ enum DrinkVessel {
   glass('Glas', 250),
   can('Dose', 330),
   bottle('Flasche', 500),
-  large('Große', 1000);
+  large('Krug', 1000);
 
   const DrinkVessel(this.label, this.ml);
   final String label;

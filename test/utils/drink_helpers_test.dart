@@ -390,7 +390,7 @@ void main() {
         'Glas',
         'Dose',
         'Flasche',
-        'Große',
+        'Krug',
       ]);
     });
   });

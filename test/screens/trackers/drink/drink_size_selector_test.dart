@@ -126,7 +126,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('with a drink the four vessels read Glas, Dose, Flasche, Große '
+  testWidgets('with a drink the four vessels read Glas, Dose, Flasche, Krug '
       'with 250 ml, 330 ml, 500 ml, 1 l', (tester) async {
     await _pump(tester);
     for (final v in DrinkVessel.values) {
@@ -278,7 +278,7 @@ void main() {
     });
     expect(verticalOverflows(errors), isEmpty);
 
-    final label = tester.getRect(find.text('Andere Menge'));
+    final label = tester.getRect(find.text('Andere Menge (ml)'));
     final field = tester.getRect(find.byKey(DrinkSizeSelector.customAmountKey));
     final selector = tester.getRect(find.byType(DrinkSizeSelector));
     // Stacked: the field under the label, across the section.
@@ -291,7 +291,7 @@ void main() {
       greaterThanOrEqualTo(tester.getRect(_vessel(1000)).bottom),
     );
     final labelText = tester.renderObject<RenderParagraph>(
-      find.text('Andere Menge'),
+      find.text('Andere Menge (ml)'),
     );
     expect(labelText.didExceedMaxLines, isFalse);
     expect(label.height, labelText.getMaxIntrinsicHeight(label.width));
@@ -318,7 +318,7 @@ void main() {
       await tester.pump();
     });
     expect(verticalOverflows(errors), isEmpty);
-    final label = tester.getRect(find.text('Andere Menge'));
+    final label = tester.getRect(find.text('Andere Menge (ml)'));
     final field = tester.getRect(find.byKey(DrinkSizeSelector.customAmountKey));
     expect(field.left, greaterThan(label.right));
     expect(

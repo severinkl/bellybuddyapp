@@ -1141,7 +1141,7 @@ void main() {
         await tester.enterText(find.byKey(DrinkSearch.searchFieldKey), 'Mate');
         await tester.pump();
         expect(
-          tester.widget<Text>(find.text('„Mate" hinzufügen')).style?.color,
+          tester.widget<Text>(find.text('„Mate“ hinzufügen')).style?.color,
           AppTheme.primaryText,
         );
       });

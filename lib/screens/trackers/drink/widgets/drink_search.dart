@@ -267,7 +267,7 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
                         color: AppTheme.primary,
                       ),
                       title: Text(
-                        '„${_controller.text.trim()}" hinzufügen',
+                        '„${_controller.text.trim()}“ hinzufügen',
                         style: const TextStyle(
                           fontSize: AppTheme.fontSizeBody,
                           color: AppTheme.primaryText,

@@ -214,7 +214,7 @@ class _CustomAmountRow extends StatelessWidget {
     final stacked = AppConstants.isLargeText(context);
 
     const labelText = Text(
-      'Andere Menge',
+      'Andere Menge (ml)',
       style: TextStyle(
         fontSize: AppTheme.fontSizeBody,
         fontWeight: FontWeight.w500,
