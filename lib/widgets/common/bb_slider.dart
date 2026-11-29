@@ -10,11 +10,9 @@ enum SliderVariant { normal, danger, stool }
 class _HiddenThumbShape extends SliderComponentShape {
   const _HiddenThumbShape();
 
-  static const _radius = 14.0;
-
   @override
   Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
-      const Size.fromRadius(_radius);
+      const Size.fromRadius(AppConstants.sliderThumbRadius);
 
   @override
   void paint(
@@ -116,7 +114,9 @@ class BbSlider extends StatelessWidget {
               trackHeight: 8,
               thumbShape: value == null
                   ? const _HiddenThumbShape()
-                  : const RoundSliderThumbShape(enabledThumbRadius: 14),
+                  : const RoundSliderThumbShape(
+                      enabledThumbRadius: AppConstants.sliderThumbRadius,
+                    ),
             ),
             child: Slider(
               value: (value ?? min).toDouble(),

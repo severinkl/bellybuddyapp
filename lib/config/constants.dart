@@ -112,6 +112,9 @@ class AppConstants {
   static const double dashLengthLg = 8.0;
   static const double dashGapLg = 5.0;
 
+  // Slider: the thumb's radius (BbSlider's knob and its hidden stand-in)
+  static const double sliderThumbRadius = 14.0;
+
   // Drag handle
   static const double dragHandleWidth = 40.0;
   static const double dragHandleHeight = 4.0;

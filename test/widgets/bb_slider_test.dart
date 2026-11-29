@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/widgets/common/bb_slider.dart';
 
 import '../helpers/riverpod_helpers.dart';
@@ -69,6 +70,26 @@ void main() {
       final theme = tester.widget<SliderTheme>(find.byType(SliderTheme));
       expect(theme.data.thumbShape, isNot(isA<RoundSliderThumbShape>()));
       expect(find.text('nicht eingestellt'), findsOneWidget);
+    });
+
+    testWidgets('set and unset thumbs both take sliderThumbRadius, so the '
+        'track keeps its length', (tester) async {
+      for (final value in [null, 3]) {
+        await tester.pumpWithProviders(
+          Scaffold(
+            body: BbSlider(value: value, onChanged: (_) {}),
+          ),
+        );
+        final shape = tester
+            .widget<SliderTheme>(find.byType(SliderTheme))
+            .data
+            .thumbShape!;
+        expect(
+          shape.getPreferredSize(true, false),
+          const Size.fromRadius(AppConstants.sliderThumbRadius),
+          reason: '$value',
+        );
+      }
     });
 
     testWidgets('a set value shows the knob and no caption', (tester) async {
