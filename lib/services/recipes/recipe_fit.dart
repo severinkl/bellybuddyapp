@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/intolerance_rules.dart';
 import '../../models/recipe.dart';
+import '../../utils/food_words.dart';
 import 'recipe_copy.dart';
 import 'recipe_learned.dart';
 
@@ -178,10 +179,28 @@ class RecipeFit {
   LineMark get cleanMark =>
       checked && selfCheck.isEmpty ? LineMark.fits : LineMark.neutral;
 
-  /// [cleanMark] for an adapted line named [name]: neutral while the avoid
-  /// list or the findings name it ([RecipeLearned.flaggedName]).
-  LineMark cleanMarkFor(String name) =>
-      _learned.flaggedName(name) ? LineMark.neutral : cleanMark;
+  /// The mark of an adapted line named [name] (in the catalog), with the
+  /// names a kritisch one hits. The same food as one of [lines]
+  /// ([RecipeIngredient.isFood]): that line's verdict (kritisch stays
+  /// kritisch, flagged gets no ✓, else [cleanMark]). Another food has no
+  /// flags here: no ✓ while the avoid list or the findings name it
+  /// ([RecipeLearned.flaggedName]) or an avoided or flagged group is active
+  /// ([RecipeLearned.judgesGroups]), else [cleanMark].
+  ({LineMark mark, List<String> because}) adaptedMark(String name) {
+    final food = FoodName(name);
+    for (final l in lines) {
+      if (!l.line.isFood(food)) continue;
+      if (l.mark == LineMark.kritisch) {
+        return (mark: LineMark.kritisch, because: l.because);
+      }
+      if (_learned.flagged(l.line)) {
+        return (mark: LineMark.neutral, because: const []);
+      }
+      return (mark: cleanMark, because: const []);
+    }
+    final unclear = _learned.flaggedName(name) || _learned.judgesGroups;
+    return (mark: unclear ? LineMark.neutral : cleanMark, because: const []);
+  }
 }
 
 /// How [recipe] fits a user with [intolerances] (profile values) by

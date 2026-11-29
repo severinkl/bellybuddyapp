@@ -130,6 +130,84 @@ void main() {
     });
   });
 
+  group('LearnedFoods.of: catalogue, calm rows, equality', () {
+    StatItem row(String key, List<String> groups, StatLevel level) => StatItem(
+      kind: 'ingredient',
+      key: key,
+      name: key,
+      level: level,
+      exposed: 4,
+      exposedHard: 1,
+      unexposed: 6,
+      unexposedHard: 1,
+      groups: groups,
+    );
+    final stats = PatternStats(
+      windowDays: 90,
+      ratedDays: 20,
+      hardDays: 3,
+      ready: true,
+      ingredients: [
+        row('knoblauch', ['fructans', 'fructose'], StatLevel.noticed),
+      ],
+      calm: [row('reis', [], StatLevel.calm)],
+    );
+    LearnedFoods of() => LearnedFoods.of(
+      LearnedRecord.empty,
+      stats: stats,
+      today: learnedToday,
+      catalogGroups: {
+        'zwiebel': {'fructans'},
+        'knoblauch': {'fructans'},
+        'reis': {'fructans'},
+      },
+    );
+
+    test('the catalogue fills what the stats lack; a stats row wins', () {
+      final l = of();
+      expect(l.groupsOf('Zwiebel'), {'fructans'});
+      expect(l.groupsOf('Knoblauch'), {'fructans', 'fructose'});
+      // A calm row counts as a row too.
+      expect(l.groupsOf('Reis'), isEmpty);
+    });
+
+    test('equal content is equal (a refetch notifies nobody)', () {
+      expect(of(), of());
+      expect(of().hashCode, of().hashCode);
+      expect(
+        of(),
+        isNot(
+          LearnedFoods.of(
+            LearnedRecord.empty,
+            stats: stats,
+            today: learnedToday,
+          ),
+        ),
+      );
+      final a = buildLearnedRecord(
+        tested: [learnedTest(learnedOnion, TestOutcome.better)],
+        avoided: [learnedAvoid(learnedGarlic)],
+        intoleranceGroups: {'lactose'},
+      );
+      final b = buildLearnedRecord(
+        tested: [learnedTest(learnedOnion, TestOutcome.better)],
+        avoided: [learnedAvoid(learnedGarlic)],
+        intoleranceGroups: {'lactose'},
+      );
+      expect(a, b);
+      expect(
+        a,
+        isNot(
+          buildLearnedRecord(
+            tested: [learnedTest(learnedOnion, TestOutcome.worse)],
+            avoided: [learnedAvoid(learnedGarlic)],
+            intoleranceGroups: {'lactose'},
+          ),
+        ),
+      );
+    });
+  });
+
   group('learnedPick (Home)', () {
     final onion = learnedNoticed('Zwiebel');
     final garlic = learnedNoticed('Knoblauch');
@@ -199,7 +277,7 @@ void main() {
     );
   });
 
-  test('firstWhere keeps each part in order', () {
-    expect(firstWhere([1, 2, 3, 4, 5], (i) => i.isEven), [2, 4, 1, 3, 5]);
+  test('partitionFirst keeps each part in order', () {
+    expect(partitionFirst([1, 2, 3, 4, 5], (i) => i.isEven), [2, 4, 1, 3, 5]);
   });
 }

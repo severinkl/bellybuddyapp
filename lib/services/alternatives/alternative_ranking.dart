@@ -180,4 +180,4 @@ List<IngredientSuggestionGroup> rerankGroups(
 List<IngredientSuggestionGroup> avoidedFirst(
   Iterable<IngredientSuggestionGroup> groups,
   LearnedFoods learned,
-) => firstWhere(groups, (g) => learned.avoided(g.ingredientName));
+) => partitionFirst(groups, (g) => learned.avoided(g.ingredientName));

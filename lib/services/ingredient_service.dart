@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/fodmap_flags.dart';
 import '../models/ingredient_search_result.dart';
 import '../providers/core_providers.dart';
 import '../utils/logger.dart';
@@ -169,6 +170,45 @@ class IngredientService {
           .inFilter('id', ids);
     } catch (e, st) {
       _log.error('dismissSuggestions failed', e, st);
+      rethrow;
+    }
+  }
+
+  /// The catalogue's FODMAP flags of [names] (trimmed, exact spelling, as
+  /// core's catalogue match tries first), by the name as asked; the user's
+  /// own row wins over a shared one of the same name (as in core). Names
+  /// without a row are missing.
+  Future<Map<String, FodmapFlags>> fetchFodmapFlags(
+    Iterable<String> names, {
+    required String? userId,
+  }) async {
+    final wanted = {
+      for (final n in names)
+        if (n.trim().isNotEmpty) n.trim(),
+    };
+    if (wanted.isEmpty) return const {};
+    try {
+      final rows = await _client
+          .from('ingredients')
+          .select(
+            'name, added_by_user_id, fodmap_fructans, fodmap_gos, '
+            'fodmap_lactose, fodmap_fructose, fodmap_sorbitol, fodmap_mannitol',
+          )
+          .inFilter('name', wanted.toList());
+      final flags = <String, FodmapFlags>{};
+      final own = <String>{};
+      for (final row in rows) {
+        final name = row['name'] as String;
+        final isOwn = userId != null && row['added_by_user_id'] == userId;
+        if (own.contains(name)) continue;
+        if (isOwn || !flags.containsKey(name)) {
+          flags[name] = FodmapFlags.fromDbRow(row);
+          if (isOwn) own.add(name);
+        }
+      }
+      return flags;
+    } catch (e, st) {
+      _log.error('fetchFodmapFlags failed', e, st);
       rethrow;
     }
   }

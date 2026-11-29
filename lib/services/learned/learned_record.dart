@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../config/constants.dart';
 import '../../models/avoided_food.dart';
 import '../../models/tolerance_test.dart';
@@ -18,6 +20,33 @@ class LearnedRecord {
   final Set<String> _intoleranceGroups;
 
   static (String, String) _id(TestSubject s) => (s.kind, s.key);
+
+  /// Equal for the same tests (subject, outcome, end day), avoid entries
+  /// (id, subject) and intolerance groups, so a refetch with the same
+  /// content notifies nobody.
+  @override
+  bool operator ==(Object other) =>
+      other is LearnedRecord &&
+      other._tested.length == _tested.length &&
+      other._avoided.length == _avoided.length &&
+      _tested.entries.every((e) {
+        final o = other._tested[e.key];
+        return o != null &&
+            o.outcome == e.value.outcome &&
+            o.endedOn == e.value.endedOn;
+      }) &&
+      _avoided.entries.every((e) {
+        final o = other._avoided[e.key];
+        return o != null && o.id == e.value.id && o.subject == e.value.subject;
+      }) &&
+      setEquals(other._intoleranceGroups, _intoleranceGroups);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAllUnordered(_tested.keys),
+    Object.hashAllUnordered(_avoided.keys),
+    Object.hashAllUnordered(_intoleranceGroups),
+  );
 
   /// The latest finished test of [s] (whatever its age or outcome); null
   /// when there is none.

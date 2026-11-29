@@ -767,20 +767,64 @@ void main() {
       expect(fit.badge, isNull);
     });
 
-    test(
-      'cleanMarkFor an adapted line: no ✓ for an avoided or flagged one',
-      () {
-        final fit = fitWith(
-          RecipeLearned.of(
-            learnedFoods(avoided: [learnedAvoid(learnedGarlic)]),
-            insights: learnedInsights(noticed: [learnedNoticed('Zwiebel')]),
+    test('adaptedMark: the same food keeps the original line\'s verdict', () {
+      final fit = fitWith(
+        RecipeLearned.of(
+          learnedFoods(avoided: [learnedAvoid(learnedGarlic)]),
+          insights: learnedInsights(noticed: [learnedNoticed('Zwiebel')]),
+        ),
+      );
+      expect(fit.adaptedMark('Reis').mark, LineMark.fits);
+      // Flagged by the Zwiebel finding: no ✓.
+      expect(fit.adaptedMark('Zwiebeln').mark, LineMark.neutral);
+      // Avoided: still „meidest du", with why.
+      final garlic = fit.adaptedMark('Knoblauchzehen');
+      expect(garlic.mark, LineMark.kritisch);
+      expect(garlic.because, ['Knoblauch']);
+      expect(fit.adaptedMark('Zwiebelöl').mark, LineMark.fits);
+      // A new food, named by nothing, no group active: ✓.
+      expect(fit.adaptedMark('Quinoa').mark, LineMark.fits);
+    });
+
+    test('adaptedMark: a group avoided or flagged, a new food gets no ✓', () {
+      final avoided = fitWith(
+        RecipeLearned.of(
+          learnedFoods(avoided: [learnedAvoid(learnedFructans)]),
+        ),
+      );
+      expect(avoided.adaptedMark('Knoblauch').mark, LineMark.kritisch);
+      expect(avoided.adaptedMark('Zwiebel').mark, LineMark.kritisch);
+      expect(avoided.adaptedMark('Reis').mark, LineMark.fits);
+      // No flags for it here: it may carry the group.
+      expect(avoided.adaptedMark('Lauch').mark, LineMark.neutral);
+      final flagged = fitWith(
+        RecipeLearned.of(
+          learnedFoods(),
+          stats: PatternStats(
+            windowDays: 90,
+            ratedDays: 10,
+            hardDays: 3,
+            ready: true,
+            groups: [item('group', 'fructans', 'Fruktane', StatLevel.strong)],
           ),
-        );
-        expect(fit.cleanMarkFor('Reis'), LineMark.fits);
-        expect(fit.cleanMarkFor('Zwiebeln'), LineMark.neutral);
-        expect(fit.cleanMarkFor('Knoblauchzehen'), LineMark.neutral);
-        expect(fit.cleanMarkFor('Zwiebelöl'), LineMark.fits);
-      },
-    );
+        ),
+      );
+      expect(flagged.adaptedMark('Knoblauch').mark, LineMark.neutral);
+      expect(flagged.adaptedMark('Lauch').mark, LineMark.neutral);
+      expect(flagged.adaptedMark('Reis').mark, LineMark.fits);
+    });
+
+    test('RecipeLearned: equal content is equal', () {
+      RecipeLearned make() => RecipeLearned.of(
+        learnedFoods(
+          avoided: [learnedAvoid(learnedOnion)],
+          tested: [learnedTest(learnedFructans, TestOutcome.better)],
+        ),
+        insights: learnedInsights(noticed: [learnedNoticed('Knoblauch')]),
+      );
+      expect(make(), make());
+      expect(make().hashCode, make().hashCode);
+      expect(make(), isNot(RecipeLearned.of(learnedFoods())));
+    });
   });
 }

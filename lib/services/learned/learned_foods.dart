@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
+
 import '../../models/fodmap_flags.dart';
 import '../../models/insights.dart';
 import '../../models/pattern_stats.dart';
 import '../../models/tolerance_test.dart';
 import '../../utils/food_words.dart';
 import '../../utils/ingredient_key.dart';
+import '../insights/insights_engine.dart';
 import '../insights/test_copy.dart';
 import 'learned_record.dart';
 
@@ -18,9 +21,9 @@ Set<String> highGroupsOf(FodmapFlags? flags) => flags == null
 
 /// [LearnedRecord] read for food names, as the consumers (Home pick,
 /// „Fällt mir auf", the review card, Alternativen) know them: an
-/// ingredient's high groups come from the pattern stats' ingredient rows
-/// ([StatItem.groups], by [ingredientKey]); a name without a row has none,
-/// so only its own test or avoid entry counts. Avoid entries and the
+/// ingredient's high groups ([groupsByKey], by [ingredientKey]) come from
+/// the catalogue and the pattern stats' rows; a name without either has
+/// none, so only its own test or avoid entry counts. Avoid entries and the
 /// running test's food match by food ([FoodName.isSame], as core finds an
 /// avoided food among a recipe's lines), not only by key.
 class LearnedFoods {
@@ -34,19 +37,23 @@ class LearnedFoods {
            if (a.subject.kind == 'ingredient') FoodName(a.subject.name),
        ];
 
-  /// Groups from [stats] (none while unknown or locked), the running test:
-  /// [stats]' test while active and not done.
+  /// Groups from [catalogGroups] (the catalogue's, by [ingredientKey]) and
+  /// [stats]' ingredient and calm rows (none while unknown or locked; a
+  /// stats row wins: core matched it to the user's catalogue in full), the
+  /// running test: [stats]' test while active and not done.
   factory LearnedFoods.of(
     LearnedRecord record, {
     required PatternStats? stats,
     required DateTime today,
+    Map<String, Set<String>> catalogGroups = const {},
   }) {
     final test = stats?.test;
     return LearnedFoods(
       record: record,
       today: today,
       groupsByKey: {
-        for (final i in stats?.ingredients ?? const <StatItem>[])
+        ...catalogGroups,
+        for (final i in [...?stats?.ingredients, ...?stats?.calm])
           if (i.kind == 'ingredient') i.key: i.groups.toSet(),
       },
       runningTest: test != null && test.isActive && test.phase != TestPhase.done
@@ -73,6 +80,23 @@ class LearnedFoods {
   final TestSubject? runningTest;
 
   final List<FoodName> _avoidedFoods;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LearnedFoods &&
+      other.record == record &&
+      other.today == today &&
+      other.runningTest == runningTest &&
+      _sameGroups(other.groupsByKey, groupsByKey);
+
+  // groupsByKey's sets compare by value, so only their keys are hashed.
+  @override
+  int get hashCode => Object.hash(
+    record,
+    today,
+    runningTest,
+    Object.hashAllUnordered(groupsByKey.keys),
+  );
 
   /// [name]'s high groups ([groupsByKey]).
   Set<String> groupsOf(String name) =>
@@ -123,9 +147,13 @@ class LearnedFoods {
   }
 }
 
+bool _sameGroups(Map<String, Set<String>> a, Map<String, Set<String>> b) =>
+    a.length == b.length &&
+    a.entries.every((e) => setEquals(b[e.key], e.value));
+
 /// [items] with those [first] holds moved to the front, each part in its
 /// order.
-List<T> firstWhere<T>(Iterable<T> items, bool Function(T) first) {
+List<T> partitionFirst<T>(Iterable<T> items, bool Function(T) first) {
   final list = items.toList();
   return [...list.where(first), ...list.where((i) => !first(i))];
 }
@@ -134,17 +162,11 @@ List<T> firstWhere<T>(Iterable<T> items, bool Function(T) first) {
 /// „Fällt mir auf" item that is not [LearnedFoods.quiet] (never an
 /// uncertain one), else the good days when their column has items, else
 /// nothing yet.
-InsightPick learnedPick(Insights insights, LearnedFoods learned) {
-  for (final n in insights.noticed) {
-    if (n.uncertain) break;
-    if (!learned.quiet(n.name)) return NoticedPick(n);
-  }
-  final goodDays = insights.goodDays;
-  if (goodDays.shown && goodDays.often.isNotEmpty) {
-    return GoodDaysPick(goodDays);
-  }
-  return const NothingYetPick();
-}
+InsightPick learnedPick(Insights insights, LearnedFoods learned) =>
+    insightPick([
+      for (final n in insights.noticed)
+        if (!learned.quiet(n.name)) n,
+    ], insights.goodDays);
 
 /// The badge of a quiet „Fällt mir auf" row („getestet: kein Problem");
 /// null when [n] is not [LearnedFoods.quiet].

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../models/insights.dart';
 import '../../models/pattern_stats.dart';
 import '../../models/recipe.dart';
@@ -105,6 +107,11 @@ class RecipeLearned {
         _flaggedGroups.any((g) => _hasGroup(line, g));
   }
 
+  /// Whether an avoided or flagged FODMAP group is active: a line without
+  /// catalogue flags (an adapted recipe's new one) can't be cleared then.
+  bool get judgesGroups =>
+      _avoidedGroups.isNotEmpty || _flaggedGroups.isNotEmpty;
+
   /// Whether a line known only by [name] (an adapted recipe's) is avoided
   /// or flagged by name: it then gets no ✓.
   bool flaggedName(String name) {
@@ -112,4 +119,27 @@ class RecipeLearned {
     return _avoidedFoods.any((a) => a.food.isSame(food)) ||
         _flaggedFoods.any(food.isSame);
   }
+
+  /// Equal for the same learned foods, avoid entries and findings, so a
+  /// refetch with the same content re-ranks no recipe.
+  @override
+  bool operator ==(Object other) =>
+      other is RecipeLearned &&
+      other._learned == _learned &&
+      listEquals(other._avoidedNames, _avoidedNames) &&
+      mapEquals(other._avoidedGroups, _avoidedGroups) &&
+      listEquals(other._flaggedNames, _flaggedNames) &&
+      setEquals(other._flaggedGroups, _flaggedGroups);
+
+  @override
+  int get hashCode => Object.hash(
+    _learned,
+    Object.hashAll(_avoidedNames),
+    Object.hashAllUnordered(_avoidedGroups.keys),
+    Object.hashAll(_flaggedNames),
+    Object.hashAllUnordered(_flaggedGroups),
+  );
+
+  List<String> get _avoidedNames => [for (final a in _avoidedFoods) a.name];
+  List<String> get _flaggedNames => [for (final f in _flaggedFoods) f.name];
 }
