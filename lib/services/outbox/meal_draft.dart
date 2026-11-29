@@ -3,7 +3,9 @@ import 'dart:io';
 
 import '../../providers/meal_tracker_provider.dart';
 import '../../utils/logger.dart';
+import '../../utils/serial_queue.dart';
 import '../../utils/wall_clock.dart';
+import 'file_io.dart';
 
 /// The one new meal a user kept as an „Entwurf", on the device.
 ///
@@ -22,23 +24,28 @@ class MealDraftStore {
   final Directory root;
   final String userId;
 
-  Future<void> _tail = Future.value();
+  final _lock = SerialQueue();
 
   MealDraftStore(this.root, this.userId);
 
   Directory get _dir => Directory('${root.path}/$userId');
   File get _file => File('${_dir.path}/$fileName');
 
-  Future<T> _locked<T>(Future<T> Function() action) {
-    final result = _tail.then((_) => action());
-    _tail = result.then<void>((_) {}, onError: (_) {});
-    return result;
-  }
+  /// [s] as [load] gives it back once saved: only what a draft keeps.
+  static MealTrackerState restorable(MealTrackerState s) => MealTrackerState(
+    title: s.title,
+    ingredients: s.ingredients,
+    notes: s.notes,
+    trackedAt: wallClockFromWire(wallClockToWire(s.trackedAt)),
+    imageUrl: s.imageUrl,
+    imageBytes: s.imageBytes,
+    imageFileName: s.imageBytes == null ? null : s.imageFileName,
+  );
 
   /// Keeps [s] as the draft, replacing the one before.
-  Future<void> save(MealTrackerState s) => _locked(() async {
+  Future<void> save(MealTrackerState s) => _lock.run(() async {
     await _dir.create(recursive: true);
-    final old = await _readJsonOrNull();
+    final old = await _readJson();
     final bytes = s.imageBytes;
     String? photo;
     if (bytes != null) {
@@ -56,14 +63,12 @@ class MealDraftStore {
       'photo': photo,
       'photoName': photo == null ? null : s.imageFileName,
     };
-    final tmp = File('${_file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(json), flush: true);
-    await tmp.rename(_file.path);
+    await writeJsonAtomic(_file, json);
     await _deletePhoto(old?['photo'] as String?);
   });
 
   /// The kept draft, or null when there is none (or it is unreadable).
-  Future<MealTrackerState?> load() => _locked(() async {
+  Future<MealTrackerState?> load() => _lock.run(() async {
     try {
       final json = await _readJson();
       if (json == null) return null;
@@ -86,31 +91,26 @@ class MealDraftStore {
   });
 
   /// Removes the draft and its photo.
-  Future<void> clear() => _locked(() async {
-    final old = await _readJsonOrNull();
+  Future<void> clear() => _lock.run(() async {
+    final old = await _readJson();
     if (await _file.exists()) await _file.delete();
     await _deletePhoto(old?['photo'] as String?);
   });
 
+  /// The draft's JSON; null when there is none or it cannot be read (an
+  /// unreadable draft counts as none: it is replaced or removed).
   Future<Map<String, dynamic>?> _readJson() async {
-    if (!await _file.exists()) return null;
-    return Map<String, dynamic>.from(
-      jsonDecode(await _file.readAsString()) as Map,
-    );
-  }
-
-  /// [_readJson], an unreadable draft as none (it is replaced or removed).
-  Future<Map<String, dynamic>?> _readJsonOrNull() async {
     try {
-      return await _readJson();
-    } catch (_) {
+      if (!await _file.exists()) return null;
+      return Map<String, dynamic>.from(
+        jsonDecode(await _file.readAsString()) as Map,
+      );
+    } catch (e) {
+      _log.warn('draft unreadable (${e.runtimeType})');
       return null;
     }
   }
 
-  Future<void> _deletePhoto(String? name) async {
-    if (name == null) return;
-    final file = File('${_dir.path}/$name');
-    if (await file.exists()) await file.delete();
-  }
+  Future<void> _deletePhoto(String? name) =>
+      deleteIfExists(name == null ? null : '${_dir.path}/$name');
 }

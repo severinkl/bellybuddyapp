@@ -2,18 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
 import '../../router/navigation_extensions.dart';
-import 'confirm_dialog.dart';
 
 /// Asks whether to throw away what was entered; true when the user chose
-/// „Verwerfen", false for „Weiter bearbeiten".
-Future<bool> confirmDiscard(BuildContext context) => showConfirmDialog(
-  context,
-  title: _title,
-  body: _body,
-  cancelLabel: _keepEditing,
-  confirmLabel: _discard,
-  destructive: true,
-);
+/// „Verwerfen", false for „Weiter bearbeiten" (or dismissed the dialog).
+Future<bool> confirmDiscard(BuildContext context) async =>
+    await _askDiscard(context, offerDraft: false) == DiscardChoice.discard;
 
 const _title = 'Änderungen verwerfen?';
 const _body = 'Deine Änderungen gehen verloren.';
@@ -27,7 +20,15 @@ const keepDraftLabel = 'Entwurf behalten';
 enum DiscardChoice { keepEditing, keepDraft, discard }
 
 /// [confirmDiscard] with „Entwurf behalten" between its two choices.
-Future<DiscardChoice> askDiscardOrKeepDraft(BuildContext context) async {
+Future<DiscardChoice> askDiscardOrKeepDraft(BuildContext context) =>
+    _askDiscard(context, offerDraft: true);
+
+/// The discard dialog; with [offerDraft] it also offers „Entwurf behalten".
+/// Dismissed, it counts as „Weiter bearbeiten".
+Future<DiscardChoice> _askDiscard(
+  BuildContext context, {
+  required bool offerDraft,
+}) async {
   final choice = await showDialog<DiscardChoice>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -38,10 +39,11 @@ Future<DiscardChoice> askDiscardOrKeepDraft(BuildContext context) async {
           onPressed: () => Navigator.of(ctx).pop(DiscardChoice.keepEditing),
           child: const Text(_keepEditing),
         ),
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(DiscardChoice.keepDraft),
-          child: const Text(keepDraftLabel),
-        ),
+        if (offerDraft)
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(DiscardChoice.keepDraft),
+            child: const Text(keepDraftLabel),
+          ),
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(DiscardChoice.discard),
           style: TextButton.styleFrom(foregroundColor: AppTheme.destructive),
@@ -79,11 +81,10 @@ class DiscardGuard extends StatelessWidget {
       canPop: !dirty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final choice = onKeepDraft == null
-            ? (await confirmDiscard(context)
-                  ? DiscardChoice.discard
-                  : DiscardChoice.keepEditing)
-            : await askDiscardOrKeepDraft(context);
+        final choice = await _askDiscard(
+          context,
+          offerDraft: onKeepDraft != null,
+        );
         if (choice == DiscardChoice.discard) await onDiscard?.call();
         final leave = switch (choice) {
           DiscardChoice.keepEditing => false,

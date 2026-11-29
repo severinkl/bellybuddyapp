@@ -81,6 +81,11 @@ void main() {
           ...triggerOverrides(),
           users.override,
           outboxRunnerProvider.overrideWithValue(runner),
+          // A flush follows the signed-in user's outbox; the counting
+          // runner never touches it.
+          outboxRootProvider.overrideWith(
+            (ref) async => Directory('${Directory.systemTemp.path}/no-outbox'),
+          ),
         ],
       );
       c.listen(outboxTriggersProvider, (_, _) {});
@@ -101,6 +106,7 @@ void main() {
 
     test('the same user signing in again flushes', () async {
       final c = makeContainer();
+      await pumpEventQueue();
       users.set(c, null);
       await pumpEventQueue();
       expect(runner.flushes, 1);

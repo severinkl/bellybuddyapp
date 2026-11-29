@@ -5,6 +5,7 @@ import 'drink_tracker_provider.dart';
 import 'outbox_provider.dart';
 import '../repositories/entry_repository.dart';
 import '../services/entry_query_service.dart';
+import '../services/outbox/outbox_item.dart';
 import '../services/outbox/pending_merge.dart';
 import '../utils/diary_helpers.dart';
 import '../utils/logger.dart';
@@ -49,14 +50,15 @@ class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
   @override
   Future<List<DiaryEntry>> build() async {
     _server = null;
-    ref.listen(pendingOutboxProvider, (_, _) {
+    ref.listen(pendingOutboxProvider, (previous, next) {
+      if ((previous?.isEmpty ?? true) && next.isEmpty) return;
       final server = _server;
       if (server != null) state = AsyncData(_entries(server));
     });
     ref.listen(outboxSentProvider, (_, sent) {
       final server = _server;
       if (server == null) return;
-      _server = mergePending(server, sent, date, drinkNames: _drinkNames());
+      _server = mergePending(server, sent, date, drinkNames: _drinkNames(sent));
       state = AsyncData(_entries(_server!));
     });
     final userId = ref.read(currentUserIdProvider);
@@ -81,19 +83,18 @@ class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
     }
   }
 
-  List<DiaryEntry> _entries(EntryQueryResult server) =>
-      DiaryHelpers.buildEntries(
-        mergePending(
-          server,
-          ref.read(pendingOutboxProvider),
-          date,
-          drinkNames: _drinkNames(),
-        ),
-      );
+  List<DiaryEntry> _entries(EntryQueryResult server) {
+    final pending = ref.read(pendingOutboxProvider);
+    return DiaryHelpers.buildEntries(
+      mergePending(server, pending, date, drinkNames: _drinkNames(pending)),
+    );
+  }
 
-  Map<String, String> _drinkNames() => {
-    for (final d in ref.read(drinkTrackerProvider).allDrinks) d.id: d.name,
-  };
+  /// Drink id → name, looked up only when [items] hold a drink.
+  Map<String, String> _drinkNames(List<OutboxItem> items) =>
+      items.any((i) => i.type == DiaryEntryType.drink)
+      ? {for (final d in ref.read(drinkTrackerProvider).allDrinks) d.id: d.name}
+      : const {};
 }
 
 final diaryEntriesProvider =

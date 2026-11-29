@@ -33,12 +33,8 @@ bool isNetworkFailure(Object error) =>
     error is TimeoutException ||
     error is AuthRetryableFetchException;
 
-/// Whether a write that failed on the network with [error] may still have
-/// reached the server. Only a failed host lookup (no network at all: the
-/// http client fails on it before any request leaves) surely did not.
-bool mayHaveArrived(Object error) =>
-    !(error is SocketException &&
-        error.message.startsWith('Failed host lookup'));
+/// A photo to upload with a write, and its file extension.
+typedef _Photo = ({Uint8List bytes, String ext});
 
 /// Every entry write (insert, edit, delete) of the signed-in user. It tries
 /// the server first; when the server cannot be reached the write goes into
@@ -90,8 +86,7 @@ class EntryWriter {
     OutboxOp.upsert,
     row['id'] as String,
     row,
-    photo: photo,
-    photoExt: photoExt,
+    photo: _photo(photo, photoExt),
     onUploaded: onUploaded,
   );
 
@@ -109,59 +104,67 @@ class EntryWriter {
     OutboxOp.update,
     id,
     row,
-    photo: photo,
-    photoExt: photoExt,
+    photo: _photo(photo, photoExt),
     onUploaded: onUploaded,
   );
 
   Future<WriteResult> delete(DiaryEntryType type, String id) =>
       _write(type, OutboxOp.delete, id, const {});
 
+  static _Photo? _photo(Uint8List? bytes, String? ext) =>
+      bytes == null ? null : (bytes: bytes, ext: ext ?? defaultPhotoExt);
+
   Future<WriteResult> _write(
     DiaryEntryType type,
     OutboxOp op,
     String id,
     Map<String, dynamic> row, {
-    Uint8List? photo,
-    String? photoExt,
+    _Photo? photo,
     void Function(String url)? onUploaded,
   }) async {
     final userId = _userId;
     if (userId == null) throw StateError('entry write without a user');
-    final ext = photoExt ?? 'jpg';
     if (await _isQueued(id) &&
-        await _queue(userId, type, op, id, row, photo: photo, photoExt: ext)) {
+        await _queue(userId, type, op, id, row, photo: photo)) {
       _requestFlush();
       return WriteResult.queued;
     }
     var sendRow = row;
-    var sent = false;
-    try {
-      if (photo != null) {
-        final url = await _upload(userId, photo, ext).timeout(_uploadTimeout);
-        onUploaded?.call(url);
-        sendRow = {...row, 'image_url': url};
-        photo = null;
+    if (photo != null) {
+      final String url;
+      try {
+        url = await _upload(
+          userId,
+          photo.bytes,
+          photo.ext,
+        ).timeout(_uploadTimeout);
+      } catch (e) {
+        if (isNetworkFailure(e) &&
+            await _queue(userId, type, op, id, row, photo: photo)) {
+          return WriteResult.queued;
+        }
+        rethrow;
       }
-      sent = true;
+      onUploaded?.call(url);
+      sendRow = {...row, 'image_url': url};
+    }
+    try {
       await send(_repo, userId, type, op, id, sendRow);
       return WriteResult.sent;
     } catch (e) {
-      if (!isNetworkFailure(e) ||
-          !await _queue(
+      if (isNetworkFailure(e) &&
+          await _queue(
             userId,
             type,
             op,
             id,
             sendRow,
-            photo: photo,
-            photoExt: ext,
             // The row may have arrived, only its answer lost.
-            tried: sent && op == OutboxOp.upsert && mayHaveArrived(e),
+            tried: op == OutboxOp.upsert,
           )) {
-        rethrow;
+        return WriteResult.queued;
       }
-      return WriteResult.queued;
+      rethrow;
     }
   }
 
@@ -174,8 +177,7 @@ class EntryWriter {
     OutboxOp op,
     String id,
     Map<String, dynamic> row, {
-    Uint8List? photo,
-    String? photoExt,
+    _Photo? photo,
     bool tried = false,
   }) async {
     final outbox = await _outbox();
@@ -186,11 +188,11 @@ class EntryWriter {
         type: type,
         op: op,
         row: Map.of(row),
-        photoExt: photo != null ? photoExt : null,
+        photoExt: photo?.ext,
         queuedAt: DateTime.now().toUtc(),
         tried: tried,
       ),
-      photo: photo,
+      photo: photo?.bytes,
     );
     await _onQueued();
     return true;
@@ -209,16 +211,12 @@ class EntryWriter {
     Map<String, dynamic> row, {
     bool replay = false,
   }) => switch (op) {
-    OutboxOp.upsert when replay => repo.insertEntry(
+    OutboxOp.upsert => repo.insertEntry(
       entryTableFor[type.name]!,
       {...row, 'id': id},
       userId: userId,
-      overwrite: true,
+      overwrite: replay,
     ),
-    OutboxOp.upsert => repo.insertEntry(entryTableFor[type.name]!, {
-      ...row,
-      'id': id,
-    }, userId: userId),
     OutboxOp.update => repo.updateEntry(
       entryTableFor[type.name]!,
       id,

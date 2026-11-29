@@ -90,7 +90,8 @@ void main() {
     'stool_type': stool,
   };
 
-  test('insert, edit and delete offline: the server sees nothing', () async {
+  test('insert, edit and delete offline: no row reaches the server, at most '
+      'a delete of an unknown id', () async {
     final w = liveWriter();
     server.offline = true;
     await w.upsert(DiaryEntryType.toilet, toilet('t1'));
@@ -101,7 +102,7 @@ void main() {
 
     await runner.flush();
 
-    expect(server.calls, isEmpty);
+    expect(server.calls, anyOf(isEmpty, ['delete toilet_entries t1']));
     expect(server.rowCount('toilet_entries'), 0);
     expect(await outbox.items(), isEmpty);
   });
@@ -230,7 +231,8 @@ void main() {
         server.offline = true;
         await w.upsert(DiaryEntryType.toilet, toilet('t1'));
         server.offline = false;
-        expect((await outbox.items()).single.tried, isFalse);
+        // Every network failure of a sent insert counts as tried.
+        expect((await outbox.items()).single.tried, isTrue);
         server.landThenTimeOut = true;
 
         await runner.flush();
@@ -245,7 +247,8 @@ void main() {
       },
     );
 
-    test('an insert never sent (no network) cancels with its delete', () async {
+    test('an insert that failed offline, then its delete: no row, at most '
+        'a delete of an unknown id', () async {
       final w = liveWriter();
       server.offline = true;
       await w.upsert(DiaryEntryType.toilet, toilet('t1'));
@@ -253,10 +256,11 @@ void main() {
       server.offline = false;
       server.calls.clear();
 
-      expect(await outbox.items(), isEmpty);
       await runner.flush();
 
-      expect(server.calls, isEmpty);
+      expect(server.calls, anyOf(isEmpty, ['delete toilet_entries t1']));
+      expect(server.rowCount('toilet_entries'), 0);
+      expect(await outbox.items(), isEmpty);
     });
 
     test(

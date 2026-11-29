@@ -274,6 +274,32 @@ void main() {
     await a.markTried('u');
     expect((await a.items()).single.tried, isFalse);
   });
+
+  group('markSent', () {
+    test('removes the item when it is still the write sent', () async {
+      final o = Outbox(root, 'u1');
+      await o.add(item('t', OutboxOp.upsert, row: {'x': 1}));
+      await o.markSent((await o.items()).single);
+      expect(await o.items(), isEmpty);
+    });
+
+    test('an insert edited meanwhile stays an insert, marked tried, so its '
+        'delete is sent', () async {
+      final o = Outbox(root, 'u1');
+      await o.add(item('t', OutboxOp.upsert, row: {'x': 1}));
+      final sent = (await o.items()).single;
+      await o.add(item('t', OutboxOp.update, row: {'x': 2}));
+
+      await o.markSent(sent);
+
+      final left = (await o.items()).single;
+      expect(left.op, OutboxOp.upsert);
+      expect(left.tried, isTrue);
+      expect(left.row, {'x': 2});
+      await o.add(item('t', OutboxOp.delete));
+      expect((await o.items()).single.op, OutboxOp.delete);
+    });
+  });
 }
 
 List<File> _photoFiles(Directory d) => d.existsSync()

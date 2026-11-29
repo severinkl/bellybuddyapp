@@ -2,6 +2,9 @@ import '../../models/diary_entry.dart';
 
 enum OutboxOp { upsert, update, delete }
 
+/// The extension a photo is uploaded with when its own is not known.
+const defaultPhotoExt = 'jpg';
+
 /// One queued write for a diary entry. Plain immutable value.
 class OutboxItem {
   /// Entry id (client UUID).
@@ -15,12 +18,16 @@ class OutboxItem {
 
   /// File extension of the photo (e.g. `jpg`), for its upload.
   final String? photoExt;
+
+  /// [photoExt], or [defaultPhotoExt] when it is not known.
+  String get uploadExt => photoExt ?? defaultPhotoExt;
   final DateTime queuedAt;
   final int attempts;
 
-  /// For an insert: it was sent once and failed on the network, so it may
-  /// have reached the server (the answer lost). A delete then has to be
-  /// sent instead of cancelling the insert.
+  /// For an insert: it was sent once and may be on the server (it failed
+  /// on the network, the answer lost; or it arrived and was edited
+  /// meanwhile). A delete then has to be sent instead of cancelling the
+  /// insert.
   final bool tried;
 
   const OutboxItem({
@@ -35,6 +42,8 @@ class OutboxItem {
     this.tried = false,
   });
 
+  /// With [clearPhoto] the copy has no photo ([photoPath] and [photoExt]
+  /// dropped; the other two arguments are then ignored).
   OutboxItem copyWith({
     DiaryEntryType? type,
     OutboxOp? op,
@@ -44,13 +53,14 @@ class OutboxItem {
     DateTime? queuedAt,
     int? attempts,
     bool? tried,
+    bool clearPhoto = false,
   }) => OutboxItem(
     id: id,
     type: type ?? this.type,
     op: op ?? this.op,
     row: row ?? this.row,
-    photoPath: photoPath ?? this.photoPath,
-    photoExt: photoExt ?? this.photoExt,
+    photoPath: clearPhoto ? null : photoPath ?? this.photoPath,
+    photoExt: clearPhoto ? null : photoExt ?? this.photoExt,
     queuedAt: queuedAt ?? this.queuedAt,
     attempts: attempts ?? this.attempts,
     tried: tried ?? this.tried,

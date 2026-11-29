@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -48,7 +49,8 @@ final outboxProvider = FutureProvider<Outbox?>((ref) async {
 
 /// The signed-in user's queued items, in queue order. Read from the device
 /// once per user as it is created ([ready]), and again by [refresh] after
-/// every write that queued and every flush; empty when signed out.
+/// every write that queued and every flush; empty when signed out. A refresh that reads the
+/// same items again notifies no one.
 class PendingOutboxNotifier extends Notifier<List<OutboxItem>> {
   static const _log = AppLogger('PendingOutbox');
 
@@ -80,6 +82,14 @@ class PendingOutboxNotifier extends Notifier<List<OutboxItem>> {
       _log.warn('queued items unreadable (${e.runtimeType})');
     }
   }
+
+  @override
+  bool updateShouldNotify(List<OutboxItem> previous, List<OutboxItem> next) =>
+      !identical(previous, next) && _encode(previous) != _encode(next);
+
+  /// The queue as it is stored; a handful of items, so cheap to compare.
+  static String _encode(List<OutboxItem> items) =>
+      jsonEncode([for (final i in items) i.toJson()]);
 }
 
 final pendingOutboxProvider =
@@ -103,9 +113,21 @@ final outboxSentProvider =
       OutboxSentNotifier.new,
     );
 
-/// The ids of the entries waiting in the outbox.
-final pendingEntryIdsProvider = Provider<Set<String>>(
-  (ref) => {for (final item in ref.watch(pendingOutboxProvider)) item.id},
+/// The ids of the entries waiting in the outbox; notifies only when they
+/// change (not when a queued item only changes its fields).
+class _PendingEntryIds extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => {
+    for (final item in ref.watch(pendingOutboxProvider)) item.id,
+  };
+
+  @override
+  bool updateShouldNotify(Set<String> previous, Set<String> next) =>
+      !setEquals(previous, next);
+}
+
+final pendingEntryIdsProvider = NotifierProvider<_PendingEntryIds, Set<String>>(
+  _PendingEntryIds.new,
 );
 
 Future<String> _uploadMealPhoto(

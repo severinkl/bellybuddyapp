@@ -52,7 +52,7 @@ class OutboxRunner {
   final Future<Outbox?> Function() _outbox;
   final String? Function() _currentUserId;
 
-  /// After every pass: the outbox may have changed.
+  /// After a pass that changed the outbox ([Outbox.revision]).
   final Future<void> Function() _onChanged;
 
   /// After a pass that sent something, with the items it sent; before
@@ -69,6 +69,7 @@ class OutboxRunner {
   }
 
   Future<void> _pass(Outbox outbox) async {
+    final revision = outbox.revision;
     final sent = <OutboxItem>[];
     try {
       for (final queued in await outbox.items()) {
@@ -101,7 +102,7 @@ class OutboxRunner {
           _onSent(sent);
         }
       } finally {
-        await _onChanged();
+        if (outbox.revision != revision) await _onChanged();
       }
     }
   }
@@ -124,7 +125,7 @@ class OutboxRunner {
       final url = await _upload(
         outbox.userId,
         bytes,
-        item.photoExt ?? 'jpg',
+        item.uploadExt,
       ).timeout(_uploadTimeout);
       final updated = await outbox.setImageUrl(
         item.id,
@@ -149,7 +150,7 @@ class OutboxRunner {
       );
     } catch (e) {
       // The row may have arrived, only its answer lost.
-      if (isNetworkFailure(e) && mayHaveArrived(e)) {
+      if (isNetworkFailure(e)) {
         await outbox.markTried(current.id);
       }
       rethrow;

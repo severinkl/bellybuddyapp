@@ -37,9 +37,8 @@ class MealDraftNotifier extends AsyncNotifier<MealTrackerState?> {
       final store = await ref.read(mealDraftStoreProvider.future);
       if (store == null) return false;
       await store.save(meal);
-      final kept = await store.load();
-      if (ref.mounted) state = AsyncData(kept);
-      return kept != null;
+      if (ref.mounted) state = AsyncData(MealDraftStore.restorable(meal));
+      return true;
     } catch (e) {
       _log.warn('keeping the draft failed (${e.runtimeType})');
       return false;

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../utils/logger.dart';
 import 'app_foreground_provider.dart';
 import 'core_providers.dart';
+import '../services/outbox/outbox.dart';
 import 'outbox_provider.dart';
 
 /// How often the outbox is sent while the app is in the foreground.
@@ -53,28 +54,29 @@ final outboxTriggersProvider = Provider<void>((ref) {
   void flush() => flushOutboxInBackground(ref);
 
   var droppedStale = false;
-  Future<void> dropStale() async {
+  Future<void> dropStale(Outbox outbox) async {
     try {
-      final outbox = await ref.read(outboxProvider.future);
       // Logs the count itself.
-      await outbox?.dropOlderThan(outboxKeepOtherUsersFor);
+      await outbox.dropOlderThan(outboxKeepOtherUsersFor);
     } catch (e) {
       log.warn('dropping stale outboxes failed (${e.runtimeType})');
     }
   }
 
-  ref.listen<String?>(currentUserIdProvider, (previous, next) {
-    if (next == null || next == previous) return;
-    // Once this change reached the outbox providers: read now, they could
-    // still give the previous user's outbox.
-    scheduleMicrotask(() {
-      if (!ref.mounted) return;
-      flush();
-      if (!droppedStale) {
-        droppedStale = true;
-        unawaited(dropStale());
-      }
-    });
+  // Each sign-in brings a new outbox, once it resolves for the user signed
+  // in now (while it resolves it may still hold the previous user's).
+  ref.listen<AsyncValue<Outbox?>>(outboxProvider, (previous, next) {
+    final outbox = next.value;
+    if (outbox == null ||
+        identical(outbox, previous?.value) ||
+        outbox.userId != ref.read(currentUserIdProvider)) {
+      return;
+    }
+    flush();
+    if (!droppedStale) {
+      droppedStale = true;
+      unawaited(dropStale(outbox));
+    }
   }, fireImmediately: true);
 
   // Any connection may be the one that works (a flush is single flight).

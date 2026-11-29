@@ -102,7 +102,10 @@ class EntriesNotifier extends Notifier<EntriesState> {
     _load++;
     _forgetLatest();
     _forgetServer();
-    ref.listen(pendingOutboxProvider, (_, _) => _remerge());
+    ref.listen(pendingOutboxProvider, (previous, next) {
+      if ((previous?.isEmpty ?? true) && next.isEmpty) return;
+      _remerge();
+    });
     ref.listen(outboxSentProvider, (_, sent) {
       final server = _server;
       if (server == null) return;
@@ -117,20 +120,33 @@ class EntriesNotifier extends Notifier<EntriesState> {
     _serverDay = null;
   }
 
-  /// [_server] with the outbox's writes for its day.
-  EntryQueryResult _merged() =>
-      mergePending(_server!, ref.read(pendingOutboxProvider), _serverDay!);
-
-  void _remerge() {
-    if (_server == null || _serverDay != state.day) return;
-    final merged = _merged();
-    state = state.copyWith(
+  /// The state with [_server]'s entries and the outbox's writes for its
+  /// day; the other fields as in [EntriesState.copyWith] ([error] is not
+  /// kept unless passed).
+  EntriesState _withMerged({
+    bool? isLoading,
+    Object? error,
+    LatestEntries? latestBefore,
+  }) {
+    final merged = mergePending(
+      _server!,
+      ref.read(pendingOutboxProvider),
+      _serverDay!,
+    );
+    return state.copyWith(
       meals: merged.meals,
       toiletEntries: merged.toiletEntries,
       gutFeelings: merged.gutFeelings,
       drinks: merged.drinks,
-      error: state.error,
+      isLoading: isLoading,
+      error: error,
+      latestBefore: latestBefore,
     );
+  }
+
+  void _remerge() {
+    if (_server == null || _serverDay != state.day) return;
+    state = _withMerged(error: state.error);
   }
 
   void _forgetLatest() {
@@ -187,15 +203,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
       }
       _server = result;
       _serverDay = day;
-      final merged = _merged();
-      state = state.copyWith(
-        meals: merged.meals,
-        toiletEntries: merged.toiletEntries,
-        gutFeelings: merged.gutFeelings,
-        drinks: merged.drinks,
-        latestBefore: latestBefore,
-        isLoading: false,
-      );
+      state = _withMerged(latestBefore: latestBefore, isLoading: false);
     } catch (e, st) {
       _log.error('loadEntries failed for $date', e, st);
       if (_isLatest(load)) {
@@ -205,15 +213,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
           _server = EntryQueryResult.empty;
           _serverDay = day;
         }
-        final merged = _merged();
-        state = state.copyWith(
-          meals: merged.meals,
-          toiletEntries: merged.toiletEntries,
-          gutFeelings: merged.gutFeelings,
-          drinks: merged.drinks,
-          isLoading: false,
-          error: e,
-        );
+        state = _withMerged(isLoading: false, error: e);
       }
       rethrow;
     }
