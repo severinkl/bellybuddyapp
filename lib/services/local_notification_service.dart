@@ -19,13 +19,6 @@ class LocalNotificationService {
     importance: Importance.high,
   );
 
-  static const _moodReminderChannel = AndroidNotificationChannel(
-    'mood_reminders',
-    'Bauchgefühl-Erinnerungen',
-    description: 'Erinnert dich daran, dein Bauchgefühl einzutragen',
-    importance: Importance.high,
-  );
-
   static const _dailyReviewChannel = AndroidNotificationChannel(
     'daily_review',
     'Tagesrückblick',
@@ -83,14 +76,6 @@ class LocalNotificationService {
         _mealReminderChannel.name,
         description: _mealReminderChannel.description,
         importance: _mealReminderChannel.importance,
-      ),
-    );
-    await androidPlugin?.createNotificationChannel(
-      AndroidNotificationChannel(
-        _moodReminderChannel.id,
-        _moodReminderChannel.name,
-        description: _moodReminderChannel.description,
-        importance: _moodReminderChannel.importance,
       ),
     );
     await androidPlugin?.createNotificationChannel(

@@ -106,24 +106,6 @@ class ReminderCopy {
     return pool[random.nextInt(pool.length)];
   }
 
-  static const moodPools = <TimeSlot, List<String>>{
-    TimeSlot.morning: [
-      '😴 Morgenmuffel oder Bauch-Muffel?',
-      "🤔 Brummt's, zwickt's, oder ist alles chill?",
-      '🛏️ Wie hat dein Bauch geschlafen?',
-      "🌅 Grummelt's schon? Sag's.",
-      '📋 Bauch-Report zur Morgenlage.',
-    ],
-    TimeSlot.evening: [
-      "🌙 Tagesende: wie geht's dem Bauch?",
-      '🌆 Abend-Check — was hat dein Bauch heute mitgemacht?',
-      '💨 Blähungs-Bilanz des Tages?',
-      '📖 Bauch-Fazit fürs Tagebuch.',
-      '✅ Zwickt, brummt, oder tiptop? Eintragen!',
-      '🤷 Wie war dein Bauchgefühl heute?',
-    ],
-  };
-
   /// A fixed sample of the Buddy's meal reminder at [hour], for previews.
   static String previewMealBody(int hour, String buddyName) {
     final pool = buddyMealPools[timeSlotForHour(hour)]!;
@@ -137,15 +119,5 @@ class ReminderCopy {
         buddyMoodPools[timeSlotForHour(hour)] ??
         buddyMoodPools[TimeSlot.evening]!;
     return _withName(pool.last, buddyName);
-  }
-
-  static String pickMoodBody(int hour, Random random, {String? buddyName}) {
-    final slot = timeSlotForHour(hour);
-    if (buddyName != null) {
-      final pool = buddyMoodPools[slot] ?? buddyMoodPools[TimeSlot.evening]!;
-      return _withName(pool[random.nextInt(pool.length)], buddyName);
-    }
-    final pool = moodPools[slot] ?? moodPools[TimeSlot.evening]!;
-    return pool[random.nextInt(pool.length)];
   }
 }
