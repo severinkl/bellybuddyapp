@@ -190,6 +190,43 @@ void main() {
       ).called(1);
     });
 
+    test('a sent entry stays in view until the refetch', () async {
+      final c = makePendingContainer(const []);
+      c.listen(diaryEntriesProvider(date), (_, _) {});
+      await c.read(diaryEntriesProvider(date).future);
+      final insert = queued(
+        OutboxOp.upsert,
+        't-new',
+        testToiletEntry(
+          id: 't-new',
+          trackedAt: DateTime(2026, 3, 25, 21),
+        ).toJson(),
+      );
+      push(c, [insert]);
+
+      c.read(outboxSentProvider.notifier).announce([insert]);
+      push(c, const []);
+
+      expect(c.read(diaryEntriesProvider(date)).requireValue.map((e) => e.id), [
+        't-new',
+        't-server',
+      ]);
+    });
+
+    test('a sent edit keeps its values until the refetch', () async {
+      final c = makePendingContainer(const []);
+      c.listen(diaryEntriesProvider(date), (_, _) {});
+      await c.read(diaryEntriesProvider(date).future);
+      final edit = queued(OutboxOp.update, 't-server', {'stool_type': 6});
+      push(c, [edit]);
+
+      c.read(outboxSentProvider.notifier).announce([edit]);
+      push(c, const []);
+
+      final entries = c.read(diaryEntriesProvider(date)).requireValue;
+      expect((entries.single.data as ToiletDiaryData).toilet.stoolType, 6);
+    });
+
     test('invalidated, it fetches the day again', () async {
       final c = makePendingContainer(const []);
       c.listen(diaryEntriesProvider(date), (_, _) {});

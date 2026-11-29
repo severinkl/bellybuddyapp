@@ -951,6 +951,56 @@ void main() {
       ).called(1);
     });
 
+    test('a sent entry stays in view until the refetch', () async {
+      final c = makePendingContainer(const []);
+      await c.read(entriesProvider.notifier).loadEntries(day);
+      final meal = queuedMeal('m1', DateTime(2026, 3, 25, 8));
+      push(c, [meal]);
+
+      // The runner announces what it sent, then the queue shrinks; the
+      // server answers the same until the day is fetched again.
+      c.read(outboxSentProvider.notifier).announce([meal]);
+      push(c, const []);
+
+      expect(c.read(entriesProvider).meals.single.id, 'm1');
+    });
+
+    test('a sent edit keeps its values until the refetch', () async {
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer(
+        (_) async => testEntryQueryResult(
+          meals: [testMealEntry(id: 'm1', title: 'Alt')],
+        ),
+      );
+      final c = createContainer(
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(mockRepo),
+          currentUserIdProvider.overrideWithValue(testUserId),
+          pendingOutboxProvider.overrideWith(() => FakePendingOutbox()),
+        ],
+      );
+      await c.read(entriesProvider.notifier).loadEntries(day);
+      final edit = OutboxItem(
+        id: 'm1',
+        type: DiaryEntryType.meal,
+        op: OutboxOp.update,
+        row: const {'title': 'Neu'},
+        queuedAt: queuedAt,
+      );
+      push(c, [edit]);
+      expect(c.read(entriesProvider).meals.single.title, 'Neu');
+
+      c.read(outboxSentProvider.notifier).announce([edit]);
+      push(c, const []);
+
+      expect(c.read(entriesProvider).meals.single.title, 'Neu');
+    });
+
     test('before the first load a pending entry shows nothing', () {
       final c = makePendingContainer([
         queuedMeal('m1', DateTime(2026, 3, 25, 8)),

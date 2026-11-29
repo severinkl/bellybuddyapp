@@ -127,6 +127,32 @@ void main() {
     expect(sentBatches.single.map((i) => i.id), ['t1']);
   });
 
+  test('the sent items are announced before the queue is read again', () async {
+    final order = <String>[];
+    final r = OutboxRunner(
+      repo: server,
+      upload: uploads.call,
+      outbox: () async => outbox,
+      currentUserId: () => 'u1',
+      onChanged: () async => order.add('changed'),
+      onSent: (_) => order.add('sent'),
+    );
+    await outbox.add(
+      OutboxItem(
+        id: 't1',
+        type: DiaryEntryType.toilet,
+        op: OutboxOp.upsert,
+        row: toilet('t1'),
+        queuedAt: DateTime.now().toUtc(),
+      ),
+    );
+
+    await r.flush();
+
+    // Whatever shows the queued entry keeps it in view in between.
+    expect(order, ['sent', 'changed']);
+  });
+
   test('sends in queue order', () async {
     server.offline = true;
     await writer.upsert(DiaryEntryType.toilet, toilet('a'));

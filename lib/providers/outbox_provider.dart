@@ -87,6 +87,22 @@ final pendingOutboxProvider =
       PendingOutboxNotifier.new,
     );
 
+/// The writes the outbox sent last (one pass), announced before they
+/// leave [pendingOutboxProvider]: what shows the day's entries folds them
+/// into its server copy, so a sent entry stays in view until the day is
+/// fetched again.
+class OutboxSentNotifier extends Notifier<List<OutboxItem>> {
+  @override
+  List<OutboxItem> build() => const [];
+
+  void announce(List<OutboxItem> sent) => state = List.unmodifiable(sent);
+}
+
+final outboxSentProvider =
+    NotifierProvider<OutboxSentNotifier, List<OutboxItem>>(
+      OutboxSentNotifier.new,
+    );
+
 /// The ids of the entries waiting in the outbox.
 final pendingEntryIdsProvider = Provider<Set<String>>(
   (ref) => {for (final item in ref.watch(pendingOutboxProvider)) item.id},
@@ -144,6 +160,7 @@ final outboxRunnerProvider = Provider<OutboxRunner>(
     onChanged: () => _refreshPending(ref),
     onSent: (sent) {
       if (!ref.mounted) return;
+      ref.read(outboxSentProvider.notifier).announce(sent);
       ref.read(entriesProvider.notifier).announceReplayed();
       _invalidateDiaryDays(ref, sent);
       if (sent.any((i) => i.type == DiaryEntryType.meal)) {

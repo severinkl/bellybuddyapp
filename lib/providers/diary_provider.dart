@@ -34,7 +34,9 @@ final diaryDateProvider = NotifierProvider<_DiaryDateNotifier, DateTime>(
 /// The entries of one local day [date] for the diary, newest first: the
 /// server's, with the writes waiting in the outbox ([mergePending]). A
 /// change of the outbox merges them again without fetching the day again;
-/// invalidated, it fetches it again.
+/// invalidated, it fetches it again. What the outbox sent
+/// ([outboxSentProvider]) is folded into the day as fetched, so it stays
+/// in view until the next fetch brings it from the server.
 class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
   DiaryEntriesNotifier(this.date);
 
@@ -49,6 +51,12 @@ class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
     ref.listen(pendingOutboxProvider, (_, _) {
       final server = _server;
       if (server != null) state = AsyncData(_entries(server));
+    });
+    ref.listen(outboxSentProvider, (_, sent) {
+      final server = _server;
+      if (server == null) return;
+      _server = mergePending(server, sent, date, drinkNames: _drinkNames());
+      state = AsyncData(_entries(_server!));
     });
     final userId = ref.read(currentUserIdProvider);
     if (userId == null) return [];
@@ -72,12 +80,13 @@ class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
           server,
           ref.read(pendingOutboxProvider),
           date,
-          drinkNames: {
-            for (final d in ref.read(drinkTrackerProvider).allDrinks)
-              d.id: d.name,
-          },
+          drinkNames: _drinkNames(),
         ),
       );
+
+  Map<String, String> _drinkNames() => {
+    for (final d in ref.read(drinkTrackerProvider).allDrinks) d.id: d.name,
+  };
 }
 
 final diaryEntriesProvider =

@@ -18,8 +18,8 @@ import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/wall_clock.dart';
 
-/// The entries of one local day ([day]); the dashboard's ring and „Heute"
-/// list show them.
+/// The entries of one local day ([day]); Home's care ring and meters
+/// show them.
 class EntriesState {
   final List<MealEntry> meals;
   final List<ToiletEntry> toiletEntries;
@@ -74,7 +74,9 @@ class EntriesState {
 /// state stays current whoever wrote (a tracker, the diary), and raises
 /// [entriesRevisionProvider]. The day's entries include the writes waiting
 /// in the outbox ([mergePending]); a change of the outbox merges them again
-/// over the day loaded last, without fetching it again.
+/// over the day loaded last, without fetching it again. What the outbox
+/// sent ([outboxSentProvider]) is folded into the day as loaded, so it
+/// stays in view until the next load brings it from the server.
 class EntriesNotifier extends Notifier<EntriesState> {
   static const _log = AppLogger('EntriesNotifier');
 
@@ -100,6 +102,12 @@ class EntriesNotifier extends Notifier<EntriesState> {
     _forgetLatest();
     _forgetServer();
     ref.listen(pendingOutboxProvider, (_, _) => _remerge());
+    ref.listen(outboxSentProvider, (_, sent) {
+      final server = _server;
+      if (server == null) return;
+      _server = mergePending(server, sent, _serverDay!);
+      _remerge();
+    });
     return const EntriesState();
   }
 

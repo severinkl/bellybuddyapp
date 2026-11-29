@@ -54,7 +54,9 @@ class OutboxRunner {
   /// After every pass: the outbox may have changed.
   final Future<void> Function() _onChanged;
 
-  /// After a pass that sent something, with the items it sent.
+  /// After a pass that sent something, with the items it sent; before
+  /// [_onChanged], so what shows the queued entries holds them as sent
+  /// before they leave the queue.
   final void Function(List<OutboxItem> sent) _onSent;
 
   final _runs = CoalescedRunner();
@@ -92,11 +94,11 @@ class OutboxRunner {
         }
       }
     } finally {
-      await _onChanged();
       if (sent.isNotEmpty) {
         _log.debug('sent ${_counts(sent)}');
         _onSent(sent);
       }
+      await _onChanged();
     }
   }
 
