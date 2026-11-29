@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/ingredient_suggestion_group.dart';
 import '../repositories/ingredient_repository.dart';
+import '../repositories/meal_media_repository.dart';
 import '../services/alternatives/alternative_ranking.dart';
 import '../utils/coalesced_runner.dart';
 import '../utils/logger.dart';
@@ -163,3 +164,27 @@ final mealSuggestionGroupsProvider = Provider.autoDispose
         ),
       );
     });
+
+/// After a meal reached the server (saved, or sent from the outbox): has
+/// the server look at the meals in the background and, once it is done
+/// (whatever it created), loads the suggestions again, so the success
+/// screen and the diary show the meal's flagged ingredients. Never blocks;
+/// a failure is only logged.
+void refreshIngredientSuggestionsAfterMeal(Ref ref) {
+  ref
+      .read(mealMediaRepositoryProvider)
+      .refreshSuggestions()
+      // Read after the (long) wait: the suggestions may have been rebuilt
+      // (a sign-out) meanwhile.
+      .then((_) async {
+        if (!ref.mounted) return;
+        await ref
+            .read(ingredientSuggestionProvider.notifier)
+            .fetchSuggestions();
+      })
+      .catchError((Object e, StackTrace st) {
+        const AppLogger(
+          'IngredientSuggestions',
+        ).error('refreshSuggestions failed', e, st);
+      });
+}

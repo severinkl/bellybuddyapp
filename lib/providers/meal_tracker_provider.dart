@@ -395,7 +395,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         );
       }
 
-      _refreshSuggestions();
+      refreshIngredientSuggestionsAfterMeal(ref);
 
       // showSuccess is the create-mode "nice job" screen. Edit mode pops
       // instead — the screen listens to isSaving transitions and pops.
@@ -413,27 +413,6 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       state = state.copyWith(isSaving: false);
       rethrow;
     }
-  }
-
-  /// Has the server look at the meal in the background and, once it is
-  /// done (whatever it created), loads the suggestions again, so the
-  /// success screen and the diary show the meal's flagged ingredients.
-  /// Never blocks the save; a failure is only logged.
-  void _refreshSuggestions() {
-    ref
-        .read(mealMediaRepositoryProvider)
-        .refreshSuggestions()
-        // Read after the (long) wait: the suggestions may have been rebuilt
-        // (a sign-out) meanwhile.
-        .then((_) async {
-          if (!ref.mounted) return;
-          await ref
-              .read(ingredientSuggestionProvider.notifier)
-              .fetchSuggestions();
-        })
-        .catchError((Object e, StackTrace st) {
-          _log.error('refreshSuggestions failed', e, st);
-        });
   }
 }
 

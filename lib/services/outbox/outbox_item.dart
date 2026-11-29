@@ -12,6 +12,9 @@ class OutboxItem {
 
   /// Absolute path of the photo file stored with the item, if any.
   final String? photoPath;
+
+  /// File extension of the photo (e.g. `jpg`), for its upload.
+  final String? photoExt;
   final DateTime queuedAt;
   final int attempts;
 
@@ -22,6 +25,7 @@ class OutboxItem {
     required this.row,
     required this.queuedAt,
     this.photoPath,
+    this.photoExt,
     this.attempts = 0,
   });
 
@@ -30,6 +34,7 @@ class OutboxItem {
     OutboxOp? op,
     Map<String, dynamic>? row,
     String? photoPath,
+    String? photoExt,
     DateTime? queuedAt,
     int? attempts,
   }) => OutboxItem(
@@ -38,6 +43,7 @@ class OutboxItem {
     op: op ?? this.op,
     row: row ?? this.row,
     photoPath: photoPath ?? this.photoPath,
+    photoExt: photoExt ?? this.photoExt,
     queuedAt: queuedAt ?? this.queuedAt,
     attempts: attempts ?? this.attempts,
   );
@@ -48,6 +54,7 @@ class OutboxItem {
     'op': op.name,
     'row': row,
     'photoPath': photoPath,
+    'photoExt': photoExt,
     'queuedAt': queuedAt.toUtc().toIso8601String(),
     'attempts': attempts,
   };
@@ -58,6 +65,7 @@ class OutboxItem {
     op: OutboxOp.values.byName(json['op'] as String),
     row: Map<String, dynamic>.from(json['row'] as Map),
     photoPath: json['photoPath'] as String?,
+    photoExt: json['photoExt'] as String?,
     queuedAt: DateTime.parse(json['queuedAt'] as String),
     attempts: json['attempts'] as int? ?? 0,
   );

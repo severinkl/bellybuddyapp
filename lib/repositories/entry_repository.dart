@@ -81,6 +81,8 @@ class EntryRepository {
     since: ProgressRules.windowStart(startOfDay(now.toLocal())),
   );
 
+  /// Inserts [data] under its client `id`, idempotently (see
+  /// [EntryCrudService.insert]).
   Future<void> insertEntry(
     String table,
     Map<String, dynamic> data, {

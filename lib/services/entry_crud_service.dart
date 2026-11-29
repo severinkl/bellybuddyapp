@@ -10,16 +10,19 @@ class EntryCrudService {
   final SupabaseClient _client;
   EntryCrudService(this._client);
 
+  /// Inserts the row under its client `id`; a row with that id already
+  /// there is left as it is (a replayed insert whose first try arrived).
   Future<void> insert(
     String table,
     Map<String, dynamic> data, {
     required String userId,
   }) async {
     data['user_id'] = userId;
-    data.remove('id');
     data.remove('created_at');
     try {
-      await _client.from(table).insert(data);
+      await _client
+          .from(table)
+          .upsert(data, onConflict: 'id', ignoreDuplicates: true);
     } catch (e, st) {
       _log.error('insert into $table failed', e, st);
       rethrow;

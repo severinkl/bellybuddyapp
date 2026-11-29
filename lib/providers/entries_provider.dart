@@ -4,11 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/meal_entry.dart';
 import '../models/toilet_entry.dart';
 import '../models/gut_feeling_entry.dart';
+import '../models/diary_entry.dart';
 import '../models/drink_entry.dart';
 import '../providers/buddy_provider.dart';
 import '../providers/core_providers.dart';
+import '../providers/outbox_provider.dart';
 import '../repositories/entry_repository.dart';
 import '../services/entry_query_service.dart';
+import '../services/outbox/entry_writer.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/wall_clock.dart';
@@ -174,9 +177,10 @@ class EntriesNotifier extends Notifier<EntriesState> {
 
   bool _isLatest(int load) => ref.mounted && load == _load;
 
-  /// Runs [write], announces it ([entriesRevisionProvider]), then reloads
-  /// the loaded day in the background so the state shows it. Before the
-  /// first load there is nothing to reload.
+  /// Runs [write] through the [EntryWriter] (sent, or queued in the
+  /// outbox), announces it ([entriesRevisionProvider]), then reloads the
+  /// loaded day in the background so the state shows it. Before the first
+  /// load there is nothing to reload.
   ///
   /// With [refreshesBuddy] (an edit, a move or a delete) a loaded Buddy
   /// reloads too: the write can change his streak or whether today counts
@@ -184,13 +188,18 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// log event already refreshes him. Such a write, or one that [movesLatest]
   /// (an insert dated before the loaded day), also fetches the latest
   /// entries before the day again.
-  Future<void> _write(
-    Future<void> Function() write, {
+  Future<WriteResult> _write(
+    Future<WriteResult> Function(EntryWriter writer) write, {
     bool refreshesBuddy = false,
     bool movesLatest = false,
   }) async {
-    await write();
-    if (!ref.mounted) return;
+    final result = await write(ref.read(entryWriterProvider));
+    if (!ref.mounted) return result;
+    _announce(refreshesBuddy: refreshesBuddy, movesLatest: movesLatest);
+    return result;
+  }
+
+  void _announce({required bool refreshesBuddy, required bool movesLatest}) {
     if (refreshesBuddy || movesLatest) _latestCurrent = false;
     ref.read(entriesRevisionProvider.notifier)._bump();
     if (refreshesBuddy && ref.read(buddyProvider.exists)) {
@@ -201,14 +210,16 @@ class EntriesNotifier extends Notifier<EntriesState> {
     if (day != null) loadEntries(day).ignore();
   }
 
-  EntryRepository get _repo => ref.read(entryRepositoryProvider);
+  /// The outbox sent queued writes: announced as an edit (any of them can
+  /// be one).
+  void announceReplayed() =>
+      _announce(refreshesBuddy: true, movesLatest: false);
 
-  Future<void> _insert(String type, Map<String, dynamic> data) {
-    final userId = ref.read(currentUserIdProvider)!;
+  Future<WriteResult> _insert(DiaryEntryType type, Map<String, dynamic> data) {
     final day = state.day;
     final trackedAt = data['tracked_at'];
     return _write(
-      () => _repo.insertEntry(entryTableFor[type]!, data, userId: userId),
+      (w) => w.upsert(type, data),
       movesLatest:
           day != null &&
           trackedAt is String &&
@@ -216,65 +227,67 @@ class EntriesNotifier extends Notifier<EntriesState> {
     );
   }
 
-  Future<void> _update(String type, String id, Map<String, dynamic> data) =>
-      _write(
-        () => _repo.updateEntry(entryTableFor[type]!, id, data),
-        refreshesBuddy: true,
-      );
+  Future<WriteResult> _update(
+    DiaryEntryType type,
+    String id,
+    Map<String, dynamic> data,
+  ) => _write((w) => w.update(type, id, data), refreshesBuddy: true);
 
-  Future<void> _delete(String type, String id) => _write(
-    () => _repo.deleteEntry(entryTableFor[type]!, id),
-    refreshesBuddy: true,
-  );
+  Future<WriteResult> _delete(DiaryEntryType type, String id) =>
+      _write((w) => w.delete(type, id), refreshesBuddy: true);
 
   // -- Meal CRUD --
 
-  Future<void> addMeal(MealEntry meal) => _insert('meal', meal.toJson());
+  Future<WriteResult> addMeal(MealEntry meal) =>
+      _insert(DiaryEntryType.meal, meal.toJson());
 
-  Future<void> updateMeal(MealEntry meal) =>
-      _update('meal', meal.id, meal.toJson());
+  Future<WriteResult> updateMeal(MealEntry meal) =>
+      _update(DiaryEntryType.meal, meal.id, meal.toJson());
 
-  Future<void> deleteMeal(String id) => _delete('meal', id);
+  Future<WriteResult> deleteMeal(String id) => _delete(DiaryEntryType.meal, id);
 
   // -- Toilet CRUD --
 
-  Future<void> addToiletEntry(ToiletEntry entry) =>
-      _insert('toilet', entry.toJson());
+  Future<WriteResult> addToiletEntry(ToiletEntry entry) =>
+      _insert(DiaryEntryType.toilet, entry.toJson());
 
-  Future<void> updateToiletEntry(ToiletEntry entry) =>
-      _update('toilet', entry.id, entry.toJson());
+  Future<WriteResult> updateToiletEntry(ToiletEntry entry) =>
+      _update(DiaryEntryType.toilet, entry.id, entry.toJson());
 
-  Future<void> deleteToiletEntry(String id) => _delete('toilet', id);
+  Future<WriteResult> deleteToiletEntry(String id) =>
+      _delete(DiaryEntryType.toilet, id);
 
   // -- Gut feeling CRUD --
 
-  Future<void> addGutFeeling(GutFeelingEntry entry) =>
-      _insert('gutFeeling', entry.toJson());
+  Future<WriteResult> addGutFeeling(GutFeelingEntry entry) =>
+      _insert(DiaryEntryType.gutFeeling, entry.toJson());
 
-  Future<void> updateGutFeeling(GutFeelingEntry entry) =>
-      _update('gutFeeling', entry.id, entry.toJson());
+  Future<WriteResult> updateGutFeeling(GutFeelingEntry entry) =>
+      _update(DiaryEntryType.gutFeeling, entry.id, entry.toJson());
 
-  Future<void> deleteGutFeeling(String id) => _delete('gutFeeling', id);
+  Future<WriteResult> deleteGutFeeling(String id) =>
+      _delete(DiaryEntryType.gutFeeling, id);
 
   // -- Drink CRUD --
 
-  Future<void> addDrinkEntry(DrinkEntry entry) =>
-      _insert('drink', entry.toInsertJson());
+  Future<WriteResult> addDrinkEntry(DrinkEntry entry) =>
+      _insert(DiaryEntryType.drink, {'id': entry.id, ...entry.toInsertJson()});
 
-  Future<void> updateDrinkEntry(DrinkEntry entry) =>
-      _update('drink', entry.id, entry.toInsertJson());
+  Future<WriteResult> updateDrinkEntry(DrinkEntry entry) =>
+      _update(DiaryEntryType.drink, entry.id, entry.toInsertJson());
 
-  Future<void> deleteDrinkEntry(String id) => _delete('drink', id);
+  Future<WriteResult> deleteDrinkEntry(String id) =>
+      _delete(DiaryEntryType.drink, id);
 
   // -- Generic delete by type (used by diary) --
 
-  Future<void> deleteByType(String type, String id) =>
-      _write(() => _repo.deleteByType(type, id), refreshesBuddy: true);
+  Future<WriteResult> deleteByType(String type, String id) =>
+      _delete(DiaryEntryType.values.byName(type), id);
 
   // -- Typed update by ID (used by diary detail sheets) --
   // A non-null [trackedAt] moves the entry to that date and time.
 
-  Future<void> updateGutFeelingById(
+  Future<WriteResult> updateGutFeelingById(
     String id, {
     required int bloating,
     required int gas,
@@ -286,7 +299,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     int? focus,
     int? bodyFeel,
     DateTime? trackedAt,
-  }) => _update('gutFeeling', id, {
+  }) => _update(DiaryEntryType.gutFeeling, id, {
     'bloating': bloating,
     'gas': gas,
     'cramps': cramps,
@@ -299,21 +312,21 @@ class EntriesNotifier extends Notifier<EntriesState> {
     ..._trackedAtJson(trackedAt),
   });
 
-  Future<void> updateToiletById(
+  Future<WriteResult> updateToiletById(
     String id, {
     required int stoolType,
     DateTime? trackedAt,
-  }) => _update('toilet', id, {
+  }) => _update(DiaryEntryType.toilet, id, {
     'stool_type': stoolType,
     ..._trackedAtJson(trackedAt),
   });
 
-  Future<void> updateDrinkById(
+  Future<WriteResult> updateDrinkById(
     String id, {
     required int amountMl,
     String? notes,
     DateTime? trackedAt,
-  }) => _update('drink', id, {
+  }) => _update(DiaryEntryType.drink, id, {
     'amount_ml': amountMl,
     'notes': notes,
     ..._trackedAtJson(trackedAt),

@@ -8,6 +8,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
 
@@ -283,7 +284,7 @@ void main() {
       when(
         () => mockRepo.updateEntry(any(), any(), any()),
       ).thenAnswer((_) async {});
-      when(() => mockRepo.deleteEntry(any(), any())).thenAnswer((_) async {});
+      when(() => mockRepo.deleteByType(any(), any())).thenAnswer((_) async {});
     });
 
     /// A container with [day] loaded once.
@@ -470,13 +471,13 @@ void main() {
   });
 
   group('EntriesNotifier.deleteMeal', () {
-    test('delegates to repo.deleteEntry', () async {
-      when(() => mockRepo.deleteEntry(any(), any())).thenAnswer((_) async {});
+    test('delegates to repo.deleteByType', () async {
+      when(() => mockRepo.deleteByType(any(), any())).thenAnswer((_) async {});
 
       final container = makeContainer();
       await container.read(entriesProvider.notifier).deleteMeal('meal-1');
 
-      verify(() => mockRepo.deleteEntry(any(), 'meal-1')).called(1);
+      verify(() => mockRepo.deleteByType('meal', 'meal-1')).called(1);
     });
   });
 
@@ -528,6 +529,30 @@ void main() {
       verify(
         () => mockRepo.insertEntry(any(), any(), userId: testUserId),
       ).called(1);
+    });
+
+    test('sends the client id, so a replay is one row', () async {
+      when(
+        () => mockRepo.insertEntry(any(), any(), userId: any(named: 'userId')),
+      ).thenAnswer((_) async {});
+      final entry = testDrinkEntry();
+
+      final container = makeContainer();
+      final result = await container
+          .read(entriesProvider.notifier)
+          .addDrinkEntry(entry);
+
+      expect(result, WriteResult.sent);
+      final row =
+          verify(
+                () => mockRepo.insertEntry(
+                  'drink_entries',
+                  captureAny(),
+                  userId: testUserId,
+                ),
+              ).captured.single
+              as Map;
+      expect(row['id'], entry.id);
     });
   });
 
@@ -715,7 +740,6 @@ void main() {
       when(
         () => mockRepo.updateEntry(any(), any(), any()),
       ).thenAnswer((_) async {});
-      when(() => mockRepo.deleteEntry(any(), any())).thenAnswer((_) async {});
       when(() => mockRepo.deleteByType(any(), any())).thenAnswer((_) async {});
     });
 

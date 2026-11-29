@@ -20,6 +20,9 @@ class Outbox {
 
   Future<void> _tail = Future.value();
 
+  /// Ids of the items the runner is sending right now ([beginSend]).
+  final Set<String> _sending = {};
+
   Outbox(this.root, this.userId);
 
   Directory get _dir => Directory('${root.path}/$userId');
@@ -51,10 +54,16 @@ class Outbox {
       final old = list[index];
       if (item.op == OutboxOp.delete) {
         photoToDelete = old.photoPath ?? newPhotoPath;
-        if (old.op == OutboxOp.upsert) {
+        // An insert on its way may reach the server: then its delete has
+        // to follow.
+        if (old.op == OutboxOp.upsert && !_sending.contains(item.id)) {
           list.removeAt(index);
         } else {
-          list[index] = item.copyWith(
+          list[index] = OutboxItem(
+            id: item.id,
+            type: item.type,
+            op: OutboxOp.delete,
+            row: item.row,
             queuedAt: old.queuedAt,
             attempts: old.attempts,
           );
@@ -69,6 +78,7 @@ class Outbox {
           op: upsert ? OutboxOp.upsert : OutboxOp.update,
           row: {...old.row, ...item.row},
           photoPath: newPhotoPath ?? old.photoPath,
+          photoExt: newPhotoPath != null ? item.photoExt : null,
         );
       }
     }
@@ -86,6 +96,60 @@ class Outbox {
     await _write(list);
     await _deletePhoto(photo);
   });
+
+  /// Marks [id] as on its way to the server until [endSend]: a delete
+  /// coalesced meanwhile into its insert is kept instead of cancelling it.
+  void beginSend(String id) => _sending.add(id);
+
+  void endSend(String id) => _sending.remove(id);
+
+  /// Puts the uploaded photo's [url] into the item's row as `image_url` and
+  /// drops the photo file, so a later failure does not upload it again.
+  /// Returns the updated item, or null when it is gone.
+  Future<OutboxItem?> setImageUrl(String id, String url) => _locked(() async {
+    final list = await _read();
+    final index = list.indexWhere((e) => e.id == id);
+    if (index < 0) return null;
+    final old = list[index];
+    final updated = OutboxItem(
+      id: old.id,
+      type: old.type,
+      op: old.op,
+      row: {...old.row, 'image_url': url},
+      queuedAt: old.queuedAt,
+      attempts: old.attempts,
+    );
+    list[index] = updated;
+    await _write(list);
+    await _deletePhoto(old.photoPath);
+    return updated;
+  });
+
+  /// Called once [sent] reached the server. Removes the item when it is
+  /// still [sent]; one changed meanwhile stays to be sent, an insert then as
+  /// an update (the row exists now, a second insert would be ignored).
+  Future<void> markSent(OutboxItem sent) => _locked(() async {
+    final list = await _read();
+    final index = list.indexWhere((e) => e.id == sent.id);
+    if (index < 0) return;
+    final current = list[index];
+    String? photoToDelete;
+    if (_sameWrite(current, sent)) {
+      list.removeAt(index);
+      photoToDelete = current.photoPath;
+    } else if (sent.op == OutboxOp.upsert && current.op == OutboxOp.upsert) {
+      list[index] = current.copyWith(op: OutboxOp.update);
+    } else {
+      return;
+    }
+    await _write(list);
+    await _deletePhoto(photoToDelete);
+  });
+
+  static bool _sameWrite(OutboxItem a, OutboxItem b) =>
+      a.op == b.op &&
+      a.photoPath == b.photoPath &&
+      jsonEncode(a.row) == jsonEncode(b.row);
 
   Future<void> bumpAttempts(String id) => _locked(() async {
     final list = await _read();

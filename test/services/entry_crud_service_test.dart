@@ -28,9 +28,23 @@ void main() {
   });
 
   group('EntryCrudService.insert', () {
-    test('sets user_id from userId param', () async {
-      final filter = mockInsert(client, table: 'meal_entries');
+    MockSupabaseQueryBuilder stubUpsert(String table) {
+      final queryBuilder = MockSupabaseQueryBuilder();
+      final filter = MockPostgrestFilterBuilder();
+      when(() => client.from(table)).thenAnswer((_) => queryBuilder);
+      when(
+        () => queryBuilder.upsert(
+          any(),
+          onConflict: any(named: 'onConflict'),
+          ignoreDuplicates: any(named: 'ignoreDuplicates'),
+        ),
+      ).thenAnswer((_) => filter);
       _stubFilterFuture(filter);
+      return queryBuilder;
+    }
+
+    test('sets user_id from userId param', () async {
+      stubUpsert('meal_entries');
 
       final data = <String, dynamic>{'title': 'Test'};
       await service.insert('meal_entries', data, userId: testUserId);
@@ -38,22 +52,27 @@ void main() {
       expect(data['user_id'], testUserId);
     });
 
-    test('removes id before inserting', () async {
-      final filter = mockInsert(client, table: 'meal_entries');
-      _stubFilterFuture(filter);
+    test(
+      'keeps the client id and upserts on it, ignoring duplicates',
+      () async {
+        final queryBuilder = stubUpsert('meal_entries');
 
-      final data = <String, dynamic>{
-        'id': 'should-be-removed',
-        'title': 'Test',
-      };
-      await service.insert('meal_entries', data, userId: testUserId);
+        final data = <String, dynamic>{'id': 'client-id', 'title': 'Test'};
+        await service.insert('meal_entries', data, userId: testUserId);
 
-      expect(data.containsKey('id'), isFalse);
-    });
+        verify(
+          () => queryBuilder.upsert(
+            data,
+            onConflict: 'id',
+            ignoreDuplicates: true,
+          ),
+        ).called(1);
+        expect(data['id'], 'client-id');
+      },
+    );
 
     test('removes created_at before inserting', () async {
-      final filter = mockInsert(client, table: 'meal_entries');
-      _stubFilterFuture(filter);
+      stubUpsert('meal_entries');
 
       final data = <String, dynamic>{
         'created_at': '2026-01-01',
@@ -68,7 +87,11 @@ void main() {
       final queryBuilder = MockSupabaseQueryBuilder();
       when(() => client.from('meal_entries')).thenAnswer((_) => queryBuilder);
       when(
-        () => queryBuilder.insert(any()),
+        () => queryBuilder.upsert(
+          any(),
+          onConflict: any(named: 'onConflict'),
+          ignoreDuplicates: any(named: 'ignoreDuplicates'),
+        ),
       ).thenThrow(Exception('insert fail'));
 
       await expectLater(
