@@ -11,9 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/models/app_config.dart';
 import 'package:belly_buddy/models/data_share.dart';
 import 'package:belly_buddy/models/plus_status.dart';
 import 'package:belly_buddy/models/user_profile.dart';
+import 'package:belly_buddy/providers/app_config_provider.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
@@ -47,6 +49,12 @@ Override _plus(PlusStatus status) =>
 
 Override _switch(bool on) => paywallEnabledProvider.overrideWithValue(on);
 
+const _configOff = AppConfig(
+  minimum: '0.0.0',
+  latest: '0.0.0',
+  paywallEnabled: false,
+);
+
 BuddyStatus _status({int streak = 3, int? goal = 14, String name = 'Bruno'}) =>
     buddyStatus(name: name, goal: goal, streak: streak, todayCounted: true);
 
@@ -72,6 +80,7 @@ void main() {
     FakeViewPadding padding = FakeViewPadding.zero,
     bool paywall = false,
     bool sdk = true,
+    bool? preview,
     List<Override> extra = const [],
   }) async {
     final gateway = FakePurchasesGateway(available: sdk);
@@ -91,7 +100,15 @@ void main() {
         currentUserIdProvider.overrideWithValue('u1'),
         currentVersionProvider.overrideWith((_) async => '1.2.3'),
         shareServiceProvider.overrideWithValue(shareService),
-        _switch(paywall),
+        // [preview] set: the real switch (global off) with that preview.
+        if (preview == null)
+          _switch(paywall)
+        else ...[
+          appConfigProvider.overrideWith((_) async => _configOff),
+          profileProviderSeededWith(
+            testUserProfile(userId: 'u1', paywallPreview: preview),
+          ),
+        ],
         purchasesGatewayProvider.overrideWithValue(gateway),
         ...extra,
       ],
@@ -231,6 +248,20 @@ void main() {
     testWidgets('switch off: no row', (tester) async {
       await pump(tester);
       expect(find.byKey(MeScreen.plusKey), findsNothing);
+    });
+
+    testWidgets('switch and preview off: no row', (tester) async {
+      await pump(tester, preview: false, extra: [_plus(PlusStatus.none)]);
+      expect(find.byKey(MeScreen.plusKey), findsNothing);
+    });
+
+    testWidgets('switch off, preview on: the row opens the paywall', (
+      tester,
+    ) async {
+      await pump(tester, preview: true, extra: [_plus(PlusStatus.none)]);
+      expect(rowText('Belly Buddy Plus'), findsOneWidget);
+      await tapRow(tester, MeScreen.plusKey);
+      expect(find.text('page:${RoutePaths.plus}'), findsOneWidget);
     });
 
     testWidgets('no SDK key in this build: no row (nothing can be bought)', (

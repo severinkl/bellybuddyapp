@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../providers/plus_provider.dart';
+import '../../../providers/profile_provider.dart';
 import '../../../widgets/buddy/buddy_ask_sheet.dart';
 import '../../../widgets/common/weekly_tips_switch.dart';
 
@@ -16,11 +17,18 @@ Future<FirstTipAnswer?> showFirstTipOfferSheet(BuildContext context) =>
       builder: (_) => const FirstTipOfferSheet(),
     );
 
-/// The Buddy offers to make a first tip ([line]); the body says that „Ja,
-/// gern" switches the weekly tips on, what that sends, and where to switch
-/// them off; while Plus is locked ([plusLockedProvider]) it says instead that
-/// the first tip is free, the weekly ones are Plus, and what the first one
-/// sends. Nothing is sent from here: the answer is the caller's.
+/// The Buddy offers to make a first tip ([line]); the body ([body]) says
+/// that „Ja, gern" switches the weekly tips on, what that sends, and where to
+/// switch them off. While Plus is locked ([plusLockedProvider]) „Ja, gern"
+/// leaves the weekly tips as they are, and the body says that the first tip
+/// is free, the weekly ones are Plus, and what the first one sends: with the
+/// weekly tips off core reads only the last 3 days' entries
+/// and the profile's diet and intolerances ([bodyLocked]; also while a reload
+/// leaves the state unknown: the offer opens only with the tips off, so the
+/// text does not jump); with them already on (from earlier) also the
+/// patterns, tests, rejected Alternativen and ratings, as
+/// [WeeklyTipsSwitch.sentence] says ([bodyLockedTipsOn]).
+/// Nothing is sent from here: the answer is the caller's.
 class FirstTipOfferSheet extends ConsumerWidget {
   const FirstTipOfferSheet({super.key});
 
@@ -32,15 +40,25 @@ class FirstTipOfferSheet extends ConsumerWidget {
       'Dann schalte ich die wöchentlichen Tipps ein: jeden Montag 2–3 Tipps. '
       '${WeeklyTipsSwitch.sentence} Ausschalten kannst du sie jederzeit in den '
       'Einstellungen.';
+  static const _free = 'Den ersten Tipp mach ich dir gratis.';
+  static const _plus = 'Jeden Montag neue Tipps gibt\'s mit Belly Buddy Plus.';
   static const bodyLocked =
-      'Den ersten Tipp mach ich dir gratis. Jeden Montag neue Tipps gibt\'s '
-      'mit Belly Buddy Plus. Dafür schicke ich deine Einträge der letzten '
-      'Wochen, die Muster daraus und deine Bewertungen meiner Tipps an '
-      'unseren KI-Dienst.';
+      '$_free Dafür schicke ich deine Einträge der letzten 3 Tage und deine '
+      'Angaben zu Ernährung und Unverträglichkeiten an unseren KI-Dienst. '
+      '$_plus';
+  static const bodyLockedTipsOn = '$_free ${WeeklyTipsSwitch.sentence} $_plus';
   static const yes = 'Ja, gern', no = 'Nein, danke';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final String text;
+    if (!ref.watch(plusLockedProvider)) {
+      text = body;
+    } else if (ref.watch(weeklyTipsEnabledProvider) == true) {
+      text = bodyLockedTipsOn;
+    } else {
+      text = bodyLocked;
+    }
     return BuddyAskSheet(
       line: line,
       actions: BuddySheetActions(
@@ -51,7 +69,7 @@ class FirstTipOfferSheet extends ConsumerWidget {
         secondary: no,
         onSecondary: () => Navigator.pop(context, FirstTipAnswer.no),
       ),
-      child: BuddySheetText(ref.watch(plusLockedProvider) ? bodyLocked : body),
+      child: BuddySheetText(text),
     );
   }
 }
