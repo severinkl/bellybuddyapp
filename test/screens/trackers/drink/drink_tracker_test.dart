@@ -259,7 +259,7 @@ void main() {
 
       expect(find.byKey(DrinkTrackerScreen.saveHintKey), findsOneWidget);
       final node = tester.getSemantics(find.byKey(DrinkTrackerScreen.saveKey));
-      expect(node.hint, DrinkTrackerScreen.saveHint);
+      expect(node.hint, DrinkSizeSelector.pickAmountHint);
       expect(node.label, 'Speichern');
 
       await tester.enterText(
@@ -295,7 +295,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Pfefferminztee'), findsWidgets);
-      expect(find.text(DrinkTrackerScreen.saveHint), findsOneWidget);
+      expect(find.text(DrinkSizeSelector.pickAmountHint), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(DrinkTrackerScreen.summaryKey)).data,
         'Pfefferminztee',

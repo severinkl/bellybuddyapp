@@ -1,25 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Shows [message] in a SnackBar with „Rückgängig", which runs [onUndo]. It
-/// replaces a SnackBar that is still showing. It goes after five seconds,
-/// unless a screen reader is on ([MediaQuery.accessibleNavigationOf] of
-/// [context]): then it stays until „Rückgängig" or dismissed, so the action
-/// can be reached.
-void showUndoSnack(
-  BuildContext context, {
-  required String message,
-  required Future<void> Function() onUndo,
-}) => showUndoSnackOn(
-  ScaffoldMessenger.of(context),
-  message: message,
-  accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
-  onUndo: onUndo,
-);
-
-/// [showUndoSnack] on [messenger] (kept from a context that is gone by
-/// now, such as a closed sheet's); [accessibleNavigation] is that context's
-/// ([MediaQuery.accessibleNavigationOf]): on, the SnackBar stays until
-/// „Rückgängig" or dismissed. [onClosedWithoutUndo] runs once the SnackBar
+/// Shows [message] in a SnackBar with „Rückgängig", which runs [onUndo], on
+/// [messenger] (kept from a context that may be gone by now, such as a
+/// closed sheet's). It replaces a SnackBar that is still showing and goes
+/// after five seconds, unless [accessibleNavigation] (that context's
+/// [MediaQuery.accessibleNavigationOf]) is on: then it stays until
+/// „Rückgängig" or dismissed, so the action can be reached.
+/// [onClosedWithoutUndo] runs once the SnackBar
 /// has gone without „Rückgängig": its five seconds are up, it was swiped
 /// away, or another SnackBar replaced it. It never runs for a SnackBar
 /// dropped from the messenger's queue before it showed

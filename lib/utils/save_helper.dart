@@ -39,18 +39,22 @@ Future<bool> saveWithFeedback(
   }
 }
 
+/// Says that an edit or delete waits on the phone ([ErrorCopy.savedOnPhone],
+/// a plain note, not an error: it may be online and only follow a write
+/// still queued) when it does. [messenger] is the page's (a sheet's:
+/// `BbSheetMessenger.pageOf`), so the SnackBar stays once the sheet is gone.
+/// True when it showed.
+bool showIfQueued(ScaffoldMessengerState messenger, WriteResult result) {
+  if (result != WriteResult.queued) return false;
+  messenger.showSnackBar(const SnackBar(content: Text(ErrorCopy.savedOnPhone)));
+  return true;
+}
+
 /// Says that an edit was saved: „Änderung gespeichert." once sent,
-/// [ErrorCopy.savedOnPhone] when it waits in the outbox. [messenger] is the
-/// page's (a sheet's: `BbSheetMessenger.pageOf`), so the SnackBar stays once the sheet
-/// has closed.
+/// [ErrorCopy.savedOnPhone] when it waits in the outbox ([showIfQueued]).
+/// [messenger] is the page's (a sheet's: `BbSheetMessenger.pageOf`), so the
+/// SnackBar stays once the sheet has closed.
 void showEditSaved(ScaffoldMessengerState messenger, WriteResult result) {
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        result == WriteResult.queued
-            ? ErrorCopy.savedOnPhone
-            : SuccessCopy.editSaved,
-      ),
-    ),
-  );
+  if (showIfQueued(messenger, result)) return;
+  messenger.showSnackBar(const SnackBar(content: Text(SuccessCopy.editSaved)));
 }

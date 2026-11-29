@@ -8,9 +8,7 @@ import '../../../providers/diary_provider.dart';
 import '../../../providers/entries_provider.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../utils/date_format_utils.dart';
-import '../../../utils/success_copy.dart';
-import '../../../widgets/buddy/log_success_hero.dart';
-import '../../../widgets/common/bb_button.dart';
+import '../../../widgets/common/pinned_save_bar.dart';
 import '../../../widgets/common/bb_slider.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
@@ -72,23 +70,12 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
 
   @override
   Widget build(BuildContext context) {
-    final moment = _saved ? logMoment : null;
-    // After a hard moment no celebration: calm, without the „!".
-    final calm = moment?.sentiment == LogSentiment.bad;
     return DiscardGuard(
       dirty: _dirty,
       child: TrackerScreenScaffold(
         title: 'Wie war\'s am Klo?',
-        showSuccess: moment != null,
-        successMessage: SuccessCopy.headline(calm),
-        successCalm: calm,
-        // The first flame of the day has more to show: no auto-close.
-        successAutoClose: moment?.ignitesDay == null,
-        successSubMessage:
-            savedOnPhoneNote ?? SuccessCopy.sub(EntryKind.toilet),
-        successIllustration: moment == null
-            ? null
-            : LogSuccessHero(moment: moment),
+        showSuccess: _saved && logMoment != null,
+        logSuccess: logSuccess(EntryKind.toilet),
         // The content scrolls; Speichern stays pinned below it.
         body: Column(
           children: [
@@ -138,22 +125,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
                 ),
               ),
             ),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppConstants.spacingLg,
-                  AppConstants.spacingSm,
-                  AppConstants.spacingLg,
-                  AppConstants.spacingLg,
-                ),
-                child: BbButton(
-                  label: 'Speichern',
-                  isLoading: _isSaving,
-                  onPressed: _save,
-                ),
-              ),
-            ),
+            PinnedSaveBar(isLoading: _isSaving, onPressed: _save),
           ],
         ),
       ),

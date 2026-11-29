@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
 import '../../router/navigation_extensions.dart';
+import '../buddy/log_success.dart';
 import 'bb_success_overlay.dart';
 
 class TrackerScreenScaffold extends StatelessWidget {
@@ -15,11 +16,10 @@ class TrackerScreenScaffold extends StatelessWidget {
   /// Replaces the success mascot (see [BbSuccessOverlay.illustration]).
   final Widget? successIllustration;
 
-  /// The calm success screen (see [BbSuccessOverlay.calm]).
-  final bool successCalm;
-
-  /// See [BbSuccessOverlay.autoClose].
-  final bool successAutoClose;
+  /// A new entry's success page ([LogSuccess]: headline, sub-line,
+  /// illustration and auto-close from what it did), in place of the
+  /// success texts, mascot and illustration above.
+  final LogSuccess? logSuccess;
   final Widget body;
   final List<Widget>? appBarActions;
   final List<Widget>? successActions;
@@ -32,13 +32,12 @@ class TrackerScreenScaffold extends StatelessWidget {
     this.title = '',
     this.titleWidget,
     required this.showSuccess,
-    required this.successMessage,
+    this.successMessage = '',
     required this.body,
     this.successSubMessage,
     this.successMascotAsset,
     this.successIllustration,
-    this.successCalm = false,
-    this.successAutoClose = true,
+    this.logSuccess,
     this.appBarActions,
     this.successActions,
     this.successBottomCallout,
@@ -48,15 +47,22 @@ class TrackerScreenScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (showSuccess) {
+      final onDismissed = onSuccessDismissed ?? context.popOrGoDashboard;
+      final logSuccess = this.logSuccess;
+      if (logSuccess != null) {
+        return logSuccess.overlay(
+          onDismissed: onDismissed,
+          actions: successActions,
+          bottomCallout: successBottomCallout,
+        );
+      }
       return BbSuccessOverlay(
         message: successMessage,
         subMessage:
             successSubMessage ?? 'Ist jetzt in deinem Tagebuch eingetragen.',
         mascotAsset: successMascotAsset,
         illustration: successIllustration,
-        calm: successCalm,
-        autoClose: successAutoClose,
-        onDismissed: onSuccessDismissed ?? context.popOrGoDashboard,
+        onDismissed: onDismissed,
         actions: successActions,
         bottomCallout: successBottomCallout,
       );

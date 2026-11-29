@@ -7,11 +7,9 @@ import '../../../providers/drink_tracker_provider.dart';
 import '../../../providers/outbox_provider.dart' show WriteResult;
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
-import '../../../utils/success_copy.dart';
 import '../../../utils/drink_helpers.dart';
 import '../../../utils/error_copy.dart';
-import '../../../widgets/buddy/log_success_hero.dart';
-import '../../../widgets/common/bb_button.dart';
+import '../../../widgets/common/pinned_save_bar.dart';
 import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
@@ -30,7 +28,6 @@ class DrinkTrackerScreen extends ConsumerStatefulWidget {
   static const trackerKey = Key('drink_tracker_screen');
   static const summaryKey = Key('drink_summary');
   static const saveHintKey = Key('drink_tracker_save_hint');
-  static const saveHint = DrinkSizeSelector.pickAmountHint;
   static const saveKey = Key('drink_save');
   static const loadErrorKey = Key('drink_load_error');
   static const loadRetryKey = Key('drink_load_retry');
@@ -95,10 +92,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
         ),
       ),
     );
-    // The amount field has focus (the keypad is up): it says why itself.
-    final keypadOpen = ref.watch(amountFieldFocusProvider);
     final notifier = ref.read(drinkTrackerProvider.notifier);
-    final moment = logMoment;
 
     // A drink or amount chosen, or another time, is something to lose (a
     // saved one is not).
@@ -114,13 +108,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
         trackerKey: DrinkTrackerScreen.trackerKey,
         title: 'Was hast du getrunken?',
         showSuccess: showSuccess,
-        successMessage: SuccessCopy.headline(false),
-        successSubMessage: savedOnPhoneNote ?? SuccessCopy.sub(EntryKind.drink),
-        // The first flame of the day has more to show: no auto-close.
-        successAutoClose: moment?.ignitesDay == null,
-        successIllustration: moment == null
-            ? null
-            : LogSuccessHero(moment: moment),
+        logSuccess: logSuccess(EntryKind.drink),
         // Closes with true: the opener knows a drink was saved (the meal
         // success screen then closes as well).
         onSuccessDismissed: () => context.canPop()
@@ -169,53 +157,30 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                   // keyboard open). selectedAmount is set only for a valid
                   // amount (1 to 3000 ml).
                   if (drink != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppConstants.spacingLg,
-                        AppConstants.spacingMd,
-                        AppConstants.spacingLg,
-                        AppConstants.spacingLg,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            DrinkHelpers.summaryLine(drink, amount),
-                            key: DrinkTrackerScreen.summaryKey,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: AppTheme.fontSizeTitle,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.foreground,
-                            ),
+                    // The amount field has focus (the keypad is up): it
+                    // says why itself, the hint line is not shown over it.
+                    Consumer(
+                      builder: (context, ref, _) => PinnedSaveBar(
+                        header: Text(
+                          DrinkHelpers.summaryLine(drink, amount),
+                          key: DrinkTrackerScreen.summaryKey,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: AppTheme.fontSizeTitle,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.foreground,
                           ),
-                          AppConstants.gap8,
-                          // Not over the keypad: the field says it there.
-                          if (amount == null && !keypadOpen) ...[
-                            const Text(
-                              DrinkTrackerScreen.saveHint,
-                              key: DrinkTrackerScreen.saveHintKey,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: AppTheme.fontSizeBody,
-                                color: AppTheme.mutedForeground,
-                              ),
-                            ),
-                            AppConstants.gap8,
-                          ],
-                          BbButton(
-                            tapKey: DrinkTrackerScreen.saveKey,
-                            label: 'Speichern',
-                            semanticHint: amount == null
-                                ? DrinkTrackerScreen.saveHint
-                                : null,
-                            isLoading: isSaving,
-                            onPressed: amount == null
-                                ? null
-                                : () => _log(notifier.save),
-                          ),
-                        ],
+                        ),
+                        hint: amount == null
+                            ? DrinkSizeSelector.pickAmountHint
+                            : null,
+                        hintKey: DrinkTrackerScreen.saveHintKey,
+                        hintVisible: !ref.watch(amountFieldFocusProvider),
+                        tapKey: DrinkTrackerScreen.saveKey,
+                        isLoading: isSaving,
+                        onPressed: amount == null
+                            ? null
+                            : () => _log(notifier.save),
                       ),
                     ),
                 ],

@@ -6,24 +6,21 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/gut_feeling_entry.dart';
 import '../../../providers/diary_provider.dart';
-import '../../../providers/entries_provider.dart';
 import '../../../providers/relief_provider.dart';
 import '../../../router/navigation_extensions.dart';
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/relief/relief_content.dart';
 import '../../../services/relief/relief_rules.dart';
-import '../../../utils/success_copy.dart';
 import '../../../utils/date_format_utils.dart';
-import '../../../utils/gut_feeling_rating.dart';
 import '../../../utils/reduced_motion.dart';
-import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_success_overlay.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/optional_row.dart';
+import '../../../widgets/common/pinned_save_bar.dart';
 import '../entry_logger.dart';
 import 'widgets/bauchgefuehl_tab.dart';
 import 'widgets/stimmung_tab.dart';
@@ -158,14 +155,7 @@ class _GutFeelingTrackerScreenState
       bodyFeel: _bodyFeel,
       notes: _notes,
     );
-    final logged = await logEntry(
-      kind: EntryKind.gutFeeling,
-      trackedAt: entry.trackedAt,
-      sentiment: sentimentForGutFeeling(entry),
-      gutFeeling: calculateGutFeelingRating(entry).level,
-      save: () => ref.read(entriesProvider.notifier).addGutFeeling(entry),
-      onRetry: _save,
-    );
+    final logged = await logGutFeeling(entry, onRetry: _save);
     if (!mounted) return;
     if (!logged) return setState(() => _isSaving = false);
     ref.invalidate(diaryEntriesProvider(startOfDay(_trackedAt)));
@@ -192,17 +182,8 @@ class _GutFeelingTrackerScreenState
 
   @override
   Widget build(BuildContext context) {
-    final moment = _saved ? logMoment : null;
-    if (moment != null) {
-      // After a hard day no celebration: calm, without the „!".
-      final hardDay = moment.sentiment == LogSentiment.bad;
-      return BbSuccessOverlay(
-        message: SuccessCopy.headline(hardDay),
-        calm: hardDay,
-        // The first flame of the day has more to show: no auto-close.
-        autoClose: moment.ignitesDay == null,
-        subMessage: savedOnPhoneNote ?? SuccessCopy.sub(EntryKind.gutFeeling),
-        illustration: LogSuccessHero(moment: moment),
+    if (_saved && logMoment != null) {
+      return logSuccess(EntryKind.gutFeeling).overlay(
         actions: _offerRelief
             ? [
                 BbPillAction(
@@ -304,21 +285,9 @@ class _GutFeelingTrackerScreenState
 
             // Pinned bottom button: the content ends above it, so nothing
             // sits under it at rest
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppConstants.spacingMd,
-                  AppConstants.spacingSm,
-                  AppConstants.spacingMd,
-                  AppConstants.spacingMd,
-                ),
-                child: BbButton(
-                  label: 'Speichern',
-                  isLoading: _isSaving,
-                  onPressed: _isSavingAllGood ? null : _save,
-                ),
-              ),
+            PinnedSaveBar(
+              isLoading: _isSaving,
+              onPressed: _isSavingAllGood ? null : _save,
             ),
           ],
         ),

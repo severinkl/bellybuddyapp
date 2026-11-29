@@ -4,7 +4,6 @@ import '../../../../widgets/common/bb_sheet_messenger.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../providers/diary_provider.dart';
-import '../../../../services/outbox/entry_writer.dart' show WriteResult;
 import '../../../../utils/date_format_utils.dart';
 import '../../../../providers/entries_provider.dart';
 import '../../../../utils/logger.dart';
@@ -12,6 +11,7 @@ import '../../../../widgets/common/undo_snack.dart';
 import '../../../../widgets/common/bb_button.dart';
 import '../../../../widgets/common/date_time_chips.dart';
 import '../../../../utils/error_copy.dart';
+import '../../../../utils/save_helper.dart';
 
 class DetailSheetScaffold extends StatelessWidget {
   final String title;
@@ -179,20 +179,6 @@ void deleteWithUndo(BuildContext context, DiaryEntry entry) {
       }
     },
   );
-}
-
-/// Says that an edit or delete from a detail sheet waits on the phone
-/// ([ErrorCopy.savedOnPhone], a plain note, not an error: it may be online
-/// and only follow a write still queued) when it does; the sheet closes
-/// without other feedback. [messenger] is the page's
-/// ([BbSheetMessenger.pageOf]), so the SnackBar stays once the sheet is
-/// gone.
-void showIfQueued(ScaffoldMessengerState messenger, WriteResult result) {
-  if (result == WriteResult.queued) {
-    messenger.showSnackBar(
-      const SnackBar(content: Text(ErrorCopy.savedOnPhone)),
-    );
-  }
 }
 
 /// Reloads the diary's shown day after an edit or delete from a detail

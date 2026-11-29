@@ -1,6 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart'
-    show ScaffoldMessenger, VoidCallback;
+    show MediaQuery, ScaffoldMessenger, VoidCallback;
 import 'package:uuid/uuid.dart';
 
 import '../../providers/buddy_events_provider.dart';
@@ -16,6 +18,7 @@ import '../../utils/error_copy.dart';
 import '../../utils/gut_feeling_rating.dart';
 import '../../utils/logger.dart';
 import '../../utils/save_helper.dart';
+import '../../widgets/buddy/log_success.dart';
 import '../../widgets/common/undo_snack.dart';
 import '../../models/gut_feeling_entry.dart';
 
@@ -89,7 +92,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   /// After a one-tap save of a new entry ([logEntry]) whose tracker or
   /// sheet closes now: shows [message] (or that it waits on the phone,
-  /// [savedOnPhoneNote]) with „Rückgängig" ([showUndoSnack]), which takes
+  /// [savedOnPhoneNote]) with „Rückgängig" ([showUndoSnackOn]), which takes
   /// the entry back. Its Buddy event is withdrawn first
   /// ([BuddyEventsNotifier.withdraw]: Home does not thank for it), then
   /// [delete] removes it (a delete reloads the Buddy: today may no longer
@@ -107,9 +110,10 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     final event = loggedEvent;
     final messenger = ScaffoldMessenger.of(context);
     final day = startOfDay(trackedAt);
-    showUndoSnack(
-      context,
+    showUndoSnackOn(
+      messenger,
       message: savedOnPhoneNote ?? message,
+      accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
       onUndo: () async {
         if (event != null) events.withdraw(event);
         try {
@@ -125,6 +129,31 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       },
     );
   }
+
+  /// Logs the new Bauchgefühl [entry] ([logEntry]: its sentiment and rating
+  /// go with it); a failed save's „Nochmal" runs [onRetry]. True when it did.
+  Future<bool> logGutFeeling(
+    GutFeelingEntry entry, {
+    required VoidCallback onRetry,
+  }) => logEntry(
+    kind: EntryKind.gutFeeling,
+    trackedAt: entry.trackedAt,
+    sentiment: sentimentForGutFeeling(entry),
+    gutFeeling: calculateGutFeelingRating(entry).level,
+    save: () => ref.read(entriesProvider.notifier).addGutFeeling(entry),
+    onRetry: onRetry,
+  );
+
+  /// The success page of the latest new entry, of [kind] ([LogSuccess]: what
+  /// it did, [logMoment], and whether it waits on the phone); a meal's
+  /// photo is [foodImageBytes].
+  LogSuccess logSuccess(EntryKind kind, {Uint8List? foodImageBytes}) =>
+      LogSuccess(
+        kind: kind,
+        moment: logMoment,
+        savedOnPhoneNote: savedOnPhoneNote,
+        foodImageBytes: foodImageBytes,
+      );
 
   /// The one-tap „Alles gut": a Bauchgefühl at [trackedAt] with all four
   /// symptoms at 1 and no mood, saved like any other ([logEntry]: future-time
@@ -142,12 +171,8 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
     final notifier = ref.read(entriesProvider.notifier);
     final container = ProviderScope.containerOf(context);
-    final logged = await logEntry(
-      kind: EntryKind.gutFeeling,
-      trackedAt: trackedAt,
-      sentiment: sentimentForGutFeeling(entry),
-      gutFeeling: calculateGutFeelingRating(entry).level,
-      save: () => notifier.addGutFeeling(entry),
+    final logged = await logGutFeeling(
+      entry,
       onRetry: () => logAllGood(trackedAt),
     );
     if (!logged || !mounted) return false;

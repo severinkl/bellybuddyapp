@@ -17,16 +17,15 @@ import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/meals/recent_meals.dart';
 import '../../../services/user_recipe_service.dart';
-import '../../../utils/success_copy.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/error_copy.dart';
 import '../../../utils/logger.dart';
 import '../../../utils/meal_helpers.dart';
 import '../../../services/outbox/entry_writer.dart' show WriteResult;
 import '../../../utils/save_helper.dart';
-import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_success_overlay.dart' show BbPillAction;
 import '../../../widgets/common/bb_button.dart';
+import '../../../widgets/common/pinned_save_bar.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/editable_app_bar_title.dart';
@@ -328,7 +327,6 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     }
 
     final state = ref.watch(mealTrackerProvider);
-    final moment = logMoment;
     // A meal started from a recipe (or a diary meal to log again) and left
     // unchanged has nothing to lose; nor has one closing after „Nochmal".
     final prefill = widget.initialRecipe ?? _prefill;
@@ -346,11 +344,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       child: TrackerScreenScaffold(
         title: MealTrackerScreen.appBarTitle,
         showSuccess: state.showSuccess,
-        successMessage: SuccessCopy.headline(false),
-        successSubMessage: savedOnPhoneNote ?? SuccessCopy.sub(EntryKind.meal),
-        successIllustration: moment == null
-            ? null
-            : LogSuccessHero(moment: moment, foodImageBytes: state.imageBytes),
+        logSuccess: logSuccess(
+          EntryKind.meal,
+          foodImageBytes: state.imageBytes,
+        ),
         successActions: [
           ?_flaggedIngredients(state.savedMealId),
           BbPillAction(
@@ -602,46 +599,16 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     );
     final saveHintShown =
         !_canSave(state) && !state.isAnalyzing && !state.isSaving;
-    final pinned = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (saveHintShown) ...[
-          const Text(
-            MealTrackerScreen.saveHint,
-            key: MealTrackerScreen.saveHintKey,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: AppTheme.fontSizeBody,
-              color: AppTheme.mutedForeground,
-            ),
-          ),
-          AppConstants.gap8,
-        ],
-        BbButton(
-          key: MealTrackerScreen.mealEditSaveKey,
-          label: 'Speichern',
-          semanticHint: saveHintShown ? MealTrackerScreen.saveHint : null,
-          isLoading: state.isSaving,
-          onPressed: _canSave(state) && _repeating == null ? _save : null,
-        ),
-      ],
-    );
     // The save button is pinned: the content ends above it.
     return Column(
       children: [
         Expanded(child: content),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppConstants.spacingLg,
-              AppConstants.spacingSm,
-              AppConstants.spacingLg,
-              AppConstants.spacingMd,
-            ),
-            child: pinned,
-          ),
+        PinnedSaveBar(
+          hint: saveHintShown ? MealTrackerScreen.saveHint : null,
+          hintKey: MealTrackerScreen.saveHintKey,
+          buttonKey: MealTrackerScreen.mealEditSaveKey,
+          isLoading: state.isSaving,
+          onPressed: _canSave(state) && _repeating == null ? _save : null,
         ),
       ],
     );

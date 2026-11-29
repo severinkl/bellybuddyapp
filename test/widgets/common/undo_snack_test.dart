@@ -104,7 +104,7 @@ void main() {
   });
 
   for (final (navigation, stays) in [(true, true), (false, false)]) {
-    testWidgets('showUndoSnack reads the screen reader from its context '
+    testWidgets('showUndoSnackOn with the context\'s screen reader '
         '(${navigation ? 'on: stays' : 'off: goes after 5 s'})', (
       tester,
     ) async {
@@ -118,9 +118,12 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () => showUndoSnack(
-                  context,
+                onPressed: () => showUndoSnackOn(
+                  ScaffoldMessenger.of(context),
                   message: 'Eingetragen.',
+                  accessibleNavigation: MediaQuery.accessibleNavigationOf(
+                    context,
+                  ),
                   onUndo: () async => undos++,
                 ),
                 child: const Text('go'),

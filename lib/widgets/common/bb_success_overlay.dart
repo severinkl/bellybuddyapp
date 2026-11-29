@@ -120,30 +120,6 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
     ).animate(CurvedAnimation(parent: _textController, curve: Curves.easeOut));
   }
 
-  /// Whether the auto-close timer was started (once, see [_followScreenReader]).
-  bool _autoCloseStarted = false;
-
-  /// Closes itself, unless there are actions to take or more to see, or a
-  /// screen reader is on ([MediaQuery.accessibleNavigationOf]): its user
-  /// needs the time to hear it and reaches „Schließen" themselves. Turned on
-  /// while it shows, the timer stops.
-  void _followScreenReader() {
-    if (MediaQuery.accessibleNavigationOf(context)) {
-      _autoCloseTimer?.cancel();
-      _autoCloseTimer = null;
-      return;
-    }
-    if (_autoCloseStarted) return;
-    _autoCloseStarted = true;
-    final hasActions = widget.actions != null && widget.actions!.isNotEmpty;
-    if (widget.autoClose && !hasActions) {
-      _autoCloseTimer = Timer(
-        AppConstants.successAutoCloseDuration,
-        () => widget.onDismissed(),
-      );
-    }
-  }
-
   /// A tap: closes now; the timer must not close again.
   void _dismiss() {
     _autoCloseTimer?.cancel();
@@ -153,9 +129,21 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _followScreenReader();
     if (_introStarted) return;
     _introStarted = true;
+
+    // Closes itself, unless there are actions to take or more to see, or a
+    // screen reader is on when the time is up
+    // ([MediaQuery.accessibleNavigationOf]): its user needs the time to hear
+    // it and reaches „Schließen" themselves.
+    final hasActions = widget.actions != null && widget.actions!.isNotEmpty;
+    if (widget.autoClose && !hasActions) {
+      _autoCloseTimer = Timer(AppConstants.successAutoCloseDuration, () {
+        if (mounted && !MediaQuery.accessibleNavigationOf(context)) {
+          widget.onDismissed();
+        }
+      });
+    }
 
     // Reduced motion: show everything at once, no fade, bounce or slide.
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
