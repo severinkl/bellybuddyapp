@@ -1,3 +1,4 @@
+import '../utils/logger.dart';
 import 'tolerance_test.dart';
 
 /// Where an avoid-list entry came from: a finished test or the user.
@@ -10,8 +11,15 @@ enum AvoidSource {
   /// The value of the `source` column.
   final String db;
 
-  static AvoidSource fromDb(String value) =>
-      values.firstWhere((s) => s.db == value);
+  /// An unknown wire value (a newer server) reads as [manual], so one row
+  /// never breaks the whole list.
+  static AvoidSource fromDb(String value) {
+    for (final s in values) {
+      if (s.db == value) return s;
+    }
+    const AppLogger('AvoidSource').warn('unknown source, read as manual');
+    return manual;
+  }
 }
 
 /// A FODMAP group or an ingredient the user avoids for now („Meide ich

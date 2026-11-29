@@ -40,9 +40,28 @@ class AvoidedFoodsNotifier extends AsyncNotifier<List<AvoidedFood>> {
   bool _same(AvoidedFood f, TestSubject s) =>
       f.subject.kind == s.kind && f.subject.key == s.key;
 
+  /// The list, loading it first (again after a failed load); null when that
+  /// fails or the user changed meanwhile.
+  Future<List<AvoidedFood>?> _loaded(String userId) async {
+    final current = state.value;
+    if (current != null) return current;
+    if (state.hasError) ref.invalidateSelf();
+    try {
+      final list = await future;
+      return ref.isCurrentUser(userId) ? list : null;
+    } catch (e, st) {
+      _log.error('loading the list failed', e, st);
+      return null;
+    }
+  }
+
   /// Adds [s] to the list: in at once, then replaced by the stored row. A
-  /// subject already there changes nothing (true). No-op (false) while the
-  /// list is unavailable. On failure the list is as before; false.
+  /// subject already there changes nothing (true). `false` means „not
+  /// written" for any reason: the list is unavailable (profile still
+  /// loading, old policy, no consent; a no-op), the load failed, or the
+  /// write failed (the list is as before). Callers gate their UI on
+  /// [avoidListAvailableProvider] and show ErrorCopy on `false` only when
+  /// it is available.
   Future<bool> avoid(
     TestSubject s, {
     AvoidSource source = AvoidSource.manual,
@@ -53,17 +72,8 @@ class AvoidedFoodsNotifier extends AsyncNotifier<List<AvoidedFood>> {
       _log.debug('avoid: list unavailable, ignored');
       return false;
     }
-    var before = state.value;
-    if (before == null) {
-      if (state.hasError) ref.invalidateSelf();
-      try {
-        before = await future;
-      } catch (e, st) {
-        _log.error('avoid: loading the list failed', e, st);
-        return false;
-      }
-      if (!ref.isCurrentUser(userId)) return false;
-    }
+    final before = await _loaded(userId);
+    if (before == null) return false;
     if (before.any((f) => _same(f, s))) return true;
 
     state = AsyncData([
@@ -110,15 +120,16 @@ class AvoidedFoodsNotifier extends AsyncNotifier<List<AvoidedFood>> {
     }
   }
 
-  /// Removes the entry: out of the list at once; on failure it is back;
-  /// false. No-op (false) while the list is unavailable.
+  /// Removes the entry: out of the list at once; on failure it is back.
+  /// `false` means „not removed" for any reason (unavailable list, unknown
+  /// id, failed load or write); same caller rule as [avoid].
   Future<bool> stopAvoiding(String id) async {
     final userId = ref.read(currentUserIdProvider);
     if (userId == null || !ref.read(avoidListAvailableProvider)) {
       _log.debug('stopAvoiding: list unavailable, ignored');
       return false;
     }
-    final before = state.value;
+    final before = await _loaded(userId);
     if (before == null) return false;
     final index = before.indexWhere((f) => f.id == id);
     if (index < 0) return false;

@@ -185,18 +185,34 @@ void main() {
   });
 
   group('unavailable', () {
-    for (final (label, policy) in [('old policy', '2026-12-15')]) {
-      test('$label: empty list, no server calls, writes are no-ops', () async {
-        service.stored = [row('a')];
-        final c = make(policy: policy);
-        expect(await c.read(avoidedFoodsProvider.future), isEmpty);
-        final n = c.read(avoidedFoodsProvider.notifier);
-        expect(await n.avoid(onion), isFalse);
-        expect(await n.stopAvoiding('a'), isFalse);
-        expect(service.fetches + service.adds + service.deleted.length, 0);
-        expect(c.read(avoidedFoodsProvider).value, isEmpty);
-      });
+    Future<void> expectNoOps(ProviderContainer c) async {
+      service.stored = [row('a')];
+      expect(await c.read(avoidedFoodsProvider.future), isEmpty);
+      final n = c.read(avoidedFoodsProvider.notifier);
+      expect(await n.avoid(onion), isFalse);
+      expect(await n.stopAvoiding('a'), isFalse);
+      expect(service.fetches + service.adds + service.deleted.length, 0);
+      expect(c.read(avoidedFoodsProvider).value, isEmpty);
     }
+
+    test('old policy: empty list, no server calls, no-ops', () async {
+      await expectNoOps(make(policy: '2026-12-15'));
+    });
+
+    test('no consent: empty list, no server calls, no-ops', () async {
+      await expectNoOps(make(consent: false));
+    });
+
+    test('profile still loading: empty list, no-ops', () async {
+      final c = createContainer(
+        overrides: [
+          avoidedFoodServiceProvider.overrideWithValue(service),
+          SwitchableUserId(testUserId).override,
+          profileProvider.overrideWith(_LoadingProfile.new),
+        ],
+      );
+      await expectNoOps(c);
+    });
 
     test('signed out: empty list, no fetch', () async {
       final c = make(userId: null);
@@ -205,4 +221,38 @@ void main() {
       expect(service.fetches + service.adds, 0);
     });
   });
+
+  test('stopAvoiding with a stale id: false, no server call', () async {
+    service.stored = [row('a')];
+    final c = make();
+    await c.read(avoidedFoodsProvider.future);
+    expect(
+      await c.read(avoidedFoodsProvider.notifier).stopAvoiding('x'),
+      isFalse,
+    );
+    expect(service.deleted, isEmpty);
+    expect(c.read(avoidedFoodsProvider).value, hasLength(1));
+  });
+
+  test('stopAvoiding before the list is loaded loads it first', () async {
+    service.stored = [row('a')];
+    final c = make();
+    expect(
+      await c.read(avoidedFoodsProvider.notifier).stopAvoiding('a'),
+      isTrue,
+    );
+    expect(service.deleted, ['a']);
+  });
+
+  test('unknown source reads as manual, list still loads', () async {
+    service.stored = [row('a', source: 'future'), row('b', source: 'test')];
+    final c = make();
+    final list = await c.read(avoidedFoodsProvider.future);
+    expect(list.map((f) => f.source), [AvoidSource.manual, AvoidSource.test]);
+  });
+}
+
+class _LoadingProfile extends ProfileNotifier {
+  @override
+  AsyncValue<UserProfile?> build() => const AsyncLoading();
 }
