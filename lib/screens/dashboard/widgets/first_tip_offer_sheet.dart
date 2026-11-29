@@ -22,10 +22,12 @@ Future<FirstTipAnswer?> showFirstTipOfferSheet(BuildContext context) =>
 /// switch them off. While Plus is locked ([plusLockedProvider]) „Ja, gern"
 /// leaves the weekly tips as they are, and the body says that the first tip
 /// is free, the weekly ones are Plus, and what the first one sends: with the
-/// weekly tips off core reads only the last 3 days' entries ([bodyLocked]);
-/// with them already on (from earlier), or unknown while the profile loads
-/// (never under-state), also the patterns, tests, rejected Alternativen and
-/// ratings, as [WeeklyTipsSwitch.sentence] says ([bodyLockedTipsOn]).
+/// weekly tips off core reads only the last 3 days' entries
+/// and the profile's diet and intolerances ([bodyLocked]; also while a reload
+/// leaves the state unknown: the offer opens only with the tips off, so the
+/// text does not jump); with them already on (from earlier) also the
+/// patterns, tests, rejected Alternativen and ratings, as
+/// [WeeklyTipsSwitch.sentence] says ([bodyLockedTipsOn]).
 /// Nothing is sent from here: the answer is the caller's.
 class FirstTipOfferSheet extends ConsumerWidget {
   const FirstTipOfferSheet({super.key});
@@ -41,8 +43,9 @@ class FirstTipOfferSheet extends ConsumerWidget {
   static const _free = 'Den ersten Tipp mach ich dir gratis.';
   static const _plus = 'Jeden Montag neue Tipps gibt\'s mit Belly Buddy Plus.';
   static const bodyLocked =
-      '$_free Dafür schicke ich deine Einträge der letzten 3 Tage an unseren '
-      'KI-Dienst. $_plus';
+      '$_free Dafür schicke ich deine Einträge der letzten 3 Tage und deine '
+      'Angaben zu Ernährung und Unverträglichkeiten an unseren KI-Dienst. '
+      '$_plus';
   static const bodyLockedTipsOn = '$_free ${WeeklyTipsSwitch.sentence} $_plus';
   static const yes = 'Ja, gern', no = 'Nein, danke';
 
@@ -51,10 +54,10 @@ class FirstTipOfferSheet extends ConsumerWidget {
     final String text;
     if (!ref.watch(plusLockedProvider)) {
       text = body;
-    } else if (ref.watch(weeklyTipsEnabledProvider) == false) {
-      text = bodyLocked;
-    } else {
+    } else if (ref.watch(weeklyTipsEnabledProvider) == true) {
       text = bodyLockedTipsOn;
+    } else {
+      text = bodyLocked;
     }
     return BuddyAskSheet(
       line: line,

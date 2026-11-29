@@ -327,6 +327,31 @@ void main() {
         expect(state.registeredAt, DateTime.utc(2026, 10, 1));
       },
     );
+    for (final loaded in [true, false]) {
+      test(
+        'the loaded Paywall-Vorschau ($loaded) wins over an older copy',
+        () async {
+          when(() => mockRepo.getProfile(any())).thenAnswer(
+            (_) async => testUserProfile(weight: 70, paywallPreview: loaded),
+          );
+          when(
+            () => mockRepo.updateProfile(any(), any()),
+          ).thenAnswer((_) async {});
+          final container = makeContainer();
+          await container.read(profileProvider.notifier).fetchProfile();
+
+          await container
+              .read(profileProvider.notifier)
+              .updateProfile(
+                testUserProfile(weight: 80, paywallPreview: !loaded),
+              );
+
+          final state = container.read(profileProvider).value!;
+          expect(state.weight, 80);
+          expect(state.paywallPreview, loaded);
+        },
+      );
+    }
   });
 
   group('ProfileNotifier.reset', () {

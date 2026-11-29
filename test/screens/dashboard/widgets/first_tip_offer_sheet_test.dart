@@ -22,8 +22,8 @@ const _body =
 // Weekly tips off: core reads only the entries for the first tip.
 const _bodyLocked =
     'Den ersten Tipp mach ich dir gratis. Dafür schicke ich deine Einträge '
-    'der letzten 3 Tage an unseren KI-Dienst. Jeden Montag neue Tipps gibt\'s '
-    'mit Belly Buddy Plus.';
+    'der letzten 3 Tage und deine Angaben zu Ernährung und Unverträglichkeiten '
+    'an unseren KI-Dienst. Jeden Montag neue Tipps gibt\'s mit Belly Buddy Plus.';
 
 // Weekly tips already on: core also reads what the weekly tips read.
 const _bodyLockedTipsOn =
@@ -106,7 +106,7 @@ void main() {
   for (final (tips, shown, hidden) in [
     (false, _bodyLocked, _bodyLockedTipsOn), // only the entries go out
     (true, _bodyLockedTipsOn, _bodyLocked), // what the weekly tips send
-    (null, _bodyLockedTipsOn, _bodyLocked), // unknown: never under-state
+    (null, _bodyLocked, _bodyLockedTipsOn), // unknown (reload): no jump
   ]) {
     testWidgets('Plus locked, weekly tips ${tips ?? 'unknown'}: free first '
         'tip and what it sends', (tester) async {
