@@ -11,10 +11,12 @@ import '../../../providers/ingredient_autocomplete_provider.dart';
 import '../../../providers/ingredient_suggestion_provider.dart';
 import '../../../providers/meal_draft_provider.dart';
 import '../../../providers/meal_tracker_provider.dart';
+import '../../../providers/diary_provider.dart';
 import '../../../providers/user_recipes_provider.dart';
 import '../../../router/navigation_extensions.dart';
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
+import '../../../services/meals/recent_meals.dart';
 import '../../../services/user_recipe_service.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/error_copy.dart';
@@ -30,10 +32,12 @@ import '../../../widgets/common/editable_app_bar_title.dart';
 import '../../../widgets/common/flagged_ingredients_line.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../../../widgets/common/ingredient_search.dart';
+import '../../../widgets/common/undo_snack.dart';
 import '../entry_logger.dart';
 import 'widgets/meal_image_section.dart';
 import 'widgets/meal_title_sheet.dart';
 import 'widgets/product_finder_sheet.dart';
+import 'widgets/recent_meals_section.dart';
 import 'widgets/recipe_selector_sheet.dart';
 import '../../../utils/settled_value.dart';
 
@@ -47,6 +51,8 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
     this.initialDate,
     this.initialRecipe,
     this.draft,
+    this.repeatOf,
+    this.repeatMealId,
   });
 
   /// When non-null, the screen renders in edit mode for the meal with this ID.
@@ -74,6 +80,15 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   /// the meal removes the draft.
   final MealTrackerState? draft;
 
+  /// When non-null, a new meal filled with this diary meal's title and
+  /// ingredients (no photo), at now: the diary sheet's „Nochmal eintragen".
+  final MealEntry? repeatOf;
+
+  /// The meal to log again when [repeatOf] is absent (a deep link): looked
+  /// up in [entriesProvider]; a new empty meal when it is not there.
+  final String? repeatMealId;
+
+  static const appBarTitle = 'Was hast du gegessen?';
   static const drinkTrackerButtonKey = Key('drink_tracker_button');
   static const mealTrackerTitleKey = Key('meal_tracker_title');
   static const productButtonKey = Key('meal_tracker_product_button');
@@ -94,6 +109,13 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   bool _mealNotFound = false;
   bool _savedAsRecipe = false;
   bool _savingAsRecipe = false;
+
+  /// The „Zuletzt gegessen" meal whose „Nochmal" is saving.
+  RecentMeal? _repeating;
+
+  /// „Nochmal" is saved and the screen is closing: nothing is left to
+  /// discard.
+  bool _closing = false;
 
   @override
   void initState() {
@@ -121,6 +143,14 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
           notifier.prefillFromRecipe(widget.initialRecipe!);
         }
         if (widget.draft != null) notifier.restoreDraft(widget.draft!);
+        final repeat = _repeatMeal;
+        if (repeat != null) {
+          notifier.prefillFromRecent(RecentMeal.of(repeat));
+          _prefill = MealPrefill(
+            title: repeat.title,
+            ingredients: repeat.ingredients,
+          );
+        }
         return;
       }
       // Prefer the meal handed to us via GoRouter `extra`; fall back to the
@@ -134,6 +164,15 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       notifier.seed(meal);
     });
   }
+
+  /// The diary meal to log again, if this is „Nochmal eintragen".
+  MealEntry? get _repeatMeal =>
+      widget.repeatOf ??
+      (widget.repeatMealId == null ? null : _lookupMeal(widget.repeatMealId!));
+
+  /// What the meal started with when it came from a recipe or a diary meal
+  /// to log again; left unchanged it has nothing to lose.
+  MealPrefill? _prefill;
 
   /// Looks up a meal by id in the currently loaded [entriesProvider] state.
   /// Returns `null` if no matching meal is present.
@@ -270,11 +309,13 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
 
     final state = ref.watch(mealTrackerProvider);
     final moment = logMoment;
-    // A meal started from a recipe and left unchanged has nothing to lose.
-    final recipe = widget.initialRecipe;
+    // A meal started from a recipe (or a diary meal to log again) and left
+    // unchanged has nothing to lose; nor has one closing after „Nochmal".
+    final prefill = widget.initialRecipe ?? _prefill;
     final dirty =
+        !_closing &&
         state.hasUnsavedChanges &&
-        !(recipe != null && state.matchesRecipe(recipe));
+        !(prefill != null && state.matchesRecipe(prefill));
 
     final offersDraft = _offersDraft(state);
 
@@ -283,15 +324,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       onKeepDraft: offersDraft ? _keepDraft : null,
       onDiscard: _discardOwnDraft,
       child: TrackerScreenScaffold(
-        titleWidget: EditableAppBarTitle(
-          key: MealTrackerScreen.mealTrackerTitleKey,
-          initialTitle: state.title == kDefaultMealTitle ? '' : state.title,
-          placeholder: kDefaultMealTitle,
-          onChanged: (v) {
-            final notifier = ref.read(mealTrackerProvider.notifier);
-            notifier.setTitle(v.isEmpty ? kDefaultMealTitle : v);
-          },
-        ),
+        title: MealTrackerScreen.appBarTitle,
         showSuccess: state.showSuccess,
         successMessage: 'Mahlzeit gespeichert!',
         successSubMessage: savedOnPhoneNote,
@@ -452,11 +485,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DateTimeChips(
-            value: state.trackedAt,
-            onChanged: notifier.setTrackedAt,
-          ),
-          AppConstants.gap16,
+          if (widget.mealId == null) _buildRecentMeals(state),
           Consumer(
             builder: (_, ref, _) {
               // Scoped Consumer so userRecipesProvider's load → data
@@ -469,6 +498,9 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
                 imageBytes: state.imageBytes,
                 initialImageUrl: state.imageUrl,
                 isAnalyzing: state.isAnalyzing,
+                enabled: !state.isSaving && _repeating == null,
+                barcodeKey: MealTrackerScreen.productButtonKey,
+                onScanBarcode: _openProductFinder,
                 onImagePicked: (bytes, name) async {
                   notifier.setImage(bytes, name);
                   await notifier.analyzeImage(bytes, name);
@@ -493,13 +525,17 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
               ),
           ],
           AppConstants.gap16,
-          OutlinedButton.icon(
-            key: MealTrackerScreen.productButtonKey,
-            onPressed: state.isAnalyzing || state.isSaving
-                ? null
-                : _openProductFinder,
-            icon: const Icon(Icons.qr_code_scanner),
-            label: const Text('Barcode scannen oder suchen'),
+          DateTimeChips(
+            value: state.trackedAt,
+            onChanged: notifier.setTrackedAt,
+          ),
+          AppConstants.gap16,
+          EditableAppBarTitle(
+            key: MealTrackerScreen.mealTrackerTitleKey,
+            initialTitle: state.title == kDefaultMealTitle ? '' : state.title,
+            placeholder: kDefaultMealTitle,
+            onChanged: (v) =>
+                notifier.setTitle(v.isEmpty ? kDefaultMealTitle : v),
           ),
           AppConstants.gap16,
           Consumer(
@@ -541,7 +577,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             key: MealTrackerScreen.mealEditSaveKey,
             label: 'Speichern',
             isLoading: state.isSaving,
-            onPressed: _canSave(state) ? _save : null,
+            onPressed: _canSave(state) && _repeating == null ? _save : null,
           ),
           if (!_canSave(state) && !state.isAnalyzing && !state.isSaving) ...[
             AppConstants.gap8,
@@ -558,6 +594,73 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         ],
       ),
     );
+  }
+
+  /// „Zuletzt gegessen", hidden while it loads, when empty or when it
+  /// could not be loaded (it is a shortcut, the form works without it).
+  Widget _buildRecentMeals(MealTrackerState state) {
+    final meals = ref.watch(recentMealsProvider).value ?? const [];
+    if (meals.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
+      child: RecentMealsSection(
+        meals: meals,
+        saving: _repeating,
+        enabled: !state.isSaving && !state.isAnalyzing && !_closing,
+        onFill: ref.read(mealTrackerProvider.notifier).prefillFromRecent,
+        onRepeat: _repeat,
+      ),
+    );
+  }
+
+  /// „Nochmal": logs [meal] again now (title and ingredients, no photo),
+  /// like any new meal ([logEntry]: future-time check, Buddy event,
+  /// outbox), then closes without the success screen; the screen below
+  /// shows „${title} eingetragen." with „Rückgängig", which deletes it.
+  Future<void> _repeat(RecentMeal meal) async {
+    if (!mounted || _repeating != null || _closing) return;
+    if (ref.read(mealTrackerProvider).isSaving) return;
+    setState(() => _repeating = meal);
+    final notifier = ref.read(mealTrackerProvider.notifier);
+    final entries = ref.read(entriesProvider.notifier);
+    final container = ProviderScope.containerOf(context);
+    final at = DateTime.now();
+    String? id;
+    final logged = await logEntry(
+      kind: EntryKind.meal,
+      trackedAt: at,
+      save: () async {
+        final saved = await notifier.saveRecent(meal, at);
+        id = saved.id;
+        return saved.result;
+      },
+      onRetry: () => _repeat(meal),
+    );
+    if (!mounted) return;
+    final savedId = id;
+    if (!logged || savedId == null) return setState(() => _repeating = null);
+    // Kept now: the tracker is gone when „Rückgängig" fails, the messenger
+    // (the app's) is not.
+    final messenger = ScaffoldMessenger.of(context);
+    final day = startOfDay(at);
+    showUndoSnack(
+      context,
+      message: savedOnPhoneNote ?? '${meal.title} eingetragen.',
+      onUndo: () async {
+        try {
+          await entries.deleteMeal(savedId);
+          container.invalidate(diaryEntriesProvider(day));
+        } catch (e, st) {
+          _log.error('undo of „Nochmal" failed', e, st);
+          showErrorSnackOn(
+            messenger,
+            ErrorCopy.actionFailed('Das Rückgängigmachen'),
+          );
+        }
+      },
+    );
+    setState(() => _closing = true);
+    context.popOrGoDashboard();
   }
 
   Future<void> _keepDraftAndLeave() async {

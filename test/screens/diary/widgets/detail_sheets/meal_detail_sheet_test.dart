@@ -10,6 +10,7 @@ import 'package:belly_buddy/screens/diary/widgets/detail_sheets/meal_detail_shee
 import 'package:belly_buddy/screens/diary/widgets/meal_image.dart';
 import 'package:belly_buddy/screens/diary/widgets/meal_thumbnail.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
+import 'package:belly_buddy/router/route_names.dart';
 
 import '../../../../helpers/fakes.dart';
 import '../../../../helpers/riverpod_helpers.dart';
@@ -86,6 +87,91 @@ void main() {
           "without an entriesProvider lookup (which the diary's "
           'diaryEntriesProvider path never populates).',
     );
+  });
+
+  testWidgets('„Nochmal eintragen" opens the tracker for this meal again, '
+      'then the sheet closes', (tester) async {
+    final meal = MealEntry(
+      id: 'meal-42',
+      trackedAt: DateTime(2026, 4, 10, 12, 30),
+      title: 'Pasta',
+      ingredients: const ['Nudeln'],
+    );
+    final entry = DiaryEntry(
+      id: meal.id,
+      type: DiaryEntryType.meal,
+      trackedAt: meal.trackedAt,
+      title: meal.title,
+      subtitle: '',
+      data: MealDiaryData(meal),
+    );
+
+    String? pushedPath;
+    Object? pushedExtra;
+    final router = GoRouter(
+      initialLocation: '/diary',
+      routes: [
+        GoRoute(
+          path: '/diary',
+          builder: (context, _) => Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  builder: (_) => Consumer(
+                    builder: (context, ref, _) => MealDetailSheet(
+                      entry: entry,
+                      data: entry.data as MealDiaryData,
+                      parentRef: ref,
+                      scrollController: ScrollController(),
+                    ),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: RoutePaths.mealTrackerRepeat,
+          builder: (context, state) {
+            pushedPath = state.uri.toString();
+            pushedExtra = state.extra;
+            return Scaffold(
+              body: TextButton(
+                onPressed: () => context.pop(),
+                child: const Text('repeat target'),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: createContainer(),
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final repeat = find.byKey(MealDetailSheet.repeatKey);
+    await tester.ensureVisible(repeat);
+    expect(find.text('Nochmal eintragen'), findsOneWidget);
+    expect(tester.getSize(repeat).height, greaterThanOrEqualTo(48));
+    await tester.tap(repeat);
+    await tester.pumpAndSettle();
+
+    expect(pushedPath, RoutePaths.mealTrackerRepeatFor('meal-42'));
+    expect(pushedPath, '/meal-tracker/meal-42/repeat');
+    expect(pushedExtra, same(meal));
+
+    await tester.tap(find.text('repeat target'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MealDetailSheet), findsNothing);
+    expect(find.text('open'), findsOneWidget);
   });
 
   testWidgets('the meal detail photo is named „Foto: Pasta mit Tomaten"; the '

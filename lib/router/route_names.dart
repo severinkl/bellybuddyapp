@@ -7,6 +7,7 @@ class RouteNames {
   static const String dashboard = 'dashboard';
   static const String mealTracker = 'meal-tracker';
   static const String mealTrackerEdit = 'meal-tracker-edit';
+  static const String mealTrackerRepeat = 'meal-tracker-repeat';
   static const String toiletTracker = 'toilet-tracker';
   static const String gutFeelingTracker = 'gut-feeling-tracker';
   static const String drinkTracker = 'drink-tracker';
@@ -55,6 +56,11 @@ class RoutePaths {
   static const String mealTracker = '/meal-tracker';
   static const String mealTrackerEdit = '/meal-tracker/:id';
   static String mealTrackerEditFor(String id) => '/meal-tracker/$id';
+
+  /// A new meal filled with meal [id]'s title and ingredients, at now (the
+  /// diary's „Nochmal eintragen"); `extra` may carry the `MealEntry`.
+  static const String mealTrackerRepeat = '/meal-tracker/:id/repeat';
+  static String mealTrackerRepeatFor(String id) => '/meal-tracker/$id/repeat';
   static const String toiletTracker = '/toilet-tracker';
   static const String gutFeelingTracker = '/gut-feeling-tracker';
   static const String drinkTracker = '/drink-tracker';

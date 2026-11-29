@@ -22,6 +22,8 @@ class MealDetailSheet extends StatelessWidget {
     required this.scrollController,
   });
 
+  static const repeatKey = Key('meal_detail_repeat');
+
   @override
   Widget build(BuildContext context) {
     return DetailSheetScaffold(
@@ -55,6 +57,23 @@ class MealDetailSheet extends StatelessWidget {
                 );
                 // Dismiss the sheet on return so the user lands back on the
                 // refreshed diary instead of the now-stale preview on top.
+                if (context.mounted) Navigator.pop(context);
+              },
+            ),
+          ),
+          AppConstants.gap8,
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: MealDetailSheet.repeatKey,
+              icon: const Icon(Icons.replay),
+              label: const Text('Nochmal eintragen'),
+              onPressed: () async {
+                await context.push(
+                  RoutePaths.mealTrackerRepeatFor(data.meal.id),
+                  extra: data.meal,
+                );
+                // Back on the diary, which shows the new meal (if saved).
                 if (context.mounted) Navigator.pop(context);
               },
             ),

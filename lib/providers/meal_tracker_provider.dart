@@ -5,11 +5,14 @@ import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
 import '../models/product.dart';
 import '../providers/outbox_provider.dart' show WriteResult;
+import '../repositories/entry_repository.dart';
 import '../repositories/meal_media_repository.dart';
+import '../services/meals/recent_meals.dart';
 import '../services/outbox/entry_writer.dart' show isNetworkFailure;
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/meal_helpers.dart';
+import 'auth_provider.dart';
 import 'diary_provider.dart';
 import 'entries_provider.dart';
 import 'ingredient_suggestion_provider.dart';
@@ -240,6 +243,42 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     );
   }
 
+  /// Fills the tracker with [meal] to edit before saving: its title and
+  /// ingredients, no photo.
+  void prefillFromRecent(RecentMeal meal) {
+    _analysisGeneration++;
+    _photoTitle = null;
+    state = state.copyWith(
+      title: meal.title,
+      ingredients: List.of(meal.ingredients),
+      clearImageUrl: true,
+      clearImageBytes: true,
+      isAnalyzing: false,
+      analysisOutcome: AnalysisOutcome.none,
+    );
+  }
+
+  /// „Nochmal": logs [meal] again at [at] as a new entry (title and
+  /// ingredients, no photo), without touching the form or showing the
+  /// success screen. Returns the new entry's id (for „Rückgängig") and
+  /// whether it was sent or waits on the phone.
+  Future<({String id, WriteResult result})> saveRecent(
+    RecentMeal meal,
+    DateTime at,
+  ) async {
+    final entry = MealEntry(
+      id: const Uuid().v4(),
+      trackedAt: at,
+      title: meal.title,
+      ingredients: List.of(meal.ingredients),
+    );
+    final result = await ref.read(entriesProvider.notifier).addMeal(entry);
+    if (!ref.mounted) return (id: entry.id, result: result);
+    ref.invalidate(diaryEntriesProvider(startOfDay(at)));
+    if (result == WriteResult.sent) refreshIngredientSuggestionsAfterMeal(ref);
+    return (id: entry.id, result: result);
+  }
+
   void setTitle(String title) => state = state.copyWith(title: title);
   void setNotes(String? notes) => state = state.copyWith(notes: notes);
   void setTrackedAt(DateTime dt) => state = state.copyWith(trackedAt: dt);
@@ -453,6 +492,24 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     }
   }
 }
+
+/// How many of the user's latest meals „Zuletzt gegessen" reads; the
+/// [recentMealsWindow] is applied to them.
+const _recentMealsFetchLimit = 100;
+
+/// „Zuletzt gegessen": up to three distinct meals of the last 14 days, the
+/// ones usual at this time of day first ([rankRecentMeals]). Empty when
+/// signed out; a failed fetch is an error the tracker simply hides.
+final recentMealsProvider = FutureProvider.autoDispose<List<RecentMeal>>((
+  ref,
+) async {
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return const [];
+  final meals = await ref
+      .read(entryRepositoryProvider)
+      .fetchRecentMeals(userId: userId, limit: _recentMealsFetchLimit);
+  return rankRecentMeals(meals, DateTime.now());
+});
 
 final mealTrackerProvider =
     NotifierProvider<MealTrackerNotifier, MealTrackerState>(

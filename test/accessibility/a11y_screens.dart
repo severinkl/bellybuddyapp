@@ -17,6 +17,7 @@ import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/meal_draft_provider.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
+import 'package:belly_buddy/services/meals/recent_meals.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/services/outbox/outbox_item.dart';
 import 'package:belly_buddy/providers/feedback_context_provider.dart';
@@ -399,6 +400,20 @@ List<Override> _mealToEdit() => [
   entriesProviderSeededWith([testMealEntry()]),
 ];
 
+/// „Zuletzt gegessen" with two meals, one of them usual at this time.
+List<Override> _recentMeals() => [
+  recentMealsProvider.overrideWith(
+    (_) async => const [
+      RecentMeal(
+        title: 'Haferbrei mit Banane',
+        ingredients: ['Haferflocken', 'Banane', 'Hafermilch', 'Zimt'],
+        slotCount: 4,
+      ),
+      RecentMeal(title: 'Reis mit Gemüse', ingredients: ['Reis'], slotCount: 1),
+    ],
+  ),
+];
+
 // -- The screens --------------------------------------------------------------
 
 /// Every [RoutePaths] route except loading (and the not-found page, which
@@ -451,7 +466,17 @@ const a11yScreens = <A11yScreen>[
 
   // Trackers.
   A11yScreen('Mahlzeit', RoutePaths.mealTracker),
+  A11yScreen(
+    'Mahlzeit (Zuletzt gegessen)',
+    RoutePaths.mealTracker,
+    seed: _recentMeals,
+  ),
   A11yScreen('Mahlzeit bearbeiten', '/meal-tracker/meal-1', seed: _mealToEdit),
+  A11yScreen(
+    'Mahlzeit nochmal eintragen',
+    '/meal-tracker/meal-1/repeat',
+    seed: _mealToEdit,
+  ),
   A11yScreen('Klo', RoutePaths.toiletTracker),
   A11yScreen('Bauchgefühl', RoutePaths.gutFeelingTracker),
   A11yScreen('Getränk', RoutePaths.drinkTracker),

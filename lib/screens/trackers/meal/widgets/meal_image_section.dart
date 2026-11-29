@@ -9,9 +9,9 @@ import '../../../../utils/logger.dart';
 import '../../../../utils/reduced_motion.dart';
 import '../../../../utils/url_utils.dart';
 import '../../../../widgets/common/circle_icon_button.dart';
-import '../../../../widgets/common/dashed_border_painter.dart';
 import '../../../../widgets/common/signed_path_image.dart';
 import '../../../../utils/error_copy.dart';
+import 'entry_way_tiles.dart';
 
 /// Picks a photo from [source]; null when the user cancels.
 typedef MealImagePicker = Future<XFile?> Function(ImageSource source);
@@ -32,8 +32,17 @@ class MealImageSection extends StatelessWidget {
   final Future<void> Function(Uint8List bytes, String name) onImagePicked;
   final VoidCallback onClearImage;
 
-  /// When non-null, adds a third "Rezept" button to the empty-state row.
+  /// When non-null, adds the „Rezept" tile (the user has saved recipes).
   final VoidCallback? onPickRecipe;
+
+  /// When non-null, adds the „Barcode" tile (opens the product finder).
+  final VoidCallback? onScanBarcode;
+
+  /// Key on the „Barcode" tile.
+  final Key? barcodeKey;
+
+  /// False while a photo is analysed or the meal is saved: no tile reacts.
+  final bool enabled;
 
   /// Picks the photo (default: the system camera / photo picker).
   final MealImagePicker pickImage;
@@ -48,7 +57,10 @@ class MealImageSection extends StatelessWidget {
     required this.onImagePicked,
     required this.onClearImage,
     this.initialImageUrl,
+    this.onScanBarcode,
     this.onPickRecipe,
+    this.barcodeKey,
+    this.enabled = true,
     this.pickImage = _pickWithImagePicker,
     this.openUrl = launchUrl,
   });
@@ -116,122 +128,34 @@ class MealImageSection extends StatelessWidget {
     await openAppSettings(context, open: openUrl);
   }
 
+  /// The four ways into a meal ([EntryWayTiles]); below them the photo,
+  /// once there is one (a new photo replaces it).
   @override
   Widget build(BuildContext context) {
-    if (imageBytes != null) {
-      return _ImagePreview(
-        imageBytes: imageBytes!,
-        isAnalyzing: isAnalyzing,
-        onClearImage: onClearImage,
-      );
-    }
-    if (initialImageUrl != null) {
-      return _UrlImagePreview(
-        imageUrl: initialImageUrl!,
-        onClearImage: onClearImage,
-      );
-    }
-    return _EmptyState(onPickImage: _pickImage, onPickRecipe: onPickRecipe);
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  final Future<void> Function(BuildContext, ImageSource) onPickImage;
-  final VoidCallback? onPickRecipe;
-
-  const _EmptyState({required this.onPickImage, this.onPickRecipe});
-
-  static Widget _divider() => Container(
-    width: 1,
-    height: 48,
-    margin: const EdgeInsets.symmetric(horizontal: AppConstants.spacingLg),
-    color: AppTheme.border,
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 4 / 3,
-      child: CustomPaint(
-        foregroundPainter: const DashedBorderPainter(
-          radius: AppConstants.radiusXl,
-          dashLength: AppConstants.dashLengthLg,
-          dashGap: AppConstants.dashGapLg,
+    final bytes = imageBytes;
+    final url = initialImageUrl;
+    final preview = bytes != null
+        ? _ImagePreview(
+            imageBytes: bytes,
+            isAnalyzing: isAnalyzing,
+            onClearImage: onClearImage,
+          )
+        : url != null
+        ? _UrlImagePreview(imageUrl: url, onClearImage: onClearImage)
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        EntryWayTiles(
+          onPhoto: () => _pickImage(context, ImageSource.camera),
+          onGallery: () => _pickImage(context, ImageSource.gallery),
+          onRecipe: onPickRecipe,
+          onBarcode: onScanBarcode,
+          barcodeKey: barcodeKey,
+          enabled: enabled && !isAnalyzing,
         ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppTheme.card,
-            borderRadius: BorderRadius.circular(AppConstants.radiusXl),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _PickerButton(
-                icon: Icons.camera_alt,
-                label: 'Kamera',
-                color: AppTheme.primary,
-                onTap: () => onPickImage(context, ImageSource.camera),
-              ),
-              _divider(),
-              _PickerButton(
-                icon: Icons.photo_library,
-                label: 'Galerie',
-                color: AppTheme.secondary,
-                onTap: () => onPickImage(context, ImageSource.gallery),
-              ),
-              if (onPickRecipe != null) ...[
-                _divider(),
-                _PickerButton(
-                  icon: Icons.restaurant_menu,
-                  label: 'Rezept',
-                  color: AppTheme.navGradientStart,
-                  onTap: onPickRecipe!,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PickerButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _PickerButton({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            child: Icon(icon, color: AppTheme.foreground, size: 28),
-          ),
-          AppConstants.gap8,
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: AppTheme.fontSizeCaptionLG,
-              color: AppTheme.mutedForeground,
-            ),
-          ),
-        ],
-      ),
+        if (preview != null) ...[AppConstants.gap12, preview],
+      ],
     );
   }
 }
