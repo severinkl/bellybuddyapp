@@ -87,6 +87,12 @@ class RoutePaths {
   static const String reliefExercise = '/relief/:id';
   static String reliefExerciseFor(String id) => '/relief/$id';
   static const String ingredientSuggestions = '/ingredient-suggestions';
+
+  /// Alternativen with the search filled in with [name] (an ingredient).
+  static String ingredientSuggestionsFor(String name) => Uri(
+    path: ingredientSuggestions,
+    queryParameters: {ingredientSuggestionsQueryParam: name},
+  ).toString();
   static const String recipes = '/recipes';
   static const String recipeNew = '/recipe/new';
   static const String recipeDetail = '/recipe/:id';
@@ -107,6 +113,10 @@ class RoutePaths {
   static const String buddyOnboarding = '/buddy-onboarding';
   static const String loading = '/loading';
 }
+
+/// The query parameter of [RoutePaths.ingredientSuggestions] that fills in
+/// its search.
+const ingredientSuggestionsQueryParam = 'suche';
 
 /// The query parameter of [RoutePaths.registration] (`=1`) that resumes the
 /// wizard for a signed-in account: no sign-up steps.

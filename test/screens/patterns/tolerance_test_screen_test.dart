@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:belly_buddy/config/app_theme.dart';
+import 'package:belly_buddy/models/avoided_food.dart';
 import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
+import 'package:belly_buddy/providers/avoided_foods_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/models/user_profile.dart';
@@ -19,8 +21,10 @@ import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/tolerance_test_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/patterns/tolerance_test_screen.dart';
+import 'package:belly_buddy/screens/patterns/widgets/test_result_actions.dart';
 import 'package:belly_buddy/services/insights/test_copy.dart';
 import 'package:belly_buddy/services/pattern_stats_service.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/widgets/common/bb_async_state.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 
@@ -122,6 +126,40 @@ class _FakeRepo implements ToleranceTestRepository {
   Future<void> complete(String id) async {}
 }
 
+/// The avoid list in memory: records [avoid] calls; [ok] false = not
+/// written.
+class _FakeAvoided extends AvoidedFoodsNotifier {
+  _FakeAvoided([this.initial = const []]);
+
+  final List<AvoidedFood> initial;
+  final calls = <({TestSubject s, AvoidSource source, String? testId})>[];
+  bool ok = true;
+
+  @override
+  Future<List<AvoidedFood>> build() async => initial;
+
+  @override
+  Future<bool> avoid(
+    TestSubject s, {
+    AvoidSource source = AvoidSource.manual,
+    String? testId,
+  }) async {
+    calls.add((s: s, source: source, testId: testId));
+    if (!ok) return false;
+    state = AsyncData([
+      AvoidedFood(
+        id: 'a${calls.length}',
+        subject: s,
+        source: source,
+        testId: testId,
+        createdAt: DateTime.utc(2026, 11, 27),
+      ),
+      ...?state.value,
+    ]);
+    return true;
+  }
+}
+
 /// A stats service whose fetch waits for [gate].
 class _HeldService extends FakePatternStatsService {
   final gate = Completer<void>();
@@ -150,6 +188,8 @@ Future<_FakeRepo> _pump(
   SwitchableUserId? user,
   FakeNotificationRepository? notifications,
   UserProfile? profile,
+  bool avoidAvailable = false,
+  _FakeAvoided? avoided,
 }) async {
   tester.view
     ..physicalSize = const Size(402, 2400)
@@ -166,7 +206,12 @@ Future<_FakeRepo> _pump(
         path: RoutePaths.toleranceTest,
         builder: (_, s) => ToleranceTestScreen(extra: s.extra),
       ),
-      ...stubRoutes([RoutePaths.patterns, RoutePaths.plus]),
+      ...stubRoutes([
+        RoutePaths.patterns,
+        RoutePaths.plus,
+        RoutePaths.ingredientSuggestions,
+        RoutePaths.discoverRecipes,
+      ]),
     ],
   );
   addTearDown(router.dispose);
@@ -188,6 +233,8 @@ Future<_FakeRepo> _pump(
           FakeProfileRepository()..seedProfile(profile ?? testUserProfile()),
         ),
         profileProviderSeededWith(profile ?? testUserProfile()),
+        avoidListAvailableProvider.overrideWithValue(avoidAvailable),
+        avoidedFoodsProvider.overrideWith(() => avoided ?? _FakeAvoided()),
       ],
       child: germanRouterApp(router),
     ),
@@ -638,5 +685,172 @@ void main() {
     );
     expect(find.text(TestCopy.pickerTitle), findsOneWidget);
     expect(find.text(TestCopy.resultHeadline(_zwiebel, result)), findsNothing);
+  });
+
+  group('acting on a result', () {
+    TestResult resultOf(TestOutcome o) => TestResult(
+      goodWithout: 4,
+      countedWithout: 5,
+      goodWith: 1,
+      countedWith: 3,
+      outcome: o,
+    );
+    PatternStats finished(TestOutcome o) => _stats(
+      test: _test(
+        status: 'completed',
+        phase: TestPhase.done,
+        result: resultOf(o),
+      ),
+    );
+    final avoidBtn = find.byKey(TestResultActions.avoidKey);
+    final dontBtn = find.byKey(TestResultActions.dontAvoidKey);
+    final alternatives = find.text(TestCopy.alternativesLink(_zwiebel));
+    final recipes = find.text(TestCopy.recipesLink(_zwiebel));
+
+    for (final o in [TestOutcome.worse, TestOutcome.slightlyWorse]) {
+      testWidgets('${o.wire}: „Erstmal meiden" / „Nicht meiden" and both '
+          'links', (tester) async {
+        await _pump(tester, finished(o), avoidAvailable: true);
+        expect(find.text(TestCopy.avoidAction), findsOneWidget);
+        expect(find.text(TestCopy.dontAvoidAction), findsOneWidget);
+        expect(alternatives, findsOneWidget);
+        expect(recipes, findsOneWidget);
+        expect(find.byKey(ToleranceTestScreen.retestKey), findsNothing);
+      });
+    }
+
+    testWidgets('„Erstmal meiden" avoids with source test and the test id, '
+        'then says what follows', (tester) async {
+      final avoided = _FakeAvoided();
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(avoidBtn);
+      await tester.pumpAndSettle();
+      expect(avoided.calls.single.s, _zwiebel);
+      expect(avoided.calls.single.source, AvoidSource.test);
+      expect(avoided.calls.single.testId, 't1');
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsOneWidget);
+      expect(avoidBtn, findsNothing);
+      expect(dontBtn, findsNothing);
+      expect(
+        find.text(
+          'Okay. Ich markiere Zwiebel jetzt in Rezepten und zeig dir '
+          'Alternativen.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a failed avoid brings the buttons back and says so', (
+      tester,
+    ) async {
+      final avoided = _FakeAvoided()..ok = false;
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(avoidBtn);
+      await tester.pumpAndSettle();
+      expect(avoidBtn, findsOneWidget);
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsNothing);
+      expect(find.text(ErrorCopy.generic), findsOneWidget);
+    });
+
+    testWidgets('„Nicht meiden" hides the buttons and stores nothing', (
+      tester,
+    ) async {
+      final avoided = _FakeAvoided();
+      await _pump(
+        tester,
+        finished(TestOutcome.slightlyWorse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(dontBtn);
+      await tester.pumpAndSettle();
+      expect(avoidBtn, findsNothing);
+      expect(avoided.calls, isEmpty);
+      expect(alternatives, findsOneWidget);
+    });
+
+    testWidgets('already avoided: no buttons', (tester) async {
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: _FakeAvoided([
+          AvoidedFood(
+            id: 'x',
+            subject: _zwiebel,
+            source: AvoidSource.manual,
+            createdAt: DateTime.utc(2026, 11, 1),
+          ),
+        ]),
+      );
+      expect(avoidBtn, findsNothing);
+      expect(alternatives, findsOneWidget);
+    });
+
+    testWidgets('avoid list not open (policy): no avoid buttons, the links '
+        'stay', (tester) async {
+      await _pump(tester, finished(TestOutcome.worse));
+      expect(avoidBtn, findsNothing);
+      expect(dontBtn, findsNothing);
+      expect(alternatives, findsOneWidget);
+      expect(recipes, findsOneWidget);
+    });
+
+    testWidgets('unclear: only „Nochmal testen"', (tester) async {
+      await _pump(tester, finished(TestOutcome.unclear), avoidAvailable: true);
+      expect(find.byKey(ToleranceTestScreen.retestKey), findsOneWidget);
+      expect(avoidBtn, findsNothing);
+      expect(alternatives, findsNothing);
+      expect(recipes, findsNothing);
+    });
+
+    for (final o in [TestOutcome.better, TestOutcome.noDifference]) {
+      testWidgets('${o.wire}: no actions', (tester) async {
+        await _pump(tester, finished(o), avoidAvailable: true);
+        expect(avoidBtn, findsNothing);
+        expect(alternatives, findsNothing);
+        expect(find.byKey(ToleranceTestScreen.retestKey), findsNothing);
+      });
+    }
+
+    testWidgets('„Alternativen zu" opens Alternativen searching the '
+        'ingredient; „Rezepte ohne" the collection', (tester) async {
+      await _pump(tester, finished(TestOutcome.worse));
+      await tester.tap(alternatives);
+      await tester.pumpAndSettle();
+      expect(find.text('page:${RoutePaths.ingredientSuggestions}'), findsOne);
+      final router = GoRouter.of(
+        tester.element(find.text('page:${RoutePaths.ingredientSuggestions}')),
+      );
+      expect(
+        router.state.uri.toString(),
+        RoutePaths.ingredientSuggestionsFor('Zwiebel'),
+      );
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.tap(recipes);
+      await tester.pumpAndSettle();
+      expect(find.text('page:${RoutePaths.discoverRecipes}'), findsOne);
+    });
+
+    testWidgets('avoid buttons are 48 high', (tester) async {
+      await _pump(tester, finished(TestOutcome.worse), avoidAvailable: true);
+      expect(tester.getSize(avoidBtn).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(dontBtn).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSize(find.byKey(TestResultActions.alternativesKey)).height,
+        greaterThanOrEqualTo(48),
+      );
+    });
   });
 }

@@ -427,7 +427,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.ingredientSuggestions,
         name: RouteNames.ingredientSuggestions,
-        builder: (context, state) => const IngredientSuggestionsScreen(),
+        builder: (context, state) => IngredientSuggestionsScreen(
+          initialQuery:
+              state.uri.queryParameters[ingredientSuggestionsQueryParam],
+        ),
       ),
       GoRoute(
         path: RoutePaths.recipes,

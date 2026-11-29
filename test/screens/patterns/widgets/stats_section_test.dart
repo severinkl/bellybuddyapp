@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:belly_buddy/providers/avoided_foods_provider.dart';
 import 'package:belly_buddy/models/insight_progress.dart';
 import 'package:belly_buddy/models/insight_rules.dart';
 import 'package:belly_buddy/models/insights.dart';
@@ -149,6 +150,8 @@ Future<_FakeStats> _pump(WidgetTester tester, Object stats) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        // The avoid list's section stays out (it needs a signed-in profile).
+        avoidListAvailableProvider.overrideWithValue(false),
         insightsProvider.overrideWith(() => _FixedInsights(_insights)),
         patternStatsProvider.overrideWith(() => fake),
       ],
@@ -368,6 +371,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          // The avoid list's section stays out (it needs a signed-in profile).
+          avoidListAvailableProvider.overrideWithValue(false),
           patternStatsProvider.overrideWith(() => _FakeStats(_ready())),
         ],
         child: MaterialApp(

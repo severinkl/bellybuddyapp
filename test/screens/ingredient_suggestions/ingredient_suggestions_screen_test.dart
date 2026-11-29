@@ -198,5 +198,16 @@ void main() {
       expect(find.text('Noch keine Alternativen.'), findsOneWidget);
       expect(find.text(note), findsNothing);
     });
+
+    testWidgets('opened for an ingredient: the search is filled in and '
+        'filters', (tester) async {
+      await tester.pumpWithProviders(
+        const IngredientSuggestionsScreen(initialQuery: 'xyz'),
+        overrides: _overrides(),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.widgetWithText(TextField, 'xyz'), findsOneWidget);
+      expect(find.text('Zwiebel'), findsNothing);
+    });
   });
 }

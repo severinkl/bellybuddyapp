@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:belly_buddy/providers/avoided_foods_provider.dart';
 import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/models/insight_progress.dart';
 import 'package:belly_buddy/models/insight_rules.dart';
@@ -63,6 +64,8 @@ Future<void> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        // The avoid list's section stays out (it needs a signed-in profile).
+        avoidListAvailableProvider.overrideWithValue(false),
         insightsProvider.overrideWith(() => _FixedInsights(insights)),
         patternStatsProvider.overrideWith(() => _FixedStats(stats)),
       ],

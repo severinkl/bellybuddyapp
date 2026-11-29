@@ -16,7 +16,10 @@ import 'widgets/suggestion_detail_modal.dart';
 import '../../config/constants.dart';
 
 class IngredientSuggestionsScreen extends ConsumerStatefulWidget {
-  const IngredientSuggestionsScreen({super.key});
+  const IngredientSuggestionsScreen({super.key, this.initialQuery});
+
+  /// The search, filled in on opening (e.g. „Alternativen zu Zwiebel").
+  final String? initialQuery;
 
   @override
   ConsumerState<IngredientSuggestionsScreen> createState() =>
@@ -25,11 +28,18 @@ class IngredientSuggestionsScreen extends ConsumerStatefulWidget {
 
 class _IngredientSuggestionsScreenState
     extends ConsumerState<IngredientSuggestionsScreen> {
-  String _searchQuery = '';
+  late final _search = TextEditingController(text: widget.initialQuery);
+  late String _searchQuery = widget.initialQuery ?? '';
 
   /// The groups (by ingredient) that were new when the screen opened: they
   /// keep „Neu" while it is open, though opening marks them seen.
   Set<String> _newOnOpening = const {};
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -101,6 +111,7 @@ class _IngredientSuggestionsScreenState
             child: BbLabeledField(
               label: 'Alternativen suchen',
               child: TextField(
+                controller: _search,
                 decoration: const InputDecoration(
                   hintText: 'z. B. Zwiebel',
                   prefixIcon: Icon(Icons.search),

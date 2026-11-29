@@ -168,6 +168,55 @@ class TestCopy {
 
   static const retest = 'Nochmal testen';
 
+  // --- Acting on a result (spec §9) -----------------------------------------
+
+  /// The user's choice after a „schlechter" result; never a verdict.
+  static const avoidAction = 'Erstmal meiden';
+  static const dontAvoidAction = 'Nicht meiden';
+
+  /// After „Erstmal meiden".
+  static String avoided(TestSubject s) =>
+      'Okay. Ich markiere ${s.name} jetzt in Rezepten und zeig dir '
+      'Alternativen.';
+
+  /// „Alternativen zu Zwiebel" / „Alternativen zu Fruktanen".
+  static String alternativesLink(TestSubject s) => 'Alternativen zu ${_mit(s)}';
+
+  /// „Rezepte ohne Zwiebel".
+  static String recipesLink(TestSubject s) => 'Rezepte ohne ${s.name}';
+
+  // --- „Meide ich gerade" ---------------------------------------------------
+
+  static const avoidListTitle = 'Meide ich gerade';
+
+  /// „Zwiebel · seit 28. Nov" (+ „ · nach deinem Test").
+  static String avoidRow(
+    String name,
+    DateTime since, {
+    required bool fromTest,
+  }) => '$name · seit ${day(since)}${fromTest ? ' · nach deinem Test' : ''}';
+
+  /// The row's × to a screen reader.
+  static String stopAvoidingSemantics(String name) => '$name nicht mehr meiden';
+
+  static const avoidAdd = 'Etwas hinzufügen';
+  static const avoidPickerTitle = 'Was möchtest du gerade meiden?';
+  static const avoidPickerGroups = 'FODMAP-Gruppen';
+  static const avoidPickerSearch = 'Zutat suchen';
+  static const avoidPickerHint = 'z. B. Zwiebel';
+
+  // --- „Deine Tests" (Muster) -----------------------------------------------
+
+  static const yourTestsTitle = 'Deine Tests';
+
+  /// „25. Nov – 2. Dez".
+  static String testRange(DateTime first, DateTime last) =>
+      '${day(first)} – ${day(last)}';
+
+  /// A finished test's row to a screen reader.
+  static String testedSemantics(String name, String range, TestOutcome o) =>
+      '$name, $range, ${badge(o)}';
+
   /// The Muster card's proposal.
   static String proposal(TestSubject s) => 'Magst du ${s.name} testen?';
 

@@ -24,6 +24,7 @@ import 'widgets/day_class_look.dart';
 import 'widgets/insight_calendar.dart';
 import 'widgets/patterns_plus_locked.dart';
 import 'widgets/test_reminders_off_line.dart';
+import 'widgets/test_result_actions.dart';
 
 /// The `extra` of `/patterns/test` that asks for something new to test
 /// (the proposal, else the group picker), never the last result
@@ -63,7 +64,7 @@ class ToleranceTestScreen extends ConsumerStatefulWidget {
 
   static const startKey = Key('tolerance_test_start');
   static const stopKey = Key('tolerance_test_stop');
-  static const retestKey = Key('tolerance_test_retest');
+  static const retestKey = TestResultActions.retestKey;
   static const markerKey = Key('tolerance_test_marker');
 
   /// The [i]-th day's dot (0-based).
@@ -242,17 +243,7 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
                 ? AppTheme.bodyMutedStyle
                 : AppTheme.bodyStyle,
           ),
-        // Only once completed: an active test past its end blocks a start.
-        if (result.outcome == TestOutcome.unclear &&
-            t.status == 'completed' &&
-            canOffer)
-          BbButton(
-            tapKey: ToleranceTestScreen.retestKey,
-            label: TestCopy.retest,
-            isOutlined: true,
-            onPressed: () =>
-                context.pushReplacement(RoutePaths.toleranceTest, extra: s),
-          ),
+        TestResultActions(test: t, result: result, canOffer: canOffer),
       ];
     }
     final phase = TestCopy.phaseLine(t.phase, s);
