@@ -336,6 +336,39 @@ void main() {
       expect(saved['happiness'], isNull);
     });
 
+    testWidgets('only happiness set to 1 saves happiness 1, the rest null', (
+      tester,
+    ) async {
+      final entries = FakeEntryRepository();
+      await pumpTracker(tester, entries);
+      await tester.ensureVisible(find.text('Stimmung (optional)'));
+      await tester.tap(find.text('Stimmung (optional)'));
+      await tester.pumpAndSettle();
+      expect(find.text('nicht eingestellt'), findsNWidgets(5));
+
+      // The glücklich mascot is the left one of the second (happiness) row.
+      final mascot = find
+          .byWidgetPredicate(
+            (w) => w is MascotImage && w.assetPath == AppConstants.mascotHappy,
+          )
+          .at(1);
+      await tester.ensureVisible(mascot);
+      await tester.pump();
+      await tester.tap(mascot);
+      await tester.pump();
+      expect(find.text('nicht eingestellt'), findsNWidgets(4));
+
+      await tester.tap(find.text('Speichern'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      final saved = entries.inserted.single;
+      expect(saved['happiness'], 1);
+      for (final key in ['stress', 'energy', 'focus', 'body_feel']) {
+        expect(saved[key], isNull, reason: key);
+      }
+    });
+
     testWidgets('Krämpfe 5 and Völlegefühl 5 make a hard day for the Buddy', (
       tester,
     ) async {

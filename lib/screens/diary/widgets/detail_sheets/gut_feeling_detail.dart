@@ -3,6 +3,7 @@ import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/gut_feeling_entry.dart';
 import '../../../../utils/gut_feeling_rating.dart';
+import '../../../../widgets/common/bb_slider.dart';
 import '../../../../widgets/common/note_field.dart';
 import '../../../../widgets/common/optional_row.dart';
 import 'gut_feeling_edit_state.dart';
@@ -213,11 +214,9 @@ class _GutFeelingDetailState extends State<GutFeelingDetail> {
   }
 
   /// A 1-5 slider for [label]. A null [value] (a mood value never set)
-  /// shows as „nicht angegeben" until the slider is moved.
+  /// shows no knob and „nicht eingestellt" until it is set, as in the
+  /// tracker.
   Widget _editSlider(String label, int? value, ValueChanged<int> onChanged) {
-    final color = value == null
-        ? AppTheme.mutedForeground
-        : getValueColor(value);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppConstants.spacing12),
       child: Column(
@@ -225,52 +224,30 @@ class _GutFeelingDetailState extends State<GutFeelingDetail> {
         children: [
           Row(
             children: [
-              // The label wraps, so a long one or „nicht angegeben" fits a
-              // narrow sheet and larger text.
               Expanded(
                 child: Text(
                   label,
                   style: const TextStyle(fontSize: AppTheme.fontSizeBodyLG),
                 ),
               ),
-              const SizedBox(width: AppConstants.spacingSm),
-              Text(
-                value == null ? 'nicht angegeben' : '$value / 5',
-                style: TextStyle(
-                  fontSize: AppTheme.fontSizeBodyLG,
-                  fontWeight: FontWeight.w600,
-                  color: color,
+              if (value != null) ...[
+                const SizedBox(width: AppConstants.spacingSm),
+                Text(
+                  '$value / 5',
+                  style: TextStyle(
+                    fontSize: AppTheme.fontSizeBodyLG,
+                    fontWeight: FontWeight.w600,
+                    color: getValueColor(value),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
-          // A local overlay for the Slider's value-indicator portal, as in
-          // BbSlider: in the app's overlay its semantics node outlives the
-          // slider's own when the sheet shrinks or scrolls the slider out
-          // of view, and iOS then empties the whole accessibility tree.
-          Overlay.wrap(
-            clipBehavior: Clip.none,
-            child: SliderTheme(
-              data: SliderThemeData(
-                activeTrackColor: color,
-                thumbColor: color,
-                inactiveTrackColor: color.withValues(alpha: 0.2),
-              ),
-              child: Slider(
-                value: (value ?? 1).toDouble(),
-                min: 1,
-                max: 5,
-                divisions: 4,
-                // Read by its name and as „N von 5", not in percent.
-                label: label,
-                showValueIndicator: ShowValueIndicator.never,
-                semanticFormatterCallback: (v) =>
-                    value == null && v.round() == 1
-                    ? 'nicht angegeben'
-                    : '${v.round()} von 5',
-                onChanged: (v) => onChanged(v.round()),
-              ),
-            ),
+          BbSlider(
+            value: value,
+            variant: SliderVariant.danger,
+            onChanged: onChanged,
+            semanticLabel: label,
           ),
         ],
       ),

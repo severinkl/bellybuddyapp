@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/widgets/common/bb_slider.dart';
 
 import '../helpers/riverpod_helpers.dart';
@@ -53,7 +52,7 @@ void main() {
       expect(find.text('Viel'), findsNothing);
     });
 
-    testWidgets('an unset value sits at the start in muted colors', (
+    testWidgets('an unset value shows no knob and says nicht eingestellt', (
       tester,
     ) async {
       await tester.pumpWithProviders(
@@ -68,7 +67,34 @@ void main() {
       final slider = tester.widget<Slider>(find.byType(Slider));
       expect(slider.value, 1.0);
       final theme = tester.widget<SliderTheme>(find.byType(SliderTheme));
-      expect(theme.data.thumbColor, AppTheme.mutedForeground);
+      expect(theme.data.thumbShape, isNot(isA<RoundSliderThumbShape>()));
+      expect(find.text('nicht eingestellt'), findsOneWidget);
+    });
+
+    testWidgets('a set value shows the knob and no caption', (tester) async {
+      await tester.pumpWithProviders(
+        Scaffold(body: BbSlider(value: 1, onChanged: (_) {})),
+      );
+      final theme = tester.widget<SliderTheme>(find.byType(SliderTheme));
+      expect(theme.data.thumbShape, isA<RoundSliderThumbShape>());
+      expect(find.text('nicht eingestellt'), findsNothing);
+    });
+
+    testWidgets('an unset slider is spoken as nicht eingestellt', (
+      tester,
+    ) async {
+      await tester.pumpWithProviders(
+        Scaffold(
+          body: BbSlider(
+            value: null,
+            onChanged: (_) {},
+            semanticLabel: 'traurig',
+          ),
+        ),
+      );
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      expect(slider.semanticFormatterCallback!(1), 'nicht eingestellt');
+      expect(slider.semanticFormatterCallback!(3), '3 von 5');
     });
 
     testWidgets('an unset value reports even the start value', (tester) async {

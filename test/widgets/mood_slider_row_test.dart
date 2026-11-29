@@ -90,6 +90,26 @@ void main() {
       expect(opacities, everyElement(lessThan(1.0)));
     });
 
+    testWidgets('an unset row says nicht eingestellt, a set one does not', (
+      tester,
+    ) async {
+      await tester.pumpWithProviders(
+        Scaffold(
+          body: SizedBox(
+            width: 400,
+            child: MoodSliderRow(
+              value: null,
+              onChanged: (_) {},
+              rightLabel: 'traurig',
+              leftMascot: AppConstants.mascotHappy,
+              rightMascot: AppConstants.mascotSad,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('nicht eingestellt'), findsOneWidget);
+    });
+
     Widget row({required int? value, ValueChanged<int>? onChanged}) => Scaffold(
       body: SizedBox(
         width: 400,

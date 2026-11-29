@@ -175,7 +175,7 @@ void main() {
       expect(find.text('Stärkstes Symptom: 4 von 5'), findsOneWidget);
     });
 
-    testWidgets('while editing, an unset mood reads „nicht angegeben"', (
+    testWidgets('while editing, an unset mood reads „nicht eingestellt"', (
       tester,
     ) async {
       final stored = _gut(stress: 2);
@@ -183,7 +183,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('2 / 5'), findsOneWidget);
-      expect(find.text('nicht angegeben'), findsNWidgets(4));
+      expect(find.text('nicht eingestellt'), findsNWidgets(4));
     });
 
     testWidgets('the edit rows fit the sheet of a 402 pt phone', (
@@ -200,7 +200,7 @@ void main() {
       await tester.tap(find.text('Stimmung (optional)'));
       await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
-      expect(find.text('nicht angegeben'), findsNWidgets(5));
+      expect(find.text('nicht eingestellt'), findsNWidgets(5));
     });
   });
 

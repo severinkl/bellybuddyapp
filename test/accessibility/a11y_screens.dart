@@ -430,6 +430,21 @@ Future<void> _openNote(WidgetTester tester, ProviderContainer _) async {
   await tester.enterText(find.byKey(NoteField.fieldKey), 'a\nb\nc\nd\ne');
 }
 
+/// Opens the „Stimmung (optional)" row: its five sliders stay unset, so the
+/// checks read the hidden-knob look and its „nicht eingestellt" captions.
+Future<void> _openStimmung(WidgetTester tester, ProviderContainer _) async {
+  await tester.ensureVisible(find.text('Stimmung (optional)'));
+  await tester.tap(find.text('Stimmung (optional)'));
+  await tester.pumpAndSettle();
+  // The row just below the top of the viewport: what is above it is scrolled
+  // out whole, not left as a clipped sliver the tap-size checks would read.
+  await Scrollable.ensureVisible(
+    tester.element(find.text('Stimmung (optional)')),
+    alignment: 0.1,
+  );
+  await tester.pumpAndSettle();
+}
+
 /// The drink tracker with a drink and its amount chosen, then the note.
 Future<void> _chooseDrinkAndNote(
   WidgetTester tester,
@@ -516,6 +531,11 @@ const a11yScreens = <A11yScreen>[
     'Bauchgefühl (Notiz offen)',
     RoutePaths.gutFeelingTracker,
     afterOpen: _openNote,
+  ),
+  A11yScreen(
+    'Bauchgefühl (Stimmung offen)',
+    RoutePaths.gutFeelingTracker,
+    afterOpen: _openStimmung,
   ),
   A11yScreen('Getränk', RoutePaths.drinkTracker),
   A11yScreen(
