@@ -1,0 +1,175 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../../utils/logger.dart';
+import 'outbox_item.dart';
+
+/// On-device queue of writes that could not reach the server yet.
+///
+/// One directory per user under [root]: `queue.json` (written atomically)
+/// plus one photo file per entry id beside it. The JSON stores photo paths
+/// relative to the user directory, so a moved app container stays valid.
+/// Logs only counts, never content.
+class Outbox {
+  static const _log = AppLogger('Outbox');
+  static const _queueFile = 'queue.json';
+
+  final Directory root;
+  final String userId;
+
+  Future<void> _tail = Future.value();
+
+  Outbox(this.root, this.userId);
+
+  Directory get _dir => Directory('${root.path}/$userId');
+  File get _queue => File('${_dir.path}/$_queueFile');
+
+  /// Runs [action] after all earlier calls on this instance finished.
+  Future<T> _locked<T>(Future<T> Function() action) {
+    final result = _tail.then((_) => action());
+    _tail = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
+  Future<List<OutboxItem>> items() => _locked(_read);
+
+  Future<void> add(OutboxItem item, {Uint8List? photo}) => _locked(() async {
+    final list = await _read();
+    final index = list.indexWhere((e) => e.id == item.id);
+
+    if (photo != null) {
+      await _dir.create(recursive: true);
+      await File(_photoFile(item.id)).writeAsBytes(photo, flush: true);
+    }
+    final newPhotoPath = photo != null ? _photoFile(item.id) : null;
+
+    if (index < 0) {
+      list.add(item.copyWith(photoPath: newPhotoPath ?? item.photoPath));
+    } else {
+      final old = list[index];
+      if (item.op == OutboxOp.delete) {
+        await _deletePhoto(old.photoPath ?? newPhotoPath);
+        if (old.op == OutboxOp.upsert) {
+          list.removeAt(index);
+        } else {
+          list[index] = item.copyWith(
+            queuedAt: old.queuedAt,
+            attempts: old.attempts,
+            photoPath: null,
+          );
+        }
+      } else if (old.op == OutboxOp.delete) {
+        // A write after a queued delete is not expected; the newest wins.
+        list[index] = item.copyWith(photoPath: newPhotoPath ?? item.photoPath);
+      } else {
+        final upsert = old.op == OutboxOp.upsert || item.op == OutboxOp.upsert;
+        list[index] = old.copyWith(
+          type: item.type,
+          op: upsert ? OutboxOp.upsert : OutboxOp.update,
+          row: {...old.row, ...item.row},
+          photoPath: newPhotoPath ?? old.photoPath,
+        );
+      }
+    }
+    await _write(list);
+  });
+
+  Future<void> remove(String id) => _locked(() async {
+    final list = await _read();
+    final index = list.indexWhere((e) => e.id == id);
+    if (index < 0) return;
+    await _deletePhoto(list.removeAt(index).photoPath);
+    await _write(list);
+  });
+
+  Future<void> bumpAttempts(String id) => _locked(() async {
+    final list = await _read();
+    final index = list.indexWhere((e) => e.id == id);
+    if (index < 0) return;
+    list[index] = list[index].copyWith(attempts: list[index].attempts + 1);
+    await _write(list);
+  });
+
+  /// Deletes other users' directories whose newest item is older than [age]
+  /// (or that are empty/unreadable). Never touches this user's directory.
+  /// Returns the number of items dropped.
+  Future<int> dropOlderThan(Duration age) => _locked(() async {
+    if (!await root.exists()) return 0;
+    final cutoff = DateTime.now().toUtc().subtract(age);
+    var dropped = 0;
+    await for (final entity in root.list(followLinks: false)) {
+      if (entity is! Directory) continue;
+      if (entity.uri.pathSegments.where((s) => s.isNotEmpty).last == userId) {
+        continue;
+      }
+      List<OutboxItem> items;
+      try {
+        items = await _readFile(File('${entity.path}/$_queueFile'));
+      } catch (_) {
+        items = const [];
+      }
+      final stale =
+          items.isEmpty || items.every((e) => e.queuedAt.isBefore(cutoff));
+      if (!stale) continue;
+      await entity.delete(recursive: true);
+      dropped += items.length;
+    }
+    if (dropped > 0) _log.debug('dropped $dropped items of other users');
+    return dropped;
+  });
+
+  /// Deletes this user's whole directory (queue and photos).
+  Future<void> clear() => _locked(() async {
+    if (await _dir.exists()) await _dir.delete(recursive: true);
+  });
+
+  String _photoFile(String id) => '${_dir.path}/$id.photo';
+
+  Future<void> _deletePhoto(String? path) async {
+    if (path == null) return;
+    final file = File(path);
+    if (await file.exists()) await file.delete();
+  }
+
+  Future<List<OutboxItem>> _read() async {
+    try {
+      return await _readFile(_queue);
+    } catch (_) {
+      // Unreadable queue: start over rather than block saving.
+      _log.warn('queue unreadable');
+      return [];
+    }
+  }
+
+  /// Reads a queue file; photo paths are resolved to absolute paths.
+  Future<List<OutboxItem>> _readFile(File file) async {
+    if (!await file.exists()) return [];
+    final list = jsonDecode(await file.readAsString()) as List;
+    final dir = file.parent.path;
+    return [
+      for (final e in list)
+        () {
+          final item = OutboxItem.fromJson(Map<String, dynamic>.from(e as Map));
+          final rel = item.photoPath;
+          return rel == null ? item : item.copyWith(photoPath: '$dir/$rel');
+        }(),
+    ];
+  }
+
+  Future<void> _write(List<OutboxItem> list) async {
+    if (list.isEmpty && !await _dir.exists()) return;
+    await _dir.create(recursive: true);
+    final prefix = '${_dir.path}/';
+    final json = [
+      for (final item in list)
+        {
+          ...item.toJson(),
+          'photoPath': item.photoPath?.replaceFirst(prefix, ''),
+        },
+    ];
+    final tmp = File('${_queue.path}.tmp');
+    await tmp.writeAsString(jsonEncode(json), flush: true);
+    await tmp.rename(_queue.path);
+  }
+}

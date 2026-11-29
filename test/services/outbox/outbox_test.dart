@@ -1,0 +1,229 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:belly_buddy/models/diary_entry.dart';
+import 'package:belly_buddy/services/outbox/outbox.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+OutboxItem item(
+  String id,
+  OutboxOp op, {
+  Map<String, dynamic> row = const {},
+  DateTime? queuedAt,
+  DiaryEntryType type = DiaryEntryType.toilet,
+}) => OutboxItem(
+  id: id,
+  type: type,
+  op: op,
+  row: row,
+  queuedAt: queuedAt ?? DateTime.now().toUtc(),
+);
+
+void main() {
+  late Directory root;
+
+  setUp(() => root = Directory.systemTemp.createTempSync('outbox_test'));
+  tearDown(() => root.deleteSync(recursive: true));
+
+  Directory userDir(String u) => Directory('${root.path}/$u');
+
+  test('persists across instances and keeps queue order', () async {
+    final a = Outbox(root, 'u1');
+    await a.add(item('a', OutboxOp.upsert, row: {'x': 1}));
+    await a.add(item('b', OutboxOp.upsert));
+    await a.add(item('c', OutboxOp.delete));
+
+    final b = Outbox(root, 'u1');
+    final items = await b.items();
+    expect(items.map((i) => i.id), ['a', 'b', 'c']);
+    expect(items.first.row, {'x': 1});
+    expect(items.first.type, DiaryEntryType.toilet);
+    expect(items.first.op, OutboxOp.upsert);
+  });
+
+  test('empty outbox has no items', () async {
+    expect(await Outbox(root, 'u1').items(), isEmpty);
+  });
+
+  test('concurrent adds lose nothing', () async {
+    final o = Outbox(root, 'u1');
+    await Future.wait([
+      for (var i = 0; i < 20; i++) o.add(item('e$i', OutboxOp.upsert)),
+    ]);
+    expect((await o.items()).length, 20);
+  });
+
+  test('remove and bumpAttempts', () async {
+    final o = Outbox(root, 'u1');
+    await o.add(item('a', OutboxOp.upsert));
+    await o.add(item('b', OutboxOp.upsert));
+    await o.bumpAttempts('a');
+    await o.bumpAttempts('a');
+    await o.remove('b');
+    final items = await Outbox(root, 'u1').items();
+    expect(items.length, 1);
+    expect(items.single.attempts, 2);
+  });
+
+  group('coalescing', () {
+    test(
+      'upsert + update -> one upsert with merged row, same position',
+      () async {
+        final o = Outbox(root, 'u1');
+        await o.add(item('a', OutboxOp.upsert, row: {'x': 1, 'y': 1}));
+        await o.add(item('b', OutboxOp.upsert));
+        await o.add(item('a', OutboxOp.update, row: {'y': 2, 'z': 3}));
+        final items = await o.items();
+        expect(items.map((i) => i.id), ['a', 'b']);
+        expect(items.first.op, OutboxOp.upsert);
+        expect(items.first.row, {'x': 1, 'y': 2, 'z': 3});
+      },
+    );
+
+    test('upsert + delete -> both removed incl. photo', () async {
+      final o = Outbox(root, 'u1');
+      await o.add(
+        item('a', OutboxOp.upsert, type: DiaryEntryType.meal),
+        photo: Uint8List.fromList([1, 2, 3]),
+      );
+      await o.add(item('a', OutboxOp.delete));
+      expect(await o.items(), isEmpty);
+      expect(_photoFiles(userDir('u1')), isEmpty);
+    });
+
+    test('update + delete -> one delete', () async {
+      final o = Outbox(root, 'u1');
+      await o.add(item('a', OutboxOp.update, row: {'x': 1}));
+      await o.add(item('a', OutboxOp.delete));
+      final items = await o.items();
+      expect(items.single.op, OutboxOp.delete);
+    });
+
+    test('update + update -> one update, later fields win', () async {
+      final o = Outbox(root, 'u1');
+      await o.add(item('a', OutboxOp.update, row: {'x': 1, 'y': 1}));
+      await o.add(item('a', OutboxOp.update, row: {'y': 2}));
+      final items = await o.items();
+      expect(items.single.op, OutboxOp.update);
+      expect(items.single.row, {'x': 1, 'y': 2});
+    });
+
+    test('later photo replaces the old photo file', () async {
+      final o = Outbox(root, 'u1');
+      await o.add(
+        item('a', OutboxOp.upsert, type: DiaryEntryType.meal),
+        photo: Uint8List.fromList([1]),
+      );
+      await o.add(
+        item('a', OutboxOp.update, type: DiaryEntryType.meal),
+        photo: Uint8List.fromList([2, 2]),
+      );
+      final items = await o.items();
+      expect(items.single.op, OutboxOp.upsert);
+      expect(File(items.single.photoPath!).readAsBytesSync(), [2, 2]);
+      expect(_photoFiles(userDir('u1')).length, 1);
+    });
+
+    test('update without photo keeps the old photo', () async {
+      final o = Outbox(root, 'u1');
+      await o.add(
+        item('a', OutboxOp.upsert, type: DiaryEntryType.meal),
+        photo: Uint8List.fromList([1]),
+      );
+      await o.add(item('a', OutboxOp.update, row: {'x': 1}));
+      final items = await o.items();
+      expect(File(items.single.photoPath!).readAsBytesSync(), [1]);
+    });
+  });
+
+  test('photo is written on add and removed with remove()', () async {
+    final o = Outbox(root, 'u1');
+    await o.add(
+      item('a', OutboxOp.upsert, type: DiaryEntryType.meal),
+      photo: Uint8List.fromList([9, 8]),
+    );
+    final path = (await o.items()).single.photoPath!;
+    expect(File(path).readAsBytesSync(), [9, 8]);
+    expect(path, startsWith(userDir('u1').path));
+    await o.remove('a');
+    expect(File(path).existsSync(), isFalse);
+  });
+
+  test('users are isolated in their own directories', () async {
+    final a = Outbox(root, 'u1');
+    final b = Outbox(root, 'u2');
+    await a.add(item('a', OutboxOp.upsert));
+    await b.add(item('b', OutboxOp.upsert));
+    expect((await a.items()).map((i) => i.id), ['a']);
+    expect((await b.items()).map((i) => i.id), ['b']);
+    expect(userDir('u1').existsSync(), isTrue);
+    expect(userDir('u2').existsSync(), isTrue);
+  });
+
+  group('dropOlderThan', () {
+    final old = DateTime.now().toUtc().subtract(const Duration(days: 40));
+    const age = Duration(days: 30);
+
+    test('drops old other-user data incl. photos, never own', () async {
+      final own = Outbox(root, 'me');
+      final other = Outbox(root, 'other');
+      await own.add(item('m', OutboxOp.upsert, queuedAt: old));
+      await other.add(
+        item('o', OutboxOp.upsert, type: DiaryEntryType.meal, queuedAt: old),
+        photo: Uint8List.fromList([1]),
+      );
+      await other.add(item('o2', OutboxOp.upsert, queuedAt: old));
+
+      expect(await own.dropOlderThan(age), 2);
+      expect(userDir('other').existsSync(), isFalse);
+      expect((await own.items()).length, 1);
+    });
+
+    test('keeps other users with a recent item', () async {
+      final own = Outbox(root, 'me');
+      final other = Outbox(root, 'other');
+      await other.add(item('o', OutboxOp.upsert, queuedAt: old));
+      await other.add(item('o2', OutboxOp.upsert));
+      expect(await own.dropOlderThan(age), 0);
+      expect((await other.items()).length, 2);
+    });
+
+    test('drops empty and unreadable other dirs', () async {
+      userDir('empty').createSync(recursive: true);
+      userDir('broken').createSync(recursive: true);
+      File('${root.path}/broken/queue.json').writeAsStringSync('{nope');
+      expect(await Outbox(root, 'me').dropOlderThan(age), 0);
+      expect(userDir('empty').existsSync(), isFalse);
+      expect(userDir('broken').existsSync(), isFalse);
+    });
+
+    test('works without a root dir', () async {
+      root.deleteSync(recursive: true);
+      expect(await Outbox(root, 'me').dropOlderThan(age), 0);
+      root.createSync();
+    });
+  });
+
+  test('clear() deletes only this user directory', () async {
+    final a = Outbox(root, 'u1');
+    final b = Outbox(root, 'u2');
+    await a.add(
+      item('a', OutboxOp.upsert, type: DiaryEntryType.meal),
+      photo: Uint8List.fromList([1]),
+    );
+    await b.add(item('b', OutboxOp.upsert));
+    await a.clear();
+    expect(userDir('u1').existsSync(), isFalse);
+    expect(await a.items(), isEmpty);
+    expect((await b.items()).length, 1);
+  });
+}
+
+List<File> _photoFiles(Directory d) => d.existsSync()
+    ? d
+          .listSync()
+          .whereType<File>()
+          .where((f) => !f.path.endsWith('.json'))
+          .toList()
+    : [];
