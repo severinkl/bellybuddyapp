@@ -1357,6 +1357,36 @@ void main() {
       expect(profiles.storedProfile!.registeredAt, isNotNull);
     });
 
+    testWidgets('Google into an account that finished the registration: '
+        'nothing is saved over it, it goes on as a sign-in', (tester) async {
+      final registered = UserProfile(
+        userId: testUserId,
+        birthYear: 1980,
+        registeredAt: DateTime.utc(2026, 10, 1),
+      );
+      final profiles = _FailOnceUpsertProfileRepository()
+        ..seedProfile(registered);
+      final buddies = FakeBuddyRepository();
+      final app = await _pumpRoutedWizard(
+        tester,
+        profileRepo: profiles,
+        buddyRepo: buddies,
+      );
+
+      await tester.enterText(find.byKey(BuddyNameStep.fieldKey), 'Bauchi');
+      await tester.pump();
+      await advanceToAuthStep(tester);
+      await tester.tap(
+        find.widgetWithText(BbSocialButton, 'Mit Google fortfahren'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(app.path, RoutePaths.dashboard);
+      expect(profiles.createCount, 0);
+      expect(profiles.storedProfile, registered);
+      expect(buddies.saveCount, 0);
+    });
+
     testWidgets('email capture skip saves the name, then opens the Buddy '
         'onboarding', (tester) async {
       final app = await _pumpRoutedWizard(

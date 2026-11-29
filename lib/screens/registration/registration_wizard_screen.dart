@@ -563,8 +563,26 @@ class _RegistrationWizardScreenState
     }
   }
 
+  /// After the Google/Apple sign-in: an account that already finished the
+  /// registration goes on as after a sign-in (nothing of the wizard is
+  /// saved over it); otherwise asks for an e-mail if needed, then saves.
+  /// Throws when the profile can't be read or saved.
   Future<void> _finalizeAfterOAuthSignIn() async {
     if (!mounted) return;
+    final profiles = ref.read(profileProvider.notifier);
+    await profiles.fetchProfile();
+    if (!mounted) return;
+    final loaded = ref.read(profileProvider);
+    if (loaded case AsyncError(:final error, :final stackTrace)) {
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+    if (loaded is! AsyncData<UserProfile?>) {
+      throw StateError('the profile did not load');
+    }
+    if (!needsRegistration(loaded.value)) {
+      _leave(RoutePaths.dashboard);
+      return;
+    }
     final user = ref.read(authRepositoryProvider).currentUser;
     if (_needsEmailCapture(user)) {
       setState(() {
