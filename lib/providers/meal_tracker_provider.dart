@@ -8,6 +8,7 @@ import '../providers/core_providers.dart';
 import '../repositories/meal_media_repository.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
+import '../utils/meal_helpers.dart';
 import 'diary_provider.dart';
 import 'entries_provider.dart';
 import 'ingredient_suggestion_provider.dart';
@@ -40,6 +41,10 @@ class MealTrackerState {
   /// success screen can show its flagged ingredients; null until then.
   final String? savedMealId;
 
+  /// One-shot message after a photo analysis added ingredients to typed ones.
+  /// The screen shows it once and calls [MealTrackerNotifier.consumeAnalysisNotice].
+  final String? analysisNotice;
+
   MealTrackerState({
     this.seed,
     this.imageUrl,
@@ -54,6 +59,7 @@ class MealTrackerState {
     DateTime? trackedAt,
     this.savedImageUrl,
     this.savedMealId,
+    this.analysisNotice,
   }) : trackedAt = trackedAt ?? DateTime.now();
 
   /// True only in edit mode when any seeded field has been modified.
@@ -114,6 +120,8 @@ class MealTrackerState {
     bool clearSavedImageUrl = false,
     String? savedMealId,
     bool clearSavedMealId = false,
+    String? analysisNotice,
+    bool clearAnalysisNotice = false,
   }) {
     return MealTrackerState(
       seed: seed ?? this.seed,
@@ -133,6 +141,9 @@ class MealTrackerState {
           ? null
           : (savedImageUrl ?? this.savedImageUrl),
       savedMealId: clearSavedMealId ? null : (savedMealId ?? this.savedMealId),
+      analysisNotice: clearAnalysisNotice
+          ? null
+          : (analysisNotice ?? this.analysisNotice),
     );
   }
 }
@@ -203,18 +214,33 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
           .read(mealMediaRepositoryProvider)
           .analyzeMealImage(bytes, filename);
 
+      final rawIngredients = result['ingredients'] as List?;
+      final merged = MealHelpers.mergeAnalysis(
+        currentTitle: state.title,
+        current: state.ingredients,
+        aiTitle: result['title'] as String?,
+        aiIngredients: rawIngredients?.map((e) => e.toString()).toList(),
+      );
+      final n = merged.added;
       state = state.copyWith(
-        title: result['title'] as String? ?? state.title,
-        ingredients: result['ingredients'] != null
-            ? List<String>.from(result['ingredients'] as List? ?? [])
-            : state.ingredients,
+        title: merged.title,
+        ingredients: merged.ingredients,
         isAnalyzing: false,
+        analysisNotice: state.ingredients.isNotEmpty && n > 0
+            ? (n == 1
+                  ? 'Ich hab 1 Zutat vom Foto ergänzt.'
+                  : 'Ich hab $n Zutaten vom Foto ergänzt.')
+            : null,
       );
     } catch (e) {
       state = state.copyWith(isAnalyzing: false);
       rethrow;
     }
   }
+
+  /// Call after showing [MealTrackerState.analysisNotice] so it shows once.
+  void consumeAnalysisNotice() =>
+      state = state.copyWith(clearAnalysisNotice: true);
 
   void addIngredient(String name) {
     final trimmed = name.trim();

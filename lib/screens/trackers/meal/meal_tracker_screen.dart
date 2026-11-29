@@ -179,6 +179,16 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(mealTrackerProvider.select((s) => s.analysisNotice), (
+      _,
+      notice,
+    ) {
+      if (notice == null) return;
+      ref.read(mealTrackerProvider.notifier).consumeAnalysisNotice();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(notice)));
+    });
     if (_mealNotFound) {
       return Scaffold(
         appBar: AppBar(
@@ -440,10 +450,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
                     }
                   }
                 },
-                onClearImage: () {
-                  notifier.clearImage();
-                  notifier.setTitle(kDefaultMealTitle);
-                },
+                onClearImage: notifier.clearImage,
                 onPickRecipe: hasRecipes ? _openRecipeSelector : null,
               );
             },
