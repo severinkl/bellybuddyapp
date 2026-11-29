@@ -20,7 +20,14 @@ import 'widgets/recipe_list_tile.dart';
 /// Rezepte: the whole collection, ranked for the user, with a meal filter,
 /// „Passt zu dir" and a search.
 class CollectionScreen extends ConsumerStatefulWidget {
-  const CollectionScreen({super.key});
+  const CollectionScreen({super.key, this.fitsOnly = false});
+
+  /// „Passt zu dir" on when it opens (e.g. „Rezepte ohne Zwiebel").
+  final bool fitsOnly;
+
+  /// [fitsOnly] from the route's query ([collectionFitsParam] `=1`).
+  static bool fitsOnlyFrom(Map<String, String> query) =>
+      query[collectionFitsParam] == '1';
 
   static const searchKey = Key('collection_search');
   static const fitToggleKey = Key('collection_fit');
@@ -39,7 +46,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   final _search = TextEditingController();
   String _query = '';
   MealType? _mealType;
-  bool _fitsOnly = false;
+  late bool _fitsOnly = widget.fitsOnly;
 
   @override
   void dispose() {

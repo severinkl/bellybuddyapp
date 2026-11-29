@@ -116,9 +116,9 @@ void main() {
     // The shown test's own dates.
     expect(find.text('18. Nov – 25. Nov'), findsOneWidget);
     expect(find.text(TestCopy.badge(TestOutcome.worse)), findsOneWidget);
-    // Without its own dates: the default 5 + 3 days before its end.
+    // Without its own dates: only its last day.
     expect(find.text('Zwiebel'), findsOneWidget);
-    expect(find.text('2. Sep – 9. Sep'), findsOneWidget);
+    expect(find.text('bis 9. Sep'), findsOneWidget);
     expect(find.text('getestet: kein Problem'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Laktose')).dy,
@@ -174,7 +174,7 @@ void main() {
     }
     expect(
       find.bySemanticsLabel(
-        'Zwiebel, 2. Sep – 9. Sep, ${TestCopy.badge(TestOutcome.better)}',
+        'Zwiebel, bis 9. Sep, ${TestCopy.badge(TestOutcome.better)}',
       ),
       findsOneWidget,
     );

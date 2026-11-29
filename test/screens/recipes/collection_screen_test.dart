@@ -42,10 +42,17 @@ void main() {
     List<String> intolerances = const [],
     String? diet,
     double textScale = 1,
+    String location = '/',
   }) async {
     final router = GoRouter(
+      initialLocation: location,
       routes: [
-        GoRoute(path: '/', builder: (_, _) => const CollectionScreen()),
+        GoRoute(
+          path: '/',
+          builder: (_, state) => CollectionScreen(
+            fitsOnly: CollectionScreen.fitsOnlyFrom(state.uri.queryParameters),
+          ),
+        ),
         GoRoute(
           path: RoutePaths.collectionRecipe,
           builder: (_, state) {
@@ -128,6 +135,42 @@ void main() {
     expect(tile('Reisbowl'), findsOneWidget);
     expect(tile('Milchreis'), findsNothing);
     expect(tile('Altes Rezept'), findsNothing);
+  });
+
+  testWidgets('opened with „Passt zu dir" on (`?passt=1`): filtered, the '
+      'toggle on and still switchable', (tester) async {
+    repo.collection = [
+      dinner('Reisbowl'),
+      dinner('Milchreis', lines: [milch]),
+    ];
+    await pump(
+      tester,
+      intolerances: const ['Laktose'],
+      location: RoutePaths.discoverRecipesFitting.replaceFirst(
+        RoutePaths.discoverRecipes,
+        '/',
+      ),
+    );
+    expect(tile('Reisbowl'), findsOneWidget);
+    expect(tile('Milchreis'), findsNothing);
+    expect(
+      tester
+          .widget<SwitchListTile>(find.byKey(CollectionScreen.fitToggleKey))
+          .value,
+      isTrue,
+    );
+    await tester.tap(find.byKey(CollectionScreen.fitToggleKey));
+    await tester.pumpAndSettle();
+    expect(tile('Milchreis'), findsOneWidget);
+  });
+
+  test('fitsOnlyFrom reads `passt=1` only', () {
+    expect(CollectionScreen.fitsOnlyFrom({'passt': '1'}), isTrue);
+    expect(CollectionScreen.fitsOnlyFrom({'passt': '0'}), isFalse);
+    expect(CollectionScreen.fitsOnlyFrom({}), isFalse);
+    expect(Uri.parse(RoutePaths.discoverRecipesFitting).queryParameters, {
+      'passt': '1',
+    });
   });
 
   testWidgets('Histamin line under the toggle', (tester) async {

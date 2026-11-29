@@ -49,21 +49,30 @@ class _TestResultActionsState extends ConsumerState<TestResultActions> {
   /// „Nicht meiden" tapped on this visit.
   bool _declined = false;
 
-  /// „Erstmal meiden" tapped on this visit (and not failed).
+  /// „Erstmal meiden" stored on this visit.
   bool _avoided = false;
+
+  /// „Erstmal meiden" is being stored: the button shows it is busy (the
+  /// list already holds the subject optimistically).
+  bool _busy = false;
 
   TestSubject get _subject => widget.test.subject;
 
   Future<void> _avoid() async {
+    // Also the snack's retry, which may come after leaving the page.
+    if (!mounted || _busy) return;
     final messenger = ScaffoldMessenger.of(context);
-    setState(() => _avoided = true);
+    setState(() => _busy = true);
     final ok = await ref
         .read(avoidedFoodsProvider.notifier)
         .avoid(_subject, source: AvoidSource.test, testId: widget.test.id);
-    if (!mounted || ok) return;
-    setState(() => _avoided = false);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _avoided = ok;
+    });
     // Shown only while the list is open: the buttons are gated on it.
-    if (ref.read(avoidListAvailableProvider)) {
+    if (!ok && ref.read(avoidListAvailableProvider)) {
       showErrorSnackOn(messenger, ErrorCopy.generic, onRetry: _avoid);
     }
   }
@@ -98,7 +107,8 @@ class _TestResultActionsState extends ConsumerState<TestResultActions> {
     // Until the list has loaded the buttons wait (no offer for a subject
     // avoided already).
     final loaded = ref.watch(avoidedFoodsProvider).hasValue;
-    final offer = available && loaded && !listed && !_declined && !_avoided;
+    final offer =
+        available && loaded && (!listed || _busy) && !_declined && !_avoided;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppConstants.spacing12,
@@ -111,6 +121,7 @@ class _TestResultActionsState extends ConsumerState<TestResultActions> {
                 child: BbButton(
                   tapKey: TestResultActions.avoidKey,
                   label: TestCopy.avoidAction,
+                  isLoading: _busy,
                   onPressed: _avoid,
                 ),
               ),
@@ -119,7 +130,9 @@ class _TestResultActionsState extends ConsumerState<TestResultActions> {
                   tapKey: TestResultActions.dontAvoidKey,
                   label: TestCopy.dontAvoidAction,
                   isOutlined: true,
-                  onPressed: () => setState(() => _declined = true),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _declined = true),
                 ),
               ),
             ],
@@ -145,9 +158,8 @@ class _TestResultActionsState extends ConsumerState<TestResultActions> {
             _Link(
               tapKey: TestResultActions.recipesKey,
               label: TestCopy.recipesLink(s),
-              // The collection lives in the Entdecken tab; it has no
-              // parameter for „Passt zu dir" yet.
-              onTap: () => context.go(RoutePaths.discoverRecipes),
+              // „Passt zu dir" on; back returns to the result.
+              onTap: () => context.push(RoutePaths.discoverRecipesFitting),
             ),
           ],
         ),

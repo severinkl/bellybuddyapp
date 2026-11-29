@@ -234,7 +234,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'recipes',
                     name: RouteNames.discoverRecipes,
-                    builder: (context, state) => const CollectionScreen(),
+                    builder: (context, state) => CollectionScreen(
+                      fitsOnly:
+                          state.uri.queryParameters[collectionFitsParam] == '1',
+                    ),
                   ),
                 ],
               ),

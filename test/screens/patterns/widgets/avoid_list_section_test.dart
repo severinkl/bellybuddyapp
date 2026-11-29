@@ -117,6 +117,10 @@ Future<(_FakeAvoided, _FakeSearch)> _pump(
         path: '/',
         builder: (_, _) => Scaffold(body: ListView(children: [section])),
       ),
+      GoRoute(
+        path: '/other',
+        builder: (_, _) => const Scaffold(body: Text('page:other')),
+      ),
     ],
   );
   addTearDown(router.dispose);
@@ -184,6 +188,42 @@ void main() {
     await tester.tap(find.byKey(AvoidListSection.removeKey('a')));
     await tester.pumpAndSettle();
     expect(find.text(ErrorCopy.generic), findsOneWidget);
+  });
+
+  testWidgets('„Nochmal" after the section left: nothing happens, no error', (
+    tester,
+  ) async {
+    final (avoided, _) = await _pump(tester, list: [_food('a', _zwiebel)]);
+    avoided.ok = false;
+    await tester.tap(find.byKey(AvoidListSection.removeKey('a')));
+    await tester.pump();
+    GoRouter.of(tester.element(find.byType(AvoidListSection))).go('/other');
+    await tester.pumpAndSettle();
+    final retry = find.text(ErrorCopy.retryShort);
+    if (retry.evaluate().isNotEmpty) {
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+    expect(avoided.removed, ['a']);
+  });
+
+  testWidgets('closing the picker without a pick empties the shared search', (
+    tester,
+  ) async {
+    final (avoided, search) = await _pump(tester);
+    await tester.tap(find.byKey(AvoidListSection.addKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(AvoidPickerSheet.searchKey), 'zwieb');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AvoidPickerSheet.resultKey('i1')), findsOneWidget);
+    // Back closes the sheet.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text(TestCopy.avoidPickerTitle), findsNothing);
+    expect(search.queries.last, '');
+    expect(avoided.added, isEmpty);
   });
 
   testWidgets('„Etwas hinzufügen": a FODMAP group is added by hand; listed '

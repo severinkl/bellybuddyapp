@@ -213,6 +213,9 @@ class TestCopy {
   static String testRange(DateTime first, DateTime last) =>
       '${day(first)} – ${day(last)}';
 
+  /// „bis 2. Dez": a finished test whose first day is not known.
+  static String testUntil(DateTime last) => 'bis ${day(last)}';
+
   /// A finished test's row to a screen reader.
   static String testedSemantics(String name, String range, TestOutcome o) =>
       '$name, $range, ${badge(o)}';

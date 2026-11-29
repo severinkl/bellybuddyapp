@@ -62,6 +62,10 @@ class RoutePaths {
   static const String discover = '/discover';
   static const String knowledge = '/discover/knowledge';
   static const String discoverRecipes = '/discover/recipes';
+
+  /// The collection with „Passt zu dir" switched on.
+  static const String discoverRecipesFitting =
+      '$discoverRecipes?$collectionFitsParam=1';
   static const String me = '/me';
   static const String feedback = '/me/feedback';
   static const String settings = '/settings';
@@ -113,6 +117,10 @@ class RoutePaths {
   static const String buddyOnboarding = '/buddy-onboarding';
   static const String loading = '/loading';
 }
+
+/// The query parameter of [RoutePaths.discoverRecipes] (`=1`) that opens
+/// the collection with „Passt zu dir" on.
+const collectionFitsParam = 'passt';
 
 /// The query parameter of [RoutePaths.ingredientSuggestions] that fills in
 /// its search.

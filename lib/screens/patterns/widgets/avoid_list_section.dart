@@ -33,24 +33,29 @@ class AvoidListSection extends ConsumerWidget {
   Future<void> _add(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
     final picked = await showAvoidPicker(context);
-    if (picked == null) return;
+    // The section's ref is gone once it left the tree.
+    if (picked == null || !context.mounted) return;
     final ok = await ref.read(avoidedFoodsProvider.notifier).avoid(picked);
-    if (!ok && ref.read(avoidListAvailableProvider)) {
+    if (!ok && context.mounted && ref.read(avoidListAvailableProvider)) {
       showErrorSnackOn(messenger, ErrorCopy.generic);
     }
   }
 
+  /// Also the snack's retry, which may come after the section left the
+  /// tree (its [ref] is gone then).
   Future<void> _remove(
+    BuildContext context,
     WidgetRef ref,
-    ScaffoldMessengerState messenger,
     AvoidedFood f,
   ) async {
+    if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     final ok = await ref.read(avoidedFoodsProvider.notifier).stopAvoiding(f.id);
-    if (!ok && ref.read(avoidListAvailableProvider)) {
+    if (!ok && context.mounted && ref.read(avoidListAvailableProvider)) {
       showErrorSnackOn(
         messenger,
         ErrorCopy.generic,
-        onRetry: () => unawaited(_remove(ref, messenger, f)),
+        onRetry: () => unawaited(_remove(context, ref, f)),
       );
     }
   }
@@ -69,10 +74,7 @@ class AvoidListSection extends ConsumerWidget {
             style: AppTheme.bodyMutedStyle,
           ),
         for (final f in list)
-          _AvoidRow(
-            food: f,
-            onRemove: () => _remove(ref, ScaffoldMessenger.of(context), f),
-          ),
+          _AvoidRow(food: f, onRemove: () => _remove(context, ref, f)),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(

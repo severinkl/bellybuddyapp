@@ -77,9 +77,9 @@ class YourTestsSection extends ConsumerWidget {
     );
   }
 
-  /// Its first and last day. `tested` carries only the end (the day after
-  /// the last test day); without the shown test's own dates the default
-  /// length (5 + 3 days, the only one the app starts) is assumed.
+  /// Its first and last day when [shown] is this test; else only its last
+  /// day (`tested` carries just `ended_on`, the day after the last test
+  /// day).
   static String _range(TestedItem t, ToleranceTestView? shown) {
     final same =
         shown != null &&
@@ -92,13 +92,7 @@ class YourTestsSection extends ConsumerWidget {
         addDays(shown.startsOn, shown.totalDays - 1),
       );
     }
-    const total =
-        ToleranceTestView.defaultLeaveOutDays +
-        ToleranceTestView.defaultReintroDays;
-    return TestCopy.testRange(
-      addDays(t.endedOn, -total),
-      addDays(t.endedOn, -1),
-    );
+    return TestCopy.testUntil(addDays(t.endedOn, -1));
   }
 }
 

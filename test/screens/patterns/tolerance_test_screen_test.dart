@@ -138,6 +138,10 @@ class _FakeAvoided extends AvoidedFoodsNotifier {
   @override
   Future<List<AvoidedFood>> build() async => initial;
 
+  /// When set, [avoid] waits for it (the row is in the list meanwhile, as
+  /// the real notifier's optimistic add).
+  Completer<void>? gate;
+
   @override
   Future<bool> avoid(
     TestSubject s, {
@@ -145,7 +149,7 @@ class _FakeAvoided extends AvoidedFoodsNotifier {
     String? testId,
   }) async {
     calls.add((s: s, source: source, testId: testId));
-    if (!ok) return false;
+    final before = state.value ?? const <AvoidedFood>[];
     state = AsyncData([
       AvoidedFood(
         id: 'a${calls.length}',
@@ -154,9 +158,11 @@ class _FakeAvoided extends AvoidedFoodsNotifier {
         testId: testId,
         createdAt: DateTime.utc(2026, 11, 27),
       ),
-      ...?state.value,
+      ...before,
     ]);
-    return true;
+    await gate?.future;
+    if (!ok) state = AsyncData(before);
+    return ok;
   }
 }
 
@@ -840,7 +846,57 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(recipes);
       await tester.pumpAndSettle();
-      expect(find.text('page:${RoutePaths.discoverRecipes}'), findsOne);
+      final page = find.text('page:${RoutePaths.discoverRecipes}');
+      expect(page, findsOne);
+      // „Passt zu dir" on, pushed: back returns to the result.
+      expect(
+        GoRouter.of(tester.element(page)).state.uri.toString(),
+        RoutePaths.discoverRecipesFitting,
+      );
+      GoRouter.of(tester.element(page)).pop();
+      await tester.pumpAndSettle();
+      expect(recipes, findsOneWidget);
+    });
+
+    testWidgets('while „Erstmal meiden" is stored: the button is busy, no '
+        'confirmation yet; it comes once stored', (tester) async {
+      final avoided = _FakeAvoided()..gate = Completer<void>();
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(avoidBtn);
+      await tester.pump();
+      expect(avoidBtn, findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsNothing);
+      avoided.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsOneWidget);
+      expect(avoidBtn, findsNothing);
+    });
+
+    testWidgets('leaving the page while storing: no error', (tester) async {
+      final avoided = _FakeAvoided()
+        ..gate = Completer<void>()
+        ..ok = false;
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(avoidBtn);
+      await tester.pump();
+      GoRouter.of(
+        tester.element(find.byType(ToleranceTestScreen)),
+      ).go(RoutePaths.patterns);
+      await tester.pumpAndSettle();
+      avoided.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('avoid buttons are 48 high', (tester) async {

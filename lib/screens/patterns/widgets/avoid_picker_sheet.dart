@@ -48,9 +48,23 @@ class _AvoidPickerSheetState extends ConsumerState<AvoidPickerSheet> {
   Timer? _timer;
   String _query = '';
 
+  /// Kept for [dispose], where [ref] is no longer for use.
+  late final IngredientAutocompleteNotifier _search;
+
+  @override
+  void initState() {
+    super.initState();
+    _search = ref.read(ingredientAutocompleteProvider.notifier);
+  }
+
+  /// However the sheet closes (a pick, a swipe, back), the shared search
+  /// starts empty for the next screen using it (the meal tracker). After
+  /// this frame: not while the tree is being torn down.
   @override
   void dispose() {
     _timer?.cancel();
+    final search = _search;
+    Future.microtask(() => search.searchIngredients(''));
     super.dispose();
   }
 
@@ -65,14 +79,7 @@ class _AvoidPickerSheetState extends ConsumerState<AvoidPickerSheet> {
     );
   }
 
-  void _pick(TestSubject s) {
-    _timer?.cancel();
-    // The shared search starts empty for the next screen using it.
-    unawaited(
-      ref.read(ingredientAutocompleteProvider.notifier).searchIngredients(''),
-    );
-    Navigator.of(context).pop(s);
-  }
+  void _pick(TestSubject s) => Navigator.of(context).pop(s);
 
   @override
   Widget build(BuildContext context) {
