@@ -287,6 +287,16 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
           state.imageUrl != null ||
           state.ingredients.isNotEmpty);
 
+  /// Leaving would lose what was entered. A meal started from a recipe (or
+  /// a diary meal to log again) and left unchanged has nothing to lose; nor
+  /// has one closing after „Nochmal".
+  bool _isDirty(MealTrackerState state) {
+    final prefill = widget.initialRecipe ?? _prefill;
+    return !_closing &&
+        state.hasUnsavedChanges &&
+        !(prefill != null && state.matchesRecipe(prefill));
+  }
+
   bool _canSave(MealTrackerState state) {
     if (state.isAnalyzing || state.isSaving) return false;
     if (state.ingredients.isEmpty) return false;
@@ -328,13 +338,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     }
 
     final state = ref.watch(mealTrackerProvider);
-    // A meal started from a recipe (or a diary meal to log again) and left
-    // unchanged has nothing to lose; nor has one closing after „Nochmal".
-    final prefill = widget.initialRecipe ?? _prefill;
-    final dirty =
-        !_closing &&
-        state.hasUnsavedChanges &&
-        !(prefill != null && state.matchesRecipe(prefill));
+    final dirty = _isDirty(state);
 
     final offersDraft = _offersDraft(state);
 
@@ -632,9 +636,18 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// like any new meal ([logEntry]: future-time check, Buddy event,
   /// outbox), then closes without the success screen; the screen below
   /// shows „${title} eingetragen." with „Rückgängig", which deletes it.
-  Future<void> _repeat(RecentMeal meal) async {
+  /// With a meal being entered it first asks whether to drop it
+  /// ([confirmDiscard]; dropped, the screen's own draft goes too, as with
+  /// „Verwerfen"); a retry ([confirmed]) does not ask again.
+  Future<void> _repeat(RecentMeal meal, {bool confirmed = false}) async {
     if (!mounted || _repeating != null || _closing) return;
     if (ref.read(mealTrackerProvider).isSaving) return;
+    final discarding = confirmed || _isDirty(ref.read(mealTrackerProvider));
+    if (!confirmed && discarding) {
+      if (!await confirmDiscard(context) || !mounted) return;
+      if (_repeating != null || _closing) return;
+      if (ref.read(mealTrackerProvider).isSaving) return;
+    }
     setState(() => _repeating = meal);
     final notifier = ref.read(mealTrackerProvider.notifier);
     final entries = ref.read(entriesProvider.notifier);
@@ -648,11 +661,13 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         id = saved.id;
         return saved.result;
       },
-      onRetry: () => _repeat(meal),
+      onRetry: () => _repeat(meal, confirmed: discarding),
     );
     if (!mounted) return;
     final savedId = id;
     if (!logged || savedId == null) return setState(() => _repeating = null);
+    if (discarding) await _discardOwnDraft();
+    if (!mounted) return;
     offerUndo(
       message: '${meal.title} eingetragen.',
       trackedAt: at,

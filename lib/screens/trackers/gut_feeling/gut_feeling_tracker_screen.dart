@@ -169,11 +169,20 @@ class _GutFeelingTrackerScreenState
   }
 
   /// „Alles gut": saves at the chosen time with every symptom at 1 and no
-  /// mood, then closes; the undo SnackBar shows on the screen below.
-  Future<void> _saveAllGood() async {
+  /// mood, then closes; the undo SnackBar shows on the screen below. With
+  /// changes made it first asks whether to drop them ([confirmDiscard]); a
+  /// retry ([confirmed]) does not ask again.
+  Future<void> _saveAllGood({bool confirmed = false}) async {
     if (_isSaving || _isSavingAllGood) return;
+    if (!confirmed && _dirty) {
+      if (!await confirmDiscard(context) || !mounted) return;
+      if (_isSaving || _isSavingAllGood) return;
+    }
     setState(() => _isSavingAllGood = true);
-    final logged = await logAllGood(_trackedAt, onRetry: _saveAllGood);
+    final logged = await logAllGood(
+      _trackedAt,
+      onRetry: () => _saveAllGood(confirmed: true),
+    );
     if (!mounted) return;
     if (!logged) return setState(() => _isSavingAllGood = false);
     setState(() => _closing = true);

@@ -1390,6 +1390,43 @@ void _recentTests() {
       },
     );
 
+    testWidgets('„Nochmal" on a meal being typed asks first; „Weiter '
+        'bearbeiten" saves nothing and keeps it', (tester) async {
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, entries);
+      container.read(mealTrackerProvider.notifier).setTitle('Pizza');
+      await tester.pump();
+
+      await tester.tap(find.byKey(RecentMealsSection.repeatKey(0)));
+      await tester.pumpAndSettle();
+      expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+      expect(find.text('Deine Änderungen gehen verloren.'), findsOneWidget);
+      await tester.tap(find.text('Weiter bearbeiten'));
+      await tester.pumpAndSettle();
+
+      expect(entries.addedMeals, isEmpty);
+      expect(find.byType(MealTrackerScreen), findsOneWidget);
+      expect(container.read(mealTrackerProvider).title, 'Pizza');
+    });
+
+    testWidgets('„Nochmal" on a meal being typed: „Verwerfen" logs the '
+        'recent meal and closes', (tester) async {
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, entries);
+      container.read(mealTrackerProvider.notifier).setTitle('Pizza');
+      await tester.pump();
+
+      await tester.tap(find.byKey(RecentMealsSection.repeatKey(0)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verwerfen'));
+      await tester.pumpAndSettle();
+
+      expect(entries.addedMeals.single.title, 'Bowl');
+      expect(find.byType(MealTrackerScreen), findsNothing);
+      expect(find.text('page:/from'), findsOneWidget);
+      expect(find.text('Bowl eingetragen.'), findsOneWidget);
+    });
+
     testWidgets('„Nochmal" saves at the chosen time', (tester) async {
       final entries = FakeEntryRepository();
       final container = await pump(tester, entries);

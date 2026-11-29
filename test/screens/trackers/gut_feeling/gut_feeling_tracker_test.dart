@@ -627,7 +627,7 @@ void main() {
           'with the undo snack', (tester) async {
         final entries = FakeEntryRepository();
         final container = await pumpRouted(tester, entries);
-        // Something set first: „Alles gut" ignores it.
+        // Something set first: „Alles gut" asks before it drops it.
         await tapMascot(tester, AppConstants.mascotCramp);
 
         await tester.ensureVisible(
@@ -635,6 +635,9 @@ void main() {
         );
         await tester.pump();
         await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pumpAndSettle();
+        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+        await tester.tap(find.text('Verwerfen'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 700));
 
@@ -653,6 +656,43 @@ void main() {
         expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
         expect(find.text('Rückgängig'), findsOneWidget);
         expect(find.text('Eingetragen!'), findsNothing);
+      });
+
+      testWidgets('with changes, „Weiter bearbeiten" saves nothing and '
+          'keeps the input', (tester) async {
+        final entries = FakeEntryRepository();
+        await pumpRouted(tester, entries);
+        await tapMascot(tester, AppConstants.mascotCramp);
+        await tester.ensureVisible(
+          find.byKey(GutFeelingTrackerScreen.allGoodKey),
+        );
+        await tester.pump();
+
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pumpAndSettle();
+        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+        expect(find.text('Deine Änderungen gehen verloren.'), findsOneWidget);
+        await tester.tap(find.text('Weiter bearbeiten'));
+        await tester.pumpAndSettle();
+
+        expect(entries.inserted, isEmpty);
+        expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
+        // Still dirty: leaving asks again.
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pumpAndSettle();
+        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+      });
+
+      testWidgets('without changes it saves at once, no question', (
+        tester,
+      ) async {
+        final entries = FakeEntryRepository();
+        await pumpRouted(tester, entries);
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        expect(find.text('Änderungen verwerfen?'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(entries.inserted, hasLength(1));
       });
 
       testWidgets('a failed save: „Nochmal" saves it once and closes', (
