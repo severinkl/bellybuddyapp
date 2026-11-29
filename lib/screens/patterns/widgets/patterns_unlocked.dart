@@ -12,6 +12,7 @@ import 'insight_calendar.dart';
 import 'noticed_list.dart';
 import 'stats_section.dart';
 import 'tolerance_test_card.dart';
+import 'your_tests_section.dart';
 
 /// The Muster page once the first patterns unlock: while they rest on few
 /// entries ([Insights.thin]), a banner saying so (and how long ago the last
@@ -78,6 +79,7 @@ class PatternsUnlocked extends StatelessWidget {
         AppConstants.gap24,
         const ToleranceTestCard(),
         const StatsSectionWithTests(),
+        const YourTestsSection(),
         const AvoidListSection(),
       ],
     );
