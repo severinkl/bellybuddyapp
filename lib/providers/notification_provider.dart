@@ -309,6 +309,15 @@ final remindersOffProvider = FutureProvider.autoDispose<bool>((ref) async {
   return permission != NotificationPermission.granted;
 });
 
+/// This device's OS permission for notifications, read again whenever the
+/// app is back in the foreground (e.g. from the Settings app). Invalidate
+/// it after asking the OS ([turnOnReminders]).
+final notificationPermissionProvider =
+    FutureProvider.autoDispose<NotificationPermission>((ref) {
+      ref.watch(appForegroundProvider);
+      return ref.read(notificationRepositoryProvider).permissionStatus();
+    });
+
 /// How often the Buddy may ask again for reminders, in all.
 const reminderAsksMax = 4;
 

@@ -335,6 +335,31 @@ void main() {
   });
 
   group('quiet hours', () {
+    test('insideQuietHours: the planner\'s rule, for a picked time', () {
+      final night = _allOn.copyWith(
+        quietHoursEnabled: true,
+        quietStart: '22:00',
+        quietEnd: '07:00',
+      );
+      expect(insideQuietHours(night, '23:00'), isTrue);
+      expect(insideQuietHours(night, '22:00'), isTrue);
+      expect(insideQuietHours(night, '06:59'), isTrue);
+      expect(insideQuietHours(night, '07:00'), isFalse);
+      expect(insideQuietHours(night, '12:30'), isFalse);
+      final noon = night.copyWith(quietStart: '12:00', quietEnd: '14:00');
+      expect(insideQuietHours(noon, '12:00'), isTrue);
+      expect(insideQuietHours(noon, '14:00'), isFalse);
+      expect(
+        insideQuietHours(night.copyWith(quietEnd: '22:00'), '23:00'),
+        isFalse,
+      );
+      expect(
+        insideQuietHours(night.copyWith(quietHoursEnabled: false), '23:00'),
+        isFalse,
+      );
+      expect(insideQuietHours(night, 'nope'), isFalse);
+    });
+
     test('meal, evening and recap inside are dropped', () {
       final plan = _plan(
         profile: _allOn.copyWith(

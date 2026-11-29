@@ -21,6 +21,8 @@ import 'package:belly_buddy/providers/relief_provider.dart';
 import 'package:belly_buddy/providers/upgrade_gate_provider.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
+import 'package:belly_buddy/screens/settings/widgets/quiet_hours_sheet.dart';
+import 'package:belly_buddy/screens/settings/widgets/settings_notifications_screen.dart';
 import 'package:belly_buddy/screens/shares/widgets/practice_code_scanner.dart';
 import 'package:belly_buddy/services/purchases/purchases_gateway.dart';
 import 'package:belly_buddy/services/relief/screen_awake.dart';
@@ -71,6 +73,7 @@ class A11yScreen {
     this.pending = const {},
     this.reducedMotion = false,
     this.cue = false,
+    this.open,
   });
 
   /// German screen name, e.g. 'Tagebuch'.
@@ -97,6 +100,10 @@ class A11yScreen {
   /// Waits [a11yCueWait] after the screen settled: the Buddy's cue (its
   /// wave, then its sheet) plays on timers, not frames.
   final bool cue;
+
+  /// Run once the screen settled, e.g. to open a sheet the checks then
+  /// read.
+  final Future<void> Function(WidgetTester tester)? open;
 }
 
 /// How long [A11yScreen.cue] waits.
@@ -237,7 +244,10 @@ PatternStats _testStats({ToleranceTestView? test, TestSubject? proposal}) =>
 
 /// A running Verträglichkeits-Test on its third day: a good day, a day not
 /// kept, a day without entry, five to come.
-List<Override> _toleranceTestRunning() => baseOverrides(
+List<Override> _toleranceTestRunning({
+  FakeNotificationRepository? notifications,
+}) => baseOverrides(
+  notifications: notifications,
   patternStats: FakePatternStatsService(
     stats: _testStats(
       test: ToleranceTestView(
@@ -356,6 +366,30 @@ List<Override> _dietitianShare() => [
     FakeShareService([testShare(), testDietitianShare()]),
   ),
 ];
+
+/// This device never asked for notifications; a dietitian connection, so
+/// „Tipps von deiner Berater:in" shows.
+List<Override> _notificationsOffOnDevice() => baseOverrides(
+  notifications: FakeNotificationRepository()
+    ..permission = NotificationPermission.notDetermined,
+);
+
+/// A running test on a device without notification permission: the line
+/// „Erinnerungen für deinen Test sind auf diesem Handy aus.".
+List<Override> _toleranceTestNotificationsOff() => _toleranceTestRunning(
+  notifications: FakeNotificationRepository()
+    ..permission = NotificationPermission.notDetermined,
+);
+
+/// Opens the „Ruhezeiten" sheet from its row.
+Future<void> _openQuietHours(WidgetTester tester) async {
+  final row = find.byKey(SettingsNotificationsScreen.quietHoursKey);
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  await tester.tap(row);
+  await tester.pumpAndSettle();
+  expect(find.byType(QuietHoursSheet), findsOneWidget);
+}
 
 /// The connect screen; its camera scan finds nothing.
 List<Override> _connect() => [
@@ -502,6 +536,11 @@ const a11yScreens = <A11yScreen>[
     base: _toleranceTestRunning,
   ),
   A11yScreen(
+    'Verträglichkeits-Test (Handy aus)',
+    RoutePaths.toleranceTest,
+    base: _toleranceTestNotificationsOff,
+  ),
+  A11yScreen(
     'Verträglichkeits-Test (Ergebnis)',
     RoutePaths.toleranceTest,
     base: _toleranceTestResult,
@@ -532,6 +571,17 @@ const a11yScreens = <A11yScreen>[
   A11yScreen('Einstellungen', RoutePaths.settings),
   A11yScreen('Profil', RoutePaths.settingsProfile, base: _profileBase),
   A11yScreen('Benachrichtigungen', RoutePaths.settingsNotifications),
+  A11yScreen(
+    'Benachrichtigungen (Handy aus, mit Berater:in)',
+    RoutePaths.settingsNotifications,
+    base: _notificationsOffOnDevice,
+    seed: _dietitianShare,
+  ),
+  A11yScreen(
+    'Ruhezeiten',
+    RoutePaths.settingsNotifications,
+    open: _openQuietHours,
+  ),
   A11yScreen('Konto', RoutePaths.settingsAccount),
   A11yScreen('Freigaben', RoutePaths.shares, seed: _oneShare),
   A11yScreen(
@@ -618,6 +668,11 @@ Future<void> pumpA11yScreen(
     for (var t = Duration.zero; t < a11yCueWait; t += _settleStep) {
       await tester.pump(_settleStep);
     }
+  }
+  final open = s.open;
+  if (open != null) {
+    await open(tester);
+    await _settle(tester);
   }
   expect(
     router.routerDelegate.currentConfiguration.uri,

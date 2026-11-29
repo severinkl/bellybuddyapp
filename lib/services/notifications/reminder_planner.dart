@@ -235,6 +235,16 @@ int? _minutesOf(String hhmm) {
   return h * 60 + m;
 }
 
+/// Whether the time of day [hhmm] lies inside [profile]'s quiet hours while
+/// they are on: the planner's rule ([_QuietHours.contains]), for a time
+/// the user picks. A malformed time or quiet hours are never inside.
+bool insideQuietHours(UserProfile profile, String hhmm) {
+  if (!profile.quietHoursEnabled) return false;
+  final minutes = _minutesOf(hhmm);
+  final quiet = _QuietHours.parse(profile.quietStart, profile.quietEnd);
+  return minutes != null && quiet != null && quiet.contains(minutes);
+}
+
 /// The quiet hours as minutes of the day: `[start, end)`, over midnight
 /// when start > end, never when equal (as core).
 class _QuietHours {

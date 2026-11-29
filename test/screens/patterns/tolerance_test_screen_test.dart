@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/models/insights.dart';
@@ -12,6 +13,9 @@ import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/models/user_profile.dart';
+import 'package:belly_buddy/repositories/notification_repository.dart';
+import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/tolerance_test_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/patterns/tolerance_test_screen.dart';
@@ -22,6 +26,7 @@ import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
+import '../../helpers/fixtures.dart';
 import '../../helpers/riverpod_helpers.dart';
 
 const _zwiebel = TestSubject('ingredient', 'zwiebel', 'Zwiebel');
@@ -143,6 +148,8 @@ Future<_FakeRepo> _pump(
   bool plusLocked = false,
   FakePatternStatsService? service,
   SwitchableUserId? user,
+  FakeNotificationRepository? notifications,
+  UserProfile? profile,
 }) async {
   tester.view
     ..physicalSize = const Size(402, 2400)
@@ -173,6 +180,14 @@ Future<_FakeRepo> _pump(
         ),
         patternStatsServiceProvider.overrideWithValue(svc),
         toleranceTestRepositoryProvider.overrideWithValue(repo),
+        // This device allows notifications unless a test says otherwise.
+        notificationRepositoryProvider.overrideWithValue(
+          notifications ?? FakeNotificationRepository(),
+        ),
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository()..seedProfile(profile ?? testUserProfile()),
+        ),
+        profileProviderSeededWith(profile ?? testUserProfile()),
       ],
       child: germanRouterApp(router),
     ),
@@ -184,6 +199,52 @@ Future<_FakeRepo> _pump(
 final _start = find.byKey(ToleranceTestScreen.startKey);
 
 void main() {
+  group('test reminders off on this device', () {
+    const line = 'Erinnerungen für deinen Test sind auf diesem Handy aus.';
+
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    testWidgets('the OS forbids them: the line with „Einschalten", which '
+        'takes the opt-in path', (tester) async {
+      final os = FakeNotificationRepository()
+        ..permission = NotificationPermission.notDetermined;
+      await _pump(tester, _stats(test: _test()), notifications: os);
+
+      expect(find.text(line), findsOneWidget);
+      await tester.tap(find.text('Einschalten'));
+      await tester.pumpAndSettle();
+      expect(os.requests, 1);
+      expect(find.text(line), findsNothing);
+    });
+
+    testWidgets('allowed: no line', (tester) async {
+      await _pump(tester, _stats(test: _test()));
+      expect(find.text(line), findsNothing);
+    });
+
+    testWidgets('the test reminders off: no line', (tester) async {
+      await _pump(
+        tester,
+        _stats(test: _test()),
+        notifications: FakeNotificationRepository()
+          ..permission = NotificationPermission.denied,
+        profile: testUserProfile().copyWith(testReminders: false),
+      );
+      expect(find.text(line), findsNothing);
+    });
+
+    testWidgets('no running test: no line', (tester) async {
+      await _pump(
+        tester,
+        _stats(),
+        extra: _zwiebel,
+        notifications: FakeNotificationRepository()
+          ..permission = NotificationPermission.denied,
+      );
+      expect(find.text(line), findsNothing);
+    });
+  });
+
   testWidgets('an active test over without its result yet: being evaluated, '
       'not the running view', (tester) async {
     await _pump(

@@ -93,7 +93,7 @@ void main() {
   );
 
   testWidgets('no tips: Entdecken has no Tipps; Einstellungen turns the '
-      'weekly tips on, next to „Tipps per Push"', (tester) async {
+      'weekly tips on, next to „Neue Tipps"', (tester) async {
     final profileRepo = FakeProfileRepository();
     await tester.pumpWidget(
       buildTestApp(
@@ -130,7 +130,7 @@ void main() {
     expect(profileRepo.weeklyTipsWrites, [true]);
     expect(tester.widget<SwitchListTile>(_settingsSwitch).value, isTrue);
     // The push is a switch of its own, still off.
-    final push = find.widgetWithText(SwitchListTile, 'Tipps per Push');
+    final push = find.widgetWithText(SwitchListTile, 'Neue Tipps');
     await tester.ensureVisible(push);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(push).value, isFalse);

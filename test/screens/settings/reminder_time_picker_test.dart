@@ -62,7 +62,7 @@ void main() {
 
     testWidgets('a reminder time is a button (no selected state: a list '
         'item that opens the picker), at least 48 high; '
-        '„Hinzufügen" a button', (tester) async {
+        '„+ Zeit" a button „Zeit hinzufügen"', (tester) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWithProviders(
         ReminderTimePicker(selectedTimes: const ['08:00'], onChanged: (_) {}),
@@ -78,10 +78,40 @@ void main() {
         ),
       );
       expect(time.rect.height, greaterThanOrEqualTo(48));
-      final add = tester.getSemantics(find.text('Hinzufügen'));
-      expect(add, isSemantics(isButton: true, hasTapAction: true));
+      final add = tester.getSemantics(find.text('+ Zeit'));
+      expect(
+        add,
+        isSemantics(
+          isButton: true,
+          hasTapAction: true,
+          label: 'Zeit hinzufügen',
+        ),
+      );
       expect(add.rect.height, greaterThanOrEqualTo(48));
       handle.dispose();
+    });
+
+    testWidgets('at four times „+ Zeit" goes', (tester) async {
+      await tester.pumpWithProviders(
+        ReminderTimePicker(
+          selectedTimes: const ['08:00', '12:00', '15:00', '18:00'],
+          onChanged: (_) {},
+        ),
+      );
+      expect(find.text('+ Zeit'), findsNothing);
+    });
+
+    testWidgets('without onChanged nothing can be changed', (tester) async {
+      await tester.pumpWithProviders(
+        const ReminderTimePicker(
+          selectedTimes: ['08:00', '12:00'],
+          onChanged: null,
+        ),
+      );
+      expect(find.byIcon(Icons.close), findsNothing);
+      await tester.tap(find.text('08:00'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
     });
   });
 }
