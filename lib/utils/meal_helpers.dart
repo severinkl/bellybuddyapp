@@ -1,9 +1,13 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../providers/meal_tracker_provider.dart' show kDefaultMealTitle;
 import 'ingredient_key.dart';
 import 'mime_utils.dart';
+
+/// Placeholder title written to state when the user hasn't given the meal
+/// a name. Save-time code checks against this sentinel to decide whether
+/// to prompt the user before persisting.
+const kDefaultMealTitle = 'Neue Mahlzeit';
 
 abstract final class MealHelpers {
   /// Builds a data-URI (e.g. `data:image/jpeg;base64,...`) from raw bytes
@@ -24,12 +28,13 @@ abstract final class MealHelpers {
     String? aiTitle,
     List<String>? aiIngredients,
   }) {
-    final title = currentTitle == kDefaultMealTitle
+    final title = currentTitle.trim() == kDefaultMealTitle
         ? (aiTitle ?? currentTitle)
         : currentTitle;
     final seen = current.map(ingredientKey).toSet();
     final appended = <String>[];
-    for (final name in aiIngredients ?? const <String>[]) {
+    for (final raw in aiIngredients ?? const <String>[]) {
+      final name = raw.trim();
       if (ingredientKey(name).isEmpty || !seen.add(ingredientKey(name))) {
         continue;
       }

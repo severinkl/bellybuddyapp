@@ -11,6 +11,7 @@ import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/models/drink.dart';
 import 'package:belly_buddy/screens/trackers/drink/drink_tracker_screen.dart';
 import 'package:belly_buddy/screens/trackers/drink/widgets/drink_search.dart';
 import 'package:belly_buddy/screens/trackers/drink/widgets/drink_size_selector.dart';
@@ -71,6 +72,19 @@ class _GatedEntryRepository extends FakeEntryRepository {
   }
 }
 
+/// Fails the catalogue load while [failing]; counts the loads.
+class _FlakyDrinkRepository extends FakeDrinkRepository {
+  bool failing = true;
+  int loads = 0;
+
+  @override
+  Future<List<Drink>> fetchAll() async {
+    loads++;
+    if (failing) throw Exception('catalogue down');
+    return super.fetchAll();
+  }
+}
+
 final _tea = testDrink(id: 'tea-id', name: 'Pfefferminztee');
 
 /// Wasser (the last entry) and Pfefferminztee.
@@ -78,6 +92,30 @@ FakeDrinkRepository _teaRepo() =>
     FakeDrinkRepository()..seedDrinks([testDrink(), _tea]);
 
 void main() {
+  group('DrinkTrackerScreen load error', () {
+    testWidgets('says so and „Nochmal versuchen" loads again', (tester) async {
+      final repo = _FlakyDrinkRepository();
+      await tester.pumpWithProviders(
+        const DrinkTrackerScreen(),
+        overrides: _overrides(drinkRepo: repo),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        find.text('Deine Getränke konnten gerade nicht geladen werden.'),
+        findsOneWidget,
+      );
+      expect(find.text('Nochmal versuchen'), findsOneWidget);
+      expect(repo.loads, 1);
+
+      repo.failing = false;
+      await tester.tap(find.byKey(DrinkTrackerScreen.loadRetryKey));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(repo.loads, 2);
+      expect(find.byKey(DrinkTrackerScreen.loadErrorKey), findsNothing);
+      expect(find.byType(QuickDrinkGrid), findsOneWidget);
+    });
+  });
+
   group('DrinkTrackerScreen', () {
     testWidgets('title „Was hast du getrunken?" without emoji', (tester) async {
       await tester.pumpWithProviders(

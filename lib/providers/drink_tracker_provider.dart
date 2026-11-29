@@ -19,6 +19,9 @@ class DrinkTrackerState {
   final int? selectedAmount;
   final String customAmount;
   final bool isLoading;
+
+  /// Loading the drinks failed and there is nothing to show instead.
+  final bool loadFailed;
   final bool isSaving;
   final bool showSuccess;
 
@@ -40,6 +43,7 @@ class DrinkTrackerState {
     this.selectedAmount,
     this.customAmount = '',
     this.isLoading = true,
+    this.loadFailed = false,
     this.isSaving = false,
     this.showSuccess = false,
     this.dayTotal = 0,
@@ -58,6 +62,7 @@ class DrinkTrackerState {
     Object? selectedAmount = _unset,
     String? customAmount,
     bool? isLoading,
+    bool? loadFailed,
     bool? isSaving,
     bool? showSuccess,
     int? dayTotal,
@@ -77,6 +82,7 @@ class DrinkTrackerState {
           : selectedAmount as int?,
       customAmount: customAmount ?? this.customAmount,
       isLoading: isLoading ?? this.isLoading,
+      loadFailed: loadFailed ?? this.loadFailed,
       isSaving: isSaving ?? this.isSaving,
       showSuccess: showSuccess ?? this.showSuccess,
       dayTotal: dayTotal ?? this.dayTotal,
@@ -111,6 +117,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
           quickDrinks: drinks.take(AppConstants.drinkFallbackCount).toList(),
           lastDrink: null,
           isLoading: false,
+          loadFailed: false,
         );
         return;
       }
@@ -124,11 +131,22 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         quickDrinks: DrinkHelpers.buildQuickDrinks(drinks, recentIds),
         lastDrink: _resolveLast(lastEntry, drinks),
         isLoading: false,
+        loadFailed: false,
       );
     } catch (e, st) {
       _log.error('failed to load drinks', e, st);
-      state = state.copyWith(isLoading: false);
+      // Drinks already on screen stay; only an empty screen shows the error.
+      state = state.copyWith(
+        isLoading: false,
+        loadFailed: state.allDrinks.isEmpty,
+      );
     }
+  }
+
+  /// Loads the drinks again after a failure („Nochmal versuchen").
+  Future<void> retryLoad() {
+    state = state.copyWith(isLoading: true, loadFailed: false);
+    return loadDrinks();
   }
 
   /// [entry]'s drink in [drinks] and its amount; null without an entry, for

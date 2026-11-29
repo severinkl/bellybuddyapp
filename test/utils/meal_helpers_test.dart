@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:belly_buddy/providers/meal_tracker_provider.dart';
 import 'package:belly_buddy/utils/meal_helpers.dart';
 
 void main() {
@@ -14,6 +13,20 @@ void main() {
       );
       expect(r.title, 'Mein Frühstück');
     });
+
+    test(
+      'a padded default title still takes the AI title; AI names trimmed',
+      () {
+        final r = MealHelpers.mergeAnalysis(
+          currentTitle: ' $kDefaultMealTitle ',
+          current: const [],
+          aiTitle: 'Analysiertes Gericht',
+          aiIngredients: const [' Ei '],
+        );
+        expect(r.title, 'Analysiertes Gericht');
+        expect(r.ingredients, ['Ei']);
+      },
+    );
 
     test('default title takes the AI title', () {
       final r = MealHelpers.mergeAnalysis(

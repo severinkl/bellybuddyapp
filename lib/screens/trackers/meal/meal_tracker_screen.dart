@@ -16,7 +16,9 @@ import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/user_recipe_service.dart';
 import '../../../utils/date_format_utils.dart';
+import '../../../utils/error_copy.dart';
 import '../../../utils/logger.dart';
+import '../../../utils/meal_helpers.dart';
 import '../../../utils/save_helper.dart';
 import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_success_overlay.dart' show BbPillAction;
@@ -67,6 +69,11 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   static const mealTrackerTitleKey = Key('meal_tracker_title');
   static const productButtonKey = Key('meal_tracker_product_button');
   static const mealEditSaveKey = Key('meal_tracker_save_button');
+  static const saveHintKey = Key('meal_tracker_save_hint');
+  static const analysisNoteKey = Key('meal_tracker_analysis_note');
+  static const analysisRetryKey = Key('meal_tracker_analysis_retry');
+  static const saveHint =
+      'Füg mindestens eine Zutat hinzu, dann kannst du speichern.';
 
   @override
   ConsumerState<MealTrackerScreen> createState() => _MealTrackerScreenState();
@@ -438,23 +445,20 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
                 isAnalyzing: state.isAnalyzing,
                 onImagePicked: (bytes, name) async {
                   notifier.setImage(bytes, name);
-                  try {
-                    await notifier.analyzeImage(bytes, name);
-                  } catch (_) {
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Fehler bei der Analyse.'),
-                        ),
-                      );
-                    }
-                  }
+                  await notifier.analyzeImage(bytes, name);
                 },
                 onClearImage: notifier.clearImage,
                 onPickRecipe: hasRecipes ? _openRecipeSelector : null,
               );
             },
           ),
+          if (state.analysisOutcome != AnalysisOutcome.none) ...[
+            AppConstants.gap8,
+            _AnalysisOutcomeNote(
+              outcome: state.analysisOutcome,
+              onRetry: notifier.retryAnalysis,
+            ),
+          ],
           AppConstants.gap16,
           OutlinedButton.icon(
             key: MealTrackerScreen.productButtonKey,
@@ -506,6 +510,20 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             isLoading: state.isSaving,
             onPressed: _canSave(state) ? _save : null,
           ),
+          if (state.ingredients.isEmpty &&
+              !state.isAnalyzing &&
+              !state.isSaving) ...[
+            AppConstants.gap8,
+            const Text(
+              MealTrackerScreen.saveHint,
+              key: MealTrackerScreen.saveHintKey,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: AppTheme.fontSizeBody,
+                color: AppTheme.mutedForeground,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -523,6 +541,43 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     ref
         .read(mealTrackerProvider.notifier)
         .prefillFromRecipe(MealPrefill.ofUserRecipe(recipe));
+  }
+}
+
+/// Says why the photo did not fill the ingredients; a failed analysis offers
+/// to run it again.
+class _AnalysisOutcomeNote extends StatelessWidget {
+  const _AnalysisOutcomeNote({required this.outcome, required this.onRetry});
+
+  final AnalysisOutcome outcome;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = outcome == AnalysisOutcome.failed;
+    return Column(
+      key: MealTrackerScreen.analysisNoteKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          failed
+              ? 'Die Analyse hat gerade nicht geklappt.'
+              : 'Auf dem Foto hab ich nichts erkannt. '
+                    'Trag die Zutaten bitte selbst ein.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: AppTheme.fontSizeBody,
+            color: AppTheme.mutedForeground,
+          ),
+        ),
+        if (failed)
+          TextButton(
+            key: MealTrackerScreen.analysisRetryKey,
+            onPressed: onRetry,
+            child: const Text(ErrorCopy.retry),
+          ),
+      ],
+    );
   }
 }
 

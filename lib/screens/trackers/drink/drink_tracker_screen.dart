@@ -7,6 +7,7 @@ import '../../../providers/drink_tracker_provider.dart';
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../utils/drink_helpers.dart';
+import '../../../utils/error_copy.dart';
 import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
@@ -24,6 +25,8 @@ class DrinkTrackerScreen extends ConsumerStatefulWidget {
 
   static const trackerKey = Key('drink_tracker_screen');
   static const saveKey = Key('drink_save');
+  static const loadErrorKey = Key('drink_load_error');
+  static const loadRetryKey = Key('drink_load_retry');
 
   @override
   ConsumerState<DrinkTrackerScreen> createState() => _DrinkTrackerScreenState();
@@ -54,19 +57,27 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
   @override
   Widget build(BuildContext context) {
     // Only what this build shows: typing elsewhere does not rebuild it.
-    final (:drink, :amount, :hasLast, :isLoading, :isSaving, :showSuccess) = ref
-        .watch(
-          drinkTrackerProvider.select(
-            (s) => (
-              drink: s.selectedDrink,
-              amount: s.selectedAmount,
-              hasLast: s.lastDrink != null,
-              isLoading: s.isLoading,
-              isSaving: s.isSaving,
-              showSuccess: s.showSuccess,
-            ),
-          ),
-        );
+    final (
+      :drink,
+      :amount,
+      :hasLast,
+      :isLoading,
+      :loadFailed,
+      :isSaving,
+      :showSuccess,
+    ) = ref.watch(
+      drinkTrackerProvider.select(
+        (s) => (
+          drink: s.selectedDrink,
+          amount: s.selectedAmount,
+          hasLast: s.lastDrink != null,
+          isLoading: s.isLoading,
+          loadFailed: s.loadFailed,
+          isSaving: s.isSaving,
+          showSuccess: s.showSuccess,
+        ),
+      ),
+    );
     final notifier = ref.read(drinkTrackerProvider.notifier);
     final moment = logMoment;
 
@@ -87,6 +98,8 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
           ? const Center(
               child: CircularProgressIndicator(color: AppTheme.primary),
             )
+          : loadFailed
+          ? _LoadError(onRetry: notifier.retryLoad)
           : Column(
               children: [
                 Expanded(
@@ -146,4 +159,40 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
     // (shown as success) is a log the Buddy reacts to.
     stored: () => ref.read(drinkTrackerProvider).showSuccess,
   );
+}
+
+/// Shown when the drinks could not be loaded.
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      key: DrinkTrackerScreen.loadErrorKey,
+      child: Padding(
+        padding: AppConstants.paddingLg,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              ErrorCopy.loadFailed('Deine Getränke', plural: true),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: AppTheme.fontSizeBody,
+                color: AppTheme.mutedForeground,
+              ),
+            ),
+            AppConstants.gap8,
+            TextButton(
+              key: DrinkTrackerScreen.loadRetryKey,
+              onPressed: onRetry,
+              child: const Text(ErrorCopy.retry),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

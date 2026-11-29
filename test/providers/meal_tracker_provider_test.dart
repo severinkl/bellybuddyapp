@@ -194,7 +194,7 @@ void main() {
       expect(state.imageBytes, isNull);
     });
 
-    test('clears isAnalyzing on error and rethrows', () async {
+    test('a failed analysis is kept as the outcome, not thrown', () async {
       final bytes = Uint8List.fromList([1, 2, 3]);
       when(
         () => mockMealMediaRepo.analyzeMealImage(any(), any()),
@@ -202,14 +202,13 @@ void main() {
 
       final container = makeContainer();
 
-      await expectLater(
-        () => container
-            .read(mealTrackerProvider.notifier)
-            .analyzeImage(bytes, 'photo.jpg'),
-        throwsA(isA<Exception>()),
-      );
+      await container
+          .read(mealTrackerProvider.notifier)
+          .analyzeImage(bytes, 'photo.jpg');
 
-      expect(container.read(mealTrackerProvider).isAnalyzing, isFalse);
+      final state = container.read(mealTrackerProvider);
+      expect(state.isAnalyzing, isFalse);
+      expect(state.analysisOutcome, AnalysisOutcome.failed);
     });
   });
 
