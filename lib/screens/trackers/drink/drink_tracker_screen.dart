@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../providers/drink_tracker_provider.dart';
+import '../../../providers/outbox_provider.dart' show WriteResult;
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../utils/drink_helpers.dart';
@@ -102,6 +103,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
         title: 'Was hast du getrunken?',
         showSuccess: showSuccess,
         successMessage: 'Getränk gespeichert!',
+        successSubMessage: savedOnPhoneNote,
         successIllustration: moment == null
             ? null
             : LogSuccessHero(moment: moment),
@@ -168,7 +170,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
 
   /// Logs a drink through [save] (the chosen drink, or „Wie zuletzt") at
   /// the chosen time.
-  Future<void> _log(Future<void> Function() save) => logEntry(
+  Future<void> _log(Future<WriteResult?> Function() save) => logEntry(
     kind: EntryKind.drink,
     trackedAt: ref.read(drinkTrackerProvider).trackedAt,
     save: save,

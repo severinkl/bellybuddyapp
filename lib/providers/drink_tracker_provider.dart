@@ -5,11 +5,14 @@ import '../models/drink.dart';
 import '../models/drink_entry.dart';
 import '../providers/core_providers.dart';
 import '../repositories/drink_repository.dart';
+import '../services/outbox/outbox_item.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/drink_helpers.dart';
 import '../utils/logger.dart';
+import '../utils/wall_clock.dart';
 import 'diary_provider.dart';
 import 'entries_provider.dart';
+import 'outbox_provider.dart' show WriteResult, pendingOutboxProvider;
 
 class DrinkTrackerState {
   final List<Drink> allDrinks;
@@ -25,7 +28,8 @@ class DrinkTrackerState {
   final bool isSaving;
   final bool showSuccess;
 
-  /// The ml drunk on [trackedAt]'s day (without the drink being entered).
+  /// The ml drunk on [trackedAt]'s day (without the drink being entered),
+  /// with the drinks of the day waiting in the outbox.
   final int dayTotal;
 
   /// The drink and amount of the user's latest entry; null without one.
@@ -97,6 +101,11 @@ class DrinkTrackerState {
 
 class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   static const _log = AppLogger('DrinkTracker');
+
+  /// The server's total of [_serverDay] as fetched last.
+  int _serverTotal = 0;
+  DateTime? _serverDay;
+
   @override
   DrinkTrackerState build() => DrinkTrackerState(trackedAt: DateTime.now());
 
@@ -188,23 +197,52 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   }
 
   /// Loads [DrinkTrackerState.dayTotal] for [DrinkTrackerState.trackedAt]'s
-  /// day. A result for a day the entry has since moved away from is dropped.
+  /// day: the server's, with the day's drinks waiting in the outbox. When
+  /// the fetch fails, the server's total fetched last for the day counts
+  /// (none: 0). A result for a day the entry has since moved away from is
+  /// dropped.
   Future<void> loadDayTotal() async {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) {
+      _log.debug('loadDayTotal: no user');
+      return;
+    }
+    final day = startOfDay(state.trackedAt);
+    int? fetched;
     try {
-      final userId = ref.read(currentUserIdProvider);
-      if (userId == null) {
-        _log.debug('loadDayTotal: no user');
-        return;
-      }
-      final day = startOfDay(state.trackedAt);
-      final total = await ref
+      fetched = await ref
           .read(drinkRepositoryProvider)
           .fetchDayTotal(userId, day);
-      if (!ref.mounted || startOfDay(state.trackedAt) != day) return;
-      state = state.copyWith(dayTotal: total);
     } catch (e, st) {
       _log.error('failed to load the day total', e, st);
     }
+    if (!ref.mounted || startOfDay(state.trackedAt) != day) return;
+    if (fetched != null) {
+      _serverTotal = fetched;
+      _serverDay = day;
+    }
+    final server = _serverDay == day ? _serverTotal : 0;
+    state = state.copyWith(dayTotal: server + _queuedMl(day));
+  }
+
+  /// The ml of the drinks of [day] (wall clock) queued as new entries in
+  /// the outbox; the server's total does not hold them yet.
+  int _queuedMl(DateTime day) {
+    var total = 0;
+    for (final item in ref.read(pendingOutboxProvider)) {
+      if (item.type != DiaryEntryType.drink || item.op != OutboxOp.upsert) {
+        continue;
+      }
+      final trackedAt = item.row['tracked_at'];
+      final amount = item.row['amount_ml'];
+      if (trackedAt is! String || amount is! int) continue;
+      try {
+        if (startOfDay(wallClockFromWire(trackedAt)) == day) total += amount;
+      } on FormatException {
+        // Unreadable time: not counted.
+      }
+    }
+    return total;
   }
 
   void searchDrinks(String query) {
@@ -339,20 +377,22 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
 
   /// Stores the last drink and its amount at [DrinkTrackerState.trackedAt];
   /// the selection stays untouched.
-  Future<void> saveLast() async {
+  /// Null when there is no last drink.
+  Future<WriteResult?> saveLast() async {
     final last = state.lastDrink;
-    if (last == null) return;
-    await _store(last.drink, last.amountMl);
+    if (last == null) return null;
+    return _store(last.drink, last.amountMl);
   }
 
-  Future<void> save() async {
+  /// Null when no drink and amount is chosen.
+  Future<WriteResult?> save() async {
     final drink = state.selectedDrink;
     final amount = state.selectedAmount;
-    if (drink == null || amount == null) return;
-    await _store(drink, amount);
+    if (drink == null || amount == null) return null;
+    return _store(drink, amount);
   }
 
-  Future<void> _store(Drink drink, int amountMl) async {
+  Future<WriteResult> _store(Drink drink, int amountMl) async {
     state = state.copyWith(isSaving: true);
     try {
       final entry = DrinkEntry(
@@ -362,7 +402,9 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         drinkName: drink.name,
         amountMl: amountMl,
       );
-      await ref.read(entriesProvider.notifier).addDrinkEntry(entry);
+      final result = await ref
+          .read(entriesProvider.notifier)
+          .addDrinkEntry(entry);
       await loadDayTotal();
 
       // Invalidate diary cache so it refetches with the new entry
@@ -374,6 +416,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       ref.invalidate(diaryEntriesProvider(date));
 
       state = state.copyWith(isSaving: false, showSuccess: true);
+      return result;
     } catch (e) {
       state = state.copyWith(isSaving: false);
       rethrow;

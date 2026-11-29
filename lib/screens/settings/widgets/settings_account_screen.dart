@@ -3,11 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../config/app_theme.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/meal_draft_provider.dart';
+import '../../../providers/outbox_provider.dart';
+import '../../../utils/error_copy.dart';
+import '../../../utils/settled_value.dart';
 
 import '../../../router/route_names.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/confirm_dialog.dart';
 import '../../../widgets/common/settings_section_card.dart';
+import '../../../widgets/common/unsent_sign_out_dialog.dart';
 import 'delete_account_dialog.dart';
 import 'password_change_section.dart';
 import '../../../config/constants.dart';
@@ -22,19 +27,66 @@ class SettingsAccountScreen extends ConsumerStatefulWidget {
 
 class _SettingsAccountScreenState extends ConsumerState<SettingsAccountScreen> {
   bool _isDeleting = false;
+  bool _isSigningOut = false;
 
   Future<void> _signOut() async {
-    final confirmed = await showConfirmDialog(
+    final hasEntries = ref.read(pendingOutboxProvider).isNotEmpty;
+    final hasDraft = ref.read(mealDraftProvider).currentValue != null;
+    if (!hasEntries && !hasDraft) {
+      final confirmed = await showConfirmDialog(
+        context,
+        title: 'Abmelden?',
+        body:
+            'Deine Einträge bleiben gespeichert. Du kannst dich jederzeit '
+            'wieder anmelden.',
+        cancelLabel: 'Abbrechen',
+        confirmLabel: 'Abmelden',
+      );
+      if (confirmed && mounted) await _finishSignOut();
+      return;
+    }
+    final choice = await showUnsentSignOutDialog(
       context,
-      title: 'Abmelden?',
-      body:
-          'Deine Einträge bleiben gespeichert. Du kannst dich jederzeit wieder '
-          'anmelden.',
-      cancelLabel: 'Abbrechen',
-      confirmLabel: 'Abmelden',
+      entries: hasEntries,
+      draft: hasDraft,
     );
-    if (!confirmed || !mounted) return;
-    await ref.read(authNotifierProvider.notifier).signOut();
+    if (choice == null || !mounted) return;
+    switch (choice) {
+      case UnsentSignOutChoice.keep:
+        await _finishSignOut();
+      case UnsentSignOutChoice.discard:
+        await _finishSignOut(discardUnsent: true);
+      case UnsentSignOutChoice.sendFirst:
+        await _sendThenSignOut();
+    }
+  }
+
+  Future<void> _sendThenSignOut() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _isSigningOut = true);
+    try {
+      await ref.read(outboxRunnerProvider).flush();
+    } catch (_) {
+      // Still pending below: stays signed in and says so.
+    }
+    if (!mounted) return;
+    if (ref.read(pendingOutboxProvider).isNotEmpty) {
+      setState(() => _isSigningOut = false);
+      showErrorSnackOn(messenger, ErrorCopy.offline);
+      return;
+    }
+    await _finishSignOut();
+  }
+
+  Future<void> _finishSignOut({bool discardUnsent = false}) async {
+    setState(() => _isSigningOut = true);
+    try {
+      await ref
+          .read(authNotifierProvider.notifier)
+          .signOut(discardUnsent: discardUnsent);
+    } finally {
+      if (mounted) setState(() => _isSigningOut = false);
+    }
     if (mounted) context.go(RoutePaths.auth);
   }
 
@@ -104,6 +156,7 @@ class _SettingsAccountScreenState extends ConsumerState<SettingsAccountScreen> {
               label: 'Abmelden',
               isSecondary: true,
               icon: Icons.logout,
+              isLoading: _isSigningOut,
               onPressed: _signOut,
             ),
             AppConstants.gap24,

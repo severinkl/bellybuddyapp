@@ -75,6 +75,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
             ? 'Klo-Eintrag gespeichert.'
             : 'Klo-Eintrag gespeichert!',
         successCalm: calm,
+        successSubMessage: savedOnPhoneNote,
         successIllustration: moment == null
             ? null
             : LogSuccessHero(moment: moment),

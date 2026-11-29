@@ -25,6 +25,17 @@ class ErrorCopy {
   static const offline =
       'Du bist gerade offline. Ich speichere das und schick es, sobald du '
       'wieder online bist.';
+
+  /// The success sub-line of an entry that waits in the outbox.
+  static const savedOnPhone =
+      'Gespeichert auf deinem Handy. Ich schick\'s, sobald du wieder online '
+      'bist.';
+
+  /// A new meal with a photo but no ingredients, its analysis offline: it
+  /// cannot be queued (spec §10c), it becomes a draft.
+  static const offlineMealDraft =
+      'Du bist gerade offline. Ohne Zutaten kann ich die Mahlzeit noch nicht '
+      'eintragen – ich heb sie dir als Entwurf auf.';
   static const signedOut =
       'Du wurdest abgemeldet. Melde dich wieder an – deine Einträge sind '
       'sicher.';

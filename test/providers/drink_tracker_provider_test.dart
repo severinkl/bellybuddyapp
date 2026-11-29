@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,13 +8,17 @@ import 'package:mocktail/mocktail.dart';
 import 'package:belly_buddy/models/drink.dart';
 import 'package:belly_buddy/models/drink_entry.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
+import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/drink_tracker_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
 import 'package:belly_buddy/repositories/drink_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 
 import '../helpers/fixtures.dart';
 import '../helpers/mocks.dart';
+import '../helpers/outbox_fakes.dart';
 import '../helpers/riverpod_helpers.dart';
 
 void main() {
@@ -323,6 +329,64 @@ void main() {
       notifier.setTrackedAt(DateTime(2026, 11, 21, 18));
       await pumpEventQueue();
       expect(container.read(drinkTrackerProvider).dayTotal, 200);
+    });
+
+    OutboxItem queuedDrink(String id, DateTime at, int ml) => OutboxItem(
+      id: id,
+      type: DiaryEntryType.drink,
+      op: OutboxOp.upsert,
+      row: {
+        'id': id,
+        ...testDrinkEntry(id: id, trackedAt: at, amountMl: ml).toInsertJson(),
+      },
+      queuedAt: DateTime.utc(2026, 11, 22),
+    );
+
+    ProviderContainer pendingContainer(List<OutboxItem> pending) =>
+        createContainer(
+          overrides: [
+            drinkRepositoryProvider.overrideWithValue(mockDrinkRepo),
+            entryRepositoryProvider.overrideWithValue(mockEntryRepo),
+            currentUserIdProvider.overrideWithValue(testUserId),
+            pendingOutboxProvider.overrideWith(
+              () => FakePendingOutbox(pending),
+            ),
+          ],
+        );
+
+    test('the drinks of the day waiting in the outbox count', () async {
+      when(
+        () => mockDrinkRepo.fetchDayTotal(any(), any()),
+      ).thenAnswer((_) async => 750);
+      final container = pendingContainer([
+        queuedDrink('q1', DateTime(2026, 11, 22, 23, 30), 300),
+        queuedDrink('q2', DateTime(2026, 11, 21, 9), 200), // another day
+      ]);
+      final notifier = container.read(drinkTrackerProvider.notifier);
+      notifier.setTrackedAt(DateTime(2026, 11, 22, 12));
+      await pumpEventQueue();
+
+      expect(container.read(drinkTrackerProvider).dayTotal, 1050);
+    });
+
+    test('offline: the last server total with the queued drinks', () async {
+      var offline = false;
+      when(() => mockDrinkRepo.fetchDayTotal(any(), any())).thenAnswer(
+        (_) async =>
+            offline ? throw const SocketException('Failed host lookup') : 750,
+      );
+      final container = pendingContainer(const []);
+      final notifier = container.read(drinkTrackerProvider.notifier);
+      notifier.setTrackedAt(DateTime(2026, 11, 22, 12));
+      await pumpEventQueue();
+      expect(container.read(drinkTrackerProvider).dayTotal, 750);
+
+      offline = true;
+      (container.read(pendingOutboxProvider.notifier) as FakePendingOutbox)
+          .push([queuedDrink('q1', DateTime(2026, 11, 22, 8), 250)]);
+      await notifier.loadDayTotal();
+
+      expect(container.read(drinkTrackerProvider).dayTotal, 1000);
     });
   });
 

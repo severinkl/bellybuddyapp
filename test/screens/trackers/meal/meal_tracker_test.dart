@@ -11,6 +11,8 @@ import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
@@ -24,6 +26,7 @@ import 'package:belly_buddy/widgets/common/mascot_image.dart';
 
 import '../../../helpers/fakes.dart';
 import '../../../helpers/layout_checks.dart';
+import '../../../helpers/outbox_fakes.dart';
 import '../../../helpers/riverpod_helpers.dart';
 import '../../../helpers/widget_tester_helpers.dart';
 
@@ -42,6 +45,7 @@ class _FailingInsertEntryRepository extends FakeEntryRepository {
     String table,
     Map<String, dynamic> data, {
     required String userId,
+    bool overwrite = false,
   }) async => throw Exception('insert failed');
 }
 
@@ -127,6 +131,52 @@ void main() {
 
       expect(find.text('Gib deiner Mahlzeit einen Namen'), findsOneWidget);
     });
+
+    for (final queued in [false, true]) {
+      testWidgets(
+        queued
+            ? 'a meal that waits in the outbox says so and offers no recipe'
+            : 'a sent meal says nothing about the phone and offers a recipe',
+        (tester) async {
+          SharedPreferences.setMockInitialValues({});
+          await tester.pumpWithProviders(
+            const MealTrackerScreen(),
+            overrides: [
+              ..._overrides(),
+              if (queued)
+                entryWriterProvider.overrideWithValue(QueuedEntryWriter()),
+            ],
+          );
+          await tester.pump();
+          await tester.pump();
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(MealTrackerScreen)),
+          );
+          container.read(mealTrackerProvider.notifier)
+            ..addIngredient('Tomate')
+            ..setTitle('Tomatensalat');
+          await tester.pump();
+
+          await tester.ensureVisible(
+            find.byKey(MealTrackerScreen.mealEditSaveKey),
+          );
+          await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+
+          expect(find.text('Mahlzeit gespeichert!'), findsOneWidget);
+          expect(
+            find.text(ErrorCopy.savedOnPhone),
+            queued ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.text('Als Rezept speichern'),
+            queued ? findsNothing : findsOneWidget,
+          );
+          expect(container.read(buddyEventsProvider)?.kind, EntryKind.meal);
+        },
+      );
+    }
 
     testWidgets(
       'successful save emits a Buddy event and shows the eating Buddy above '

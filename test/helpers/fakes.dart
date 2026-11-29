@@ -193,6 +193,15 @@ class FakeAuthRepository implements AuthRepository {
     _authStateController.add(const AuthState(AuthChangeEvent.signedOut, null));
   }
 
+  /// The server ended the session (its refresh failed): signed out without
+  /// the app asking.
+  void simulateServerSignOut() {
+    signedIn = false;
+    _currentUser = null;
+    _currentSession = null;
+    _authStateController.add(const AuthState(AuthChangeEvent.signedOut, null));
+  }
+
   @override
   Future<void> resetPassword(String email) async {}
 
@@ -495,6 +504,7 @@ class FakeEntryRepository implements EntryRepository {
     String table,
     Map<String, dynamic> data, {
     required String userId,
+    bool overwrite = false,
   }) async {
     if (insertFailures > 0) {
       insertFailures--;
@@ -522,8 +532,6 @@ class FakeEntryRepository implements EntryRepository {
     }
   }
 
-  @override
-  Future<void> deleteEntry(String table, String id) async {}
   @override
   Future<void> deleteByType(String type, String id) async {
     if (throwOnDelete) throw Exception('fake delete failure');

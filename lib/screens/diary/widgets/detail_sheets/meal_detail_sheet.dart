@@ -32,10 +32,11 @@ class MealDetailSheet extends StatelessWidget {
       isEditing: false,
       saving: false,
       onDelete: () async {
-        await parentRef
+        final result = await parentRef
             .read(entriesProvider.notifier)
             .deleteByType(entry.type.name, entry.id);
         refreshDiaryDays(parentRef);
+        return result;
       },
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

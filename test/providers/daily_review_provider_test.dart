@@ -159,11 +159,11 @@ void main() {
             EntriesState(meals: todayMeals, day: entriesDay ?? _today),
           ),
         ),
-        diaryEntriesProvider.overrideWith(
-          (ref, day) async => [
+        diaryEntriesProvider.overrideWith2(
+          (day) => _Diary(day, [
             for (final m in diaryMeals)
               if (m.trackedAt.day == day.day) _diaryMeal(m),
-          ],
+          ]),
         ),
         ingredientSuggestionProvider.overrideWith(() => _Suggestions(groups)),
         alternativeChoicesProvider.overrideWith(() => _Choices(choices)),
@@ -516,4 +516,14 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('daily_review_said_a'), '2026-11-27');
   });
+}
+
+/// The diary of a day serving [_entries].
+class _Diary extends DiaryEntriesNotifier {
+  _Diary(super.date, this._entries);
+
+  final List<DiaryEntry> _entries;
+
+  @override
+  Future<List<DiaryEntry>> build() async => _entries;
 }

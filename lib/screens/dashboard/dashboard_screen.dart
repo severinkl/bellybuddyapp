@@ -17,6 +17,7 @@ import '../../providers/home_cover_provider.dart';
 import '../../providers/insights_provider.dart';
 import '../../providers/journey_provider.dart';
 import '../../providers/journey_rewards_provider.dart';
+import '../../providers/meal_draft_provider.dart';
 import '../../providers/upgrade_gate_provider.dart';
 import '../../widgets/common/upgrade_available_dialog.dart';
 import '../../providers/profile_provider.dart';
@@ -25,12 +26,14 @@ import '../../router/route_names.dart';
 import '../../providers/tutorial_provider.dart';
 import 'widgets/buddy_hero.dart';
 import 'widgets/daily_review_card.dart';
+import 'widgets/draft_row.dart';
 import 'widgets/insight_card.dart';
 import 'widgets/journey_reward_line.dart';
 import 'widgets/notification_opt_in_dialog.dart';
 import 'widgets/tips_row.dart';
 import 'widgets/tutorial/show_dashboard_tutorial.dart';
 import 'widgets/tutorial/tutorial_keys.dart';
+import '../../utils/settled_value.dart';
 
 /// Home: the Buddy hero (the Buddy in his care ring with his streak flame
 /// and its badge, the next action), the daily review while one is open
@@ -229,6 +232,28 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                 ),
                 AppConstants.gap16,
+                // The kept meal draft, while there is one: a tap finishes it.
+                Consumer(
+                  builder: (context, ref, _) {
+                    // Never the previous user's draft while the new
+                    // user's loads.
+                    final draft = ref.watch(mealDraftProvider).currentValue;
+                    if (draft == null) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DraftRow(
+                          trackedAt: draft.trackedAt,
+                          onTap: () => context.push(
+                            RoutePaths.mealTracker,
+                            extra: draft,
+                          ),
+                        ),
+                        AppConstants.gap16,
+                      ],
+                    );
+                  },
+                ),
                 // The daily review, while one is open; keyed by its day, so
                 // a new review starts afresh.
                 Consumer(
