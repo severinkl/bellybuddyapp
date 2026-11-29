@@ -507,6 +507,10 @@ class AppConstants {
   // SharedPreferences keys
   static const String keyNotificationModalShown = 'notification_modal_shown';
 
+  /// „Nicht auf diesem Handy" was said to the Buddy's device ask: it never
+  /// comes again on this device (a bool; see `reminderAskProvider`).
+  static const String keyDeviceOptInDeclined = 'device_opt_in_declined';
+
   /// The user whose opt-in counts as answered by the old build on this
   /// device (the one signed in when this build first loaded a profile
   /// without `notification_opt_in_at`, if the old build had offered the

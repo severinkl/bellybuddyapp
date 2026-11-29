@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../providers/buddy_offers_provider.dart';
@@ -27,7 +26,6 @@ import 'widgets/buddy_hero.dart';
 import 'widgets/daily_review_card.dart';
 import 'widgets/insight_card.dart';
 import 'widgets/journey_reward_line.dart';
-import 'widgets/notification_opt_in_dialog.dart';
 import 'widgets/tips_row.dart';
 import 'widgets/tutorial/show_dashboard_tutorial.dart';
 import 'widgets/tutorial/tutorial_keys.dart';
@@ -70,9 +68,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       // onboarding comes back here.
       if (!mounted || ref.read(buddyOnboardingRequiredProvider)) return;
       _firstRunDone = true;
+      // The notification opt-in is the Buddy's cue ([BuddyHero]).
       await _maybeShowTutorial();
-      if (!mounted) return;
-      _maybeShowNotificationModal();
     });
     // The soft nudge may already be pending when the dashboard mounts (e.g.
     // the user signed in after the decision resolved). If it resolves later,
@@ -173,13 +170,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     } catch (_) {
       // Logged by entriesProvider, the one part that rethrows.
     }
-  }
-
-  Future<void> _maybeShowNotificationModal() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(AppConstants.keyNotificationModalShown) ?? false) return;
-    if (!mounted) return;
-    showNotificationOptInDialog(context);
   }
 
   @override

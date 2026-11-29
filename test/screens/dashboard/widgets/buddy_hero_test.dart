@@ -47,6 +47,7 @@ import 'package:belly_buddy/screens/buddy/streak_goal_picker.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/first_tip_offer_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_day_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_reward_list_sheet.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/notification_opt_in_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/reminders_ask_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/streak_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/test_offer_sheet.dart';
@@ -193,6 +194,17 @@ const _saverEarnedLine = 'Du hast einen Streak-Saver verdient! 🛡';
 const _goalTitle = "Wir haben's geschafft! Neues Ziel?";
 const _tipsArrivedLine = 'Neue Tipps sind da! ✨';
 const _sheetTitle = 'Dein Streak';
+
+/// A user who wants notifications and answered the opt-in (on another phone,
+/// or before a reinstall).
+UserProfile _knownUser() => testUserProfile()
+    .withNotifications(true)
+    .copyWith(notificationOptInAt: DateTime.utc(2026, 11, 1));
+
+/// A device whose OS was never asked for notifications.
+FakeNotificationRepository _notAskedYet() =>
+    FakeNotificationRepository()
+      ..permission = NotificationPermission.notDetermined;
 const _rewardsButton = Key('open_rewards');
 const _logButton = Key('open_log_sheet');
 const _pickTitle = 'Neues Streak-Ziel';
@@ -3521,18 +3533,20 @@ void main() {
     });
   });
 
-  group('the ask for reminders while they are off', () {
+  group('his ask for notifications', () {
     late FakeNotificationRepository os;
+    late FakeProfileRepository profiles;
 
-    /// The profile loaded: the reminders off unless a test says otherwise.
+    /// The profile loaded: a user who wants notifications and answered the
+    /// opt-in (another phone, before a reinstall) unless a test says
+    /// otherwise.
     late UserProfile profile;
 
     setUp(() {
-      os = FakeNotificationRepository();
-      profile = testUserProfile().withNotifications(false);
-      SharedPreferences.setMockInitialValues({
-        AppConstants.keyNotificationModalShown: true,
-      });
+      os = _notAskedYet();
+      profile = _knownUser();
+      // A reinstall: nothing in the prefs.
+      SharedPreferences.setMockInitialValues({});
     });
 
     /// The hero with [profile] loaded, the OS
@@ -3541,23 +3555,24 @@ void main() {
       WidgetTester tester, {
       int activeDays = 2,
       List<Override> extra = const [],
-    }) => pumpHero(
-      tester,
-      extra: [
-        notificationRepositoryProvider.overrideWithValue(os),
-        profileRepositoryProvider.overrideWithValue(
-          FakeProfileRepository()..seedProfile(profile),
-        ),
-        profileProviderSeededWith(profile),
-        insightsProviderSeededWith(lockedInsights(activeDays: activeDays)),
-        ...extra,
-      ],
-    );
-
-    Future<int> asks() async {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getInt('${AppConstants.keyReminderAsksPrefix}u1') ?? 0;
+    }) {
+      profiles = FakeProfileRepository()..seedProfile(profile);
+      return pumpHero(
+        tester,
+        extra: [
+          notificationRepositoryProvider.overrideWithValue(os),
+          profileRepositoryProvider.overrideWithValue(profiles),
+          profileProviderSeededWith(profile),
+          insightsProviderSeededWith(lockedInsights(activeDays: activeDays)),
+          ...extra,
+        ],
+      );
     }
+
+    Future<SharedPreferences> prefs() => SharedPreferences.getInstance();
+
+    Future<int> asks() async =>
+        (await prefs()).getInt('${AppConstants.keyReminderAsksPrefix}u1') ?? 0;
 
     Future<void> tapInSheet(WidgetTester tester, Key key) async {
       await tester.ensureVisible(find.byKey(key));
@@ -3566,55 +3581,95 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
 
-    testWidgets('due: he waves, then asks in a sheet with what reminders do; '
-        '„Später" counts as an ask and he doesn\'t ask again today', (
-      tester,
-    ) async {
+    Future<void> revisit(WidgetTester tester) async {
+      visible.value = false;
+      await tester.pump();
+      visible.value = true;
+      await tester.pump();
+      await tick(tester);
+    }
+
+    /// Nothing written on the server: no switch, no opt-in marker.
+    void expectNoServerWrite() {
+      expect(profiles.updateWrites, 0);
+      expect(profiles.optInWrites, 0);
+    }
+
+    testWidgets('reinstall (answered, OS not asked yet): no opt-in, he waves '
+        'and asks lightly; dismissed, not again today', (tester) async {
       await pumpAsking(tester);
       await tick(tester);
 
       expect(controller(tester).currentAction, BuddyAction.wave);
       await afterWave(tester);
-      expect(find.byType(RemindersAskSheet), findsOneWidget);
+      expect(find.byType(NotificationOptInSheet), findsNothing);
+      expect(find.byType(DeviceOptInSheet), findsOneWidget);
       expect(
         find.byWidgetPredicate(
-          (w) => w is BuddySays && w.line == BuddyCopy.remindersAsk,
+          (w) => w is BuddySays && w.line == BuddyCopy.deviceOptInAsk,
         ),
         findsOneWidget,
       );
-      expect(find.text(BuddyCopy.remindersAskBody), findsOneWidget);
+      expect(find.text(BuddyCopy.deviceOptInBody), findsOneWidget);
       expect(find.text('Einschalten'), findsOneWidget);
-      expect(find.text('Später'), findsOneWidget);
+      expect(find.text('Nicht auf diesem Handy'), findsOneWidget);
       expect(await asks(), 1);
 
-      await tapInSheet(tester, RemindersAskSheet.laterKey);
-      expect(find.byType(RemindersAskSheet), findsNothing);
+      await tester.tapAt(const Offset(10, 10)); // the barrier
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(DeviceOptInSheet), findsNothing);
       expect(os.requests, 0);
 
-      // Home shown again the same day: no second ask.
-      visible.value = false;
-      await tester.pump();
-      visible.value = true;
-      await tester.pump();
+      await revisit(tester);
       await advance(tester, const Duration(seconds: 3));
-      expect(find.byType(RemindersAskSheet), findsNothing);
+      expect(find.byType(DeviceOptInSheet), findsNothing);
       expect(await asks(), 1);
+      expectNoServerWrite();
     });
 
-    testWidgets('„Einschalten": the OS dialog; allowed, every notification '
-        'is on and he thanks', (tester) async {
-      os.permission = NotificationPermission.notDetermined;
+    testWidgets('„Nicht auf diesem Handy": nothing on the server, and he '
+        'never asks again on this device', (tester) async {
+      final container = await pumpAsking(tester, activeDays: 30);
+      await tick(tester);
+      await afterWave(tester);
+
+      await tapInSheet(tester, DeviceOptInSheet.notHereKey);
+      expect(find.byType(DeviceOptInSheet), findsNothing);
+      expect(
+        (await prefs()).getBool(AppConstants.keyDeviceOptInDeclined),
+        true,
+      );
+      expect(container.read(profileProvider).value, profile);
+      expectNoServerWrite();
+      expect(os.requests, 0);
+      expect(os.settingsOpened, 0);
+
+      // Long after his last ask: still not.
+      await (await prefs()).setString(
+        '${AppConstants.keyReminderAskedOnPrefix}u1',
+        '2025-01-01',
+      );
+      container.invalidate(reminderAskProvider);
+      await revisit(tester);
+      await advance(tester, const Duration(seconds: 3));
+      expect(find.byType(DeviceOptInSheet), findsNothing);
+    });
+
+    testWidgets('„Einschalten": the OS dialog; allowed, he thanks and the '
+        'switches stay as they were', (tester) async {
       final container = await pumpAsking(tester);
       await tick(tester);
       await afterWave(tester);
 
-      await tapInSheet(tester, RemindersAskSheet.turnOnKey);
+      await tapInSheet(tester, DeviceOptInSheet.turnOnKey);
       await tick(tester);
 
       expect(os.requests, 1);
       expect(os.settingsOpened, 0);
-      expect(container.read(profileProvider).value!.anyNotificationOn, isTrue);
+      expect(container.read(profileProvider).value, profile);
       expect(controller(tester).bubble, BuddyCopy.remindersOn);
+      expect(profiles.updateWrites, 0);
       await advance(tester, const Duration(seconds: 5));
     });
 
@@ -3625,7 +3680,7 @@ void main() {
       await tick(tester);
       await afterWave(tester);
 
-      await tapInSheet(tester, RemindersAskSheet.turnOnKey);
+      await tapInSheet(tester, DeviceOptInSheet.turnOnKey);
 
       expect(os.settingsOpened, 1);
       expect(os.requests, 0);
@@ -3639,25 +3694,106 @@ void main() {
       await tick(tester);
       await afterWave(tester);
 
-      await tapInSheet(tester, RemindersAskSheet.turnOnKey);
+      await tapInSheet(tester, DeviceOptInSheet.turnOnKey);
       expect(find.text(remindersTurnOnFailure), findsOneWidget);
     });
 
-    testWidgets('never while reminders are on', (tester) async {
-      profile = testUserProfile().withNotifications(true);
+    testWidgets('never while this device allows them', (tester) async {
+      os.permission = NotificationPermission.granted;
       await pumpAsking(tester, activeDays: 30);
       await tick(tester);
       await advance(tester, const Duration(seconds: 3));
 
-      expect(find.byType(RemindersAskSheet), findsNothing);
+      expect(find.byType(DeviceOptInSheet), findsNothing);
+      expect(find.byType(NotificationOptInSheet), findsNothing);
       expect(await asks(), 0);
     });
+
+    for (final (name, switchedOff) in [
+      ('every type', (UserProfile p) => p.withNotifications(false)),
+      (
+        'the master',
+        (UserProfile p) => p.copyWith(notificationsEnabled: false),
+      ),
+    ]) {
+      testWidgets('$name switched off, no permission: no ask', (tester) async {
+        profile = switchedOff(_knownUser());
+        await pumpAsking(tester, activeDays: 30);
+        await tick(tester);
+        await advance(tester, const Duration(seconds: 3));
+
+        expect(find.byType(DeviceOptInSheet), findsNothing);
+        expect(find.byType(NotificationOptInSheet), findsNothing);
+        expect(await asks(), 0);
+      });
+    }
 
     testWidgets('not before the 2nd active day', (tester) async {
       await pumpAsking(tester, activeDays: 1);
       await tick(tester);
       await advance(tester, const Duration(seconds: 3));
-      expect(find.byType(RemindersAskSheet), findsNothing);
+      expect(find.byType(DeviceOptInSheet), findsNothing);
+    });
+
+    testWidgets('first run: the opt-in as his cue, on the first day; ✕ '
+        'writes nothing on the server and it doesn\'t come again', (
+      tester,
+    ) async {
+      profile = testUserProfile();
+      await pumpAsking(tester, activeDays: 0);
+      await tick(tester);
+
+      expect(controller(tester).currentAction, BuddyAction.wave);
+      await afterWave(tester);
+      expect(find.byType(NotificationOptInSheet), findsOneWidget);
+      expect(find.text(NotificationOptInSheet.title), findsOneWidget);
+      expect(find.byType(DeviceOptInSheet), findsNothing);
+
+      await tapInSheet(tester, NotificationOptInSheet.closeKey);
+      expect(find.byType(NotificationOptInSheet), findsNothing);
+      expect(os.requests, 0);
+      expectNoServerWrite();
+      final stored = await prefs();
+      expect(stored.getBool(AppConstants.keyNotificationModalShown), isTrue);
+      expect(stored.getBool(AppConstants.keyDeviceOptInDeclined), isNull);
+      expect(await asks(), 0);
+
+      await revisit(tester);
+      await advance(tester, const Duration(seconds: 3));
+      expect(find.byType(NotificationOptInSheet), findsNothing);
+      expect(find.byType(DeviceOptInSheet), findsNothing);
+    });
+
+    testWidgets('first run „Aktivieren": the OS dialog, the answer recorded '
+        'and he thanks', (tester) async {
+      // The signed-in user's: the marker applies to the loaded profile.
+      profile = testUserProfile(userId: 'u1', pushEnabled: false);
+      final container = await pumpAsking(tester, activeDays: 0);
+      await tick(tester);
+      await afterWave(tester);
+
+      await tapInSheet(tester, NotificationOptInSheet.activateKey);
+      await tick(tester);
+
+      expect(os.requests, 1);
+      expect(profiles.optInWrites, 1);
+      final now = container.read(profileProvider).value!;
+      expect(now.notificationOptInAt, isNotNull);
+      expect(now.pushEnabled, isTrue);
+      expect(controller(tester).bubble, BuddyCopy.remindersOn);
+      await advance(tester, const Duration(seconds: 5));
+    });
+
+    testWidgets('first run, the OS dialog declined: a SnackBar says where to '
+        'turn them on', (tester) async {
+      profile = testUserProfile();
+      os.grantOnRequest = false;
+      await pumpAsking(tester, activeDays: 0);
+      await tick(tester);
+      await afterWave(tester);
+
+      await tapInSheet(tester, NotificationOptInSheet.activateKey);
+      expect(find.text(notificationOptInDeclined), findsOneWidget);
     });
 
     testWidgets('not during the tour: it waits until Home is free', (
@@ -3682,7 +3818,7 @@ void main() {
             .whileOpen(() => tour.future),
       );
       await advance(tester, const Duration(seconds: 8));
-      expect(find.byType(RemindersAskSheet), findsNothing);
+      expect(find.byType(DeviceOptInSheet), findsNothing);
       expect(await asks(), 0);
 
       tour.complete();
@@ -3690,32 +3826,32 @@ void main() {
       await tester.pump();
       await tick(tester);
       await afterWave(tester);
-      expect(find.byType(RemindersAskSheet), findsOneWidget);
+      expect(find.byType(DeviceOptInSheet), findsOneWidget);
     });
 
     testWidgets('due while „Dein Streak" is open: waits until it closes', (
       tester,
     ) async {
-      profile = testUserProfile().withNotifications(true);
+      profile = _knownUser().withNotifications(false);
       final container = await pumpAsking(tester);
       await advance(tester, const Duration(seconds: 3));
       await openSheet(tester);
       expect(find.text(_sheetTitle), findsOneWidget);
 
-      // Switched off elsewhere meanwhile: due now, Home covered.
+      // Switched on elsewhere meanwhile: due now, Home covered.
       await container
           .read(profileProvider.notifier)
-          .updateProfile(profile.withNotifications(false));
+          .updateProfile(_knownUser());
       await tester.pump();
       await advance(tester, const Duration(seconds: 3));
-      expect(find.byType(RemindersAskSheet), findsNothing);
+      expect(find.byType(DeviceOptInSheet), findsNothing);
 
       await tester.tapAt(const Offset(10, 10)); // „Dein Streak"'s barrier
       await tester.pump();
       await tester.pump();
       await afterWave(tester);
       expect(find.text(_sheetTitle), findsNothing);
-      expect(find.byType(RemindersAskSheet), findsOneWidget);
+      expect(find.byType(DeviceOptInSheet), findsOneWidget);
     });
 
     testWidgets('not right after another cue\'s sheet: it comes on a later '
@@ -3730,16 +3866,12 @@ void main() {
 
       await tapInSheet(tester, WeeklyTipsOfferSheet.laterKey);
       await advance(tester, const Duration(seconds: 3));
-      expect(find.byType(RemindersAskSheet), findsNothing);
+      expect(find.byType(DeviceOptInSheet), findsNothing);
       expect(await asks(), 0);
 
-      visible.value = false;
-      await tester.pump();
-      visible.value = true;
-      await tester.pump();
-      await tick(tester);
+      await revisit(tester);
       await afterWave(tester);
-      expect(find.byType(RemindersAskSheet), findsOneWidget);
+      expect(find.byType(DeviceOptInSheet), findsOneWidget);
     });
   });
   group('the Buddy\'s line to the daily review', () {
@@ -3805,9 +3937,7 @@ void main() {
         'on its own visit first; the line waits and is said on the third', (
       tester,
     ) async {
-      SharedPreferences.setMockInitialValues({
-        AppConstants.keyNotificationModalShown: true,
-      });
+      SharedPreferences.setMockInitialValues({});
       journey = true;
       rewards = const JourneyRewards(
         earnedDay: 1,
@@ -3816,13 +3946,11 @@ void main() {
       buddy = _FakeBuddy(
         () => _status(announcements: const [BuddyAnnouncement.journeyReward]),
       );
-      final profile = testUserProfile().withNotifications(false);
+      final profile = _knownUser();
       await pumpHero(
         tester,
         extra: [
-          notificationRepositoryProvider.overrideWithValue(
-            FakeNotificationRepository(),
-          ),
+          notificationRepositoryProvider.overrideWithValue(_notAskedYet()),
           profileRepositoryProvider.overrideWithValue(
             FakeProfileRepository()..seedProfile(profile),
           ),
@@ -3841,14 +3969,14 @@ void main() {
       // follow this visit.
       var lines = await said(tester, const Duration(seconds: 6));
       expect(lines, isNot(contains(DailyReviewCopy.cueLine)));
-      expect(find.byType(RemindersAskSheet), findsNothing);
+      expect(find.byType(DeviceOptInSheet), findsNothing);
       expect(await saidOn(), isNull);
 
       // Next visit: the reminders ask, ahead of the line, which waits again.
       await revisit(tester);
       await afterWave(tester);
-      expect(find.byType(RemindersAskSheet), findsOneWidget);
-      await closeOffer(tester, RemindersAskSheet.laterKey);
+      expect(find.byType(DeviceOptInSheet), findsOneWidget);
+      await closeOffer(tester, DeviceOptInSheet.notHereKey);
       lines = await said(tester, const Duration(seconds: 6));
       expect(lines, isNot(contains(DailyReviewCopy.cueLine)));
       expect(await saidOn(), isNull);
@@ -4081,14 +4209,12 @@ void main() {
     testWidgets('the reminders ask is due: it plays, no request this visit', (
       tester,
     ) async {
-      celebratedBefore({AppConstants.keyNotificationModalShown: true});
-      final profile = testUserProfile().withNotifications(false);
+      celebratedBefore();
+      final profile = _knownUser();
       await pumpRating(
         tester,
         extra: [
-          notificationRepositoryProvider.overrideWithValue(
-            FakeNotificationRepository(),
-          ),
+          notificationRepositoryProvider.overrideWithValue(_notAskedYet()),
           profileRepositoryProvider.overrideWithValue(
             FakeProfileRepository()..seedProfile(profile),
           ),
@@ -4098,9 +4224,9 @@ void main() {
       );
       await tick(tester);
       await afterWave(tester);
-      expect(find.byType(RemindersAskSheet), findsOneWidget);
-      await tester.ensureVisible(find.byKey(RemindersAskSheet.laterKey));
-      await tester.tap(find.byKey(RemindersAskSheet.laterKey));
+      expect(find.byType(DeviceOptInSheet), findsOneWidget);
+      await tester.ensureVisible(find.byKey(DeviceOptInSheet.notHereKey));
+      await tester.tap(find.byKey(DeviceOptInSheet.notHereKey));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
@@ -4274,7 +4400,7 @@ void main() {
       expect(await recorded(), (null, null));
 
       await afterWave(tester);
-      expect(find.byType(RemindersAskSheet), findsOneWidget);
+      expect(find.byType(DeviceOptInSheet), findsOneWidget);
       expect(launcher.requests, 0);
     });
 
@@ -4622,7 +4748,7 @@ void main() {
       expect(find.byType(TestOfferSheet), findsNothing);
       await afterWave(tester);
       await afterWave(tester);
-      expect(find.byType(RemindersAskSheet), findsOneWidget);
+      expect(find.byType(DeviceOptInSheet), findsOneWidget);
       expect(buddy.shown, isEmpty);
     });
 

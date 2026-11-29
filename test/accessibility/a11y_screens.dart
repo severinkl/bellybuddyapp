@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
 import 'package:belly_buddy/models/feedback.dart';
@@ -69,6 +70,7 @@ class A11yScreen {
     this.seed = _noSeed,
     this.pending = const {},
     this.reducedMotion = false,
+    this.cue = false,
   });
 
   /// German screen name, e.g. 'Tagebuch'.
@@ -91,7 +93,14 @@ class A11yScreen {
   /// Never use it to hide an animated state that fails a check: it only
   /// reads a resting look; a failing frame stays a recorded concern.
   final bool reducedMotion;
+
+  /// Waits [a11yCueWait] after the screen settled: the Buddy's cue (its
+  /// wave, then its sheet) plays on timers, not frames.
+  final bool cue;
 }
+
+/// How long [A11yScreen.cue] waits.
+const a11yCueWait = Duration(seconds: 5);
 
 /// The app's clock in the harness: Friday, 27 Nov 2026, 12:40.
 final a11yNow = DateTime(2026, 11, 27, 12, 40);
@@ -122,6 +131,36 @@ List<Override> _diaryBase() => baseOverrides(
       ),
     ),
 );
+
+/// The first run: the opt-in never answered nor offered on this device
+/// (the harness's prefs say it was), so the Buddy offers it.
+List<Override> _optInFirstRun() {
+  SharedPreferences.setMockInitialValues({});
+  return const [];
+}
+
+/// A reinstall: the user wants notifications and answered the opt-in, the
+/// OS was never asked here and there are entries on 3 days, so the Buddy
+/// asks on this device.
+List<Override> _deviceOptInBase() {
+  SharedPreferences.setMockInitialValues({});
+  return baseOverrides(
+    profiles: FakeProfileRepository()
+      ..seedProfile(
+        testUserProfile()
+            .withNotifications(true)
+            .copyWith(notificationOptInAt: DateTime.utc(2026, 11, 1)),
+      ),
+    notifications: FakeNotificationRepository()
+      ..permission = NotificationPermission.notDetermined,
+    entries: FakeEntryRepository()
+      ..insightSource = insightSourceFor(
+        activeDays: 3,
+        gutFeelings: 1,
+        now: a11yNow,
+      ),
+  );
+}
 
 List<Override> _patternsLockedBase() => baseOverrides(
   entries: FakeEntryRepository()
@@ -403,6 +442,19 @@ const a11yScreens = <A11yScreen>[
 
   // The four tabs.
   A11yScreen('Home', RoutePaths.dashboard),
+  // The Buddy's cue for notifications: its sheet over Home.
+  A11yScreen(
+    'Home: Benachrichtigungen (erster Start)',
+    RoutePaths.dashboard,
+    seed: _optInFirstRun,
+    cue: true,
+  ),
+  A11yScreen(
+    'Home: Benachrichtigungen (dieses Handy)',
+    RoutePaths.dashboard,
+    base: _deviceOptInBase,
+    cue: true,
+  ),
   A11yScreen('Tagebuch', RoutePaths.diary, base: _diaryBase),
   A11yScreen('Entdecken', RoutePaths.discover),
   A11yScreen(
@@ -562,6 +614,11 @@ Future<void> pumpA11yScreen(
   await tester.pump();
   final router = container.read(routerProvider)..go(s.path);
   await _settle(tester);
+  if (s.cue) {
+    for (var t = Duration.zero; t < a11yCueWait; t += _settleStep) {
+      await tester.pump(_settleStep);
+    }
+  }
   expect(
     router.routerDelegate.currentConfiguration.uri,
     Uri.parse(s.path),

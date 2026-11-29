@@ -173,7 +173,7 @@ final notificationSyncProvider = Provider<void>((ref) {
 
 /// Turns reminders on: asks the OS for notification permissions, remembers
 /// on this device that the opt-in was offered ([markNotificationOptInOffered],
-/// so the dashboard dialog doesn't show again) and records the answer
+/// so the Buddy's first-run opt-in doesn't come again) and records the answer
 /// ([ProfileNotifier.markNotificationOptIn]). The first answer with
 /// permission turns „Neue Tipps" on; no switch is ever written off.
 /// Returns whether permission was granted.
@@ -273,9 +273,9 @@ final pushTokenRegistrationProvider = Provider<void>((ref) {
 });
 
 /// Remembers that the reminder opt-in was offered
-/// ([AppConstants.keyNotificationModalShown]), so the dashboard's opt-in
-/// dialog doesn't ask (again), and holds the Buddy's ask off for a week
-/// from today, as an ask would ([reminderAskScheduled]).
+/// ([AppConstants.keyNotificationModalShown]), so the Buddy's first-run
+/// opt-in ([ReminderAsk.optIn]) doesn't come (again), and holds his device
+/// ask off for a week from today, as an ask would ([reminderAskScheduled]).
 Future<void> markNotificationOptInOffered(WidgetRef ref) =>
     _optInOffered(ref)();
 
@@ -322,7 +322,7 @@ const reminderAskInterval = 30;
 /// from switching them off in Einstellungen, to the first).
 const reminderAskMinGap = 7;
 
-/// Whether the Buddy's next ask for reminders is due [today], after [asks]
+/// Whether the Buddy's next device ask ([ReminderAsk.device]) is due [today], after [asks]
 /// asks, the last one on [lastAsk], with [activeDays] days with an entry
 /// (the insights' `activeDays`): the first once there are
 /// [reminderAskFirstDays], the second once there are
@@ -347,36 +347,86 @@ bool reminderAskScheduled({
   };
 }
 
-/// Whether the Buddy asks again for reminders now ([reminderAskScheduled]):
-/// they are off ([remindersOffProvider]), the first offer (the onboarding's
-/// step or Home's one-time dialog) was made, and his next ask is due today.
-/// Follows the day, the profile, the OS permission and the active days.
-final reminderAskDueProvider = FutureProvider.autoDispose<bool>((ref) async {
-  final off = ref.watch(remindersOffProvider.future);
+/// Which of the Buddy's asks for notifications (his cue on Home) is due.
+enum ReminderAsk {
+  /// The first run: the opt-in was never answered (`notificationOptInAt`)
+  /// nor offered on this device ([AppConstants.keyNotificationModalShown]).
+  optIn,
+
+  /// The light ask on a device without the OS permission (a new phone, a
+  /// reinstall): the user wants notifications, this device doesn't allow
+  /// them.
+  device,
+}
+
+/// Which ask is due now, if any. [ReminderAsk.optIn] right away on the
+/// first run. [ReminderAsk.device] once his next ask is due
+/// ([reminderAskScheduled]), while the master switch and at least one type
+/// are on, the OS doesn't allow notifications on this device (read again
+/// whenever the app is back in the foreground) and the user hasn't said
+/// „Nicht auf diesem Handy" here ([declineRemindersOnDevice]). Never while
+/// every type or the master is off: the user switched them off. Follows the
+/// day, the profile, the OS permission and the active days.
+final reminderAskProvider = FutureProvider.autoDispose<ReminderAsk?>((
+  ref,
+) async {
   final userId = ref.watch(currentUserIdProvider);
   final today = ref.watch(todayProvider);
-  if (userId == null || !await off) return false;
-  // Only while off: the insights load only for this then.
+  final wish = ref.watch(
+    profileProvider.select((s) {
+      final p = s.value;
+      if (p == null) return null;
+      return (answered: p.notificationOptInAt != null, on: p.anyNotificationOn);
+    }),
+  );
+  if (userId == null || wish == null) return null;
+  ref.watch(appForegroundProvider);
+  final prefs = await SharedPreferences.getInstance();
+  final offered =
+      prefs.getBool(AppConstants.keyNotificationModalShown) ?? false;
+  if (!wish.answered && !offered) return ReminderAsk.optIn;
+  if (!wish.on ||
+      (prefs.getBool(AppConstants.keyDeviceOptInDeclined) ?? false)) {
+    return null;
+  }
+  final permission = await ref
+      .read(notificationRepositoryProvider)
+      .permissionStatus();
+  if (permission == NotificationPermission.granted) return null;
+  // Only then: the insights load only for this.
   final activeDays = await ref.watch(
     insightsProvider.selectAsync((i) => i.progress.activeDays),
   );
-  final prefs = await SharedPreferences.getInstance();
-  if (!(prefs.getBool(AppConstants.keyNotificationModalShown) ?? false)) {
-    return false;
-  }
   final lastAsk = prefs.getString(
     '${AppConstants.keyReminderAskedOnPrefix}$userId',
   );
-  return reminderAskScheduled(
+  final scheduled = reminderAskScheduled(
     asks: prefs.getInt('${AppConstants.keyReminderAsksPrefix}$userId') ?? 0,
     lastAsk: lastAsk == null ? null : DateTime.tryParse(lastAsk),
     activeDays: activeDays,
     today: today,
   );
+  return scheduled ? ReminderAsk.device : null;
 });
 
+/// Whether one of the Buddy's asks for notifications is due
+/// ([reminderAskProvider]).
+final reminderAskDueProvider = FutureProvider.autoDispose<bool>(
+  (ref) async => await ref.watch(reminderAskProvider.future) != null,
+);
+
+/// „Nicht auf diesem Handy": the Buddy's device ask never comes again on
+/// this device ([AppConstants.keyDeviceOptInDeclined]). Nothing is written
+/// on the server.
+Future<void> declineRemindersOnDevice(WidgetRef ref) async {
+  final container = ProviderScope.containerOf(ref.context, listen: false);
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setBool(AppConstants.keyDeviceOptInDeclined, true);
+  container.invalidate(reminderAskProvider);
+}
+
 /// Counts an ask of the Buddy for reminders, today
-/// ([reminderAskDueProvider] then holds off until the next one is due).
+/// ([reminderAskProvider] then holds off until the next one is due).
 Future<void> recordReminderAsk(WidgetRef ref) async {
   final storeAskDay = _askDayStore(ref);
   await storeAskDay(await SharedPreferences.getInstance(), counts: true);
@@ -391,7 +441,7 @@ Future<void> holdOffReminderAsks(WidgetRef ref) async {
 }
 
 /// Stores today as the day of the signed-in user's last ask (and, if it
-/// [counts], one more ask), then has [reminderAskDueProvider] check again.
+/// [counts], one more ask), then has [reminderAskProvider] check again.
 /// Reads [ref] right away: it may run after the caller is gone.
 Future<void> Function(SharedPreferences prefs, {required bool counts})
 _askDayStore(WidgetRef ref) {
@@ -408,7 +458,7 @@ _askDayStore(WidgetRef ref) {
       '${AppConstants.keyReminderAskedOnPrefix}$userId',
       formatIsoDate(today),
     );
-    container.invalidate(reminderAskDueProvider);
+    container.invalidate(reminderAskProvider);
   };
 }
 

@@ -443,7 +443,7 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
     _advance();
   }
 
-  /// The dashboard's opt-in dialog must not ask again.
+  /// The Buddy's first-run opt-in on Home must not ask again.
   Future<void> _markRemindersAsked() => _logErrors(
     'Storing the reminder opt-in flag',
     () => markNotificationOptInOffered(ref),

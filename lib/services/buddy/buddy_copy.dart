@@ -178,14 +178,12 @@ class BuddyCopy {
   static const saverEarned = 'Du hast einen Streak-Saver verdient! 🛡';
   static const tipsArrived = 'Neue Tipps sind da! ✨';
 
-  /// His ask for reminders while they are off (its sheet's line; the
-  /// explanation below it, [remindersAskBody]).
-  static const remindersAsk =
-      'Darf ich dich ab und zu ans Eintragen erinnern? 🔔';
-  static const remindersAskBody =
-      'Deine Erinnerungen sind gerade aus. Schaltest du sie ein, sag ich dir '
-      'Bescheid, wenn Essen und Bauchgefühl dran sind und wenn neue Tipps da '
-      'sind. Ändern kannst du das jederzeit in den Einstellungen.';
+  /// His ask on a device without the OS permission, while the user wants
+  /// notifications (a new phone, a reinstall): its sheet's line (his bubble
+  /// holds no more), with why below him, [deviceOptInBody].
+  static const deviceOptInAsk = 'Soll ich dich hier auch erinnern? 🔔';
+  static const deviceOptInBody =
+      'Auf diesem Handy sind Benachrichtigungen noch aus.';
 
   /// His thanks once they are on.
   static const remindersOn = 'Danke! Ich sag dir Bescheid 🔔';
