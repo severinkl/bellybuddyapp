@@ -48,7 +48,7 @@ class PushNotificationService {
     required String? Function() getUserId,
     @visibleForTesting FirebaseMessaging? messaging,
     @visibleForTesting String? platform,
-    @visibleForTesting bool registerOnStart = true,
+    bool registerOnStart = true,
   }) async {
     _client = client;
     _getUserId = getUserId;
@@ -79,6 +79,7 @@ class PushNotificationService {
     _getUserId = null;
     _platform = null;
     _token = null;
+    _registered = null;
   }
 
   /// The OS notification permission, without asking for it.
@@ -152,9 +153,16 @@ class PushNotificationService {
   }
 
   /// Registers [token] for the signed-in user and this platform.
+  /// Skipped while [token] is registered (or registering) for this user
+  /// already in this run: the request and the registration owner may both
+  /// ask for it.
   static Future<void> _register(String token) async {
     final client = _client;
-    if (client == null || _getUserId?.call() == null) return;
+    final userId = _getUserId?.call();
+    if (client == null || userId == null) return;
+    final key = (token: token, userId: userId);
+    if (_registered == key) return;
+    _registered = key;
     try {
       await client.rpc(
         'register_push_token',
@@ -163,9 +171,13 @@ class PushNotificationService {
       _token = token;
       _log.debug('registered FCM token');
     } catch (e) {
+      if (_registered == key) _registered = null;
       _log.error('failed to register FCM token', e);
     }
   }
+
+  /// The token and user registered (or registering) in this run.
+  static ({String token, String userId})? _registered;
 
   /// Get the initial message if the app was opened from a terminated state
   /// via a notification tap.
@@ -215,6 +227,7 @@ class PushNotificationService {
       }(),
     ]);
     _token = null;
+    _registered = null;
     _log.debug('cleared FCM token');
   }
 }

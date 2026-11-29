@@ -1102,6 +1102,11 @@ void main() {
     for (final (name, off) in [
       ('every type', (UserProfile p) => p.withEveryTypeOff()),
       (
+        "every type but the dietitian's (R-T5-25)",
+        (UserProfile p) =>
+            p.withEveryTypeOff().copyWith(dietitianTipPush: true),
+      ),
+      (
         'the master',
         (UserProfile p) => p.copyWith(notificationsEnabled: false),
       ),

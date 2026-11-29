@@ -419,7 +419,214 @@ void main() {
     });
   });
 
+  group('„Neue Tipps" at the first grant (R-T5-26)', () {
+    /// The follow-ups app.dart keeps running.
+    Future<void> listen(WidgetTester tester) async {
+      final sub = container.listen(notificationOptInMarkerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> declineFirst(WidgetTester tester, {UserProfile? with_}) async {
+      os
+        ..permission = NotificationPermission.notDetermined
+        ..grantOnRequest = false;
+      await pump(tester, withProfile: with_);
+      await listen(tester);
+      expect(await enableReminders(widgetRef), isFalse);
+      await settle(tester);
+      // A decline writes no switch.
+      expect(profile().pushEnabled, (with_ ?? wishes).pushEnabled);
+    }
+
+    testWidgets('declined, then allowed in the system settings: „Neue Tipps" '
+        'turns on once', (tester) async {
+      await declineFirst(tester);
+
+      os.permission = NotificationPermission.granted;
+      returnFromBackground();
+      await settle(tester);
+
+      expect(profile().pushEnabled, isTrue);
+      expect(profiles.storedProfile!.pushEnabled, isTrue);
+      expect(profile().remindersEnabled, isTrue);
+
+      // Once: switched off again, a later grant leaves it off.
+      await container
+          .read(profileProvider.notifier)
+          .updateWith((p) => p.copyWith(pushEnabled: false));
+      os.permission = NotificationPermission.denied;
+      returnFromBackground();
+      await settle(tester);
+      os.permission = NotificationPermission.granted;
+      returnFromBackground();
+      await settle(tester);
+      expect(profile().pushEnabled, isFalse);
+    });
+
+    testWidgets('declined with meals and evening off, allowed later: every '
+        'type turns on (R-T5-16)', (tester) async {
+      await declineFirst(tester, with_: wishes.withEveryTypeOff());
+
+      os.permission = NotificationPermission.granted;
+      returnFromBackground();
+      await settle(tester);
+
+      expect(profile().pushEnabled, isTrue);
+      expect(profile().remindersEnabled, isTrue);
+      expect(profile().dailySummaryEnabled, isTrue);
+    });
+
+    testWidgets('declined, „Neue Tipps" switched off in the centre, allowed '
+        'later: it stays off', (tester) async {
+      await declineFirst(tester, with_: wishes.copyWith(pushEnabled: true));
+      await clearPushOnAtGrant(widgetRef);
+      await container
+          .read(profileProvider.notifier)
+          .updateWith((p) => p.copyWith(pushEnabled: false));
+
+      os.permission = NotificationPermission.granted;
+      returnFromBackground();
+      await settle(tester);
+
+      expect(profile().pushEnabled, isFalse);
+    });
+
+    testWidgets('allowed on the first answer: nothing left for a later grant', (
+      tester,
+    ) async {
+      os.permission = NotificationPermission.notDetermined;
+      await pump(tester);
+      await listen(tester);
+      expect(await enableReminders(widgetRef), isTrue);
+      await settle(tester);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getKeys().where(
+          (k) => k.startsWith(AppConstants.keyPushOnAtGrantPrefix),
+        ),
+        isEmpty,
+      );
+    });
+
+    testWidgets('„Später": no pending prefs at all', (tester) async {
+      os.permission = NotificationPermission.notDetermined;
+      await pump(tester);
+      await listen(tester);
+      await markNotificationOptInOffered(widgetRef);
+      os.permission = NotificationPermission.granted;
+      returnFromBackground();
+      await settle(tester);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getKeys().where(
+          (k) =>
+              k.startsWith(AppConstants.keyPushOnAtGrantPrefix) ||
+              k.startsWith(AppConstants.keyOptInPendingPrefix),
+        ),
+        isEmpty,
+      );
+      expect(profiles.optInWrites, 0);
+      expect(profiles.updateWrites, 0);
+    });
+  });
+
+  group('a failed opt-in marker write', () {
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+    }
+
+    testWidgets('is kept on this device and retried once the app is back; '
+        'dropped once written', (tester) async {
+      os
+        ..permission = NotificationPermission.notDetermined
+        ..grantOnRequest = false;
+      await pump(tester);
+      final sub = container.listen(notificationOptInMarkerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await settle(tester);
+      profiles.optInError = Exception('offline');
+
+      expect(await enableReminders(widgetRef), isFalse);
+      expect(profile().notificationOptInAt, isNull);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getBool('${AppConstants.keyOptInPendingPrefix}$testUserId'),
+        isTrue,
+      );
+
+      profiles.optInError = null;
+      returnFromBackground();
+      await settle(tester);
+
+      expect(profiles.storedProfile!.notificationOptInAt, isNotNull);
+      expect(profile().notificationOptInAt, isNotNull);
+      expect(
+        prefs.getBool('${AppConstants.keyOptInPendingPrefix}$testUserId'),
+        isNull,
+      );
+    });
+
+    testWidgets('is retried on the next load, also without the old build\'s '
+        'snapshot', (tester) async {
+      os
+        ..permission = NotificationPermission.notDetermined
+        ..grantOnRequest = false;
+      await pump(tester);
+      profiles.optInError = Exception('offline');
+      expect(await enableReminders(widgetRef), isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      final kept = {for (final k in prefs.getKeys()) k: prefs.get(k)!}
+        ..remove(AppConstants.keyNotificationOptInExistingUser);
+
+      // The next cold start, the server reachable again.
+      await pump(tester, prefs: kept);
+      final sub = container.listen(notificationOptInMarkerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await settle(tester);
+
+      expect(profiles.optInWrites, 1);
+      expect(profiles.storedProfile!.notificationOptInAt, isNotNull);
+    });
+  });
+
   group('pushTokenRegistrationProvider', () {
+    test('signed in, allowed later (the system settings or the app): '
+        'registered once', () async {
+      os.permission = NotificationPermission.notDetermined;
+      final c = ProviderContainer.test(
+        overrides: [
+          currentUserIdProvider.overrideWithValue(testUserId),
+          notificationRepositoryProvider.overrideWithValue(os),
+        ],
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(pushTokenRegistrationProvider, (_, _) {});
+      addTearDown(sub.close);
+      await pumpEventQueue();
+      expect(os.tokenRegistrations, 0);
+
+      os.permission = NotificationPermission.granted;
+      c.invalidate(notificationPermissionProvider);
+      await pumpEventQueue();
+      expect(os.tokenRegistrations, 1);
+
+      // Read again (back in the foreground), still allowed: no second one.
+      c.invalidate(notificationPermissionProvider);
+      await pumpEventQueue();
+      expect(os.tokenRegistrations, 1);
+    });
+
     test('a sign-in registers the token; a sign-out does not', () async {
       final user = SwitchableUserId(null);
       final c = ProviderContainer.test(

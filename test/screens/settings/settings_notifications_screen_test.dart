@@ -381,6 +381,48 @@ void main() {
     expect(find.text('+ Zeit'), findsNothing);
   });
 
+  testWidgets('saved meal times past the fourth are marked: they never come '
+      '(no data change)', (tester) async {
+    final times = ['08:00', '10:00', '12:30', '15:00', '18:30', '21:00'];
+    await pump(tester, profile: _profile().copyWith(mealReminderTimes: times));
+
+    for (final time in times.take(4)) {
+      expect(
+        find.text(SettingsNotificationsScreen.pastMaxMealTimesHint(time)),
+        findsNothing,
+        reason: time,
+      );
+    }
+    for (final time in times.skip(4)) {
+      expect(
+        find.text(SettingsNotificationsScreen.pastMaxMealTimesHint(time)),
+        findsOneWidget,
+        reason: time,
+      );
+    }
+    expect(stored().mealReminderTimes, times);
+    expect(repo.updates, isEmpty);
+  });
+
+  testWidgets('switching „Neue Tipps" drops the turn-on at a later grant', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      '${AppConstants.keyPushOnAtGrantPrefix}$testUserId': true,
+    });
+    await pump(tester, permission: NotificationPermission.denied);
+
+    await tapScrolled(tester, switchTile('Neue Tipps'));
+    await tester.pump(AppConstants.debounceDuration);
+    await tester.pumpAndSettle();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getBool('${AppConstants.keyPushOnAtGrantPrefix}$testUserId'),
+      isNull,
+    );
+  });
+
   testWidgets('a meal time is removed with its ✕; a switch within the '
       'debounce keeps both', (tester) async {
     await pump(tester);

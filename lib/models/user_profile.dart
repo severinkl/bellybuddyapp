@@ -104,8 +104,9 @@ abstract class UserProfile with _$UserProfile {
       _$UserProfileFromJson(json);
 
   /// Whether any notification is on: the master switch and at least one
-  /// type (meals, the evening, „Neue Tipps", the dietitian's tips, the
-  /// test's reminders, the weekly recap).
+  /// type (meals, the evening, „Neue Tipps", the test's reminders, the
+  /// weekly recap). Not the dietitian's tips (R-T5-25): their switch is
+  /// hidden without a dietitian, so „all off" could never be reached.
   /// These say what the user wants (on every device); they only arrive
   /// while the OS allows notifications (see `NotificationPermission`).
   bool get anyNotificationOn =>
@@ -113,7 +114,6 @@ abstract class UserProfile with _$UserProfile {
       (remindersEnabled ||
           dailySummaryEnabled ||
           pushEnabled ||
-          dietitianTipPush ||
           testReminders ||
           weeklyRecapReminder);
 

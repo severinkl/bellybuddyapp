@@ -262,6 +262,9 @@ class FakeProfileRepository implements ProfileRepository {
   /// Number of [markNotificationOptIn] calls.
   int optInWrites = 0;
 
+  /// When set, [markNotificationOptIn] throws it instead of writing.
+  Object? optInError;
+
   /// Like the server: set only while null; a marker once set is kept.
   @override
   Future<({DateTime at, bool first})> markNotificationOptIn(
@@ -269,6 +272,8 @@ class FakeProfileRepository implements ProfileRepository {
     DateTime? now,
   }) async {
     optInWrites++;
+    final error = optInError;
+    if (error != null) throw error;
     final at = (now ?? DateTime.now()).toUtc();
     final first = _profile?.notificationOptInAt == null;
     if (first) _profile = _profile?.copyWith(notificationOptInAt: at);

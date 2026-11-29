@@ -294,6 +294,16 @@ void main() {
           activeDays: 30,
         );
         expect(await ask(), isNull);
+
+        // Only the dietitian's tips (R-T5-25): reads as all off.
+        await pump(
+          tester,
+          withProfile: known.withEveryTypeOff().copyWith(
+            dietitianTipPush: true,
+          ),
+          activeDays: 30,
+        );
+        expect(await ask(), isNull);
       });
 
       testWidgets('„Später" on the first run: no device ask for a week', (

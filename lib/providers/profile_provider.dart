@@ -143,6 +143,9 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
     }
   }
 
+  /// The loaded profile, if any (for callers holding the notifier).
+  UserProfile? get loaded => state.value;
+
   /// Saves [change] applied to the latest loaded profile (not to one read
   /// earlier), through [updateProfile]; nothing while none is loaded.
   Future<void> updateWith(UserProfile Function(UserProfile) change) async {

@@ -43,6 +43,11 @@ class SettingsNotificationsScreen extends ConsumerStatefulWidget {
   static String quietHoursHint(String time) =>
       '$time liegt in deinen Ruhezeiten – diese Erinnerung kommt nicht.';
 
+  /// The mark of a saved meal [time] past the first [maxMealSlots]: the
+  /// plan never schedules it.
+  static String pastMaxMealTimesHint(String time) =>
+      '$time: Nur $maxMealSlots Zeiten erinnern – diese kommt nicht.';
+
   static const footer =
       'Wir erinnern dich nicht, wenn du schon eingetragen hast.';
 
@@ -78,6 +83,12 @@ class _SettingsNotificationsScreenState
       ref,
     ).catchError((Object e) => _log.error('storing the hold-off failed', e));
   }
+
+  /// „Neue Tipps" switched: the user decided, a later grant on this device
+  /// leaves it as it is ([clearPushOnAtGrant]).
+  void _pushSwitched() => clearPushOnAtGrant(ref).catchError(
+    (Object e) => _log.error('clearing the grant turn-on failed', e),
+  );
 
   /// The message for [time] inside the quiet hours, else null.
   String? _refuse(String time) {
@@ -155,6 +166,7 @@ class _SettingsNotificationsScreenState
       bool value,
       UserProfile Function(UserProfile, bool) change, {
       String? subtitle,
+      VoidCallback? onSwitched,
     }) => SwitchListTile(
       title: Text(title),
       subtitle: subtitle == null
@@ -163,7 +175,12 @@ class _SettingsNotificationsScreenState
       value: value,
       activeThumbColor: AppTheme.primary,
       contentPadding: EdgeInsets.zero,
-      onChanged: master ? (v) => _save((p) => change(p, v)) : null,
+      onChanged: master
+          ? (v) {
+              _save((p) => change(p, v));
+              onSwitched?.call();
+            }
+          : null,
     );
 
     const divider = Divider(
@@ -219,7 +236,17 @@ class _SettingsNotificationsScreenState
                       ),
                       for (final time in profile.mealReminderTimes)
                         if (insideQuietHours(profile, time))
-                          _QuietHoursHint(time),
+                          _Hint(
+                            SettingsNotificationsScreen.quietHoursHint(time),
+                          ),
+                      for (final time in profile.mealReminderTimes.skip(
+                        maxMealSlots,
+                      ))
+                        _Hint(
+                          SettingsNotificationsScreen.pastMaxMealTimesHint(
+                            time,
+                          ),
+                        ),
                       AppConstants.gap8,
                       divider,
                       typeSwitch(
@@ -243,7 +270,11 @@ class _SettingsNotificationsScreenState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (insideQuietHours(profile, eveningTime))
-                        _QuietHoursHint(eveningTime),
+                        _Hint(
+                          SettingsNotificationsScreen.quietHoursHint(
+                            eveningTime,
+                          ),
+                        ),
                       AppConstants.gap8,
                       divider,
                       typeSwitch(
@@ -257,6 +288,7 @@ class _SettingsNotificationsScreenState
                         'Neue Tipps',
                         profile.pushEnabled,
                         (p, v) => p.copyWith(pushEnabled: v),
+                        onSwitched: _pushSwitched,
                       ),
                       if (hadDietitian) ...[
                         divider,
@@ -349,20 +381,18 @@ class _DeviceStatus extends StatelessWidget {
   );
 }
 
-/// „12:30 liegt in deinen Ruhezeiten – diese Erinnerung kommt nicht."
-/// under a saved time inside the quiet hours.
-class _QuietHoursHint extends StatelessWidget {
-  const _QuietHoursHint(this.time);
+/// A mark under the times: a saved one inside the quiet hours („12:30
+/// liegt in deinen Ruhezeiten – diese Erinnerung kommt nicht.") or past
+/// the first [maxMealSlots].
+class _Hint extends StatelessWidget {
+  const _Hint(this.text);
 
-  final String time;
+  final String text;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: AppConstants.spacingXs),
-    child: Text(
-      SettingsNotificationsScreen.quietHoursHint(time),
-      style: AppTheme.captionMutedStyle,
-    ),
+    child: Text(text, style: AppTheme.captionMutedStyle),
   );
 }
 

@@ -131,7 +131,7 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
     ref.watch(notificationSyncProvider);
     // Records the opt-in of an existing user whose device allows them.
     ref.watch(notificationOptInMarkerProvider);
-    // Registers this device's push token on every sign-in.
+    // Registers this device's push token: signed in and allowed.
     ref.watch(pushTokenRegistrationProvider);
     // Completes a tolerance test that is over (`phase: done`) on first sight.
     ref.watch(toleranceTestCompleterProvider);

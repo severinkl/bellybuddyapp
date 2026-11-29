@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/constants.dart';
+import '../models/user_profile.dart';
 import '../repositories/notification_repository.dart';
 import '../services/daily_review/daily_review_rules.dart';
 import '../services/notifications/reminder_planner.dart';
@@ -200,8 +201,9 @@ final notificationSyncProvider = Provider<void>((ref) {
 // every device; a notification arrives only while this device's OS allows
 // them, too. A device without the permission never writes a switch off.
 // `notificationOptInAt` records that the user answered the opt-in once
-// (on any device); the first answer with permission turns „Neue Tipps"
-// (`pushEnabled`) on, and meals and the evening too while both are off.
+// (on any device); the first answer turns „Neue Tipps" (`pushEnabled`) on
+// at the first grant (R-T5-26: right away, or later on this device once
+// allowed), and meals and the evening too while both are off.
 
 /// Turns reminders on: asks the OS, marks the opt-in offered here and
 /// records the answer ([_answerOptIn]); no switch is ever written off.
@@ -211,7 +213,8 @@ final notificationSyncProvider = Provider<void>((ref) {
 /// saving the profile) are rethrown to the caller.
 Future<bool> enableReminders(WidgetRef ref) async {
   final profile = ref.read(profileProvider).whenOrNull(data: (p) => p);
-  if (profile == null) return false;
+  final userId = profile?.userId;
+  if (profile == null || userId == null) return false;
 
   // Read before the async gaps: the caller may unmount during the OS dialog.
   final notifications = ref.read(notificationRepositoryProvider);
@@ -222,38 +225,83 @@ Future<bool> enableReminders(WidgetRef ref) async {
   final granted = await notifications.requestAllPermissions();
   container.invalidate(notificationPermissionProvider);
   await markOffered();
-  await _answerOptIn(profiles, granted: granted);
+  await _answerOptIn(profiles, userId, granted: granted);
   return granted;
 }
 
-/// Records the opt-in's answer. Only the first one with permission writes:
-/// „Neue Tipps" on (spec §6), or every type while meals and the evening are
-/// both off (R-T5-16: allowing them with none to come would bring nothing).
+/// Records the opt-in's answer (`notificationOptInAt`). Only the first one
+/// turns anything on: with permission right away ([_turnOnAtFirstGrant]),
+/// declined at the first grant on this device later
+/// ([AppConstants.keyPushOnAtGrantPrefix], [notificationOptInMarkerProvider]).
+/// A failed marker write is kept on this device and retried
+/// ([AppConstants.keyOptInPendingPrefix]); the answer counts as the first.
 Future<void> _answerOptIn(
-  ProfileNotifier profiles, {
+  ProfileNotifier profiles,
+  String userId, {
   required bool granted,
 }) async {
-  final first = await profiles.markNotificationOptIn();
-  if (!granted || !first) return;
-  await profiles.updateWith((p) {
-    if (!p.remindersEnabled && !p.dailySummaryEnabled) {
-      return p.enableAll();
-    }
-    return p.pushEnabled ? p : p.copyWith(pushEnabled: true);
-  });
+  bool first;
+  try {
+    first = await profiles.markNotificationOptIn();
+  } catch (e, st) {
+    _log.error('recording the notification opt-in failed; kept', e, st);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('${AppConstants.keyOptInPendingPrefix}$userId', true);
+    // It throws only while the loaded marker is null: the first answer.
+    first = true;
+  }
+  if (!first) return;
+  if (granted) {
+    await _turnOnAtFirstGrant(profiles);
+  } else {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('${AppConstants.keyPushOnAtGrantPrefix}$userId', true);
+  }
 }
 
-/// First start of this build for an existing user whose device allows
-/// notifications already: records the opt-in as answered
-/// ([ProfileNotifier.markNotificationOptIn]) without writing a switch.
-/// Existing means the old build had offered the opt-in on this device
-/// ([AppConstants.keyNotificationModalShown]) when this build first loaded
-/// a profile without the marker, and it is that profile's user: a snapshot
-/// taken once ([AppConstants.keyNotificationOptInExistingUser]) when this
-/// build first loads any profile (also one with the marker), so a „Später"
-/// on this build (which sets the offer, too) or another account on the
-/// device is never taken for an answer. Runs whenever a profile loads;
-/// idempotent.
+/// The first grant after the first answer: „Neue Tipps" on (spec §6), or
+/// every type while meals and the evening are both off (R-T5-16: allowing
+/// them with none to come would bring nothing). Writes nothing when that
+/// changes nothing.
+Future<void> _turnOnAtFirstGrant(ProfileNotifier profiles) async {
+  UserProfile turnOn(UserProfile p) {
+    if (!p.remindersEnabled && !p.dailySummaryEnabled) return p.enableAll();
+    return p.pushEnabled ? p : p.copyWith(pushEnabled: true);
+  }
+
+  final loaded = profiles.loaded;
+  if (loaded == null || turnOn(loaded) == loaded) return;
+  await profiles.updateWith(turnOn);
+}
+
+/// „Neue Tipps" switched in the notification centre: the user decided, so
+/// a later grant on this device no longer turns it on
+/// ([AppConstants.keyPushOnAtGrantPrefix]).
+Future<void> clearPushOnAtGrant(WidgetRef ref) async {
+  final userId = ref.read(currentUserIdProvider);
+  if (userId == null) return;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.remove('${AppConstants.keyPushOnAtGrantPrefix}$userId');
+}
+
+/// The opt-in's follow-ups on this device, whenever a profile loads, the
+/// app is back in the foreground or the OS permission turns granted:
+/// - retries a failed `notificationOptInAt` write
+///   ([AppConstants.keyOptInPendingPrefix]) while the marker is null;
+/// - at the first grant after a declined first answer, turns „Neue Tipps"
+///   on once ([AppConstants.keyPushOnAtGrantPrefix], [_turnOnAtFirstGrant]);
+/// - first start of this build for an existing user whose device allows
+///   notifications already: records the opt-in as answered
+///   ([ProfileNotifier.markNotificationOptIn]) without writing a switch.
+///   Existing means the old build had offered the opt-in on this device
+///   ([AppConstants.keyNotificationModalShown]) when this build first
+///   loaded a profile without the marker, and it is that profile's user: a
+///   snapshot taken once ([AppConstants.keyNotificationOptInExistingUser])
+///   when this build first loads any profile (also one with the marker),
+///   so a „Später" on this build (which sets the offer, too) or another
+///   account on the device is never taken for an answer.
+///
+/// Idempotent; never throws.
 final notificationOptInMarkerProvider = Provider<void>((ref) {
   final loaded = ref.watch(
     profileProvider.select((s) {
@@ -264,48 +312,128 @@ final notificationOptInMarkerProvider = Provider<void>((ref) {
           : (userId: userId, marked: p.notificationOptInAt != null);
     }),
   );
+  ref.watch(appForegroundProvider);
+  final granted = ref.watch(
+    notificationPermissionProvider.select(
+      (s) => s.value == NotificationPermission.granted,
+    ),
+  );
   if (loaded == null) return;
-  unawaited(_markExistingOptIn(ref, loaded.userId, marked: loaded.marked));
+  unawaited(
+    _followUpOptIn(ref, loaded.userId, marked: loaded.marked, granted: granted),
+  );
 });
 
-Future<void> _markExistingOptIn(
+Future<void> _followUpOptIn(
   Ref ref,
   String userId, {
   required bool marked,
+  required bool granted,
 }) async {
   try {
     final prefs = await SharedPreferences.getInstance();
-    var existing = prefs.getString(
-      AppConstants.keyNotificationOptInExistingUser,
-    );
-    if (existing == null) {
-      final offered =
-          prefs.getBool(AppConstants.keyNotificationModalShown) ?? false;
-      existing = offered ? userId : '';
-      await prefs.setString(
-        AppConstants.keyNotificationOptInExistingUser,
-        existing,
-      );
-    }
-    if (marked || existing != userId || !ref.mounted) return;
-    final permission = await ref
-        .read(notificationRepositoryProvider)
-        .permissionStatus();
-    if (!ref.mounted || permission != NotificationPermission.granted) return;
-    await ref.read(profileProvider.notifier).markNotificationOptIn();
+    if (!ref.mounted) return;
+    await _retryOptInMarker(ref, prefs, userId, marked: marked);
+    if (!ref.mounted) return;
+    if (granted) await _pushOnAtGrant(ref, prefs, userId);
+    if (!ref.mounted) return;
+    await _markExistingOptIn(ref, prefs, userId, marked: marked);
   } catch (e, st) {
-    _log.error('recording the notification opt-in failed', e, st);
+    _log.error('following up the notification opt-in failed', e, st);
   }
 }
 
-/// Registers this device's push token whenever a user signs in (or
-/// another one does); a session restored at launch is registered by
-/// `PushNotificationService.initialize`. Never throws.
+/// A failed marker write ([_answerOptIn]): written now, unless the marker
+/// is there meanwhile; the pending pref goes once it is. Answered first on
+/// another device meanwhile: this answer turns nothing on.
+Future<void> _retryOptInMarker(
+  Ref ref,
+  SharedPreferences prefs,
+  String userId, {
+  required bool marked,
+}) async {
+  final key = '${AppConstants.keyOptInPendingPrefix}$userId';
+  if (prefs.getBool(key) != true) return;
+  if (!marked) {
+    final first = await ref
+        .read(profileProvider.notifier)
+        .markNotificationOptIn();
+    if (!first) {
+      await prefs.remove('${AppConstants.keyPushOnAtGrantPrefix}$userId');
+    }
+  }
+  await prefs.remove(key);
+}
+
+/// Granted on this device after a declined first answer: „Neue Tipps" on,
+/// once. The pref goes first (a second run meanwhile finds none) and comes
+/// back if the write fails.
+Future<void> _pushOnAtGrant(
+  Ref ref,
+  SharedPreferences prefs,
+  String userId,
+) async {
+  final key = '${AppConstants.keyPushOnAtGrantPrefix}$userId';
+  if (prefs.getBool(key) != true) return;
+  final profiles = ref.read(profileProvider.notifier);
+  if (profiles.loaded?.userId != userId) return;
+  final removed = prefs.remove(key);
+  try {
+    await _turnOnAtFirstGrant(profiles);
+  } catch (_) {
+    await prefs.setBool(key, true);
+    rethrow;
+  }
+  await removed;
+}
+
+Future<void> _markExistingOptIn(
+  Ref ref,
+  SharedPreferences prefs,
+  String userId, {
+  required bool marked,
+}) async {
+  var existing = prefs.getString(AppConstants.keyNotificationOptInExistingUser);
+  if (existing == null) {
+    final offered =
+        prefs.getBool(AppConstants.keyNotificationModalShown) ?? false;
+    existing = offered ? userId : '';
+    await prefs.setString(
+      AppConstants.keyNotificationOptInExistingUser,
+      existing,
+    );
+  }
+  if (marked || existing != userId || !ref.mounted) return;
+  final permission = await ref
+      .read(notificationRepositoryProvider)
+      .permissionStatus();
+  if (!ref.mounted || permission != NotificationPermission.granted) return;
+  await ref.read(profileProvider.notifier).markNotificationOptIn();
+}
+
+/// The one owner of this device's push token registration: registers it
+/// whenever a user is signed in and the OS permission is granted (a
+/// sign-in, a session restored at launch, allowed in the app or in the
+/// system settings). Once per user and grant: reading the permission again
+/// while it stays granted registers nothing. Never throws.
 final pushTokenRegistrationProvider = Provider<void>((ref) {
-  ref.listen<String?>(currentUserIdProvider, (previous, next) {
-    if (next == null || next == previous) return;
-    unawaited(ref.read(notificationRepositoryProvider).registerToken());
-  });
+  // The user registered for at the current grant; null while none.
+  String? registered;
+  void check() {
+    final userId = ref.read(currentUserIdProvider);
+    final granted =
+        ref.read(notificationPermissionProvider).value ==
+        NotificationPermission.granted;
+    final key = granted ? userId : null;
+    if (key != null && key != registered) {
+      unawaited(ref.read(notificationRepositoryProvider).registerToken());
+    }
+    registered = key;
+  }
+
+  ref.listen(currentUserIdProvider, (_, _) => check());
+  ref.listen(notificationPermissionProvider, (_, _) => check());
+  check();
 });
 
 /// Remembers that the reminder opt-in was offered
@@ -569,15 +697,20 @@ class ReminderSettingsReturnNotifier extends Notifier<bool> {
     final permission = await ref
         .read(notificationRepositoryProvider)
         .permissionStatus();
+    final userId = ref.read(profileProvider).value?.userId;
     if (!ref.mounted ||
         permission != NotificationPermission.granted ||
-        ref.read(profileProvider).value == null) {
+        userId == null) {
       return;
     }
     try {
       // The switches hold the user's wishes already: only the answer is
       // recorded (the first one turns „Neue Tipps" on).
-      await _answerOptIn(ref.read(profileProvider.notifier), granted: true);
+      await _answerOptIn(
+        ref.read(profileProvider.notifier),
+        userId,
+        granted: true,
+      );
     } catch (e, st) {
       _log.error('recording the notification opt-in failed', e, st);
     }

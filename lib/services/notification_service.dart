@@ -20,9 +20,12 @@ class NotificationService {
     await LocalNotificationService.initialize(
       onNotificationTap: onNotificationTap,
     );
+    // The token is registered by `pushTokenRegistrationProvider` (signed
+    // in and allowed), not on start here.
     await PushNotificationService.initialize(
       client: client,
       getUserId: getUserId,
+      registerOnStart: false,
     );
     _log.debug('all notification services initialized');
   }

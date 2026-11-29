@@ -120,6 +120,35 @@ void main() {
       verifyRegistered('token-a', 'android');
     });
 
+    test('allowed in the app (the request and the registration owner both '
+        'register): one rpc for the same user and token; another user '
+        'registers again', () async {
+      stubStatus(AuthorizationStatus.authorized);
+      await init();
+
+      await Future.wait([
+        PushNotificationService.requestPermission(),
+        PushNotificationService.registerIfAllowed(),
+      ]);
+      await PushNotificationService.registerIfAllowed();
+      verifyRegistered('token-a', 'android');
+
+      userId = 'other-user';
+      await PushNotificationService.registerIfAllowed();
+      verifyRegistered('token-a', 'android');
+    });
+
+    test('a failed rpc is tried again next time', () async {
+      stubStatus(AuthorizationStatus.authorized);
+      stubRegister(error: const PostgrestException(message: 'nope'));
+      await init();
+      await PushNotificationService.registerIfAllowed();
+
+      stubRegister();
+      await PushNotificationService.registerIfAllowed();
+      verifyRegistered('token-a', 'android', times: 2);
+    });
+
     test('on start without the permission: nothing registered, nothing '
         'asked', () async {
       stubStatus(AuthorizationStatus.notDetermined);

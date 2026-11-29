@@ -116,7 +116,6 @@ void main() {
         allOff.copyWith(remindersEnabled: true),
         allOff.copyWith(dailySummaryEnabled: true),
         allOff.copyWith(pushEnabled: true),
-        allOff.copyWith(dietitianTipPush: true),
         allOff.copyWith(testReminders: true),
         allOff.copyWith(weeklyRecapReminder: true),
       ]) {
@@ -128,6 +127,14 @@ void main() {
       const profile = UserProfile(notificationsEnabled: false);
       expect(profile.remindersEnabled, isTrue);
       expect(profile.anyNotificationOn, isFalse);
+    });
+
+    test('anyNotificationOn does not read dietitianTipPush (R-T5-25: its '
+        'switch is hidden without a dietitian)', () {
+      expect(
+        allOff.copyWith(dietitianTipPush: true).anyNotificationOn,
+        isFalse,
+      );
     });
 
     test('anyNotificationOn no longer reads dailyReviewReminder', () {
