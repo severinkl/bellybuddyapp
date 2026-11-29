@@ -117,6 +117,31 @@ void main() {
       },
     );
 
+    testWidgets('the success pill is neutral and the recipe button readable', (
+      tester,
+    ) async {
+      final container = await _pumpMealTracker(tester);
+      final notifier = container.read(mealTrackerProvider.notifier);
+      notifier.setTitle('Pasta');
+      notifier.markShowSuccess();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      final drinkText = tester.widget<Text>(find.text('Trinken eintragen'));
+      expect(drinkText.style?.color, isNull);
+      final drop = tester.widget<Icon>(find.byIcon(Icons.water_drop));
+      expect(drop.color, AppTheme.foreground);
+
+      final button = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Als Rezept speichern'),
+      );
+      expect(button.style!.backgroundColor!.resolve({}), AppTheme.secondary);
+      expect(
+        button.style!.foregroundColor!.resolve({}),
+        AppTheme.secondaryForeground,
+      );
+    });
+
     GoRouter originRouter() => GoRouter(
       initialLocation: '/home',
       routes: [

@@ -12,6 +12,11 @@ class BbButton extends StatelessWidget {
   final bool isDestructive;
   final bool isSecondary;
 
+  /// For a button on the lime success screen: the light secondary fill with
+  /// dark text (the lime default would vanish there), and the same look when
+  /// disabled, so a done state („gespeichert") stays readable.
+  final bool onSuccessScreen;
+
   /// A pill at least [AppConstants.minTapSize] instead of the theme's
   /// full-width minimum, to sit beside other content in a row.
   final bool compact;
@@ -34,6 +39,7 @@ class BbButton extends StatelessWidget {
     this.isOutlined = false,
     this.isDestructive = false,
     this.isSecondary = false,
+    this.onSuccessScreen = false,
     this.compact = false,
     this.icon,
     this.leading,
@@ -118,7 +124,14 @@ class BbButton extends StatelessWidget {
       );
     }
 
-    final colors = isDestructive
+    final colors = onSuccessScreen
+        ? ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.secondary,
+            foregroundColor: AppTheme.secondaryForeground,
+            disabledBackgroundColor: AppTheme.secondary,
+            disabledForegroundColor: AppTheme.secondaryForeground,
+          )
+        : isDestructive
         ? ElevatedButton.styleFrom(
             backgroundColor: AppTheme.destructive,
             foregroundColor: Colors.white,

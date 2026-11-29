@@ -356,13 +356,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
                 Icon(
                   Icons.water_drop,
                   size: AppConstants.iconSizeSm,
-                  color: AppTheme.info,
+                  color: AppTheme.foreground,
                 ),
                 SizedBox(width: AppConstants.spacingSm),
-                Text(
-                  'Trinken eintragen',
-                  style: TextStyle(color: AppTheme.infoText),
-                ),
+                Text('Trinken eintragen'),
               ],
             ),
           ),
@@ -443,6 +440,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             label: saved ? 'Als Rezept gespeichert' : 'Als Rezept speichern',
             icon: saved ? Icons.check : Icons.bookmark_add_outlined,
             isLoading: _savingAsRecipe,
+            onSuccessScreen: true,
             onPressed: saved ? null : () => _saveAsRecipe(state),
           ),
         ],

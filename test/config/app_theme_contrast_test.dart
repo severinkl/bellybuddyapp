@@ -57,6 +57,25 @@ void main() {
     );
   });
 
+  // The meal success screen: its button label (secondary fill, dark text)
+  // and its pills' text sit on the lime overlay, 4.5:1 for text.
+  group('the success screen', () {
+    final overlay = _over(AppTheme.primary, 0.95, AppTheme.background);
+    test('the button label has at least 4.5:1 on its fill', () {
+      expect(
+        _contrast(AppTheme.secondaryForeground, AppTheme.secondary),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+    test('the pill text has at least 4.5:1 on its white pill', () {
+      final pill = _over(Colors.white, 0.85, overlay);
+      expect(_contrast(AppTheme.foreground, pill), greaterThanOrEqualTo(4.5));
+    });
+    test('the old lime-on-lime button would have failed', () {
+      expect(_contrast(AppTheme.primary, overlay), lessThan(4.5));
+    });
+  });
+
   test('each care colour has at least 3:1 on the page', () {
     for (final (name, color) in [
       ('careFood', AppTheme.careFood),
