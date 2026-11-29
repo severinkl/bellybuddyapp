@@ -362,4 +362,17 @@ void main() {
       expect(clampToNow(t, now), t);
     });
   });
+
+  group('formatDiaryDayLabel', () {
+    final today = DateTime(2026, 11, 29);
+
+    test('Heute, Gestern, then weekday and date', () {
+      expect(formatDiaryDayLabel(today, today), 'Heute');
+      expect(formatDiaryDayLabel(DateTime(2026, 11, 28), today), 'Gestern');
+      expect(
+        formatDiaryDayLabel(DateTime(2026, 11, 23), today),
+        'Mo., 23. Nov.',
+      );
+    });
+  });
 }

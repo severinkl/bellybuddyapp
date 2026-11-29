@@ -195,6 +195,15 @@ String formatRecentDayTime(DateTime at, DateTime now) {
   return '$day, ${formatTime(at)}';
 }
 
+/// The diary's day switcher label: „Heute", „Gestern" or „Mo., 23. Nov."
+/// (by calendar days back from [today]).
+String formatDiaryDayLabel(DateTime date, DateTime today) =>
+    isSameDay(date, today)
+    ? 'Heute'
+    : isSameDay(date, addDays(today, -1))
+    ? 'Gestern'
+    : DateFormat('E, d. MMM', 'de_DE').format(date);
+
 /// Said when an entry's time is later than now.
 const futureTimeMessage =
     'Diese Uhrzeit liegt in der Zukunft. Wähl bitte eine Zeit bis jetzt.';
