@@ -100,6 +100,24 @@ void main() {
       expect(items.single.op, OutboxOp.delete);
     });
 
+    test('update + delete keeps position and queuedAt', () async {
+      final o = Outbox(root, 'u1');
+      final at = DateTime.utc(2026, 1, 1);
+      await o.add(item('a', OutboxOp.update, queuedAt: at));
+      await o.add(item('b', OutboxOp.upsert));
+      await o.add(item('a', OutboxOp.delete));
+      final items = await o.items();
+      expect(items.map((i) => i.id), ['a', 'b']);
+      expect(items.first.op, OutboxOp.delete);
+      expect(items.first.queuedAt, at);
+    });
+
+    test('delete with nothing queued is queued as a delete', () async {
+      final o = Outbox(root, 'u1');
+      await o.add(item('a', OutboxOp.delete));
+      expect((await o.items()).single.op, OutboxOp.delete);
+    });
+
     test('update + update -> one update, later fields win', () async {
       final o = Outbox(root, 'u1');
       await o.add(item('a', OutboxOp.update, row: {'x': 1, 'y': 1}));
@@ -189,11 +207,16 @@ void main() {
       expect((await other.items()).length, 2);
     });
 
-    test('drops empty and unreadable other dirs', () async {
+    test('drops empty and unreadable other dirs only when idle', () async {
       userDir('empty').createSync(recursive: true);
       userDir('broken').createSync(recursive: true);
       File('${root.path}/broken/queue.json').writeAsStringSync('{nope');
+      // Fresh: kept.
       expect(await Outbox(root, 'me').dropOlderThan(age), 0);
+      expect(userDir('empty').existsSync(), isTrue);
+      expect(userDir('broken').existsSync(), isTrue);
+      // Idle for longer than age: dropped.
+      expect(await Outbox(root, 'me').dropOlderThan(Duration.zero), 0);
       expect(userDir('empty').existsSync(), isFalse);
       expect(userDir('broken').existsSync(), isFalse);
     });
@@ -203,6 +226,17 @@ void main() {
       expect(await Outbox(root, 'me').dropOlderThan(age), 0);
       root.createSync();
     });
+  });
+
+  test('unreadable own queue is kept as .corrupt file', () async {
+    userDir('u1').createSync(recursive: true);
+    File('${root.path}/u1/queue.json').writeAsStringSync('{nope');
+    final o = Outbox(root, 'u1');
+    expect(await o.items(), isEmpty);
+    await o.add(item('a', OutboxOp.upsert));
+    final names = userDir('u1').listSync().map((e) => e.path).toList();
+    expect(names.where((n) => n.contains('queue.json.corrupt-')).length, 1);
+    expect((await o.items()).single.id, 'a');
   });
 
   test('clear() deletes only this user directory', () async {

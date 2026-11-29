@@ -37,6 +37,7 @@ class Outbox {
   Future<void> add(OutboxItem item, {Uint8List? photo}) => _locked(() async {
     final list = await _read();
     final index = list.indexWhere((e) => e.id == item.id);
+    String? photoToDelete;
 
     if (photo != null) {
       await _dir.create(recursive: true);
@@ -49,14 +50,13 @@ class Outbox {
     } else {
       final old = list[index];
       if (item.op == OutboxOp.delete) {
-        await _deletePhoto(old.photoPath ?? newPhotoPath);
+        photoToDelete = old.photoPath ?? newPhotoPath;
         if (old.op == OutboxOp.upsert) {
           list.removeAt(index);
         } else {
           list[index] = item.copyWith(
             queuedAt: old.queuedAt,
             attempts: old.attempts,
-            photoPath: null,
           );
         }
       } else if (old.op == OutboxOp.delete) {
@@ -73,14 +73,18 @@ class Outbox {
       }
     }
     await _write(list);
+    // After the queue is saved: a crash leaves an orphan file, never an item
+    // pointing at a missing photo.
+    await _deletePhoto(photoToDelete);
   });
 
   Future<void> remove(String id) => _locked(() async {
     final list = await _read();
     final index = list.indexWhere((e) => e.id == id);
     if (index < 0) return;
-    await _deletePhoto(list.removeAt(index).photoPath);
+    final photo = list.removeAt(index).photoPath;
     await _write(list);
+    await _deletePhoto(photo);
   });
 
   Future<void> bumpAttempts(String id) => _locked(() async {
@@ -103,14 +107,20 @@ class Outbox {
       if (entity.uri.pathSegments.where((s) => s.isNotEmpty).last == userId) {
         continue;
       }
+      final queue = File('${entity.path}/$_queueFile');
       List<OutboxItem> items;
       try {
-        items = await _readFile(File('${entity.path}/$_queueFile'));
+        items = await _readFile(queue);
       } catch (_) {
         items = const [];
       }
-      final stale =
-          items.isEmpty || items.every((e) => e.queuedAt.isBefore(cutoff));
+      // Empty/unreadable dirs only go once they have been idle for [age].
+      final touched = (await queue.exists() ? queue : entity)
+          .statSync()
+          .modified;
+      final stale = items.isEmpty
+          ? touched.toUtc().isBefore(cutoff)
+          : items.every((e) => e.queuedAt.isBefore(cutoff));
       if (!stale) continue;
       await entity.delete(recursive: true);
       dropped += items.length;
@@ -136,8 +146,13 @@ class Outbox {
     try {
       return await _readFile(_queue);
     } catch (_) {
-      // Unreadable queue: start over rather than block saving.
-      _log.warn('queue unreadable');
+      // Unreadable queue: keep the file for recovery, start over.
+      final name =
+          '$_queueFile.corrupt-${DateTime.now().millisecondsSinceEpoch}';
+      try {
+        await _queue.rename('${_dir.path}/$name');
+      } catch (_) {}
+      _log.warn('queue unreadable, kept as $name');
       return [];
     }
   }
