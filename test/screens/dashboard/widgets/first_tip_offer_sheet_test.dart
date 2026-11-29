@@ -25,7 +25,8 @@ const _bodyLocked =
     'KI-Dienst.';
 
 void main() {
-  bool plusLocked = false;
+  var plusLocked = false;
+  setUp(() => plusLocked = false);
 
   /// A page whose „open" button opens the sheet; each answer goes to
   /// [results].
@@ -98,6 +99,27 @@ void main() {
     expect(find.text(_bodyLocked), findsOneWidget);
     expect(find.text(_body), findsNothing);
     expect(find.text(glueClosingSymbol(_line)), findsOneWidget);
+  });
+
+  testWidgets('Plus locked: „Ja, gern" answers yes', (tester) async {
+    plusLocked = true;
+    final results = <FirstTipAnswer?>[];
+    await pumpOpener(tester, results);
+    await openSheet(tester);
+    await tester.tap(find.byKey(FirstTipOfferSheet.yesKey));
+    await close(tester);
+
+    expect(results, [FirstTipAnswer.yes]);
+  });
+
+  testWidgets('Plus open: the original body, not the locked one', (
+    tester,
+  ) async {
+    await pumpOpener(tester, []);
+    await openSheet(tester);
+
+    expect(find.text(_body), findsOneWidget);
+    expect(find.text(_bodyLocked), findsNothing);
   });
 
   testWidgets('yes / no / dismissed → yes / no / null', (tester) async {

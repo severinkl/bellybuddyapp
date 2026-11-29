@@ -162,6 +162,7 @@ void main() {
       'Plus locked: the first tip is made, the weekly tips stay off',
       () async {
         tips.firstTipSet = _set;
+        profiles.weeklyTipsError = Exception('must not be called');
         final c = container(
           overrides: [plusLockedProvider.overrideWithValue(true)],
         );
