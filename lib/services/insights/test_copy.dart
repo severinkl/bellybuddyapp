@@ -52,17 +52,6 @@ class TestCopy {
   static const notMedical =
       'ⓘ Beobachtung aus deinen Einträgen, kein medizinischer Befund.';
 
-  /// „Phase 1: ohne Zwiebel" / „Phase 2: wieder mit Zwiebel"; none once
-  /// the test is over.
-  static String? phaseLine(TestPhase p, TestSubject s) => switch (p) {
-    TestPhase.leaveOut => 'Phase 1: ohne ${s.name}',
-    TestPhase.reintro => 'Phase 2: wieder mit ${_mit(s)}',
-    TestPhase.done => null,
-  };
-
-  /// „Tag 2 von 8".
-  static String dayOf(int i, int total) => 'Tag $i von $total';
-
   /// The running test's status by phase (test day [dayIndex], 1-based):
   /// „Tag 3 von 5 ohne Zwiebel" / „Tag 1 von 3 wieder mit Zwiebel"; none
   /// once the test is over.
@@ -85,6 +74,15 @@ class TestCopy {
 
   /// „Heute wieder mit: Zwiebel".
   static String todayWith(TestSubject s) => 'Heute wieder mit: ${_mit(s)}';
+
+  /// The heading with its chips to a screen reader: „Heute ohne: Zwiebel,
+  /// Lauch" / „Heute wieder mit: Fruktanen, zum Beispiel Weizenbrot,
+  /// Zwiebel" (only a group has chips then).
+  static String chipsSemantics(String heading, List<String> chips) {
+    if (chips.isEmpty) return heading;
+    final lead = heading.endsWith(':') ? heading : '$heading, zum Beispiel';
+    return '$lead ${chips.join(', ')}';
+  }
 
   static const insteadAction = 'Was kann ich stattdessen essen?';
 
@@ -356,16 +354,19 @@ class TestCopy {
   /// The Buddy's line once the result is there.
   static const doneLine = 'Dein Test ist fertig – schau mal in die Muster.';
 
-  /// The daily review's line while a test runs: „Verträglichkeits-Test:
-  /// heute ohne Zwiebel (Tag 2 von 8)"; none once it is over.
+  /// The daily review's line while a test runs, with the phase as Home's
+  /// test card says it: „Verträglichkeits-Test: Tag 2 von 5 ohne Zwiebel";
+  /// none once it is over (or before its first day).
   static String? dailyReviewLine(ToleranceTestView t) {
-    final what = switch (t.phase) {
-      TestPhase.leaveOut => 'ohne ${t.subject.name}',
-      TestPhase.reintro => 'wieder mit ${_mit(t.subject)}',
-      TestPhase.done => null,
-    };
-    if (what == null) return null;
-    return '$pageTitle: heute $what (Tag ${t.dayIndex} von ${t.totalDays})';
+    if (t.dayIndex < 1) return null;
+    final status = phaseStatus(
+      t.subject,
+      t.phase,
+      t.dayIndex,
+      t.leaveOutDays,
+      t.reintroDays,
+    );
+    return status == null ? null : '$pageTitle: $status';
   }
 
   /// The six FODMAP groups, in the catalog's order, with their short names.

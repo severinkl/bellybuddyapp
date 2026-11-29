@@ -23,8 +23,8 @@ class TestDay {
   /// The first leave-out day (wall-clock date, at midnight).
   final DateTime startsOn;
 
-  /// 1-based day of the test (the server's); past [totalDays] on the result
-  /// day.
+  /// 1-based day of the test (the server's); once the test is over core
+  /// sends [totalDays] (leave-out + reintroduction days).
   final int dayIndex;
   final int totalDays;
   final int leaveOutDays;

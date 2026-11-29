@@ -424,7 +424,7 @@ void main() {
         expect(extras, hasLength(1));
         expect(
           extras.single.text,
-          'Verträglichkeits-Test: heute ohne Zwiebel (Tag 2 von 8)',
+          'Verträglichkeits-Test: Tag 2 von 5 ohne Zwiebel',
         );
         expect(extras.single.route, RoutePaths.toleranceTest);
       },
@@ -446,13 +446,13 @@ void main() {
 
       expect(
         await after(_stats(test: _test(phase: TestPhase.reintro, dayIndex: 7))),
-        ['Verträglichkeits-Test: heute wieder mit Zwiebel (Tag 7 von 8)'],
+        ['Verträglichkeits-Test: Tag 2 von 3 wieder mit Zwiebel'],
       );
       expect(await after(_stats(test: _test(dayIndex: 0))), isEmpty);
       expect(
         await after(
           _stats(
-            test: _test(phase: TestPhase.done, dayIndex: 9, result: _result),
+            test: _test(phase: TestPhase.done, dayIndex: 8, result: _result),
           ),
         ),
         isEmpty,

@@ -31,9 +31,6 @@ List<String> _allCopy() => [
   TestCopy.groupFoods(_fructans, ['Zwiebel', 'Weizenbrot']),
   TestCopy.doctor,
   TestCopy.notMedical,
-  TestCopy.phaseLine(TestPhase.leaveOut, _zwiebel)!,
-  TestCopy.phaseLine(TestPhase.reintro, _fructans)!,
-  TestCopy.dayOf(2, 8),
   TestCopy.phaseStatus(_zwiebel, TestPhase.leaveOut, 2, 5, 3)!,
   TestCopy.phaseStatus(_fructans, TestPhase.reintro, 6, 5, 3)!,
   TestCopy.todayWithout,
@@ -218,16 +215,6 @@ void main() {
       'Lebensmittel mit Fruktanen sind bei dir zum Beispiel: Zwiebel, '
       'Weizenbrot, Knoblauch.',
     );
-    expect(
-      TestCopy.phaseLine(TestPhase.leaveOut, _zwiebel),
-      'Phase 1: ohne Zwiebel',
-    );
-    expect(
-      TestCopy.phaseLine(TestPhase.reintro, _fructans),
-      'Phase 2: wieder mit Fruktanen',
-    );
-    expect(TestCopy.phaseLine(TestPhase.done, _zwiebel), isNull);
-    expect(TestCopy.dayOf(2, 8), 'Tag 2 von 8');
     expect(TestCopy.proposal(_zwiebel), 'Magst du Zwiebel testen?');
     expect(TestCopy.stopTitle, 'Test beenden?');
     expect(
@@ -274,8 +261,8 @@ void main() {
       'Bauchgefühl ein – dann vergleiche ich die beiden Phasen.',
     );
     expect(
-      TestCopy.phaseLine(TestPhase.leaveOut, _fructans),
-      'Phase 1: ohne Fruktane',
+      TestCopy.phaseStatus(_fructans, TestPhase.leaveOut, 1, 5, 3),
+      'Tag 1 von 5 ohne Fruktane',
     );
     expect(
       TestCopy.notKept(1, _fructans),
@@ -324,8 +311,8 @@ void main() {
     // Other groups keep their short name after „mit".
     const lactose = TestSubject('group', 'lactose', 'Laktose');
     expect(
-      TestCopy.phaseLine(TestPhase.reintro, lactose),
-      'Phase 2: wieder mit Laktose',
+      TestCopy.phaseStatus(lactose, TestPhase.reintro, 6, 5, 3),
+      'Tag 1 von 3 wieder mit Laktose',
     );
     expect(
       TestCopy.groupFoods(lactose, ['Milch']),

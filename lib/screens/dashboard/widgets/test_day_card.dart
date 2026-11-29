@@ -149,7 +149,7 @@ class TestDayTodo extends StatelessWidget {
         Semantics(
           key: chipsKey,
           container: true,
-          label: chips.isEmpty ? heading : '$heading ${chips.join(', ')}',
+          label: TestCopy.chipsSemantics(heading, chips),
           excludeSemantics: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

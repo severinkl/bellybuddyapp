@@ -196,9 +196,10 @@ Future<_FakeRepo> _pump(
   UserProfile? profile,
   bool avoidAvailable = false,
   _FakeAvoided? avoided,
+  Size viewSize = const Size(402, 2400),
 }) async {
   tester.view
-    ..physicalSize = const Size(402, 2400)
+    ..physicalSize = viewSize
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final svc = service ?? FakePatternStatsService(stats: stats);
@@ -302,10 +303,10 @@ void main() {
       'not the running view', (tester) async {
     await _pump(
       tester,
-      _stats(test: _test(phase: TestPhase.done, dayIndex: 9)),
+      _stats(test: _test(phase: TestPhase.done, dayIndex: 8)),
     );
     expect(find.text('Ich werte deinen Test gerade aus.'), findsOneWidget);
-    expect(find.text(TestCopy.dayOf(9, 8)), findsNothing);
+    expect(find.text('Tag 9 von 8'), findsNothing);
     expect(find.byKey(ToleranceTestScreen.stopKey), findsNothing);
     expect(_start, findsNothing);
   });
@@ -547,6 +548,37 @@ void main() {
     expect(find.text(TestCopy.insteadAction), findsNothing);
   });
 
+  testWidgets('a long test (7 + 5 days) fits a 320 px phone', (tester) async {
+    await _pump(
+      tester,
+      _stats(
+        test: ToleranceTestView(
+          id: 't1',
+          subject: _zwiebel,
+          origin: 'picked',
+          status: 'active',
+          phase: TestPhase.leaveOut,
+          startsOn: DateTime(2026, 11, 25),
+          leaveOutDays: 7,
+          reintroDays: 5,
+          dayIndex: 3,
+          days: const [],
+        ),
+      ),
+      viewSize: const Size(320, 2400),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Tag 3 von 7 ohne Zwiebel'), findsOneWidget);
+    for (var i = 0; i < 12; i++) {
+      expect(find.byKey(ToleranceTestScreen.dotKey(i)), findsOneWidget);
+    }
+    // Every dot inside the page.
+    expect(
+      tester.getRect(find.byKey(ToleranceTestScreen.dotKey(11))).right,
+      lessThanOrEqualTo(320),
+    );
+  });
+
   testWidgets('stop: dialog, „Beenden" stops, „Weitermachen" keeps', (
     tester,
   ) async {
@@ -693,7 +725,7 @@ void main() {
     await _pump(
       tester,
       _stats(
-        test: _test(phase: TestPhase.done, dayIndex: 9, result: result),
+        test: _test(phase: TestPhase.done, dayIndex: 8, result: result),
       ),
       extra: _fructans,
     );

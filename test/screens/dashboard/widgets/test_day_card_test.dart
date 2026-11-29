@@ -138,6 +138,12 @@ void main() {
       _day(subject: _fructans, chips: ['Weizenbrot', 'Zwiebel', 'Knoblauch']),
     );
     expect(find.text('Tag 3 von 5 ohne Fruktane'), findsOneWidget);
+    final handle = tester.ensureSemantics();
+    expect(
+      find.bySemanticsLabel('Heute ohne: Weizenbrot, Zwiebel, Knoblauch'),
+      findsOneWidget,
+    );
+    handle.dispose();
     for (final c in ['Weizenbrot', 'Zwiebel', 'Knoblauch']) {
       expect(find.text(c), findsOneWidget);
     }
@@ -162,6 +168,28 @@ void main() {
     expect(_dot(tester, 5).border!.top.color, AppTheme.primary);
   });
 
+  testWidgets('reintroduction of a group: the heading and its foods read with '
+      'a separator', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _pump(
+      tester,
+      _day(
+        subject: _fructans,
+        phase: TestPhase.reintro,
+        dayIndex: 6,
+        chips: ['Weizenbrot', 'Zwiebel'],
+      ),
+    );
+    expect(find.text('Heute wieder mit: Fruktanen'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        'Heute wieder mit: Fruktanen, zum Beispiel Weizenbrot, Zwiebel',
+      ),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
   testWidgets('the evening nudge opens the Bauchgefühl entry', (tester) async {
     await _pump(tester, _day(nudge: true));
     expect(
@@ -179,7 +207,7 @@ void main() {
       'test', (tester) async {
     await _pump(
       tester,
-      _day(phase: TestPhase.done, dayIndex: 9, chips: const []),
+      _day(phase: TestPhase.done, dayIndex: 8, chips: const []),
     );
     expect(find.text(TestCopy.doneCard), findsOneWidget);
     expect(find.textContaining('Tag '), findsNothing);

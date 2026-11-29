@@ -64,7 +64,7 @@ void main() {
 
     test('the result day only: an over test shows on the day after the last '
         'test day, not later', () {
-      final over = _test(phase: TestPhase.done, dayIndex: 9);
+      final over = _test(phase: TestPhase.done, dayIndex: 8);
       final day = _day(over, now: DateTime(2026, 12, 3, 9))!;
       expect(day.phase, TestPhase.done);
       expect(day.avoidChips, isEmpty);
@@ -72,7 +72,7 @@ void main() {
       final completed = _test(
         status: 'completed',
         phase: TestPhase.done,
-        dayIndex: 9,
+        dayIndex: 8,
       );
       expect(_day(completed, now: DateTime(2026, 12, 3, 20)), isNotNull);
       expect(_day(completed, now: DateTime(2026, 12, 4, 9)), isNull);
@@ -194,7 +194,7 @@ void main() {
     });
 
     test('never on the result day', () {
-      final over = _test(phase: TestPhase.done, dayIndex: 9);
+      final over = _test(phase: TestPhase.done, dayIndex: 8);
       expect(_day(over, now: DateTime(2026, 12, 3, 20))!.eveningNudge, isFalse);
     });
   });
