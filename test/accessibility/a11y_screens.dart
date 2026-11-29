@@ -495,6 +495,25 @@ List<Override> _recentMeals() => [
   ),
 ];
 
+/// Opens the ingredient field („+ Hinzufügen"): the search with „Fertig".
+Future<void> _openIngredientField(
+  WidgetTester tester,
+  ProviderContainer _,
+) async {
+  await tester.ensureVisible(find.text('+ Hinzufügen'));
+  await tester.tap(find.text('+ Hinzufügen'));
+  await tester.pump();
+  // Past the delayed scroll to the field (it waits for the keyboard).
+  await tester.pump(AppConstants.animSlow);
+  await tester.pumpAndSettle();
+  expect(find.text('Fertig'), findsOneWidget);
+  await Scrollable.ensureVisible(
+    tester.element(find.text('Fertig')),
+    alignment: 0.5,
+  );
+  await tester.pumpAndSettle();
+}
+
 /// Opens the „Notiz (optional)" row and types a five-line note.
 Future<void> _openNote(WidgetTester tester, ProviderContainer _) async {
   await tester.ensureVisible(find.text('Notiz (optional)'));
@@ -612,6 +631,11 @@ const a11yScreens = <A11yScreen>[
     'Mahlzeit (Zuletzt gegessen)',
     RoutePaths.mealTracker,
     seed: _recentMeals,
+  ),
+  A11yScreen(
+    'Mahlzeit (Zutat-Feld offen)',
+    RoutePaths.mealTracker,
+    afterOpen: _openIngredientField,
   ),
   A11yScreen('Mahlzeit bearbeiten', '/meal-tracker/meal-1', seed: _mealToEdit),
   A11yScreen(

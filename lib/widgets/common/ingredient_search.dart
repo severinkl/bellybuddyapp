@@ -292,7 +292,7 @@ class _IngredientSearchState extends State<IngredientSearch> {
                               style: TextStyle(
                                 fontSize: AppTheme.fontSizeBody,
                                 fontWeight: FontWeight.w600,
-                                color: AppTheme.primary,
+                                color: AppTheme.primaryText,
                               ),
                             ),
                           ),
