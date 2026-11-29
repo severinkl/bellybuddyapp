@@ -385,11 +385,6 @@ const a11yScreens = <A11yScreen>[
     reducedMotion: true,
   ),
   A11yScreen('Anmelden', RoutePaths.auth, base: _signedOut),
-  A11yScreen(
-    'Passwort zurücksetzen',
-    RoutePaths.resetPassword,
-    base: _signedOut,
-  ),
   A11yScreen('Registrierung', RoutePaths.registration, base: _signedOut),
   A11yScreen(
     'Registrierung fortsetzen',

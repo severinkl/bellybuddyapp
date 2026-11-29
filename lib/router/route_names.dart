@@ -3,7 +3,6 @@ class RouteNames {
 
   static const String welcome = 'welcome';
   static const String auth = 'auth';
-  static const String resetPassword = 'reset-password';
   static const String registration = 'registration';
   static const String dashboard = 'dashboard';
   static const String mealTracker = 'meal-tracker';
@@ -51,7 +50,6 @@ class RoutePaths {
 
   static const String welcome = '/welcome';
   static const String auth = '/auth';
-  static const String resetPassword = '/reset-password';
   static const String registration = '/registration';
   static const String dashboard = '/dashboard';
   static const String mealTracker = '/meal-tracker';

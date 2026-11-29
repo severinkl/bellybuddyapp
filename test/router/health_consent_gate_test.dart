@@ -253,11 +253,7 @@ void main() {
       expect(_currentPath(container), RoutePaths.welcome);
 
       final router = container.read(routerProvider);
-      for (final route in [
-        RoutePaths.auth,
-        RoutePaths.registration,
-        RoutePaths.resetPassword,
-      ]) {
+      for (final route in [RoutePaths.auth, RoutePaths.registration]) {
         router.go(route);
         await tester.pumpAndSettle();
         expect(_currentPath(container), route);

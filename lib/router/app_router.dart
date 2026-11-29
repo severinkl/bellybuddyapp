@@ -64,10 +64,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isAuthenticated = ref.read(isAuthenticatedProvider);
       final path = state.matchedLocation;
 
-      final isAuthRoute =
-          path == RoutePaths.welcome ||
-          path == RoutePaths.auth ||
-          path == RoutePaths.resetPassword;
+      final isAuthRoute = path == RoutePaths.welcome || path == RoutePaths.auth;
 
       _log.debug('redirect: path=$path auth=$isAuthenticated');
 
@@ -85,7 +82,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (!isAuthenticated) {
-        // Allow unauthenticated users on welcome, auth, registration, reset-password
+        // Allow unauthenticated users on welcome, auth, registration
         if (isAuthRoute || path == RoutePaths.registration) return null;
         return RoutePaths.welcome;
       }
@@ -172,11 +169,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: RoutePaths.auth,
         name: RouteNames.auth,
         builder: (context, state) => const AuthScreen(),
-      ),
-      GoRoute(
-        path: RoutePaths.resetPassword,
-        name: RouteNames.resetPassword,
-        builder: (context, state) => const ResetPasswordScreen(),
       ),
       GoRoute(
         path: RoutePaths.registration,

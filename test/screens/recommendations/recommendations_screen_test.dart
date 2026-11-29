@@ -15,6 +15,7 @@ import 'package:belly_buddy/models/recommendation.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/recipe_collection_provider.dart';
 import 'package:belly_buddy/providers/recommendation_index_provider.dart';
+import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/recommendation_provider.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
@@ -26,6 +27,7 @@ import 'package:belly_buddy/utils/date_format_utils.dart';
 import 'package:belly_buddy/widgets/common/bb_async_state.dart';
 import 'package:belly_buddy/widgets/common/bb_card.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
+import 'package:belly_buddy/widgets/common/weekly_tips_switch.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
@@ -263,22 +265,75 @@ void main() {
       ]);
     });
 
-    testWidgets('empty state shows mascot + "Noch keine Tipps"', (
+    testWidgets('empty state, weekly tips off: says so, with the switch', (
       tester,
     ) async {
       await tester.pumpWithProviders(
         const RecommendationsScreen(),
-        overrides: _overridesFor(const []),
+        overrides: [
+          ..._overridesFor(const []),
+          ...plusOpenOverrides,
+          weeklyTipsEnabledProvider.overrideWithValue(false),
+        ],
       );
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.textContaining('Noch keine Tipps'), findsOneWidget);
+      expect(
+        find.text(
+          'Wöchentliche Tipps sind aus. Schalte sie ein, dann bekommst du '
+          'jeden Montag 2–3 Tipps.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(WeeklyTipsSwitch.switchKey), findsOneWidget);
+      expect(find.textContaining('Noch keine Tipps'), findsNothing);
       expect(
         find.byKey(RecommendationsScreen.emptyStateRefreshKey),
         findsOneWidget,
       );
       expect(find.byType(PageView), findsNothing);
+    });
+
+    testWidgets('empty state, weekly tips on: when they come', (tester) async {
+      await tester.pumpWithProviders(
+        const RecommendationsScreen(),
+        overrides: [
+          ..._overridesFor(const []),
+          ...plusOpenOverrides,
+          weeklyTipsEnabledProvider.overrideWithValue(true),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(
+        find.text(
+          'Deine Tipps kommen jeden Montag, sobald du in der Woche '
+          'mindestens 5 Mahlzeiten eingetragen hast.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(WeeklyTipsSwitch.switchKey), findsNothing);
+      expect(find.textContaining('sind aus'), findsNothing);
+    });
+
+    testWidgets('empty state, Plus switch off, weekly tips off: same as open', (
+      tester,
+    ) async {
+      await tester.pumpWithProviders(
+        const RecommendationsScreen(),
+        overrides: [
+          ..._overridesFor(const []),
+          ...plusSwitchOffOverrides,
+          weeklyTipsEnabledProvider.overrideWithValue(false),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.textContaining('Tipps sind aus'), findsOneWidget);
+      expect(find.byKey(WeeklyTipsSwitch.switchKey), findsOneWidget);
     });
 
     testWidgets(
@@ -967,6 +1022,8 @@ void main() {
       expect(find.text(title), findsOneWidget);
       expect(find.text(line), findsOneWidget);
       expect(find.textContaining('Noch keine Tipps'), findsNothing);
+      expect(find.textContaining('jeden Montag, sobald'), findsNothing);
+      expect(find.textContaining('Tipps sind aus'), findsNothing);
 
       await tester.tap(find.byKey(PlusLockedCard.openKey));
       await tester.pumpAndSettle();
@@ -1023,10 +1080,10 @@ void main() {
         expect(find.byType(PlusLockedCard, skipOffstage: false), findsNothing);
       });
 
-      testWidgets('$name and empty: today\'s empty state', (tester) async {
+      testWidgets('$name and empty: the empty Tipps text', (tester) async {
         await pumpRouted(tester, const [], plus);
 
-        expect(find.textContaining('Noch keine Tipps'), findsOneWidget);
+        expect(find.textContaining('jeden Montag, sobald'), findsOneWidget);
         expect(
           find.byKey(RecommendationsScreen.emptyStateRefreshKey),
           findsOneWidget,

@@ -191,8 +191,8 @@ void main() {
     expect(TestCopy.title(_zwiebel), 'Verträglichkeits-Test: Zwiebel');
     expect(
       TestCopy.introBody(_zwiebel, 5, 3),
-      'So geht\'s: 5 Tage lässt du Zwiebel weg, danach isst du es 3 Tage '
-      'wieder ganz normal. Trag jeden Abend dein Bauchgefühl ein – dann '
+      'So geht\'s: 5 Tage lässt du Zwiebel weg, danach isst du Zwiebel 3 '
+      'Tage wieder ganz normal. Trag jeden Abend dein Bauchgefühl ein – dann '
       'vergleiche ich die beiden Phasen.',
     );
     // 28 Nov + 5 → 2 Dez; reintro 3 Dez – 5 Dez.

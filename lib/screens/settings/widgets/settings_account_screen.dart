@@ -6,6 +6,7 @@ import '../../../providers/auth_provider.dart';
 
 import '../../../router/route_names.dart';
 import '../../../widgets/common/bb_button.dart';
+import '../../../widgets/common/confirm_dialog.dart';
 import '../../../widgets/common/settings_section_card.dart';
 import 'delete_account_dialog.dart';
 import 'password_change_section.dart';
@@ -23,6 +24,16 @@ class _SettingsAccountScreenState extends ConsumerState<SettingsAccountScreen> {
   bool _isDeleting = false;
 
   Future<void> _signOut() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Abmelden?',
+      body:
+          'Deine Einträge bleiben gespeichert. Du kannst dich jederzeit wieder '
+          'anmelden.',
+      cancelLabel: 'Abbrechen',
+      confirmLabel: 'Abmelden',
+    );
+    if (!confirmed || !mounted) return;
     await ref.read(authNotifierProvider.notifier).signOut();
     if (mounted) context.go(RoutePaths.auth);
   }
@@ -100,7 +111,7 @@ class _SettingsAccountScreenState extends ConsumerState<SettingsAccountScreen> {
             // Danger zone
             SettingsSectionCard(
               icon: Icons.warning_amber_rounded,
-              title: 'Gefahrenzone',
+              title: 'Konto löschen',
               iconColor: AppTheme.destructive,
               titleColor: AppTheme.destructive,
               cardColor: Colors.white,
