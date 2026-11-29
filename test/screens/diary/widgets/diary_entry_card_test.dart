@@ -1,6 +1,7 @@
 import 'package:belly_buddy/providers/diary_provider.dart';
 import 'package:belly_buddy/screens/diary/widgets/diary_entry_card.dart';
 import 'package:belly_buddy/screens/diary/widgets/meal_thumbnail.dart';
+import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,7 +39,50 @@ Future<void> _pump(WidgetTester tester, DiaryEntry entry, {bool? pending}) =>
       ),
     );
 
+DiaryEntry _gut({int bloating = 1, int gas = 1, int cramps = 1}) {
+  final gut = testGutFeelingEntry(
+    bloating: bloating,
+    gas: gas,
+    cramps: cramps,
+    fullness: 1,
+  );
+  return DiaryEntry(
+    id: 'g1',
+    type: DiaryEntryType.gutFeeling,
+    trackedAt: gut.trackedAt,
+    title: 'Bauchgefühl',
+    subtitle: gutFeelingSubtitle(gut),
+    data: GutFeelingDiaryData(gut),
+  );
+}
+
 void main() {
+  testWidgets('a Bauchgefühl card names its worst symptom and level', (
+    tester,
+  ) async {
+    await _pump(tester, _gut(bloating: 2, gas: 4, cramps: 3));
+
+    expect(find.text('Schlecht · Blähungen 4 von 5'), findsOneWidget);
+    final text = tester.widget<Text>(find.byKey(DiaryEntryCard.severityKey));
+    expect(text.maxLines, 1);
+    expect(text.overflow, TextOverflow.ellipsis);
+  });
+
+  testWidgets('a Bauchgefühl with all four at 1 says „Alles gut" once', (
+    tester,
+  ) async {
+    await _pump(tester, _gut());
+
+    expect(find.text('Alles gut'), findsOneWidget);
+    expect(find.byKey(DiaryEntryCard.severityKey), findsNothing);
+  });
+
+  testWidgets('other cards show no severity line', (tester) async {
+    await _pump(tester, _toilet());
+
+    expect(find.byKey(DiaryEntryCard.severityKey), findsNothing);
+  });
+
   testWidgets('a pending entry shows the cloud and „noch nicht gesendet"', (
     tester,
   ) async {

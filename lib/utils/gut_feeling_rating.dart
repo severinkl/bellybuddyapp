@@ -92,3 +92,14 @@ GutFeelingRating calculateGutFeelingRating(GutFeelingEntry entry) {
 /// What [score] (a [gutFeelingScore]) says, next to the rating level.
 String gutFeelingScoreLabel(int score) =>
     score <= 1 ? 'Keine Beschwerden' : 'Stärkstes Symptom: $score von 5';
+
+/// One line for the diary card: how the worst gut symptom of [entry] was,
+/// „Mittel · Blähungen 3 von 5" (the rating level, the symptom, its value;
+/// the first of equals), or „Alles gut" when all four are 1.
+String gutFeelingCardLine(GutFeelingEntry entry) {
+  final values = [entry.bloating, entry.gas, entry.cramps, entry.fullness];
+  final score = gutFeelingScore(entry);
+  if (score <= 1) return 'Alles gut';
+  final symptom = AppConstants.gutFeelingSymptoms[values.indexOf(score)];
+  return '${gutFeelingLevelFor(score).label} · $symptom $score von 5';
+}
