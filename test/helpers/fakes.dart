@@ -1100,7 +1100,13 @@ class FakeNotificationRepository implements NotificationRepository {
   int tokenRegistrations = 0, tokenClears = 0;
 
   @override
-  Future<void> registerToken() async => tokenRegistrations++;
+  Future<bool> registerToken() async {
+    tokenRegistrations++;
+    return tokenRegistrationOk;
+  }
+
+  /// Whether [registerToken] succeeds.
+  bool tokenRegistrationOk = true;
 
   @override
   Future<void> clearToken() async => tokenClears++;

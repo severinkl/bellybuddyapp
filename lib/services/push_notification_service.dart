@@ -106,14 +106,16 @@ class PushNotificationService {
 
   /// Registers this device's token while the OS allows notifications
   /// already (asks nothing): on start, and after a sign-in. Never throws.
-  static Future<void> registerIfAllowed() async {
+  /// False when it tried and failed (worth trying again); true when the
+  /// token is registered or there was nothing to register (no permission).
+  static Future<bool> registerIfAllowed() async {
     try {
-      if (!_isGranted(await authorizationStatus())) return;
+      if (!_isGranted(await authorizationStatus())) return true;
     } catch (e) {
       _log.error('reading the permission failed', e);
-      return;
+      return false;
     }
-    await _registerCurrentToken();
+    return _registerCurrentToken();
   }
 
   /// This device's FCM token; null where there is none (e.g. an iOS
@@ -147,21 +149,21 @@ class PushNotificationService {
     }
   }
 
-  static Future<void> _registerCurrentToken() async {
+  static Future<bool> _registerCurrentToken() async {
     final token = await _currentToken();
-    if (token != null) await _register(token);
+    return token != null && await _register(token);
   }
 
   /// Registers [token] for the signed-in user and this platform.
   /// Skipped while [token] is registered (or registering) for this user
   /// already in this run: the request and the registration owner may both
-  /// ask for it.
-  static Future<void> _register(String token) async {
+  /// ask for it. Whether the token is registered now.
+  static Future<bool> _register(String token) async {
     final client = _client;
     final userId = _getUserId?.call();
-    if (client == null || userId == null) return;
+    if (client == null || userId == null) return false;
     final key = (token: token, userId: userId);
-    if (_registered == key) return;
+    if (_registered == key) return true;
     _registered = key;
     try {
       await client.rpc(
@@ -170,9 +172,11 @@ class PushNotificationService {
       );
       _token = token;
       _log.debug('registered FCM token');
+      return true;
     } catch (e) {
       if (_registered == key) _registered = null;
       _log.error('failed to register FCM token', e);
+      return false;
     }
   }
 

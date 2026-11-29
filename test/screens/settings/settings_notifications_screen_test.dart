@@ -386,6 +386,10 @@ void main() {
     final times = ['08:00', '10:00', '12:30', '15:00', '18:30', '21:00'];
     await pump(tester, profile: _profile().copyWith(mealReminderTimes: times));
 
+    expect(
+      SettingsNotificationsScreen.pastMaxMealTimesHint('21:00'),
+      'Wir erinnern dich nur an 4 Zeiten – an 21:00 nicht.',
+    );
     for (final time in times.take(4)) {
       expect(
         find.text(SettingsNotificationsScreen.pastMaxMealTimesHint(time)),

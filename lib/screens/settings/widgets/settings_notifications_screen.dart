@@ -46,7 +46,7 @@ class SettingsNotificationsScreen extends ConsumerStatefulWidget {
   /// The mark of a saved meal [time] past the first [maxMealSlots]: the
   /// plan never schedules it.
   static String pastMaxMealTimesHint(String time) =>
-      '$time: Nur $maxMealSlots Zeiten erinnern – diese kommt nicht.';
+      'Wir erinnern dich nur an $maxMealSlots Zeiten – an $time nicht.';
 
   static const footer =
       'Wir erinnern dich nicht, wenn du schon eingetragen hast.';

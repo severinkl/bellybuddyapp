@@ -627,6 +627,32 @@ void main() {
       expect(os.tokenRegistrations, 1);
     });
 
+    test('a failed registration is retried at the next foreground, once '
+        'it succeeds no more', () async {
+      os.permission = NotificationPermission.granted;
+      os.tokenRegistrationOk = false;
+      final c = ProviderContainer.test(
+        overrides: [
+          currentUserIdProvider.overrideWithValue(testUserId),
+          notificationRepositoryProvider.overrideWithValue(os),
+        ],
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(pushTokenRegistrationProvider, (_, _) {});
+      addTearDown(sub.close);
+      await pumpEventQueue();
+      expect(os.tokenRegistrations, 1);
+
+      os.tokenRegistrationOk = true;
+      c.invalidate(notificationPermissionProvider);
+      await pumpEventQueue();
+      expect(os.tokenRegistrations, 2);
+
+      c.invalidate(notificationPermissionProvider);
+      await pumpEventQueue();
+      expect(os.tokenRegistrations, 2);
+    });
+
     test('a sign-in registers the token; a sign-out does not', () async {
       final user = SwitchableUserId(null);
       final c = ProviderContainer.test(

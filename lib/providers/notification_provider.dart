@@ -415,7 +415,8 @@ Future<void> _markExistingOptIn(
 /// whenever a user is signed in and the OS permission is granted (a
 /// sign-in, a session restored at launch, allowed in the app or in the
 /// system settings). Once per user and grant: reading the permission again
-/// while it stays granted registers nothing. Never throws.
+/// while it stays granted registers nothing, unless the registration
+/// failed: the next check retries. Never throws.
 final pushTokenRegistrationProvider = Provider<void>((ref) {
   // The user registered for at the current grant; null while none.
   String? registered;
@@ -426,7 +427,12 @@ final pushTokenRegistrationProvider = Provider<void>((ref) {
         NotificationPermission.granted;
     final key = granted ? userId : null;
     if (key != null && key != registered) {
-      unawaited(ref.read(notificationRepositoryProvider).registerToken());
+      unawaited(
+        ref.read(notificationRepositoryProvider).registerToken().then((ok) {
+          // A failure is tried again at the next check.
+          if (!ok && registered == key) registered = null;
+        }),
+      );
     }
     registered = key;
   }
