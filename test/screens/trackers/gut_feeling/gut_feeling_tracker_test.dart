@@ -30,11 +30,14 @@ import 'package:belly_buddy/widgets/common/bb_button.dart';
 import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:belly_buddy/widgets/common/mascot_image.dart';
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 
 import '../../../helpers/app_host.dart';
 import '../../../helpers/fakes.dart';
 import '../../../helpers/fixtures.dart';
 import '../../../helpers/layout_checks.dart';
+import '../../../helpers/outbox_fakes.dart';
 import '../../../helpers/riverpod_helpers.dart';
 import '../../../helpers/widget_tester_helpers.dart';
 import '../../../helpers/reduce_motion.dart';
@@ -118,16 +121,16 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       for (final scale in [1.0, 2.0]) {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
-        await tester.pumpWithProviders(
-          const GutFeelingTrackerScreen(),
-          overrides: _overrides(),
-        );
-        await tester.pump(const Duration(seconds: 1));
+        final errors = await collectFlutterErrors(() async {
+          await tester.pumpWithProviders(
+            const GutFeelingTrackerScreen(),
+            overrides: _overrides(),
+          );
+          await tester.pump(const Duration(seconds: 1));
+        });
+        expect(errors, isEmpty, reason: '$scale');
 
         final save = find.text('Speichern');
-        // The date chip alone is wider than the screen at 2.0 (a layout
-        // overflow of the shared DateTimeChips, not of this screen).
-        tester.takeException();
         expect(save, findsOneWidget, reason: '$scale');
         expect(
           tester.getRect(save).bottom,
@@ -557,11 +560,12 @@ void main() {
       /// The tracker pushed over `page:/from`, so that closing it is visible.
       Future<ProviderContainer> pumpRouted(
         WidgetTester tester,
-        FakeEntryRepository entries,
-      ) async {
+        FakeEntryRepository entries, {
+        List<Override> extra = const [],
+      }) async {
         SharedPreferences.setMockInitialValues({});
         final container = ProviderContainer.test(
-          overrides: _overrides(entries),
+          overrides: [..._overrides(entries), ...extra],
         );
         final router = GoRouter(
           initialLocation: '/from',
@@ -631,6 +635,57 @@ void main() {
         expect(entries.deleted, [
           ('gutFeeling', entries.inserted.single['id']),
         ]);
+      });
+
+      testWidgets('never shows the success page while closing', (tester) async {
+        final entries = FakeEntryRepository();
+        await pumpRouted(tester, entries);
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        // Frame by frame through the save and the pop transition.
+        for (var ms = 0; ms < 1500; ms += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.byType(BbSuccessOverlay), findsNothing, reason: '$ms ms');
+        }
+        expect(entries.inserted, hasLength(1));
+        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
+      });
+
+      testWidgets('a queued save says it is on the phone, with Rückgängig', (
+        tester,
+      ) async {
+        await pumpRouted(
+          tester,
+          FakeEntryRepository(),
+          extra: [entryWriterProvider.overrideWithValue(QueuedEntryWriter())],
+        );
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+
+        expect(find.text(ErrorCopy.savedOnPhone), findsOneWidget);
+        expect(find.text('Bauchgefühl eingetragen.'), findsNothing);
+        expect(find.text('Rückgängig'), findsOneWidget);
+      });
+
+      testWidgets('a failing Rückgängig shows the error on the screen below', (
+        tester,
+      ) async {
+        final entries = FakeEntryRepository(throwOnDelete: true);
+        await pumpRouted(tester, entries);
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
+
+        await tester.tap(find.text('Rückgängig'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.text(ErrorCopy.actionFailed('Das Rückgängigmachen')),
+          findsOneWidget,
+        );
       });
 
       testWidgets('has a semantics label and is ≥ 48 high', (tester) async {

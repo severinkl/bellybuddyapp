@@ -71,6 +71,7 @@ class _GutFeelingTrackerScreenState
   /// or the time.
   bool get _dirty =>
       !_saved &&
+      !_closing &&
       (_bloating != _defaultLevel ||
           _gas != _defaultLevel ||
           _cramps != _defaultLevel ||
@@ -89,6 +90,10 @@ class _GutFeelingTrackerScreenState
 
   /// The tapped „Alles gut" is saving: shows on that button only.
   bool _isSavingAllGood = false;
+
+  /// „Alles gut" is saved and the screen is closing: nothing is left to
+  /// discard, and no success page shows during the pop.
+  bool _closing = false;
 
   @override
   void initState() {
@@ -174,7 +179,7 @@ class _GutFeelingTrackerScreenState
     final logged = await logAllGood(_trackedAt);
     if (!mounted) return;
     if (!logged) return setState(() => _isSavingAllGood = false);
-    setState(() => _saved = true);
+    setState(() => _closing = true);
     context.popOrGoDashboard();
   }
 

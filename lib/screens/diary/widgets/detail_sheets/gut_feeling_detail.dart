@@ -3,6 +3,7 @@ import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/gut_feeling_entry.dart';
 import '../../../../utils/gut_feeling_rating.dart';
+import '../../../../widgets/common/optional_row.dart';
 import 'gut_feeling_edit_state.dart';
 
 class GutFeelingDetail extends StatefulWidget {
@@ -22,8 +23,6 @@ class GutFeelingDetail extends StatefulWidget {
 }
 
 class _GutFeelingDetailState extends State<GutFeelingDetail> {
-  int _gutFeelingTab = 0;
-
   /// The entry as shown: with the edited values while editing.
   GutFeelingEntry get _shown {
     final es = widget.editState;
@@ -83,52 +82,27 @@ class _GutFeelingDetailState extends State<GutFeelingDetail> {
           ],
         ),
         AppConstants.gap16,
-        // Tab selector
-        Row(
-          children: [
-            _tabButton('Bauchgefühl', 0),
-            const SizedBox(width: 8),
-            _tabButton('Stimmung', 1),
-          ],
+        // One screen as in the tracker: the symptoms, then the mood in an
+        // optional row that starts open when the entry has a mood value.
+        _buildBauchgefuehlTab(),
+        OptionalRow(
+          label: 'Stimmung (optional)',
+          initiallyOpen: _hasMood,
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppConstants.spacingSm),
+            child: _buildStimmungTab(),
+          ),
         ),
-        AppConstants.gap16,
-        if (_gutFeelingTab == 0)
-          _buildBauchgefuehlTab()
-        else
-          _buildStimmungTab(),
       ],
     );
   }
 
-  Widget _tabButton(String label, int index) {
-    final isActive = _gutFeelingTab == index;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _gutFeelingTab = index),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: isActive ? AppTheme.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppConstants.radiusSm),
-            border: Border.all(
-              color: isActive ? AppTheme.primary : AppTheme.muted,
-            ),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: AppTheme.fontSizeBody,
-              fontWeight: FontWeight.w600,
-              color: isActive
-                  ? AppTheme.primaryForeground
-                  : AppTheme.mutedForeground,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  bool get _hasMood =>
+      widget.gut.stress != null ||
+      widget.gut.happiness != null ||
+      widget.gut.energy != null ||
+      widget.gut.focus != null ||
+      widget.gut.bodyFeel != null;
 
   Widget _buildBauchgefuehlTab() {
     if (widget.isEditing) {

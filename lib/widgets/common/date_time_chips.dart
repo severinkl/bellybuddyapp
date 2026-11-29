@@ -141,12 +141,16 @@ class _DateTimeChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: AppTheme.fontSizeSubtitle,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.foreground,
+            // Flexible: at large text the label wraps instead of pushing the
+            // chip past the screen edge.
+            Flexible(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: AppTheme.fontSizeSubtitle,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.foreground,
+                ),
               ),
             ),
             const SizedBox(width: AppConstants.spacingSm),

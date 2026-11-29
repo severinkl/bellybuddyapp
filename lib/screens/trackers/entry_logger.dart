@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show VoidCallback;
+import 'package:material_ui/material_ui.dart'
+    show ScaffoldMessenger, VoidCallback;
 import 'package:uuid/uuid.dart';
 
 import '../../providers/buddy_events_provider.dart';
@@ -13,9 +14,12 @@ import '../../services/buddy/log_moment.dart';
 import '../../utils/date_format_utils.dart';
 import '../../utils/error_copy.dart';
 import '../../utils/gut_feeling_rating.dart';
+import '../../utils/logger.dart';
 import '../../utils/save_helper.dart';
 import '../../widgets/common/undo_snack.dart';
 import '../../models/gut_feeling_entry.dart';
+
+const _log = AppLogger('EntryLogger');
 
 /// A tracker that logs new entries: [logEntry] captures what an entry does
 /// ([logMoment], which its success page shows), saves it and tells the
@@ -109,12 +113,23 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (!logged || !mounted) return false;
     final day = startOfDay(trackedAt);
     container.invalidate(diaryEntriesProvider(day));
+    // Kept now: the tracker or sheet is gone when „Rückgängig" fails, the
+    // messenger (the app's) is not.
+    final messenger = ScaffoldMessenger.of(context);
     showUndoSnack(
       context,
       message: savedOnPhoneNote ?? 'Bauchgefühl eingetragen.',
       onUndo: () async {
-        await notifier.deleteGutFeeling(entry.id);
-        container.invalidate(diaryEntriesProvider(day));
+        try {
+          await notifier.deleteGutFeeling(entry.id);
+          container.invalidate(diaryEntriesProvider(day));
+        } catch (e, st) {
+          _log.error('undo of „Alles gut" failed', e, st);
+          showErrorSnackOn(
+            messenger,
+            ErrorCopy.actionFailed('Das Rückgängigmachen'),
+          );
+        }
       },
     );
     return true;
