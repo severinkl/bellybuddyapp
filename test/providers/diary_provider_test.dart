@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -225,6 +227,49 @@ void main() {
 
       final entries = c.read(diaryEntriesProvider(date)).requireValue;
       expect((entries.single.data as ToiletDiaryData).toilet.stoolType, 6);
+    });
+
+    test('the fetch fails: the queued entries of the day show', () async {
+      final c = makePendingContainer([
+        queued(
+          OutboxOp.upsert,
+          't-new',
+          testToiletEntry(
+            id: 't-new',
+            trackedAt: DateTime(2026, 3, 25, 21),
+          ).toJson(),
+        ),
+      ]);
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenThrow(const SocketException('Failed host lookup: core'));
+      c.listen(diaryEntriesProvider(date), (_, _) {});
+
+      final entries = await c.read(diaryEntriesProvider(date).future);
+
+      expect(entries.map((e) => e.id), ['t-new']);
+    });
+
+    test('the fetch fails with nothing queued: an error', () async {
+      final c = makePendingContainer(const []);
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenThrow(const SocketException('Failed host lookup: core'));
+      AsyncValue<List<DiaryEntry>>? last;
+      c.listen(diaryEntriesProvider(date), (_, next) => last = next);
+
+      // Riverpod retries a failed build, so its future stays open.
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(last?.error, isA<SocketException>());
     });
 
     test('invalidated, it fetches the day again', () async {

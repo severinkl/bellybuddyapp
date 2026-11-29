@@ -14,9 +14,10 @@ import 'outbox_item.dart';
 /// Per item: its photo is uploaded first and the path kept in the item
 /// (the photo file dropped), then the row is inserted, changed or deleted,
 /// then the item is removed. A replayed insert overwrites a row with its
-/// id (an earlier try may have arrived before edits coalesced into it). A network failure ends the run there (the
-/// item stays, nothing counted); any other error counts an attempt on the
-/// item and the run goes on with the next. Items keep being retried; after
+/// id (an earlier try may have arrived before edits coalesced into it). A
+/// network failure ends the run there (the item stays, nothing counted);
+/// any other error counts an attempt on the item and the run goes on with
+/// the next. Items keep being retried; after
 /// [warnAfterAttempts] failed attempts that is logged once (type, kind of
 /// write and the count, never content).
 ///
@@ -94,16 +95,20 @@ class OutboxRunner {
         }
       }
     } finally {
-      if (sent.isNotEmpty) {
-        _log.debug('sent ${_counts(sent)}');
-        _onSent(sent);
+      try {
+        if (sent.isNotEmpty) {
+          _log.debug('sent ${_counts(sent)}');
+          _onSent(sent);
+        }
+      } finally {
+        await _onChanged();
       }
-      await _onChanged();
     }
   }
 
   /// Sends [item]; returns it as sent, or null when its photo changed or
-  /// it went meanwhile (left for the pass the change asked for).
+  /// it went meanwhile (left for the pass the change asked for), or another
+  /// user signed in while its photo uploaded (left queued).
   Future<OutboxItem?> _send(Outbox outbox, OutboxItem item) async {
     var current = item;
     final photoPath = item.photoPath;
@@ -128,6 +133,9 @@ class OutboxRunner {
       );
       if (updated == null) return null;
       current = updated;
+      // Another user signed in while it uploaded: the row waits for its own
+      // user, and the pass stops at its next item.
+      if (_currentUserId() != outbox.userId) return null;
     }
     try {
       await EntryWriter.send(

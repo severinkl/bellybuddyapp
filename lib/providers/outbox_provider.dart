@@ -117,11 +117,20 @@ Future<String> _uploadMealPhoto(
     .read(mealMediaRepositoryProvider)
     .uploadMealImage(userId: userId, fileBytes: bytes, extension: extension);
 
-const _log = AppLogger('Outbox');
+const _log = AppLogger('OutboxProvider');
 
 Future<void> _refreshPending(Ref ref) async {
   if (ref.mounted) await ref.read(pendingOutboxProvider.notifier).refresh();
 }
+
+/// Sends the outbox in the background ([OutboxRunner.flush]); a failure is
+/// logged by its kind only.
+void flushOutboxInBackground(Ref ref) => unawaited(
+  ref
+      .read(outboxRunnerProvider)
+      .flush()
+      .catchError((Object e) => _log.warn('flush failed (${e.runtimeType})')),
+);
 
 /// Every entry write goes through it (see [EntryWriter]).
 final entryWriterProvider = Provider<EntryWriter>(
@@ -135,14 +144,7 @@ final entryWriterProvider = Provider<EntryWriter>(
       return ref.mounted && ref.read(pendingEntryIdsProvider).contains(id);
     },
     onQueued: () => _refreshPending(ref),
-    requestFlush: () => unawaited(
-      ref
-          .read(outboxRunnerProvider)
-          .flush()
-          .catchError(
-            (Object e) => _log.warn('flush failed (${e.runtimeType})'),
-          ),
-    ),
+    requestFlush: () => flushOutboxInBackground(ref),
   ),
 );
 

@@ -66,7 +66,7 @@ void main() {
 
   List<Override> triggerOverrides() => [
     connectivityChangesProvider.overrideWithValue(connectivity.stream),
-    appInForegroundProvider.overrideWithValue(() => visible),
+    isAppVisibleProvider.overrideWithValue(() => visible),
   ];
 
   group('with a counting runner', () {
@@ -111,24 +111,26 @@ void main() {
       expect(runner.flushes, 2);
     });
 
-    test('connectivity regained flushes; staying online does not', () async {
+    test('every connectivity change but none flushes', () async {
       makeContainer();
       await pumpEventQueue();
+      expect(runner.flushes, 1);
+
       connectivity.add([ConnectivityResult.wifi]);
       await pumpEventQueue();
-      expect(runner.flushes, 1);
+      expect(runner.flushes, 2);
 
       connectivity.add([ConnectivityResult.none]);
       await pumpEventQueue();
-      expect(runner.flushes, 1);
+      expect(runner.flushes, 2);
 
       connectivity.add([ConnectivityResult.mobile]);
       await pumpEventQueue();
-      expect(runner.flushes, 2);
+      expect(runner.flushes, 3);
 
       connectivity.add([ConnectivityResult.mobile, ConnectivityResult.wifi]);
       await pumpEventQueue();
-      expect(runner.flushes, 2);
+      expect(runner.flushes, 4);
     });
 
     test('a return to the foreground flushes', () async {

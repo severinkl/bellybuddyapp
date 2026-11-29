@@ -130,7 +130,7 @@ class EntryWriter {
     if (userId == null) throw StateError('entry write without a user');
     final ext = photoExt ?? 'jpg';
     if (await _isQueued(id) &&
-        await _queue(type, op, id, row, photo: photo, photoExt: ext)) {
+        await _queue(userId, type, op, id, row, photo: photo, photoExt: ext)) {
       _requestFlush();
       return WriteResult.queued;
     }
@@ -149,6 +149,7 @@ class EntryWriter {
     } catch (e) {
       if (!isNetworkFailure(e) ||
           !await _queue(
+            userId,
             type,
             op,
             id,
@@ -164,9 +165,11 @@ class EntryWriter {
     }
   }
 
-  /// Adds the write to the outbox; false when there is none (no documents
-  /// directory, as in tests).
+  /// Adds the write of [userId] to the outbox; false when there is none (no
+  /// documents directory, as in tests) or it is another user's (signed in
+  /// meanwhile).
   Future<bool> _queue(
+    String userId,
     DiaryEntryType type,
     OutboxOp op,
     String id,
@@ -176,7 +179,7 @@ class EntryWriter {
     bool tried = false,
   }) async {
     final outbox = await _outbox();
-    if (outbox == null) return false;
+    if (outbox == null || outbox.userId != userId) return false;
     await outbox.add(
       OutboxItem(
         id: id,

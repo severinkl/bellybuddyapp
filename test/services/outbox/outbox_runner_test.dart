@@ -531,6 +531,29 @@ void main() {
       expect(await outbox.items(), hasLength(1));
     });
 
+    test('another user signs in while a photo uploads: the edit stays '
+        'queued in the first user\'s outbox', () async {
+      uploads.offline = true;
+      await writer.update(DiaryEntryType.meal, 'm1', {
+        'title': 'Reis',
+      }, photo: Uint8List.fromList([1, 2, 3]));
+      uploads.offline = false;
+      uploads.hold = Completer<void>();
+
+      final run = runner.flush();
+      await uploads.held.future;
+      currentUser = 'u2';
+      uploads.hold!.complete();
+      await run;
+
+      expect(server.calls, isEmpty);
+      expect(sentBatches, isEmpty);
+      final item = (await outbox.items()).single;
+      expect(item.op, OutboxOp.update);
+      expect(item.row['title'], 'Reis');
+      expect(item.row['image_url'], 'u1/1.jpg');
+    });
+
     test('signed out: nothing to send', () async {
       final signedOut = OutboxRunner(
         repo: server,

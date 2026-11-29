@@ -92,7 +92,8 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// it, or a pull to refresh, so the next load fetches it again.
   bool _latestCurrent = false;
 
-  /// The server's entries of [_serverDay], as loaded last; null before.
+  /// The server's entries of [_serverDay], as loaded last (none when its
+  /// load failed); null before.
   EntryQueryResult? _server;
   DateTime? _serverDay;
 
@@ -197,7 +198,23 @@ class EntriesNotifier extends Notifier<EntriesState> {
       );
     } catch (e, st) {
       _log.error('loadEntries failed for $date', e, st);
-      if (_isLatest(load)) state = state.copyWith(isLoading: false, error: e);
+      if (_isLatest(load)) {
+        // The outbox's writes for the day show without the server's; a day
+        // loaded before keeps what it had.
+        if (_serverDay != day) {
+          _server = EntryQueryResult.empty;
+          _serverDay = day;
+        }
+        final merged = _merged();
+        state = state.copyWith(
+          meals: merged.meals,
+          toiletEntries: merged.toiletEntries,
+          gutFeelings: merged.gutFeelings,
+          drinks: merged.drinks,
+          isLoading: false,
+          error: e,
+        );
+      }
       rethrow;
     }
   }

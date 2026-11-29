@@ -12,9 +12,11 @@ import 'package:belly_buddy/services/outbox/outbox_item.dart';
 
 /// A server for the outbox tests: entry rows by table and id, with the
 /// semantics the app relies on. An insert is an upsert ignoring duplicates
-/// (the id kept; with `overwrite` merging into the row), an update of a missing row changes nothing, a delete
-/// removes the row. Every call is recorded; [offline] fails every call with
-/// a [SocketException] as without network (a failed host lookup), [nextErrors] fails the next calls in order.
+/// (the id kept; with `overwrite` merging into the row), an update of a
+/// missing row changes nothing, a delete removes the row. Every call is
+/// recorded; [offline] fails every call with a [SocketException] as without
+/// network (a failed host lookup), [nextErrors] fails the next calls in
+/// order.
 class FakeEntryServer implements EntryRepository {
   /// table → id → row.
   final Map<String, Map<String, Map<String, dynamic>>> tables = {};
@@ -89,12 +91,6 @@ class FakeEntryServer implements EntryRepository {
   @override
   Future<void> deleteByType(String type, String id) async {
     final table = entryTableFor[type]!;
-    await _gate('delete $table $id');
-    tables[table]?.remove(id);
-  }
-
-  @override
-  Future<void> deleteEntry(String table, String id) async {
     await _gate('delete $table $id');
     tables[table]?.remove(id);
   }

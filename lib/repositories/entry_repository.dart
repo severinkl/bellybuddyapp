@@ -96,9 +96,6 @@ class EntryRepository {
     Map<String, dynamic> data,
   ) => _crudService.update(table, id, data);
 
-  Future<void> deleteEntry(String table, String id) =>
-      _crudService.delete(table, id);
-
   Future<void> deleteByType(String type, String id) =>
       _crudService.deleteByType(type, id);
 }

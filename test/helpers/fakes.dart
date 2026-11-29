@@ -533,8 +533,6 @@ class FakeEntryRepository implements EntryRepository {
   }
 
   @override
-  Future<void> deleteEntry(String table, String id) async {}
-  @override
   Future<void> deleteByType(String type, String id) async {
     if (throwOnDelete) throw Exception('fake delete failure');
   }

@@ -294,6 +294,29 @@ void main() {
     );
   });
 
+  test('another user\'s outbox: the network failure is rethrown, nothing '
+      'queued', () async {
+    final other = Outbox(root, 'u2');
+    final switched = EntryWriter(
+      repo: server,
+      upload: uploads.call,
+      userId: 'u1',
+      outbox: () async => other,
+      isQueued: (_) async => false,
+      onQueued: () async => queuedSignals++,
+      requestFlush: () {},
+    );
+    server.offline = true;
+
+    await expectLater(
+      switched.upsert(DiaryEntryType.toilet, toilet('t1')),
+      throwsA(isA<SocketException>()),
+    );
+    expect(await other.items(), isEmpty);
+    expect(await outbox.items(), isEmpty);
+    expect(queuedSignals, 0);
+  });
+
   test('without a user a write fails and queues nothing', () async {
     final signedOut = EntryWriter(
       repo: server,

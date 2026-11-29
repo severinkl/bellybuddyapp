@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -999,6 +1000,65 @@ void main() {
       push(c, const []);
 
       expect(c.read(entriesProvider).meals.single.title, 'Neu');
+    });
+
+    test('after a failed load a pending meal of the day is in the state; '
+        'the meters count it', () async {
+      final c = makePendingContainer([
+        queuedMeal('m-pending', DateTime(2026, 3, 25, 9, 15)),
+      ]);
+      c.listen(careLogProvider, (_, _) {});
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenThrow(const SocketException('Failed host lookup: core'));
+
+      await expectLater(
+        c.read(entriesProvider.notifier).loadEntries(day),
+        throwsA(isA<SocketException>()),
+      );
+
+      final state = c.read(entriesProvider);
+      expect(state.error, isA<SocketException>());
+      expect(state.meals.map((m) => m.id), ['m-pending']);
+      expect(c.read(careLogProvider).lastMealAt, DateTime(2026, 3, 25, 9, 15));
+
+      push(c, [
+        queuedMeal('m-pending', DateTime(2026, 3, 25, 9, 15)),
+        queuedMeal('m2', DateTime(2026, 3, 25, 10)),
+      ]);
+      expect(c.read(entriesProvider).meals, hasLength(2));
+    });
+
+    test('a failed reload of the same day keeps its entries', () async {
+      final c = makePendingContainer(const []);
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer(
+        (_) async => testEntryQueryResult(meals: [testMealEntry(id: 'm1')]),
+      );
+      await c.read(entriesProvider.notifier).loadEntries(day);
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenThrow(const SocketException('Failed host lookup: core'));
+
+      await expectLater(
+        c.read(entriesProvider.notifier).loadEntries(day),
+        throwsA(isA<SocketException>()),
+      );
+
+      expect(c.read(entriesProvider).meals.single.id, 'm1');
     });
 
     test('before the first load a pending entry shows nothing', () {

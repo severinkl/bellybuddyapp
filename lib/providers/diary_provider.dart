@@ -36,7 +36,8 @@ final diaryDateProvider = NotifierProvider<_DiaryDateNotifier, DateTime>(
 /// change of the outbox merges them again without fetching the day again;
 /// invalidated, it fetches it again. What the outbox sent
 /// ([outboxSentProvider]) is folded into the day as fetched, so it stays
-/// in view until the next fetch brings it from the server.
+/// in view until the next fetch brings it from the server. When the fetch
+/// fails, the outbox's writes for the day still show, on their own.
 class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
   DiaryEntriesNotifier(this.date);
 
@@ -70,7 +71,13 @@ class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
       return _entries(result);
     } catch (e, st) {
       _log.error('failed to load diary entries for $date', e, st);
-      rethrow;
+      // The outbox's writes for the day show without the server's (a pull
+      // fetches again); with none the load fails.
+      if (!ref.mounted) rethrow;
+      final pending = _entries(EntryQueryResult.empty);
+      if (pending.isEmpty) rethrow;
+      _server = EntryQueryResult.empty;
+      return pending;
     }
   }
 

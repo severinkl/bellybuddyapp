@@ -1,4 +1,6 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,6 +92,40 @@ void main() {
       expect(find.text('Klo'), findsOneWidget);
       expect(find.text(DiaryEntryCard.pendingLabel), findsOneWidget);
       expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
+    });
+
+    testWidgets('offline, the day fails to load: the entry waiting in the '
+        'outbox still shows', (tester) async {
+      final now = DateTime.now();
+      final toilet = testToiletEntry(
+        id: 't-pending',
+        trackedAt: DateTime(now.year, now.month, now.day, 0, 30),
+      );
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(
+            FakeEntryRepository()
+              ..fetchForDateError = const SocketException('Failed host lookup'),
+          ),
+          currentUserIdProvider.overrideWithValue('test-user'),
+          pendingOutboxProvider.overrideWith(
+            () => FakePendingOutbox([
+              OutboxItem(
+                id: toilet.id,
+                type: DiaryEntryType.toilet,
+                op: OutboxOp.upsert,
+                row: toilet.toJson(),
+                queuedAt: now.toUtc(),
+              ),
+            ]),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Klo'), findsOneWidget);
+      expect(find.text(DiaryEntryCard.pendingLabel), findsOneWidget);
     });
 
     testWidgets('shows empty state message when no entries', (tester) async {

@@ -103,16 +103,6 @@ void main() {
     });
   });
 
-  group('deleteEntry', () {
-    test('delegates to crudService.delete', () async {
-      when(() => crudService.delete(any(), any())).thenAnswer((_) async {});
-
-      await repo.deleteEntry('meal_entries', 'entry-id-1');
-
-      verify(() => crudService.delete('meal_entries', 'entry-id-1')).called(1);
-    });
-  });
-
   group('deleteByType', () {
     test('delegates to crudService.deleteByType', () async {
       when(

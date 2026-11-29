@@ -98,8 +98,6 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     }
   }
 
-  /// Logs the purchases SDK out after a successful deletion (R18). Never
-  /// built in this run → the SDK was never configured, nothing to do.
   /// Wipes [userId]'s outbox and meal draft on this device after a
   /// successful deletion (a sign-out keeps them for the same user's return).
   /// Best effort, like [_clearShareSecrets].
@@ -126,6 +124,8 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     }
   }
 
+  /// Logs the purchases SDK out after a successful deletion (R18). Never
+  /// built in this run → the SDK was never configured, nothing to do.
   Future<void> _forgetPurchases() async {
     if (!ref.read(plusProvider.exists)) return;
     await ref.read(plusProvider.notifier).forgetDevice();

@@ -27,7 +27,7 @@ class _DayEntryRepository extends FakeEntryRepository {
     required String userId,
     bool overwrite = false,
   }) async {
-    await super.insertEntry(table, data, userId: userId);
+    await super.insertEntry(table, data, userId: userId, overwrite: overwrite);
     if (table == entryTableFor['toilet']) {
       toiletEntries.add(ToiletEntry.fromJson(data));
     }

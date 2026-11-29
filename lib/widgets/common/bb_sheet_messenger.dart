@@ -8,6 +8,14 @@ class BbSheetMessenger extends StatelessWidget {
 
   final Widget child;
 
+  /// The messenger of the page under the sheet that holds [context], for a
+  /// SnackBar that outlasts the sheet; without such a sheet, the nearest.
+  static ScaffoldMessengerState pageOf(BuildContext context) {
+    final nearest = ScaffoldMessenger.of(context);
+    return nearest.context.findAncestorStateOfType<ScaffoldMessengerState>() ??
+        nearest;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ScaffoldMessenger(
