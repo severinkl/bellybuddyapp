@@ -18,6 +18,11 @@ class OutboxItem {
   final DateTime queuedAt;
   final int attempts;
 
+  /// For an insert: it was sent once and failed on the network, so it may
+  /// have reached the server (the answer lost). A delete then has to be
+  /// sent instead of cancelling the insert.
+  final bool tried;
+
   const OutboxItem({
     required this.id,
     required this.type,
@@ -27,6 +32,7 @@ class OutboxItem {
     this.photoPath,
     this.photoExt,
     this.attempts = 0,
+    this.tried = false,
   });
 
   OutboxItem copyWith({
@@ -37,6 +43,7 @@ class OutboxItem {
     String? photoExt,
     DateTime? queuedAt,
     int? attempts,
+    bool? tried,
   }) => OutboxItem(
     id: id,
     type: type ?? this.type,
@@ -46,6 +53,7 @@ class OutboxItem {
     photoExt: photoExt ?? this.photoExt,
     queuedAt: queuedAt ?? this.queuedAt,
     attempts: attempts ?? this.attempts,
+    tried: tried ?? this.tried,
   );
 
   Map<String, dynamic> toJson() => {
@@ -57,6 +65,7 @@ class OutboxItem {
     'photoExt': photoExt,
     'queuedAt': queuedAt.toUtc().toIso8601String(),
     'attempts': attempts,
+    'tried': tried,
   };
 
   factory OutboxItem.fromJson(Map<String, dynamic> json) => OutboxItem(
@@ -68,5 +77,6 @@ class OutboxItem {
     photoExt: json['photoExt'] as String?,
     queuedAt: DateTime.parse(json['queuedAt'] as String),
     attempts: json['attempts'] as int? ?? 0,
+    tried: json['tried'] as bool? ?? false,
   );
 }

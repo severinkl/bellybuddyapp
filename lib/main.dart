@@ -34,6 +34,11 @@ void main() async {
   await Supabase.initialize(
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.anonKey,
+    // A stalled request fails (TimeoutException) instead of hanging a
+    // save; the entry then waits in the outbox.
+    postgrestOptions: const PostgrestClientOptions(
+      requestTimeout: Duration(seconds: 20),
+    ),
   );
 
   final container = ProviderContainer();

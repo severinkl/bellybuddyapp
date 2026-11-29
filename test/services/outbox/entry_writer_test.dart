@@ -93,6 +93,44 @@ void main() {
     expect(flushRequests, 0);
   });
 
+  test('a network failure after the request may have left: the insert '
+      'is marked tried; without network it is not', () async {
+    server.nextErrors.add(ClientException('Connection reset by peer'));
+    await writer.upsert(DiaryEntryType.toilet, toilet('a'));
+    server.offline = true;
+    await writer.upsert(DiaryEntryType.toilet, toilet('b'));
+
+    final items = await outbox.items();
+    expect(items.map((i) => (i.id, i.tried)), [('a', true), ('b', false)]);
+  });
+
+  test('an upload that fails leaves the insert untried', () async {
+    uploads.offline = true;
+    uploads.offlineError = TimeoutException('upload');
+
+    await writer.upsert(
+      DiaryEntryType.meal,
+      {'id': 'm1', 'title': 'Reis'},
+      photo: Uint8List.fromList([1]),
+      photoExt: 'jpg',
+    );
+
+    expect((await outbox.items()).single.tried, isFalse);
+  });
+
+  test('mayHaveArrived: only a failed host lookup surely did not', () {
+    expect(
+      mayHaveArrived(const SocketException('Failed host lookup: core')),
+      isFalse,
+    );
+    expect(
+      mayHaveArrived(const SocketException('Connection reset by peer')),
+      isTrue,
+    );
+    expect(mayHaveArrived(TimeoutException('x')), isTrue);
+    expect(mayHaveArrived(ClientException('x')), isTrue);
+  });
+
   test('offline update and delete queue too', () async {
     server.offline = true;
 

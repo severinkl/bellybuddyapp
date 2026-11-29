@@ -8,7 +8,7 @@ import 'package:belly_buddy/repositories/entry_repository.dart';
 /// semantics the app relies on. An insert is an upsert ignoring duplicates
 /// (the id kept; with `overwrite` merging into the row), an update of a missing row changes nothing, a delete
 /// removes the row. Every call is recorded; [offline] fails every call with
-/// a [SocketException], [nextErrors] fails the next calls in order.
+/// a [SocketException] as without network (a failed host lookup), [nextErrors] fails the next calls in order.
 class FakeEntryServer implements EntryRepository {
   /// table → id → row.
   final Map<String, Map<String, Map<String, dynamic>>> tables = {};
@@ -39,7 +39,7 @@ class FakeEntryServer implements EntryRepository {
       if (!held.isCompleted) held.complete();
       await h.future;
     }
-    if (offline) throw const SocketException('offline');
+    if (offline) throw const SocketException('Failed host lookup: core');
     if (nextErrors.isNotEmpty) throw nextErrors.removeAt(0);
   }
 
@@ -100,6 +100,9 @@ class FakeEntryServer implements EntryRepository {
 /// Photo uploads for the outbox tests: returns `<userId>/<n>.<ext>`.
 class FakePhotoUploads {
   bool offline = false;
+
+  /// What [offline] throws; a failed host lookup by default.
+  Object? offlineError;
   final List<({String userId, Uint8List bytes, String extension})> uploads = [];
 
   /// While set, every upload waits for it (after taking the bytes).
@@ -114,7 +117,9 @@ class FakePhotoUploads {
       if (!held.isCompleted) held.complete();
       await h.future;
     }
-    if (offline) throw const SocketException('offline');
+    if (offline) {
+      throw offlineError ?? const SocketException('Failed host lookup: core');
+    }
     uploads.add((userId: userId, bytes: bytes, extension: extension));
     return '$userId/${uploads.length}.$extension';
   }

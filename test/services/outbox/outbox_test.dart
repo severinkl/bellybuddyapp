@@ -252,6 +252,28 @@ void main() {
     expect(await a.items(), isEmpty);
     expect((await b.items()).length, 1);
   });
+
+  test('a tried insert survives a reload; its delete is kept', () async {
+    final a = Outbox(root, 'u1');
+    await a.add(item('t', OutboxOp.upsert, row: {'x': 1}));
+    await a.markTried('t');
+
+    final b = Outbox(root, 'u1');
+    expect((await b.items()).single.tried, isTrue);
+    await b.add(item('t', OutboxOp.update, row: {'x': 2}));
+    expect((await b.items()).single.tried, isTrue);
+    await b.add(item('t', OutboxOp.delete));
+
+    final left = (await b.items()).single;
+    expect(left.op, OutboxOp.delete);
+  });
+
+  test('markTried leaves an update alone', () async {
+    final a = Outbox(root, 'u1');
+    await a.add(item('u', OutboxOp.update));
+    await a.markTried('u');
+    expect((await a.items()).single.tried, isFalse);
+  });
 }
 
 List<File> _photoFiles(Directory d) => d.existsSync()

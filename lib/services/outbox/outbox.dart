@@ -56,9 +56,11 @@ class Outbox {
       final old = list[index];
       if (item.op == OutboxOp.delete) {
         photoToDelete = old.photoPath ?? newPhotoPath;
-        // An insert on its way may reach the server: then its delete has
-        // to follow.
-        if (old.op == OutboxOp.upsert && !_sending.contains(item.id)) {
+        // An insert on its way, or one tried before (its answer lost), may
+        // be on the server: then its delete has to follow.
+        if (old.op == OutboxOp.upsert &&
+            !old.tried &&
+            !_sending.contains(item.id)) {
           list.removeAt(index);
         } else {
           list[index] = OutboxItem(
@@ -82,6 +84,7 @@ class Outbox {
           row: {...old.row, ...item.row},
           photoPath: newPhotoPath ?? old.photoPath,
           photoExt: newPhotoPath != null ? item.photoExt : null,
+          tried: old.tried || item.tried,
         );
       }
     }
@@ -105,6 +108,18 @@ class Outbox {
   void beginSend(String id) => _sending.add(id);
 
   void endSend(String id) => _sending.remove(id);
+
+  /// Marks the insert queued for [id] as tried ([OutboxItem.tried]): it
+  /// was sent and failed on the network.
+  Future<void> markTried(String id) => _locked(() async {
+    final list = await _read();
+    final index = list.indexWhere((e) => e.id == id);
+    if (index < 0 || list[index].op != OutboxOp.upsert || list[index].tried) {
+      return;
+    }
+    list[index] = list[index].copyWith(tried: true);
+    await _write(list);
+  });
 
   /// The item queued for [id] now, if any.
   Future<OutboxItem?> item(String id) => _locked(() async {
@@ -135,6 +150,7 @@ class Outbox {
       row: {...old.row, 'image_url': url},
       queuedAt: old.queuedAt,
       attempts: old.attempts,
+      tried: old.tried,
     );
     list[index] = updated;
     await _write(list);

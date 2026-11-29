@@ -120,15 +120,23 @@ class OutboxRunner {
       if (updated == null) return null;
       current = updated;
     }
-    await EntryWriter.send(
-      _repo,
-      outbox.userId,
-      current.type,
-      current.op,
-      current.id,
-      current.row,
-      replay: true,
-    );
+    try {
+      await EntryWriter.send(
+        _repo,
+        outbox.userId,
+        current.type,
+        current.op,
+        current.id,
+        current.row,
+        replay: true,
+      );
+    } catch (e) {
+      // The row may have arrived, only its answer lost.
+      if (isNetworkFailure(e) && mayHaveArrived(e)) {
+        await outbox.markTried(current.id);
+      }
+      rethrow;
+    }
     await outbox.markSent(current);
     return current;
   }

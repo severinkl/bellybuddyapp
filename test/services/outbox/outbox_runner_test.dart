@@ -178,6 +178,85 @@ void main() {
     expect(await outbox.items(), isEmpty);
   });
 
+  group('a delete after an insert that may have arrived', () {
+    test(
+      'the first insert arrived, its answer lost: the delete is sent',
+      () async {
+        final w = liveWriter();
+        server.landThenTimeOut = true;
+        await w.upsert(DiaryEntryType.toilet, toilet('t1'));
+        expect((await outbox.items()).single.tried, isTrue);
+
+        await w.delete(DiaryEntryType.toilet, 't1');
+        expect((await outbox.items()).single.op, OutboxOp.delete);
+        await runner.flush();
+
+        expect(server.rowCount('toilet_entries'), 0);
+        expect(server.calls.last, 'delete toilet_entries t1');
+        expect(await outbox.items(), isEmpty);
+      },
+    );
+
+    test(
+      'a replay arrived, its answer lost: the delete is sent next flush',
+      () async {
+        final w = liveWriter();
+        server.offline = true;
+        await w.upsert(DiaryEntryType.toilet, toilet('t1'));
+        server.offline = false;
+        expect((await outbox.items()).single.tried, isFalse);
+        server.landThenTimeOut = true;
+
+        await runner.flush();
+        expect(server.rowCount('toilet_entries'), 1);
+        expect((await outbox.items()).single.tried, isTrue);
+
+        await w.delete(DiaryEntryType.toilet, 't1');
+        await runner.flush();
+
+        expect(server.rowCount('toilet_entries'), 0);
+        expect(await outbox.items(), isEmpty);
+      },
+    );
+
+    test('an insert never sent (no network) cancels with its delete', () async {
+      final w = liveWriter();
+      server.offline = true;
+      await w.upsert(DiaryEntryType.toilet, toilet('t1'));
+      await w.delete(DiaryEntryType.toilet, 't1');
+      server.offline = false;
+      server.calls.clear();
+
+      expect(await outbox.items(), isEmpty);
+      await runner.flush();
+
+      expect(server.calls, isEmpty);
+    });
+
+    test(
+      'an insert queued behind a queued id was never sent: cancels',
+      () async {
+        // Queued without a try: the entry already waited in the outbox.
+        await outbox.add(
+          OutboxItem(
+            id: 't1',
+            type: DiaryEntryType.toilet,
+            op: OutboxOp.update,
+            row: const {'stool_type': 3},
+            queuedAt: DateTime.now().toUtc(),
+          ),
+        );
+        queued = {'t1'};
+        final w = liveWriter();
+        await w.upsert(DiaryEntryType.toilet, toilet('t1'));
+        await w.delete(DiaryEntryType.toilet, 't1');
+
+        // update+upsert merged into an untried upsert; the delete cancels it.
+        expect(await outbox.items(), isEmpty);
+      },
+    );
+  });
+
   test('a network failure stops the run; the item stays', () async {
     server.offline = true;
     await writer.upsert(DiaryEntryType.toilet, toilet('a'));

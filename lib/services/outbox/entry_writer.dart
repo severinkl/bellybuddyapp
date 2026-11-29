@@ -29,6 +29,13 @@ bool isNetworkFailure(Object error) =>
     error is TimeoutException ||
     error is AuthRetryableFetchException;
 
+/// Whether a write that failed on the network with [error] may still have
+/// reached the server. Only a failed host lookup (no network at all: the
+/// http client fails on it before any request leaves) surely did not.
+bool mayHaveArrived(Object error) =>
+    !(error is SocketException &&
+        error.message.startsWith('Failed host lookup'));
+
 /// Every entry write (insert, edit, delete) of the signed-in user. It tries
 /// the server first; when the server cannot be reached the write goes into
 /// the [Outbox] and is sent later ([WriteResult.queued]). Any other error
@@ -108,17 +115,28 @@ class EntryWriter {
       return WriteResult.queued;
     }
     var sendRow = row;
+    var sent = false;
     try {
       if (photo != null) {
         final url = await _upload(userId, photo, ext);
         sendRow = {...row, 'image_url': url};
         photo = null;
       }
+      sent = true;
       await send(_repo, userId, type, op, id, sendRow);
       return WriteResult.sent;
     } catch (e) {
       if (!isNetworkFailure(e) ||
-          !await _queue(type, op, id, sendRow, photo: photo, photoExt: ext)) {
+          !await _queue(
+            type,
+            op,
+            id,
+            sendRow,
+            photo: photo,
+            photoExt: ext,
+            // The row may have arrived, only its answer lost.
+            tried: sent && op == OutboxOp.upsert && mayHaveArrived(e),
+          )) {
         rethrow;
       }
       return WriteResult.queued;
@@ -134,6 +152,7 @@ class EntryWriter {
     Map<String, dynamic> row, {
     Uint8List? photo,
     String? photoExt,
+    bool tried = false,
   }) async {
     final outbox = await _outbox();
     if (outbox == null) return false;
@@ -145,6 +164,7 @@ class EntryWriter {
         row: Map.of(row),
         photoExt: photo != null ? photoExt : null,
         queuedAt: DateTime.now().toUtc(),
+        tried: tried,
       ),
       photo: photo,
     );
