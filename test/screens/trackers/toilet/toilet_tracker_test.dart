@@ -93,6 +93,37 @@ void main() {
       expect(find.text('Speichern'), findsOneWidget);
     });
 
+    testWidgets('Speichern is pinned: on screen without scrolling with the '
+        'note open at text scale 2.0', (tester) async {
+      tester.view.physicalSize = const Size(750, 1334);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      await tester.pumpWithProviders(
+        const ToiletTrackerScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text('Notiz (optional)'));
+      await tester.tap(find.text('Notiz (optional)'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      // Back to the top: Speichern must not depend on the scroll offset.
+      await tester.drag(
+        find.byType(SingleChildScrollView).first,
+        const Offset(0, 2000),
+      );
+      await tester.pumpAndSettle();
+
+      final save = find.text('Speichern');
+      expect(save, findsOneWidget);
+      final screen = Offset.zero & (tester.view.physicalSize / 2);
+      final rect = tester.getRect(save);
+      expect(screen.contains(rect.topLeft), isTrue, reason: '$rect');
+      expect(screen.contains(rect.bottomRight), isTrue, reason: '$rect');
+    });
+
     testWidgets('successful save emits a Buddy event and shows the reaction', (
       tester,
     ) async {

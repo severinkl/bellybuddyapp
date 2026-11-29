@@ -89,16 +89,12 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
         successIllustration: moment == null
             ? null
             : LogSuccessHero(moment: moment),
-        // Scrolls when the quick time chips and large text need more than
-        // the screen; otherwise Speichern stays at the bottom.
-        body: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: AppConstants.paddingLg,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: constraints.maxHeight - AppConstants.spacingLg * 2,
-              ),
-              child: IntrinsicHeight(
+        // The content scrolls; Speichern stays pinned below it.
+        body: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: AppConstants.paddingLg,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -138,17 +134,27 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
                       initial: _notes,
                       onChanged: (v) => setState(() => _notes = v),
                     ),
-                    const Spacer(),
-                    BbButton(
-                      label: 'Speichern',
-                      isLoading: _isSaving,
-                      onPressed: _save,
-                    ),
                   ],
                 ),
               ),
             ),
-          ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppConstants.spacingLg,
+                  AppConstants.spacingSm,
+                  AppConstants.spacingLg,
+                  AppConstants.spacingLg,
+                ),
+                child: BbButton(
+                  label: 'Speichern',
+                  isLoading: _isSaving,
+                  onPressed: _save,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
