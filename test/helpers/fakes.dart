@@ -130,8 +130,12 @@ class FakeAuthRepository implements AuthRepository {
   /// goes on.
   Duration? signUpDelay;
 
+  /// How often [signUpWithEmail] was called.
+  int signUpCount = 0;
+
   @override
   Future<AuthResponse> signUpWithEmail(String email, String password) async {
+    signUpCount++;
     signedIn = true;
     _currentUser = _buildUser();
     _currentSession = _buildSession();

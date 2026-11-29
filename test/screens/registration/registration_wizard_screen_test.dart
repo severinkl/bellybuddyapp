@@ -31,6 +31,7 @@ import 'package:belly_buddy/widgets/common/bb_password_field.dart';
 import 'package:belly_buddy/widgets/common/bb_scroll_picker.dart';
 import 'package:belly_buddy/widgets/common/bb_social_button.dart';
 import 'package:belly_buddy/widgets/common/mascot_image.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
@@ -199,10 +200,11 @@ Future<_RoutedWizard> _pumpRoutedWizard(
   WidgetTester tester, {
   FakeAuthRepository? authRepo,
   FakeBuddyRepository? buddyRepo,
+  FakeProfileRepository? profileRepo,
 }) async {
   _tallView(tester);
   final buddies = buddyRepo ?? FakeBuddyRepository();
-  final profiles = FakeProfileRepository();
+  final profiles = profileRepo ?? FakeProfileRepository();
   final container = ProviderContainer.test(
     overrides: [
       authRepositoryProvider.overrideWithValue(
@@ -268,6 +270,19 @@ class _SlowUpsertProfileRepository extends FakeProfileRepository {
   @override
   Future<void> createProfile(String userId, UserProfile profile) async {
     await _gate.future;
+    return super.createProfile(userId, profile);
+  }
+}
+
+/// A profile repository whose first [createProfile] (the registration's
+/// upsert) fails.
+class _FailOnceUpsertProfileRepository extends FakeProfileRepository {
+  int createCount = 0;
+
+  @override
+  Future<void> createProfile(String userId, UserProfile profile) async {
+    createCount++;
+    if (createCount == 1) throw Exception('upsert failed');
     return super.createProfile(userId, profile);
   }
 }
@@ -1260,6 +1275,35 @@ void main() {
       expect(stored.healthConsentAt, isNotNull);
       expect(stored.healthConsentAt!.isUtc, isTrue);
       expect(stored.privacyPolicyVersion, AppConstants.privacyPolicyVersion);
+    });
+
+    testWidgets('a failed save after the e-mail sign-up: the retry only '
+        'saves, it does not sign up again', (tester) async {
+      final auth = FakeAuthRepository(
+        signedIn: false,
+        signInEmail: 'new@example.com',
+      );
+      final profiles = _FailOnceUpsertProfileRepository();
+      final app = await _pumpRoutedWizard(
+        tester,
+        authRepo: auth,
+        profileRepo: profiles,
+      );
+
+      await advanceToAuthStep(tester);
+      await _signUpWithEmail(tester);
+
+      expect(app.path, RoutePaths.registration);
+      expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
+      expect(auth.signUpCount, 1);
+
+      await tester.tap(find.byKey(AuthStep.submitButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(auth.signUpCount, 1);
+      expect(profiles.createCount, 2);
+      expect(app.path, RoutePaths.buddyOnboarding);
+      expect(profiles.storedProfile!.registeredAt, isNotNull);
     });
 
     testWidgets('Google with a real email saves the default name', (

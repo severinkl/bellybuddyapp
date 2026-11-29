@@ -74,6 +74,9 @@ class _RegistrationWizardScreenState
   final _pageController = PageController();
   int _currentStep = 0;
   bool _isSaving = false;
+
+  /// The e-mail account was created; a retry only saves the registration.
+  bool _signedUp = false;
   String? _authError;
 
   // Wizard page indices. The Buddy's name comes first; the health consent
@@ -464,15 +467,30 @@ class _RegistrationWizardScreenState
       _isSaving = true;
       _authError = null;
     });
+    if (!_signedUp) {
+      try {
+        await ref
+            .read(authNotifierProvider.notifier)
+            .signUpWithEmail(email, password);
+        _signedUp = true;
+      } catch (e) {
+        _log.error('email sign-up failed', e);
+        if (mounted) {
+          setState(() {
+            _authError = _mapSignUpError(e);
+            _isSaving = false;
+          });
+        }
+        return;
+      }
+    }
     try {
-      await ref
-          .read(authNotifierProvider.notifier)
-          .signUpWithEmail(email, password);
       await _completeRegistration();
     } catch (e) {
-      _log.error('email sign-up failed', e);
+      // The account exists: a retry only saves again.
+      _log.error('saving the registration after sign-up failed', e);
       if (mounted) {
-        setState(() => _authError = _mapSignUpError(e));
+        setState(() => _authError = ErrorCopy.actionFailed('Speichern'));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
