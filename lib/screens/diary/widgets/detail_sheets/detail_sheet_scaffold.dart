@@ -150,7 +150,10 @@ const _log = AppLogger('DetailSheet');
 /// the delete is made, once ([EntriesNotifier.commitDelete]; one that waits
 /// in the outbox says so, [showIfQueued]); a failure is shown and brings
 /// the entry back. Everything needed later is kept now: the sheet, and
-/// perhaps the diary, are gone by then.
+/// perhaps the diary, are gone by then. Leaving the app (paused or
+/// detached) while the SnackBar shows makes the delete final: it is queued
+/// in the outbox ([EntriesNotifier.queuePendingDeletes]) and the SnackBar
+/// goes; with a screen reader it would otherwise wait without end.
 void deleteWithUndo(BuildContext context, DiaryEntry entry) {
   final messenger = BbSheetMessenger.pageOf(context);
   final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
@@ -160,7 +163,19 @@ void deleteWithUndo(BuildContext context, DiaryEntry entry) {
   ).read(entriesProvider.notifier);
   entries.hideForDelete(entry.type, entry.id);
   Navigator.pop(context);
-  showUndoSnackOn(
+  var showing = true;
+  final onLeave = AppLifecycleListener(
+    onStateChange: (state) {
+      if (state != AppLifecycleState.paused &&
+          state != AppLifecycleState.detached) {
+        return;
+      }
+      entries.queuePendingDeletes();
+      // Still showing, it is the current SnackBar: it was shown first.
+      if (showing && messenger.mounted) messenger.hideCurrentSnackBar();
+    },
+  );
+  final closed = showUndoSnackOn(
     messenger,
     message: 'Eintrag gelöscht.',
     accessibleNavigation: accessibleNavigation,
@@ -179,6 +194,10 @@ void deleteWithUndo(BuildContext context, DiaryEntry entry) {
       }
     },
   );
+  closed.whenComplete(() {
+    showing = false;
+    onLeave.dispose();
+  });
 }
 
 /// Reloads the diary's shown day after an edit or delete from a detail

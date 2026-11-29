@@ -12,7 +12,8 @@ import 'package:material_ui/material_ui.dart';
 /// dropped from the messenger's queue before it showed
 /// ([ScaffoldMessengerState.clearSnackBars] completes no `closed` of a
 /// queued one); a caller that must act then needs its own fallback.
-void showUndoSnackOn(
+/// Completes once the SnackBar has gone, with why.
+Future<SnackBarClosedReason> showUndoSnackOn(
   ScaffoldMessengerState messenger, {
   required String message,
   required bool accessibleNavigation,
@@ -37,4 +38,5 @@ void showUndoSnackOn(
       if (reason != SnackBarClosedReason.action) onClosedWithoutUndo();
     });
   }
+  return closed;
 }

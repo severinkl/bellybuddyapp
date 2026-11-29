@@ -488,6 +488,12 @@ class EntriesNotifier extends Notifier<EntriesState> {
     ref.read(hiddenEntryIdsProvider.notifier)._show(id);
   }
 
+  /// Makes the deletes still waiting on their „Rückgängig" final, as the
+  /// app is left (paused or detached: it may not come back): queued in
+  /// their user's outbox like on sign-out ([_queuePendingDeletes]), each
+  /// once; a later [commitDelete] or [restore] of them does nothing.
+  void queuePendingDeletes() => _queuePendingDeletes();
+
   /// Queues the deletes still waiting on their „Rückgängig" in their
   /// user's outbox, as the user changes (signs out) or this notifier goes
   /// away: the session, and so the writer, may be gone already, and no ref

@@ -1,3 +1,6 @@
+import 'dart:io' show Directory;
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -14,6 +17,8 @@ import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/screens/diary/widgets/diary_detail_sheets.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/services/outbox/entry_writer.dart';
+import 'package:belly_buddy/services/outbox/outbox.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
 import 'package:belly_buddy/utils/error_copy.dart';
 
 import '../../helpers/app_host.dart';
@@ -247,6 +252,79 @@ void main() {
     });
   });
 
+  group('the app is left while „Rückgängig" shows', () {
+    Future<void> leaveApp(WidgetTester tester) async {
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+    }
+
+    Future<void> comeBack(WidgetTester tester) async {
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('with a screen reader: the delete is queued once, the '
+        'SnackBar goes, and its later close does nothing', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final outbox = _RecordingOutbox();
+      await openSheet(
+        tester,
+        overrides: [outboxProvider.overrideWith((ref) async => outbox)],
+      );
+      await tapDelete(tester);
+      expect(find.text('Eintrag gelöscht.'), findsOneWidget);
+
+      await leaveApp(tester);
+      expect(outbox.added, [('t1', OutboxOp.delete)]);
+
+      await comeBack(tester);
+      expect(find.text('Eintrag gelöscht.'), findsNothing);
+      expect(find.text('Rückgängig'), findsNothing);
+      await waitOut(tester);
+      await leaveApp(tester);
+      await comeBack(tester);
+
+      verifyNever(() => repo.deleteByType(any(), any()));
+      expect(outbox.added, [('t1', OutboxOp.delete)]);
+      expect(find.text('id t1'), findsNothing);
+    });
+
+    testWidgets('after „Rückgängig" leaving the app queues nothing', (
+      tester,
+    ) async {
+      final outbox = _RecordingOutbox();
+      await openSheet(
+        tester,
+        overrides: [outboxProvider.overrideWith((ref) async => outbox)],
+      );
+      await tapDelete(tester);
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pumpAndSettle();
+
+      await leaveApp(tester);
+      await comeBack(tester);
+
+      expect(outbox.added, isEmpty);
+      expect(find.text('id t1'), findsOneWidget);
+    });
+  });
+
   testWidgets('a day swipe meanwhile keeps it hidden; it is deleted once', (
     tester,
   ) async {
@@ -344,4 +422,20 @@ class _Away extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Scaffold(body: Text('woanders'));
+}
+
+/// An outbox that only records what is added (no device files).
+class _RecordingOutbox extends Outbox {
+  _RecordingOutbox() : super(Directory('/nonexistent'), testUserId);
+
+  final added = <(String, OutboxOp)>[];
+
+  @override
+  Future<bool> add(OutboxItem item, {Uint8List? photo}) async {
+    added.add((item.id, item.op));
+    return true;
+  }
+
+  @override
+  Future<List<OutboxItem>> items() async => const [];
 }
