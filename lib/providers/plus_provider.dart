@@ -17,44 +17,39 @@ const _log = AppLogger('Plus');
 
 /// The Belly Buddy Plus switch, as the server sees it: the global
 /// `app_config.paywall_enabled` OR the signed-in user's Paywall-Vorschau
-/// ([paywallPreviewProvider]). "The switch" everywhere in Plus means this.
-/// While the config loads or cannot be read the global part counts as off
-/// (decision 11).
-final paywallEnabledProvider = Provider<bool>(
-  (ref) =>
-      (ref.watch(appConfigProvider).value?.paywallEnabled ?? false) ||
-      ref.watch(paywallPreviewProvider),
-);
+/// ([paywallPreviewUserProvider]). "The switch" everywhere in Plus means
+/// this. While the config loads or cannot be read the global part counts as
+/// off (decision 11). The preview counts only for the user whose own profile
+/// set it: a previous user's preview never applies to the next one.
+final paywallEnabledProvider = Provider<bool>((ref) {
+  if (ref.watch(appConfigProvider).value?.paywallEnabled ?? false) return true;
+  final previewFor = ref.watch(paywallPreviewUserProvider);
+  return previewFor != null && previewFor == ref.watch(currentUserIdProvider);
+});
 
-/// The signed-in user's Paywall-Vorschau (`profiles.paywall_preview`, set by
-/// an admin for store review / the owner): Plus is on for them while the
-/// global switch is off. Counts only once their own profile is loaded, so a
-/// previous user's preview never applies to the next one; a reload of the
-/// same user's profile (loading, failed) keeps the last value, so the
-/// paywall does not close and the SDK is not asked again meanwhile.
-final paywallPreviewProvider = NotifierProvider<_PaywallPreview, bool>(
+/// The user whose loaded profile has the Paywall-Vorschau on
+/// (`profiles.paywall_preview`, set by an admin for store review / the
+/// owner: Plus is on for them while the global switch is off); null when the
+/// loaded profile has it off, or none is loaded (signed out, missing). A
+/// reload (loading, failed) keeps the last value, so the paywall does not
+/// close and the SDK is not asked again meanwhile.
+final paywallPreviewUserProvider = NotifierProvider<_PaywallPreview, String?>(
   _PaywallPreview.new,
 );
 
-class _PaywallPreview extends Notifier<bool> {
+class _PaywallPreview extends Notifier<String?> {
   @override
-  bool build() {
-    final userId = ref.watch(currentUserIdProvider);
-    if (userId == null) return false;
+  String? build() {
     ref.listen(profileProvider, (_, next) {
-      final preview = _previewOf(next, userId);
-      if (preview != null) state = preview;
+      if (next.isLoading || next.hasError) return;
+      state = _previewUser(next.value);
     });
-    return _previewOf(ref.read(profileProvider), userId) ?? false;
+    final now = ref.read(profileProvider);
+    return now.isLoading || now.hasError ? null : _previewUser(now.value);
   }
 
-  /// [userId]'s preview from [profile]; null while it loads or failed
-  /// (unknown: keep what is known). No profile or another user's → off.
-  static bool? _previewOf(AsyncValue<UserProfile?> profile, String userId) {
-    if (profile.isLoading || profile.hasError) return null;
-    final loaded = profile.value;
-    return loaded != null && loaded.userId == userId && loaded.paywallPreview;
-  }
+  static String? _previewUser(UserProfile? profile) =>
+      profile != null && profile.paywallPreview ? profile.userId : null;
 }
 
 /// The user id Plus can act for: the switch ([paywallEnabledProvider],
