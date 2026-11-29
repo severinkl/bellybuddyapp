@@ -613,7 +613,8 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     );
   }
 
-  /// „Nochmal": logs [meal] again now (title and ingredients, no photo),
+  /// „Nochmal": logs [meal] again at the chosen time (the time chips'
+  /// value, by default now; title and ingredients, no photo),
   /// like any new meal ([logEntry]: future-time check, Buddy event,
   /// outbox), then closes without the success screen; the screen below
   /// shows „${title} eingetragen." with „Rückgängig", which deletes it.
@@ -624,7 +625,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     final notifier = ref.read(mealTrackerProvider.notifier);
     final entries = ref.read(entriesProvider.notifier);
     final container = ProviderScope.containerOf(context);
-    final at = DateTime.now();
+    final at = ref.read(mealTrackerProvider).trackedAt;
     String? id;
     final logged = await logEntry(
       kind: EntryKind.meal,

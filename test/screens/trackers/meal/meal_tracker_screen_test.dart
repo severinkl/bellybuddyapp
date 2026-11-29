@@ -1201,33 +1201,70 @@ void _recentTests() {
       expect(find.text('Zuletzt gegessen'), findsNothing);
     });
 
-    testWidgets('„Nochmal" saves the meal now (no photo), closes without the '
-        'success screen and shows the undo snack', (tester) async {
+    testWidgets(
+      '„Nochmal" saves the meal (by default now, no photo), closes without the '
+      'success screen and shows the undo snack',
+      (tester) async {
+        final entries = FakeEntryRepository();
+        final container = await pump(tester, entries);
+        final before = DateTime.now();
+
+        await tester.tap(find.byKey(RecentMealsSection.repeatKey(0)));
+        for (var ms = 0; ms < 1200; ms += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.byType(BbSuccessOverlay), findsNothing, reason: '$ms ms');
+        }
+
+        final saved = entries.addedMeals.single;
+        expect(saved.title, 'Bowl');
+        expect(saved.ingredients, bowl.ingredients);
+        expect(saved.imageUrl, isNull);
+        expect(saved.id, isNot(bowl.id));
+        expect(
+          saved.trackedAt.difference(before).inMinutes.abs(),
+          lessThanOrEqualTo(1),
+        );
+        expect(container.read(buddyEventsProvider)?.kind, EntryKind.meal);
+        expect(find.byType(MealTrackerScreen), findsNothing);
+        expect(find.text('page:/from'), findsOneWidget);
+        expect(find.text('Bowl eingetragen.'), findsOneWidget);
+        expect(find.text('Rückgängig'), findsOneWidget);
+        expect(find.text('Änderungen verwerfen?'), findsNothing);
+      },
+    );
+
+    testWidgets('„Nochmal" saves at the chosen time', (tester) async {
       final entries = FakeEntryRepository();
       final container = await pump(tester, entries);
-      final before = DateTime.now();
-
-      await tester.tap(find.byKey(RecentMealsSection.repeatKey(0)));
-      for (var ms = 0; ms < 1200; ms += 16) {
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(find.byType(BbSuccessOverlay), findsNothing, reason: '$ms ms');
-      }
-
-      final saved = entries.addedMeals.single;
-      expect(saved.title, 'Bowl');
-      expect(saved.ingredients, bowl.ingredients);
-      expect(saved.imageUrl, isNull);
-      expect(saved.id, isNot(bowl.id));
+      await tester.tap(find.text('vor 1 Std'));
+      await tester.pumpAndSettle();
+      final chosen = container.read(mealTrackerProvider).trackedAt;
       expect(
-        saved.trackedAt.difference(before).inMinutes.abs(),
-        lessThanOrEqualTo(1),
+        DateTime.now().difference(chosen).inMinutes,
+        inInclusiveRange(59, 61),
       );
-      expect(container.read(buddyEventsProvider)?.kind, EntryKind.meal);
-      expect(find.byType(MealTrackerScreen), findsNothing);
-      expect(find.text('page:/from'), findsOneWidget);
+
+      await tapRepeat(tester);
+
+      expect(entries.addedMeals.single.trackedAt, chosen);
       expect(find.text('Bowl eingetragen.'), findsOneWidget);
-      expect(find.text('Rückgängig'), findsOneWidget);
-      expect(find.text('Änderungen verwerfen?'), findsNothing);
+    });
+
+    testWidgets('„Nochmal" at a time in the future is refused and not saved', (
+      tester,
+    ) async {
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, entries);
+      container
+          .read(mealTrackerProvider.notifier)
+          .setTrackedAt(DateTime.now().add(const Duration(days: 2)));
+      await tester.pump();
+
+      await tapRepeat(tester);
+
+      expect(entries.addedMeals, isEmpty);
+      expect(find.byType(MealTrackerScreen), findsOneWidget);
+      expect(find.text('Bowl eingetragen.'), findsNothing);
     });
 
     testWidgets('„Nochmal" tapped twice while saving saves once', (
