@@ -9,6 +9,7 @@ import '../../config/constants.dart';
 import '../../providers/buddy_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/plus_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../providers/rating_provider.dart';
 import '../../providers/share_launcher_provider.dart';
 import '../../providers/shares_provider.dart';
@@ -34,7 +35,8 @@ import 'widgets/rename_buddy_dialog.dart';
 /// The Ich tab, without an app bar (its body sits in a [SafeArea], as
 /// Home's does; the Buddy's name is the screen's heading): the Buddy with
 /// his name („Umbenennen") and streak chip, then „Erinnerungen sind aus"
-/// while notifications are off ([remindersOffProvider]; „Einschalten"),
+/// while notifications are off ([remindersOffProvider]; „Einschalten":
+/// the notification centre when switched off in the app, else the OS),
 /// Streak & Ziel („Dein Streak"), Dein Verlauf (always), Mit Berater:in
 /// teilen, Einstellungen, Tutorial wiederholen, „Belly Buddy bewerten" and
 /// Feedback geben (the in-app form), „Freund:innen einladen" (the system
@@ -131,10 +133,17 @@ class _MeScreenState extends ConsumerState<MeScreen> {
     );
   });
 
-  /// „Erinnerungen sind aus · Einschalten": as the Buddy's ask does
-  /// ([turnOnRemindersOrSay]); one at a time.
+  /// „Erinnerungen sind aus · Einschalten": switched off in the app (the
+  /// master or every type), the notification centre opens, where they are
+  /// switched on (R-T5-23); otherwise this device's OS permission is
+  /// missing, and it goes as the Buddy's ask does ([turnOnRemindersOrSay]);
+  /// one at a time.
   Future<void> _turnOnReminders() async {
     if (_turningOn) return;
+    if (ref.read(profileProvider).value?.anyNotificationOn == false) {
+      unawaited(context.push(RoutePaths.settingsNotifications));
+      return;
+    }
     _turningOn = true;
     try {
       await turnOnRemindersOrSay(context, ref);

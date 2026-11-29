@@ -64,22 +64,6 @@ class ReminderCopy {
     ],
   };
 
-  /// Buddy-voiced mood lines (morning/evening only; midday uses evening).
-  static const buddyMoodPools = <TimeSlot, List<String>>{
-    TimeSlot.morning: [
-      '🛏️ {name} fragt: Wie hat dein Bauch geschlafen?',
-      '🌅 {name} wünscht guten Morgen. Wie fühlt sich dein Bauch an?',
-      '😴 {name} ist neugierig auf deinen Bauch heute früh.',
-      '🤔 {name} will wissen: Brummt\'s, zwickt\'s oder ist alles chill?',
-    ],
-    TimeSlot.evening: [
-      '🌙 {name} will wissen, wie dein Bauch sich heute anfühlt.',
-      '🌆 {name} fragt: Was hat dein Bauch heute mitgemacht?',
-      '📖 {name} wartet auf dein Bauch-Fazit fürs Tagebuch.',
-      '🤷 {name} fragt: Wie war dein Bauchgefühl heute?',
-    ],
-  };
-
   /// The evening reminder today before a Bauchgefühl (spec §6).
   static const eveningGutFeeling =
       "Wie geht's deinem Bauch heute? Trag kurz dein Bauchgefühl ein.";
@@ -110,14 +94,5 @@ class ReminderCopy {
   static String previewMealBody(int hour, String buddyName) {
     final pool = buddyMealPools[timeSlotForHour(hour)]!;
     return _withName(pool[1 % pool.length], buddyName);
-  }
-
-  /// A fixed sample of the Buddy's gut-feeling reminder at [hour], for
-  /// previews.
-  static String previewMoodBody(int hour, String buddyName) {
-    final pool =
-        buddyMoodPools[timeSlotForHour(hour)] ??
-        buddyMoodPools[TimeSlot.evening]!;
-    return _withName(pool.last, buddyName);
   }
 }

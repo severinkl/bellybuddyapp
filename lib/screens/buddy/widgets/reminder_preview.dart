@@ -43,9 +43,11 @@ class ReminderPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = profile ?? const UserProfile();
     final meal = p.remindersEnabled ? _earliest(p.mealReminderTimes) : null;
-    final mood = p.dailySummaryEnabled ? _earliest(p.moodReminderTimes) : null;
+    // The evening reminder at the review time, as today before a
+    // Bauchgefühl.
+    final evening = p.dailySummaryEnabled ? p.dailyReviewTime : null;
     // The previews show the times; the note says where to change them.
-    final note = meal == null && mood == null
+    final note = meal == null && evening == null
         ? 'Wann ich mich melde, stellst du in den Einstellungen ein.'
         : 'Die Zeiten änderst du jederzeit in den Einstellungen.';
     // In the order of the day.
@@ -55,11 +57,8 @@ class ReminderPreview extends StatelessWidget {
           time: meal,
           body: ReminderCopy.previewMealBody(_hour(meal), buddyName),
         ),
-      if (mood != null)
-        (
-          time: mood,
-          body: ReminderCopy.previewMoodBody(_hour(mood), buddyName),
-        ),
+      if (evening != null)
+        (time: evening, body: ReminderCopy.eveningGutFeeling),
     ]..sort((a, b) => _minutes(a.time).compareTo(_minutes(b.time)));
 
     return Column(

@@ -3873,6 +3873,35 @@ void main() {
       await afterWave(tester);
       expect(find.byType(DeviceOptInSheet), findsOneWidget);
     });
+
+    testWidgets('due only after another cue\'s sheet played and the queue '
+        'emptied, in the same visit: no second sheet; it comes on a later '
+        'visit', (tester) async {
+      buddy = _FakeBuddy(
+        () => _status(announcements: const [BuddyAnnouncement.weeklyTipsOffer]),
+      );
+      profile = _knownUser().withNotifications(false);
+      final container = await pumpAsking(tester);
+      await tick(tester);
+      await afterWave(tester);
+      expect(find.byType(WeeklyTipsOfferSheet), findsOneWidget);
+      await tapInSheet(tester, WeeklyTipsOfferSheet.laterKey);
+      await advance(tester, const Duration(seconds: 3));
+
+      // Switched on elsewhere: due now, still this visit.
+      await container
+          .read(profileProvider.notifier)
+          .updateProfile(_knownUser());
+      await tester.pump();
+      await tester.pump();
+      await advance(tester, const Duration(seconds: 3));
+      expect(find.byType(DeviceOptInSheet), findsNothing);
+      expect(await asks(), 0);
+
+      await revisit(tester);
+      await afterWave(tester);
+      expect(find.byType(DeviceOptInSheet), findsOneWidget);
+    });
   });
   group('the Buddy\'s line to the daily review', () {
     const saidKey = '${AppConstants.keyDailyReviewSaidPrefix}u1';
@@ -4384,8 +4413,8 @@ void main() {
       final container = await pumpRating(
         tester,
         extra: [
-          reminderAskDueProvider.overrideWith(
-            (ref) async => ref.watch(remindersDue),
+          reminderAskProvider.overrideWith(
+            (ref) async => ref.watch(remindersDue) ? ReminderAsk.device : null,
           ),
         ],
       );
@@ -4740,7 +4769,7 @@ void main() {
           ),
           // The ask is due, so no subject is due right now.
           toleranceTestOfferDueProvider.overrideWithValue(null),
-          reminderAskDueProvider.overrideWith((ref) async => true),
+          reminderAskProvider.overrideWith((ref) async => ReminderAsk.device),
         ],
       );
       await tick(tester);

@@ -121,6 +121,85 @@ void main() {
       expect(profile().notificationOptInAt, DateTime.utc(2026, 11, 1));
     });
 
+    testWidgets('answered before, allowed now: the OS permission is read '
+        'again (the plan follows it)', (tester) async {
+      os.permission = NotificationPermission.notDetermined;
+      await pump(
+        tester,
+        withProfile: wishes.copyWith(
+          notificationOptInAt: DateTime.utc(2026, 11, 1),
+        ),
+      );
+      final sub = container.listen(notificationPermissionProvider, (_, _) {});
+      addTearDown(sub.close);
+      await tester.pump();
+      expect(
+        container.read(notificationPermissionProvider).value,
+        NotificationPermission.notDetermined,
+      );
+
+      expect(await enableReminders(widgetRef), isTrue);
+      await tester.pump();
+
+      expect(
+        container.read(notificationPermissionProvider).value,
+        NotificationPermission.granted,
+      );
+    });
+
+    testWidgets('the first answer with permission while meals and evening '
+        'are off turns them on with „Neue Tipps"', (tester) async {
+      os.permission = NotificationPermission.notDetermined;
+      await pump(
+        tester,
+        withProfile: wishes.copyWith(
+          remindersEnabled: false,
+          dailySummaryEnabled: false,
+        ),
+      );
+
+      expect(await enableReminders(widgetRef), isTrue);
+
+      expect(profile().remindersEnabled, isTrue);
+      expect(profile().dailySummaryEnabled, isTrue);
+      expect(profile().pushEnabled, isTrue);
+      expect(profiles.storedProfile!.remindersEnabled, isTrue);
+      expect(profiles.storedProfile!.dailySummaryEnabled, isTrue);
+    });
+
+    testWidgets('the first answer with permission while one of meals and '
+        'evening is on: only „Neue Tipps" turns on', (tester) async {
+      os.permission = NotificationPermission.notDetermined;
+      await pump(
+        tester,
+        withProfile: wishes.copyWith(dailySummaryEnabled: false),
+      );
+
+      expect(await enableReminders(widgetRef), isTrue);
+
+      expect(profile().remindersEnabled, isTrue);
+      expect(profile().dailySummaryEnabled, isFalse);
+      expect(profile().pushEnabled, isTrue);
+    });
+
+    testWidgets('a later answer with permission turns nothing on, also '
+        'with meals and evening off', (tester) async {
+      await pump(
+        tester,
+        withProfile: wishes.copyWith(
+          remindersEnabled: false,
+          dailySummaryEnabled: false,
+          notificationOptInAt: DateTime.utc(2026, 11, 1),
+        ),
+      );
+
+      expect(await enableReminders(widgetRef), isTrue);
+
+      expect(profiles.updateWrites, 0);
+      expect(profile().remindersEnabled, isFalse);
+      expect(profile().dailySummaryEnabled, isFalse);
+    });
+
     testWidgets('remembers the offer on this device', (tester) async {
       await pump(tester);
       await enableReminders(widgetRef);
@@ -150,8 +229,13 @@ void main() {
     testWidgets('allowed there: the answer is recorded; the first one turns '
         '„Neue Tipps" on, nothing else changes', (tester) async {
       os.permission = NotificationPermission.denied;
-      final allOff = wishes.withNotifications(false);
-      await pump(tester, withProfile: allOff);
+      await pump(
+        tester,
+        withProfile: wishes.copyWith(
+          dailySummaryEnabled: false,
+          testReminders: false,
+        ),
+      );
       expect(await turnOnReminders(widgetRef), RemindersTurnOn.settingsOpened);
 
       os.permission = NotificationPermission.granted;
@@ -161,8 +245,25 @@ void main() {
 
       expect(profile().notificationOptInAt, isNotNull);
       expect(profile().pushEnabled, isTrue);
-      expect(profile().remindersEnabled, isFalse);
+      expect(profile().remindersEnabled, isTrue);
       expect(profile().dailySummaryEnabled, isFalse);
+      expect(profile().testReminders, isFalse);
+    });
+
+    testWidgets('allowed there, meals and evening off: the first answer '
+        'turns them on with „Neue Tipps"', (tester) async {
+      os.permission = NotificationPermission.denied;
+      await pump(tester, withProfile: wishes.withNotifications(false));
+      await turnOnReminders(widgetRef);
+
+      os.permission = NotificationPermission.granted;
+      returnFromBackground();
+      await tester.pump();
+      await tester.pump();
+
+      expect(profile().pushEnabled, isTrue);
+      expect(profile().remindersEnabled, isTrue);
+      expect(profile().dailySummaryEnabled, isTrue);
     });
 
     testWidgets('not allowed there: nothing written', (tester) async {
@@ -255,6 +356,39 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final kept = {for (final k in prefs.getKeys()) k: prefs.get(k)!};
 
+      final other = wishes.copyWith(userId: 'other-user');
+      SharedPreferences.setMockInitialValues(kept);
+      profiles = FakeProfileRepository()..seedProfile(other);
+      container = ProviderContainer.test(
+        overrides: [
+          currentUserIdProvider.overrideWithValue('other-user'),
+          notificationRepositoryProvider.overrideWithValue(os),
+          profileRepositoryProvider.overrideWithValue(profiles),
+          profileProviderSeededWith(other),
+        ],
+      );
+      addTearDown(container.dispose);
+      await listen(tester);
+
+      expect(profiles.optInWrites, 0);
+    });
+
+    testWidgets('an account with the marker loads first, then „Später", then '
+        'another account without it: not the existing user', (tester) async {
+      // A (answered on another phone) on this build: the snapshot is taken.
+      await pump(
+        tester,
+        withProfile: wishes.copyWith(
+          notificationOptInAt: DateTime.utc(2026, 11, 1),
+        ),
+      );
+      await listen(tester);
+      await postponeReminders(widgetRef);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(AppConstants.keyNotificationModalShown), isTrue);
+      final kept = {for (final k in prefs.getKeys()) k: prefs.get(k)!};
+
+      // B, without the marker, whose device allows them.
       final other = wishes.copyWith(userId: 'other-user');
       SharedPreferences.setMockInitialValues(kept);
       profiles = FakeProfileRepository()..seedProfile(other);

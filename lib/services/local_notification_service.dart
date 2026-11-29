@@ -65,37 +65,38 @@ class LocalNotificationService {
       },
     );
 
-    // Create Android notification channels
+    await setUpAndroidChannels();
+
+    _log.debug('initialized');
+  }
+
+  /// The Bauchgefühl reminders' channel of older builds: deleted, so
+  /// upgraded devices don't keep „Bauchgefühl-Erinnerungen" in the system
+  /// settings.
+  static const _obsoleteChannelIds = ['mood_reminders'];
+
+  /// Creates this build's Android channels and deletes the obsolete ones
+  /// ([_obsoleteChannelIds]). Nothing on other platforms.
+  static Future<void> setUpAndroidChannels() async {
     final androidPlugin = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    await androidPlugin?.createNotificationChannel(
-      AndroidNotificationChannel(
-        _mealReminderChannel.id,
-        _mealReminderChannel.name,
-        description: _mealReminderChannel.description,
-        importance: _mealReminderChannel.importance,
-      ),
-    );
-    await androidPlugin?.createNotificationChannel(
-      AndroidNotificationChannel(
-        _dailyReviewChannel.id,
-        _dailyReviewChannel.name,
-        description: _dailyReviewChannel.description,
-        importance: _dailyReviewChannel.importance,
-      ),
-    );
-    await androidPlugin?.createNotificationChannel(
-      AndroidNotificationChannel(
-        _toleranceTestChannel.id,
-        _toleranceTestChannel.name,
-        description: _toleranceTestChannel.description,
-        importance: _toleranceTestChannel.importance,
-      ),
-    );
-
-    _log.debug('initialized');
+    if (androidPlugin == null) return;
+    for (final channel in [
+      _mealReminderChannel,
+      _dailyReviewChannel,
+      _toleranceTestChannel,
+    ]) {
+      await androidPlugin.createNotificationChannel(channel);
+    }
+    for (final id in _obsoleteChannelIds) {
+      try {
+        await androidPlugin.deleteNotificationChannel(channelId: id);
+      } catch (e, st) {
+        _log.error('deleting the channel $id failed', e, st);
+      }
+    }
   }
 
   /// Request notification permissions (iOS + Android 13+).

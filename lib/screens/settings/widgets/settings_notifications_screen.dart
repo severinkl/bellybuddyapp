@@ -26,9 +26,11 @@ import 'reminder_time_picker.dart';
 /// („Einschalten" takes the opt-in path, [turnOnRemindersOrSay]); one row
 /// per type with its time(s) and switch; „Ruhezeiten". The rows show the
 /// user's wishes (the profile), whatever the OS allows; the master off
-/// greys them, keeping their values. No switch is ever written because of
-/// the OS permission. Times picked inside the quiet hours are refused
-/// ([insideQuietHours]).
+/// greys them, keeping their values (the „Am Abend" time stays editable:
+/// it also sets when Home shows the daily review). No switch is ever
+/// written because of the OS permission. Times picked inside the quiet
+/// hours are refused ([insideQuietHours]); saved ones the quiet hours came
+/// to cover later are marked ([quietHoursHint]), not changed (R-T5-24).
 class SettingsNotificationsScreen extends ConsumerStatefulWidget {
   const SettingsNotificationsScreen({super.key});
 
@@ -41,6 +43,10 @@ class SettingsNotificationsScreen extends ConsumerStatefulWidget {
   /// „Das liegt in deinen Ruhezeiten (22:00–07:00)."
   static String insideQuietHoursCopy(UserProfile p) =>
       'Das liegt in deinen Ruhezeiten (${p.quietStart}–${p.quietEnd}).';
+
+  /// The mark of a saved [time] inside the quiet hours.
+  static String quietHoursHint(String time) =>
+      '$time liegt in deinen Ruhezeiten – diese Erinnerung kommt nicht.';
 
   static const footer =
       'Wir erinnern dich nicht, wenn du schon eingetragen hast.';
@@ -85,12 +91,10 @@ class _SettingsNotificationsScreenState
     if (_turningOn) return;
     setState(() => _turningOn = true);
     try {
+      // The permission is read again after the request ([enableReminders]).
       await turnOnRemindersOrSay(context, ref);
     } finally {
-      if (mounted) {
-        ref.invalidate(notificationPermissionProvider);
-        setState(() => _turningOn = false);
-      }
+      if (mounted) setState(() => _turningOn = false);
     }
   }
 
@@ -103,7 +107,8 @@ class _SettingsNotificationsScreenState
 
   /// „Am Abend": the time from the system picker, clamped to the review's
   /// range ([clampReviewMinutes]: it also rules when Home shows the
-  /// review); refused inside the quiet hours.
+  /// review); refused inside the quiet hours. Editable also while the
+  /// master is off.
   Future<void> _pickEveningTime(UserProfile profile) async {
     final minutes = reviewMinutesOf(profile.dailyReviewTime);
     final picked = await showTimePicker24h(
@@ -190,6 +195,11 @@ class _SettingsNotificationsScreenState
       thickness: AppConstants.dividerThickness,
     );
 
+    Widget greyed(Widget child) => _Greyed(enabled: master, child: child);
+    final eveningTime = _formatMinutes(
+      reviewMinutesOf(profile.dailyReviewTime),
+    );
+
     return SingleChildScrollView(
       padding: AppConstants.paddingLg,
       child: Column(
@@ -216,71 +226,88 @@ class _SettingsNotificationsScreenState
             ),
           ),
           AppConstants.gap16,
-          _Greyed(
-            enabled: master,
-            child: BbCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  typeSwitch(
-                    'Mahlzeiten',
-                    profile.remindersEnabled,
-                    (p, v) => p.copyWith(remindersEnabled: v),
+          BbCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                greyed(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      typeSwitch(
+                        'Mahlzeiten',
+                        profile.remindersEnabled,
+                        (p, v) => p.copyWith(remindersEnabled: v),
+                      ),
+                      ReminderTimePicker(
+                        selectedTimes: profile.mealReminderTimes,
+                        refuse: _refuse,
+                        onChanged: master
+                            ? (times) => _save(
+                                (p) => p.copyWith(mealReminderTimes: times),
+                              )
+                            : null,
+                      ),
+                      for (final time in profile.mealReminderTimes)
+                        if (insideQuietHours(profile, time))
+                          _QuietHoursHint(time),
+                      AppConstants.gap8,
+                      divider,
+                      typeSwitch(
+                        'Am Abend',
+                        profile.dailySummaryEnabled,
+                        (p, v) => p.copyWith(dailySummaryEnabled: v),
+                      ),
+                    ],
                   ),
-                  ReminderTimePicker(
-                    selectedTimes: profile.mealReminderTimes,
-                    refuse: _refuse,
-                    onChanged: master
-                        ? (times) =>
-                              _save((p) => p.copyWith(mealReminderTimes: times))
-                        : null,
+                ),
+                // Also while the master is off: it sets when Home shows the
+                // daily review, too.
+                TimeChip(
+                  tapKey: SettingsNotificationsScreen.eveningTimeKey,
+                  text: eveningTime,
+                  label: 'Uhrzeit am Abend ändern',
+                  onTap: () => _pickEveningTime(profile),
+                ),
+                greyed(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (insideQuietHours(profile, eveningTime))
+                        _QuietHoursHint(eveningTime),
+                      AppConstants.gap8,
+                      divider,
+                      typeSwitch(
+                        'Verträglichkeits-Test',
+                        profile.testReminders,
+                        (p, v) => p.copyWith(testReminders: v),
+                        subtitle: '09:00 an Test-Tagen',
+                      ),
+                      divider,
+                      typeSwitch(
+                        'Neue Tipps',
+                        profile.pushEnabled,
+                        (p, v) => p.copyWith(pushEnabled: v),
+                      ),
+                      if (hadDietitian) ...[
+                        divider,
+                        typeSwitch(
+                          'Tipps von deiner Berater:in',
+                          profile.dietitianTipPush,
+                          (p, v) => p.copyWith(dietitianTipPush: v),
+                        ),
+                      ],
+                      divider,
+                      typeSwitch(
+                        'Wochenrückblick',
+                        profile.weeklyRecapReminder,
+                        (p, v) => p.copyWith(weeklyRecapReminder: v),
+                        subtitle: 'Montag 09:00',
+                      ),
+                    ],
                   ),
-                  AppConstants.gap8,
-                  divider,
-                  typeSwitch(
-                    'Am Abend',
-                    profile.dailySummaryEnabled,
-                    (p, v) => p.copyWith(dailySummaryEnabled: v),
-                  ),
-                  TimeChip(
-                    tapKey: SettingsNotificationsScreen.eveningTimeKey,
-                    text: _formatMinutes(
-                      reviewMinutesOf(profile.dailyReviewTime),
-                    ),
-                    label: 'Uhrzeit am Abend ändern',
-                    onTap: master ? () => _pickEveningTime(profile) : null,
-                  ),
-                  AppConstants.gap8,
-                  divider,
-                  typeSwitch(
-                    'Verträglichkeits-Test',
-                    profile.testReminders,
-                    (p, v) => p.copyWith(testReminders: v),
-                    subtitle: '09:00 an Test-Tagen',
-                  ),
-                  divider,
-                  typeSwitch(
-                    'Neue Tipps',
-                    profile.pushEnabled,
-                    (p, v) => p.copyWith(pushEnabled: v),
-                  ),
-                  if (hadDietitian) ...[
-                    divider,
-                    typeSwitch(
-                      'Tipps von deiner Berater:in',
-                      profile.dietitianTipPush,
-                      (p, v) => p.copyWith(dietitianTipPush: v),
-                    ),
-                  ],
-                  divider,
-                  typeSwitch(
-                    'Wochenrückblick',
-                    profile.weeklyRecapReminder,
-                    (p, v) => p.copyWith(weeklyRecapReminder: v),
-                    subtitle: 'Montag 09:00',
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           AppConstants.gap16,
@@ -364,6 +391,23 @@ class _DeviceStatus extends StatelessWidget {
           child: const Text(remindersTurnOnLabel),
         ),
     ],
+  );
+}
+
+/// „12:30 liegt in deinen Ruhezeiten – diese Erinnerung kommt nicht."
+/// under a saved time inside the quiet hours.
+class _QuietHoursHint extends StatelessWidget {
+  const _QuietHoursHint(this.time);
+
+  final String time;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppConstants.spacingXs),
+    child: Text(
+      SettingsNotificationsScreen.quietHoursHint(time),
+      style: AppTheme.captionMutedStyle,
+    ),
   );
 }
 

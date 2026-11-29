@@ -32,12 +32,10 @@ class _TestRemindersOffLineState extends ConsumerState<TestRemindersOffLine> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      // The permission is read again after the request ([enableReminders]).
       await turnOnRemindersOrSay(context, ref);
     } finally {
-      if (mounted) {
-        ref.invalidate(notificationPermissionProvider);
-        setState(() => _busy = false);
-      }
+      if (mounted) setState(() => _busy = false);
     }
   }
 

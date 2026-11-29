@@ -85,6 +85,40 @@ void main() {
     }
   });
 
+  test('Android channels: the three are created; the old Bauchgefühl '
+      'channel (mood_reminders) is deleted on upgraded devices', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    final calls = <MethodCall>[];
+    FlutterLocalNotificationsPlatform.instance =
+        AndroidFlutterLocalNotificationsPlugin();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await LocalNotificationService.setUpAndroidChannels();
+
+    expect(
+      [
+        for (final c in calls)
+          if (c.method == 'deleteNotificationChannel') c.arguments,
+      ],
+      ['mood_reminders'],
+    );
+    expect(
+      [
+        for (final c in calls)
+          if (c.method == 'createNotificationChannel')
+            (c.arguments as Map)['id'],
+      ],
+      ['meal_reminders', 'daily_review', 'tolerance_test'],
+    );
+  });
+
   group('scheduleAll', () {
     const channel = MethodChannel('dexterous.com/flutter/local_notifications');
     late List<MethodCall> calls;

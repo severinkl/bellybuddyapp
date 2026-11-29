@@ -46,20 +46,11 @@ void main() {
       final meal = ReminderCopy.previewMealBody(18, 'Bauchi');
       expect(meal, '🍲 Bauchi ist gespannt auf dein Abendessen!');
       expect(ReminderCopy.previewMealBody(18, 'Bauchi'), meal);
-
-      final mood = ReminderCopy.previewMoodBody(20, 'Bauchi');
-      expect(mood, '🤷 Bauchi fragt: Wie war dein Bauchgefühl heute?');
-      // Midday has no mood pool: the evening one is used.
-      expect(ReminderCopy.previewMoodBody(13, 'Bauchi'), mood);
     });
   });
 
   test('says „Abendessen", not the northern „Abendbrot"', () {
-    final pools = [
-      ReminderCopy.mealPools,
-      ReminderCopy.buddyMealPools,
-      ReminderCopy.buddyMoodPools,
-    ];
+    final pools = [ReminderCopy.mealPools, ReminderCopy.buddyMealPools];
     for (final pool in pools) {
       for (final line in pool.values.expand((l) => l)) {
         expect(line, isNot(contains('Abendbrot')));
@@ -102,15 +93,6 @@ void main() {
           expect(body, contains('Pünktchen'));
           expect(body, isNot(contains('{')));
           expect(body, isNot(matches(RegExp(r'\d+ Tage'))));
-        }
-      }
-    });
-
-    test('mood: >=4 per slot, each with his name', () {
-      for (final pool in ReminderCopy.buddyMoodPools.values) {
-        expect(pool.length, greaterThanOrEqualTo(4));
-        for (final line in pool) {
-          expect(line, contains('{name}'));
         }
       }
     });

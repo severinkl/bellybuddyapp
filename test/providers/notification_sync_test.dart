@@ -350,6 +350,23 @@ void main() {
     });
   });
 
+  test('permission granted (the permission read again, as after a request) '
+      're-plans with the plan', () {
+    fakeAsync((async) {
+      permission = AuthorizationStatus.notDetermined;
+      final c = make();
+      settle(async);
+      expect(scheduler.plans.single, isEmpty);
+
+      permission = AuthorizationStatus.authorized;
+      c.invalidate(notificationPermissionProvider);
+      settle(async);
+
+      expect(scheduler.plans, hasLength(2));
+      expect(_ids(scheduler.plans.last).take(3), [1100, 1101, 2100]);
+    });
+  });
+
   test('an active test plans its reminders; stopping it drops them', () {
     fakeAsync((async) {
       make(patternStats: _stats(_test()));

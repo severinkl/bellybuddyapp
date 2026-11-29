@@ -108,6 +108,7 @@ void main() {
           RoutePaths.shareCreate,
           RoutePaths.plus,
           RoutePaths.feedback,
+          RoutePaths.settingsNotifications,
         ]),
       ],
     );
@@ -1098,10 +1099,34 @@ void main() {
 
     Finder row() => find.byKey(MeScreen.remindersKey);
 
-    testWidgets('shows while they are off in the app; „Einschalten" asks the '
-        'OS and the row goes once they are on', (tester) async {
+    for (final (name, off) in [
+      ('every type', (UserProfile p) => p.withNotifications(false)),
+      (
+        'the master',
+        (UserProfile p) => p.copyWith(notificationsEnabled: false),
+      ),
+    ]) {
+      testWidgets('$name off in the app: „Einschalten" opens the notification '
+          'centre, the OS is not asked', (tester) async {
+        os.permission = NotificationPermission.notDetermined;
+        await pumpWith(tester, off(testUserProfile().withNotifications(true)));
+
+        expect(row(), findsOneWidget);
+        await tapRow(tester, MeScreen.remindersKey);
+
+        expect(
+          find.text('page:${RoutePaths.settingsNotifications}'),
+          findsOneWidget,
+        );
+        expect(os.requests, 0);
+        expect(os.settingsOpened, 0);
+      });
+    }
+
+    testWidgets('on in the app, the OS not asked yet: „Einschalten" asks the '
+        'OS and the row goes once they are allowed', (tester) async {
       os.permission = NotificationPermission.notDetermined;
-      await pumpWith(tester, testUserProfile().withNotifications(false));
+      await pumpWith(tester, testUserProfile().withNotifications(true));
 
       expect(row(), findsOneWidget);
       expect(

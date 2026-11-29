@@ -233,8 +233,8 @@ void main() {
     expect(tile(tester, 'Ruhezeiten').value, isTrue);
     expect(find.text('18:30'), findsOneWidget);
     expect(find.text('22:00 – 07:00'), findsOneWidget);
-    // Greyed: the chips don't open a picker.
-    await tester.tap(find.text('20:00'), warnIfMissed: false);
+    // Greyed: the meal chips don't open a picker.
+    await tester.tap(find.text('18:30'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
     // Switched off on purpose: the Buddy holds his ask off for a week.
@@ -309,6 +309,59 @@ void main() {
       findsOneWidget,
     );
     expect(stored().dailyReviewTime, '21:15');
+  });
+
+  testWidgets('master off: the evening time stays editable (it also sets '
+      'when Home shows the daily review); its switch stays greyed', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      profile: _profile().copyWith(notificationsEnabled: false),
+    );
+
+    expect(tile(tester, 'Am Abend').onChanged, isNull);
+    await tapScrolled(
+      tester,
+      find.byKey(SettingsNotificationsScreen.eveningTimeKey),
+    );
+    await enterTimeInPicker(tester, 21, 15);
+    expect(stored().dailyReviewTime, '21:15');
+    expect(stored().notificationsEnabled, isFalse);
+  });
+
+  testWidgets('saved times inside quiet hours widened over them are marked, '
+      'not refused or changed', (tester) async {
+    await pump(
+      tester,
+      profile: _profile().copyWith(
+        mealReminderTimes: ['12:30', '21:30'],
+        dailyReviewTime: '22:30',
+        quietStart: '21:00',
+      ),
+    );
+
+    expect(
+      find.text(SettingsNotificationsScreen.quietHoursHint('22:30')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(SettingsNotificationsScreen.quietHoursHint('21:30')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(SettingsNotificationsScreen.quietHoursHint('12:30')),
+      findsNothing,
+    );
+    expect(stored().dailyReviewTime, '22:30');
+    expect(repo.updates, isEmpty);
+
+    // Quiet hours off: no hint.
+    await tapScrolled(tester, switchTile('Ruhezeiten'));
+    expect(
+      find.text(SettingsNotificationsScreen.quietHoursHint('22:30')),
+      findsNothing,
+    );
   });
 
   testWidgets('up to 4 meal times: „+ Zeit" goes at four', (tester) async {

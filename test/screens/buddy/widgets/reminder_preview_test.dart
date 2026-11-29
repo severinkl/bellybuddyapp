@@ -3,34 +3,53 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:belly_buddy/models/user_profile.dart';
 import 'package:belly_buddy/screens/buddy/widgets/reminder_preview.dart';
+import 'package:belly_buddy/services/reminder_copy.dart';
 
 import '../../../helpers/riverpod_helpers.dart';
 
 void main() {
-  testWidgets('the previews are in the order of the day', (tester) async {
+  Future<List<NotificationPreview>> pumpPreview(
+    WidgetTester tester,
+    UserProfile profile,
+  ) async {
     await tester.pumpWithProviders(
-      const Scaffold(
+      Scaffold(
         body: SingleChildScrollView(
-          child: ReminderPreview(
-            buddyName: 'Kiwi',
-            profile: UserProfile(
-              mealReminderTimes: ['18:00', '11:55'],
-              moodReminderTimes: ['07:15'],
-            ),
-          ),
+          child: ReminderPreview(buddyName: 'Kiwi', profile: profile),
         ),
       ),
     );
-
-    final times = tester
+    return tester
         .widgetList<NotificationPreview>(find.byType(NotificationPreview))
-        .map((p) => p.time)
         .toList();
-    // The earliest meal reminder, and the mood one before it.
-    expect(times, ['07:15', '11:55']);
-    expect(
-      tester.getTopLeft(find.text('07:15')).dy,
-      lessThan(tester.getTopLeft(find.text('11:55')).dy),
+  }
+
+  testWidgets('the earliest meal reminder, then the evening at the review '
+      'time with the evening Bauchgefühl text', (tester) async {
+    final previews = await pumpPreview(
+      tester,
+      const UserProfile(
+        mealReminderTimes: ['18:00', '11:55'],
+        dailyReviewTime: '20:30',
+      ),
     );
+
+    expect([for (final p in previews) p.time], ['11:55', '20:30']);
+    expect(previews.last.body, ReminderCopy.eveningGutFeeling);
+    expect(
+      tester.getTopLeft(find.text('11:55')).dy,
+      lessThan(tester.getTopLeft(find.text('20:30')).dy),
+    );
+  });
+
+  testWidgets('the evening off: no evening preview', (tester) async {
+    final previews = await pumpPreview(
+      tester,
+      const UserProfile(
+        mealReminderTimes: ['12:30'],
+        dailySummaryEnabled: false,
+      ),
+    );
+    expect([for (final p in previews) p.time], ['12:30']);
   });
 }

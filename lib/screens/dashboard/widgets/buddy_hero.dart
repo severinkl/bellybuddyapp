@@ -228,7 +228,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
 
   /// A cue that ends in a sheet or page played since Home became visible
   /// („Muster frei!" aside: coming back from it is the moment): the rating
-  /// request waits for a later visit.
+  /// request and his ask for reminders wait for a later visit.
   bool _visitSheetCuePlayed = false;
 
   /// The test offer ended unshown after another sheet this visit: it stays
@@ -801,8 +801,11 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     // Withdrawn meanwhile (the set opened, the weekly tips switched on): it
     // ends unplayed.
     if (!_stillApplies(cue)) return _nextCue();
-    // Never a second sheet right after another's: it comes another time.
-    if (cue == _Cue.remindersAsk && _sheetCuePlayed) return _endRemindersAsk();
+    // Never a second sheet after another's this run or visit (one sheet
+    // per Home visit, spec §6): it comes on a later visit.
+    if (cue == _Cue.remindersAsk && (_sheetCuePlayed || _visitSheetCuePlayed)) {
+      return _endRemindersAsk();
+    }
     // The test offer likewise, also after a sheet earlier this visit; held
     // back until the next visit ([_testOfferHeldBack]).
     if (cue == _Cue.testOffer && (_sheetCuePlayed || _visitSheetCuePlayed)) {

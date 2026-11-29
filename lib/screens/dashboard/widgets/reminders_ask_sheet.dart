@@ -65,16 +65,17 @@ const notificationOptInDeclined =
 /// ([ReminderAsk.optIn]): the opt-in ([NotificationOptInSheet]);
 /// „Aktivieren" turns them on ([enableReminders]), ✕ or a dismissal
 /// postpones them ([postponeReminders], nothing on the server). On a device
-/// without the permission ([ReminderAsk.device], also when the kind isn't
-/// known): the device ask ([DeviceOptInSheet]), counted as one ask
+/// without the permission ([ReminderAsk.device]): the device ask ([DeviceOptInSheet]), counted as one ask
 /// ([recordReminderAsk]) as it opens; „Einschalten" turns them on
 /// ([turnOnRemindersOrSay]), „Nicht auf diesem Handy" ends his asks on this
-/// device ([declineRemindersOnDevice], nothing on the server). Returns
-/// whether they are on on this device now. Never throws.
+/// device ([declineRemindersOnDevice], nothing on the server). No ask
+/// known (none due, or not loaded): no sheet. Returns whether they are on
+/// on this device now. Never throws.
 Future<bool> askForNotifications(BuildContext context, WidgetRef ref) =>
     switch (ref.read(reminderAskProvider).value) {
       ReminderAsk.optIn => _offerOptIn(context, ref),
-      ReminderAsk.device || null => _askOnDevice(context, ref),
+      ReminderAsk.device => _askOnDevice(context, ref),
+      null => Future.value(false),
     };
 
 Future<bool> _offerOptIn(BuildContext context, WidgetRef ref) async {

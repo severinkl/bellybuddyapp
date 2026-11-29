@@ -88,7 +88,8 @@ final notificationSyncQueueProvider = Provider<NotificationSyncQueue>((ref) {
 /// change that moves them: the profile, today's meals and Bauchgefühl
 /// ([entriesProvider] while it holds today), the review closed, the active
 /// tolerance test, the day ([todayProvider]), a return to the foreground,
-/// the Buddy's name. Debounced ([NotificationSyncQueue]). Waits for the
+/// this device's OS permission ([notificationPermissionProvider], read
+/// again after every request), the Buddy's name. Debounced ([NotificationSyncQueue]). Waits for the
 /// profile, today's entries, the closed day and the Buddy's first load
 /// (so a cold start plans once, with his name). Signed out: cancelled.
 final notificationSyncProvider = Provider<void>((ref) {
@@ -111,6 +112,9 @@ final notificationSyncProvider = Provider<void>((ref) {
   );
   final today = ref.watch(todayProvider);
   ref.watch(appForegroundProvider);
+  // Allowed (or not) since the last plan: the plan follows; the repository
+  // reads the permission itself as it schedules.
+  ref.watch(notificationPermissionProvider.select((s) => s.value));
   // Null while the entries hold another day, none yet, are loading, or
   // failed to load (nothing known: the pending plan stays). A failed reload
   // keeps the day's entries and counts.
@@ -169,14 +173,16 @@ final notificationSyncProvider = Provider<void>((ref) {
 // them, too. A device without the permission never writes a switch off.
 // `notificationOptInAt` records that the user answered the opt-in once
 // (on any device); the first answer with permission turns „Neue Tipps"
-// (`pushEnabled`) on.
+// (`pushEnabled`) on, and meals and the evening too while both are off.
 
 /// Turns reminders on: asks the OS for notification permissions, remembers
 /// on this device that the opt-in was offered ([markNotificationOptInOffered],
 /// so the Buddy's first-run opt-in doesn't come again) and records the answer
 /// ([ProfileNotifier.markNotificationOptIn]). The first answer with
-/// permission turns „Neue Tipps" on; no switch is ever written off.
-/// Returns whether permission was granted.
+/// permission turns „Neue Tipps" on ([_answerOptIn]); no switch is ever
+/// written off. The OS permission is read again afterwards
+/// ([notificationPermissionProvider]: the plan, Ich's row and the centre
+/// follow it). Returns whether permission was granted.
 ///
 /// Does nothing and returns false while no profile is loaded. Errors (e.g.
 /// saving the profile) are rethrown to the caller.
@@ -188,8 +194,10 @@ Future<bool> enableReminders(WidgetRef ref) async {
   final notifications = ref.read(notificationRepositoryProvider);
   final profiles = ref.read(profileProvider.notifier);
   final markOffered = _optInOffered(ref);
+  final container = ProviderScope.containerOf(ref.context, listen: false);
 
   final granted = await notifications.requestAllPermissions();
+  container.invalidate(notificationPermissionProvider);
   await markOffered();
   await _answerOptIn(profiles, granted: granted);
   return granted;
@@ -197,16 +205,22 @@ Future<bool> enableReminders(WidgetRef ref) async {
 
 /// Records the opt-in's answer; the first one with permission [granted]
 /// turns „Neue Tipps" on (spec §6: off until the user allows notifications,
-/// then on).
+/// then on). While meals and the evening are both off then, too (R-T5-16),
+/// it turns every type on ([UserProfile.withNotifications]): allowing
+/// notifications with none to come would bring nothing. Never on a later
+/// answer.
 Future<void> _answerOptIn(
   ProfileNotifier profiles, {
   required bool granted,
 }) async {
   final first = await profiles.markNotificationOptIn();
   if (!granted || !first) return;
-  await profiles.updateWith(
-    (p) => p.pushEnabled ? p : p.copyWith(pushEnabled: true),
-  );
+  await profiles.updateWith((p) {
+    if (!p.remindersEnabled && !p.dailySummaryEnabled) {
+      return p.withNotifications(true);
+    }
+    return p.pushEnabled ? p : p.copyWith(pushEnabled: true);
+  });
 }
 
 /// The reminder opt-in answered with „Später": only remembers on this
@@ -221,22 +235,30 @@ Future<void> postponeReminders(WidgetRef ref) =>
 /// Existing means the old build had offered the opt-in on this device
 /// ([AppConstants.keyNotificationModalShown]) when this build first loaded
 /// a profile without the marker, and it is that profile's user: a snapshot
-/// taken once ([AppConstants.keyNotificationOptInExistingUser]), so a
-/// „Später" on this build (which sets the offer, too) or another account
-/// on the device is never taken for an answer. Runs whenever a profile
-/// without the marker loads; idempotent.
+/// taken once ([AppConstants.keyNotificationOptInExistingUser]) when this
+/// build first loads any profile (also one with the marker), so a „Später"
+/// on this build (which sets the offer, too) or another account on the
+/// device is never taken for an answer. Runs whenever a profile loads;
+/// idempotent.
 final notificationOptInMarkerProvider = Provider<void>((ref) {
-  final pending = ref.watch(
+  final loaded = ref.watch(
     profileProvider.select((s) {
       final p = s.value;
-      return p != null && p.notificationOptInAt == null ? p.userId : null;
+      final userId = p?.userId;
+      return p == null || userId == null
+          ? null
+          : (userId: userId, marked: p.notificationOptInAt != null);
     }),
   );
-  if (pending == null) return;
-  unawaited(_markExistingOptIn(ref, pending));
+  if (loaded == null) return;
+  unawaited(_markExistingOptIn(ref, loaded.userId, marked: loaded.marked));
 });
 
-Future<void> _markExistingOptIn(Ref ref, String userId) async {
+Future<void> _markExistingOptIn(
+  Ref ref,
+  String userId, {
+  required bool marked,
+}) async {
   try {
     final prefs = await SharedPreferences.getInstance();
     var existing = prefs.getString(
@@ -251,7 +273,7 @@ Future<void> _markExistingOptIn(Ref ref, String userId) async {
         existing,
       );
     }
-    if (existing != userId) return;
+    if (marked || existing != userId || !ref.mounted) return;
     final permission = await ref
         .read(notificationRepositoryProvider)
         .permissionStatus();
@@ -293,25 +315,21 @@ Future<void> Function() _optInOffered(WidgetRef ref) {
 // --- Asking again --------------------------------------------------------------
 
 /// Whether notifications are off: the profile has every one off, or the OS
-/// doesn't allow them (read again whenever the app is back in the
-/// foreground, e.g. from the Settings app). False while no profile is
-/// loaded (nothing to offer).
+/// doesn't allow them ([notificationPermissionProvider]). False while no
+/// profile is loaded (nothing to offer).
 final remindersOffProvider = FutureProvider.autoDispose<bool>((ref) async {
   final wanted = ref.watch(
     profileProvider.select((p) => p.value?.anyNotificationOn),
   );
   if (wanted == null) return false;
   if (!wanted) return true;
-  ref.watch(appForegroundProvider);
-  final permission = await ref
-      .read(notificationRepositoryProvider)
-      .permissionStatus();
+  final permission = await ref.watch(notificationPermissionProvider.future);
   return permission != NotificationPermission.granted;
 });
 
 /// This device's OS permission for notifications, read again whenever the
-/// app is back in the foreground (e.g. from the Settings app). Invalidate
-/// it after asking the OS ([turnOnReminders]).
+/// app is back in the foreground (e.g. from the Settings app) and after
+/// every request ([enableReminders]).
 final notificationPermissionProvider =
     FutureProvider.autoDispose<NotificationPermission>((ref) {
       ref.watch(appForegroundProvider);

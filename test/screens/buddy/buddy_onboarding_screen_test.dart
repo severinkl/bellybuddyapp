@@ -10,6 +10,7 @@ import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
+import 'package:belly_buddy/services/reminder_copy.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_stage.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
@@ -495,11 +496,13 @@ void main() {
       // The reminder ask previews his real reminders at the profile times.
       expect(find.text(_reminderTitle), findsOneWidget);
       expect(find.text('18:00'), findsOneWidget);
-      expect(find.text('20:00'), findsOneWidget);
+      // The evening at the review time, with the evening Bauchgefühl text.
+      expect(find.text('19:30'), findsOneWidget);
       expect(
         find.text('🍲 Buddy ist gespannt auf dein Abendessen!'),
         findsOneWidget,
       );
+      expect(find.text(ReminderCopy.eveningGutFeeling), findsOneWidget);
       expect(find.text('BEISPIEL'), findsOneWidget);
       expect(find.textContaining('%'), findsNothing);
       expect(find.textContaining('Geschenk'), findsNothing);

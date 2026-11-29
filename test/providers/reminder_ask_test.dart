@@ -446,13 +446,14 @@ void main() {
       });
 
       testWidgets('the OS allows them, the profile has them off: no dialog; '
-          'the switches stay the user\'s wishes (only the first answer turns '
-          '„Neue Tipps" on)', (tester) async {
+          'the first answer turns them on, meals and evening being off '
+          '(R-T5-16)', (tester) async {
         await pump(tester);
         expect(await turnOnReminders(widgetRef), RemindersTurnOn.on);
         expect(os.requests, 1);
         expect(profile()!.pushEnabled, isTrue);
-        expect(profile()!.remindersEnabled, isFalse);
+        expect(profile()!.remindersEnabled, isTrue);
+        expect(profile()!.dailySummaryEnabled, isTrue);
       });
 
       testWidgets('the dialog declined: stays off, no settings', (
