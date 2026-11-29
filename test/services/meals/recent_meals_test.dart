@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:belly_buddy/models/meal_entry.dart';
 import 'package:belly_buddy/services/meals/recent_meals.dart';
+import 'package:belly_buddy/services/reminder_copy.dart';
 
 int _id = 0;
 
@@ -19,15 +20,20 @@ void main() {
   DateTime daysAgo(int d, int hour) =>
       DateTime(now.year, now.month, now.day - d, hour);
 
-  group('mealSlotForHour', () {
-    test('morning 5–10, midday 11–16, evening otherwise', () {
-      expect(mealSlotForHour(4), MealSlot.evening);
-      expect(mealSlotForHour(5), MealSlot.morning);
-      expect(mealSlotForHour(10), MealSlot.morning);
-      expect(mealSlotForHour(11), MealSlot.midday);
-      expect(mealSlotForHour(16), MealSlot.midday);
-      expect(mealSlotForHour(17), MealSlot.evening);
-      expect(mealSlotForHour(0), MealSlot.evening);
+  group('slots (the reminders\' timeSlotForHour, spec §8 bounds)', () {
+    test('a meal at 10:59 is morning, at 11:00 midday', () {
+      final at11 = DateTime(2026, 11, 27, 11);
+      final ranked = rankRecentMeals([
+        _meal('Frühstück', DateTime(2026, 11, 26, 10, 59)),
+        _meal('Mittag', DateTime(2026, 11, 25, 11)),
+      ], at11);
+      expect(ranked.map((m) => (m.title, m.slotCount)), [
+        ('Mittag', 1),
+        ('Frühstück', 0),
+      ]);
+      expect(timeSlotForHour(10), TimeSlot.morning);
+      expect(timeSlotForHour(16), TimeSlot.midday);
+      expect(timeSlotForHour(17), TimeSlot.evening);
     });
   });
 

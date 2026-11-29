@@ -1,16 +1,6 @@
 import '../../models/meal_entry.dart';
 import '../../utils/german_list.dart';
-
-/// The part of the day a meal is eaten in.
-enum MealSlot { morning, midday, evening }
-
-/// Morning 5–10, midday 11–16, evening otherwise (as the reminders'
-/// `timeSlotForHour`).
-MealSlot mealSlotForHour(int hour) {
-  if (hour >= 5 && hour <= 10) return MealSlot.morning;
-  if (hour >= 11 && hour <= 16) return MealSlot.midday;
-  return MealSlot.evening;
-}
+import '../reminder_copy.dart';
 
 /// How far back „Zuletzt gegessen" looks.
 const recentMealsWindow = Duration(days: 14);
@@ -58,7 +48,7 @@ List<RecentMeal> rankRecentMeals(
   int max = 3,
 }) {
   final since = now.subtract(recentMealsWindow);
-  final slot = mealSlotForHour(now.hour);
+  final slot = timeSlotForHour(now.hour);
   final latest = <String, MealEntry>{};
   final counts = <String, int>{};
   for (final meal in meals) {
@@ -68,7 +58,7 @@ List<RecentMeal> rankRecentMeals(
     if (seen == null || meal.trackedAt.isAfter(seen.trackedAt)) {
       latest[key] = meal;
     }
-    final inSlot = mealSlotForHour(meal.trackedAt.hour) == slot;
+    final inSlot = timeSlotForHour(meal.trackedAt.hour) == slot;
     counts[key] = (counts[key] ?? 0) + (inSlot ? 1 : 0);
   }
   final keys = latest.keys.toList()
