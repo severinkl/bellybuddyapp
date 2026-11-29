@@ -345,15 +345,15 @@ void main() {
         'zuletzt vor 3 Std',
       );
     });
-    test('spoken for an entry later today: the time it is for, not '
-        '„zuletzt"', () {
+    test('spoken: a later time or under 10 min ago is „gerade eben", like '
+        'careAgo', () {
       expect(
         CareCopy.spoken(CareNeed.drink, CareLog(lastDrinkAt: _t(18)), now),
-        'eingetragen für 18:00',
+        'gerade eben',
       );
       expect(
         CareCopy.spoken(CareNeed.toilet, CareLog(lastToiletAt: _t(18)), now),
-        'eingetragen für 18:00',
+        'gerade eben',
       );
       expect(
         CareCopy.spoken(
@@ -364,13 +364,24 @@ void main() {
           ),
           now,
         ),
-        'eingetragen für 18:30, Mittel',
+        'gerade eben, Mittel',
       );
       // Klo's line under its bubble stays short.
       expect(
         CareCopy.looLine(CareLog(lastToiletAt: _t(18)), now),
         'gerade eben',
       );
+    });
+    test('spoken: 9 min ago is gerade eben, 10 min ago is zuletzt', () {
+      expect(
+        CareCopy.spoken(CareNeed.drink, CareLog(lastDrinkAt: _t(13, 51)), now),
+        'gerade eben',
+      );
+      expect(
+        CareCopy.spoken(CareNeed.drink, CareLog(lastDrinkAt: _t(13, 50)), now),
+        'zuletzt vor 10 Min',
+      );
+      expect(isJustNow(_t(14, 4), now), isTrue);
     });
     test('spoken Bauchgefühl names how it was', () {
       expect(

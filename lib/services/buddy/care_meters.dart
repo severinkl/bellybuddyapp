@@ -53,12 +53,17 @@ double meterLevel(DateTime? last, DateTime now, Duration drain) {
   return (1 - (1 - floor) * awake / drain.inMicroseconds).clamp(floor, 1.0);
 }
 
+/// [last] is after [now] or under 10 min before it. A time up to 5 min
+/// ahead is allowed, so it reads like a fresh one; the screen and the
+/// screen reader share this rule.
+bool isJustNow(DateTime last, DateTime now) =>
+    now.difference(last) < const Duration(minutes: 10);
+
 /// „vor 3 Std", „gestern" … for [last] seen from [now]; „gerade eben" for
 /// anything after [now] or under 10 min before it.
 String careAgo(DateTime last, DateTime now) {
+  if (isJustNow(last, now)) return 'gerade eben';
   final diff = now.difference(last);
-  // A time up to 5 min ahead is allowed, so it reads like a fresh one.
-  if (diff < const Duration(minutes: 10)) return 'gerade eben';
   if (diff < const Duration(hours: 1)) return 'vor ${diff.inMinutes} Min';
   final days = startOfDay(now).difference(startOfDay(last));
   // Calendar days, rounded to absorb a DST hour.
@@ -256,16 +261,15 @@ abstract final class CareCopy {
       ? careAgo(log.lastToiletAt!, now)
       : notToday;
 
-  /// A bubble's semantics value: when it was last („zuletzt vor 2 Std"),
-  /// or for an entry later today the time it is for („eingetragen für
-  /// 18:00"); Klo's [notToday] when not logged today. Bauchgefühl's also
+  /// A bubble's semantics value: when it was last („zuletzt vor 2 Std",
+  /// „gerade eben" by the same rule as [careAgo]); Klo's [notToday] when not logged today. Bauchgefühl's also
   /// names how today's latest one was („zuletzt vor 2 Std, Mittel").
   static String spoken(CareNeed need, CareLog log, DateTime now) {
     if (need == CareNeed.toilet && !log.loggedOn(need, now)) return notToday;
     final last = log.lastAt(need);
     if (last == null) return notYet;
-    final when = last.isAfter(now)
-        ? 'eingetragen für ${formatTime(last)}'
+    final when = isJustNow(last, now)
+        ? 'gerade eben'
         : 'zuletzt ${careAgo(last, now)}';
     final level = need == CareNeed.gutFeeling ? log.lastGutFeelingLevel : null;
     return level == null ? when : '$when, ${level.label}';
