@@ -11,7 +11,7 @@ import '../utils/logger.dart';
 import '../utils/retry_helper.dart';
 import '../utils/settled_value.dart';
 import 'auth_provider.dart';
-import 'insights_provider.dart';
+import 'patterns_access_provider.dart';
 import 'learned_record_provider.dart';
 import 'pattern_stats_provider.dart';
 import 'profile_provider.dart';
@@ -152,22 +152,25 @@ final recipeFavoritesProvider =
     );
 
 /// What the entries say about ingredients; none until the insights settled.
-/// A quiet item (tolerated test) ranks nothing down.
+/// A quiet item (tolerated test) ranks nothing down. While the Muster are
+/// locked only the taste counts ([shownInsightsProvider]).
 final rankingSignalsProvider = Provider<RankingSignals>(
   (ref) => RankingSignals.of(
-    ref.watch(insightsProvider).settledValue,
+    ref.watch(shownInsightsProvider),
     learned: ref.watch(learnedFoodsProvider),
   ),
 );
 
 /// What was learned, for recipe lines: the avoid list and the findings
-/// (settled insights; pattern stats unless locked).
+/// (settled insights, only the taste while the Muster are locked; pattern
+/// stats unless locked).
 final recipeLearnedProvider = Provider<RecipeLearned>((ref) {
   final stats = ref.watch(patternStatsProvider);
+  final locked = stats.isLocked || ref.watch(patternsLockedProvider);
   return RecipeLearned.of(
     ref.watch(learnedFoodsProvider),
-    insights: ref.watch(insightsProvider).settledValue,
-    stats: stats.isLocked ? null : stats.value,
+    insights: ref.watch(shownInsightsProvider),
+    stats: locked ? null : stats.value,
   );
 });
 

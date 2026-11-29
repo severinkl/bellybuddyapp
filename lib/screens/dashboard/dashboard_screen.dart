@@ -17,6 +17,7 @@ import '../../providers/insights_provider.dart';
 import '../../providers/learned_record_provider.dart';
 import '../../providers/journey_provider.dart';
 import '../../providers/journey_rewards_provider.dart';
+import '../../providers/patterns_access_provider.dart';
 import '../../providers/meal_draft_provider.dart';
 import '../../providers/upgrade_gate_provider.dart';
 import '../../widgets/common/upgrade_available_dialog.dart';
@@ -30,6 +31,7 @@ import 'widgets/draft_row.dart';
 import '../patterns/widgets/finding_next_steps.dart';
 import 'widgets/insight_card.dart';
 import 'widgets/journey_reward_line.dart';
+import 'widgets/patterns_more_link.dart';
 import 'widgets/test_day_card.dart';
 import 'widgets/tips_row.dart';
 import 'widgets/tutorial/show_dashboard_tutorial.dart';
@@ -279,6 +281,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     pick: ref.watch(learnedInsightPickProvider),
                     nextSteps: homeNextSteps(
                       ref.watch(learnedInsightPickProvider),
+                    ),
+                    more: PatternsMoreLink.orNull(
+                      ref.watch(patternsMoreProvider),
                     ),
                     journeyReward:
                         ref.watch(

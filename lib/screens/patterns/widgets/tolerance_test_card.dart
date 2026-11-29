@@ -6,7 +6,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/tolerance_test.dart';
 import '../../../providers/pattern_stats_provider.dart';
-import '../../../providers/plus_provider.dart';
+import '../../../providers/patterns_access_provider.dart';
 import '../../../providers/today_provider.dart';
 import '../../../providers/tolerance_test_provider.dart';
 import '../../../router/route_names.dart';
@@ -22,7 +22,7 @@ import 'stats_section.dart';
 /// (headline, conclusion and both notes, for the 14 days core sends it)
 /// open the test page; a proposal („Magst du Zwiebel testen?") opens its
 /// intro, only per [canOfferTest]. Nothing while restrictive without a test,
-/// without anything to show, or while Plus is locked.
+/// without anything to show, or while the Muster are locked.
 class ToleranceTestCard extends ConsumerWidget {
   const ToleranceTestCard({super.key});
 
@@ -30,7 +30,7 @@ class ToleranceTestCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(plusLockedProvider)) return const SizedBox.shrink();
+    if (ref.watch(patternsLockedProvider)) return const SizedBox.shrink();
     final state = ref.watch(patternStatsProvider);
     if (state.isLocked) return const SizedBox.shrink();
     // Null while reloading after a user change (maybe another user's).
@@ -140,7 +140,7 @@ class StatsSectionWithTests extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(plusLockedProvider)) return const StatsSection();
+    if (ref.watch(patternsLockedProvider)) return const StatsSection();
     // Null while reloading after a user change (maybe another user's).
     final stats = ref.watch(patternStatsProvider).currentValue;
     final today = ref.watch(todayProvider);

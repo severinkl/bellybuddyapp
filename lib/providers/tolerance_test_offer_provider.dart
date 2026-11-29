@@ -6,7 +6,7 @@ import '../utils/settled_value.dart';
 import 'insights_provider.dart';
 import 'notification_provider.dart';
 import 'pattern_stats_provider.dart';
-import 'plus_provider.dart';
+import 'patterns_access_provider.dart';
 import 'tolerance_test_provider.dart';
 
 /// The flag suffix of [BuddyAnnouncement.testOffer] for [s]: `<kind>_<key>`,
@@ -20,12 +20,12 @@ String testReintroSuffix(ToleranceTestView t) => '${t.id}_reintro';
 String testDoneSuffix(ToleranceTestView t) => '${t.id}_done';
 
 /// The subject the Buddy offers to test on Home (spec §5.5), or null. Only
-/// while Plus is open, the insights are settled and unlocked, his ask for
+/// while the Muster are open, the insights are settled and unlocked, his ask for
 /// reminders is known not to be due (an ask that failed counts as not
 /// due), and the pattern stats are loaded ([canOfferTest]: [AsyncData],
 /// not reloading, not restrictive, no active test) with a proposal.
 final toleranceTestOfferDueProvider = Provider<TestSubject?>((ref) {
-  if (ref.watch(plusLockedProvider)) return null;
+  if (ref.watch(patternsLockedProvider)) return null;
   if (!(ref.watch(insightsProvider).settledValue?.unlocked ?? false)) {
     return null;
   }
@@ -41,7 +41,7 @@ final toleranceTestOfferDueProvider = Provider<TestSubject?>((ref) {
 /// null when unknown or locked. [settled] takes only a loaded value
 /// ([settledValue]), as the offers do.
 ToleranceTestView? _lineTest(Ref ref, {required bool settled}) {
-  if (ref.watch(plusLockedProvider)) return null;
+  if (ref.watch(patternsLockedProvider)) return null;
   final stats = ref.watch(patternStatsProvider);
   if (stats.isLocked) return null;
   final PatternStats? value = settled ? stats.settledValue : stats.currentValue;
@@ -83,7 +83,7 @@ bool testLineStillApplies(
   required bool done,
   required String? suffix,
 }) {
-  if (ref.watch(plusLockedProvider)) return false;
+  if (ref.watch(patternsLockedProvider)) return false;
   final async = ref.watch(patternStatsProvider);
   if (async.isLocked) return false;
   if (suffix == null) return true;
@@ -108,7 +108,7 @@ final testLineSubjectProvider = Provider<TestSubject?>(
 /// subject. Anything still loading, or his ask for reminders due, leaves
 /// it pending; the sheet checks [toleranceTestOfferDueProvider] itself.
 bool testOfferStillApplies(Ref ref, {required String? suffix}) {
-  if (ref.watch(plusLockedProvider)) return false;
+  if (ref.watch(patternsLockedProvider)) return false;
   final stats = ref.watch(patternStatsProvider);
   if (stats.isLocked) return false;
   if (stats is! AsyncData<PatternStats?> || stats.isLoading) return true;

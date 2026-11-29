@@ -15,6 +15,7 @@ import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/avoided_foods_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/models/user_profile.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
@@ -191,6 +192,7 @@ Future<_FakeRepo> _pump(
   PatternStats stats, {
   Object? extra,
   bool plusLocked = false,
+  int? journeyDays = 14,
   FakePatternStatsService? service,
   SwitchableUserId? user,
   FakeNotificationRepository? notifications,
@@ -231,6 +233,7 @@ Future<_FakeRepo> _pump(
         plusAccessProvider.overrideWithValue(
           plusLocked ? PlusAccess.locked : PlusAccess.open,
         ),
+        journeyDaysProvider.overrideWithValue(journeyDays),
         patternStatsServiceProvider.overrideWithValue(svc),
         toleranceTestRepositoryProvider.overrideWithValue(repo),
         // This device allows notifications unless a test says otherwise.
@@ -656,11 +659,25 @@ void main() {
     expect(_start, findsOneWidget);
   });
 
-  testWidgets('Plus locked: the Plus card, no test content', (tester) async {
+  testWidgets('Muster locked (journey day 14, no Plus): the Plus card, no '
+      'test content', (tester) async {
     await _pump(tester, _stats(proposal: _zwiebel), plusLocked: true);
     expect(find.byType(PlusLockedCard), findsOneWidget);
     expect(_start, findsNothing);
     expect(find.text(TestCopy.title(_zwiebel)), findsNothing);
+  });
+
+  testWidgets('Plus locked before journey day 14: the test is free', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _stats(proposal: _zwiebel),
+      plusLocked: true,
+      journeyDays: 13,
+    );
+    expect(find.byType(PlusLockedCard), findsNothing);
+    expect(find.text(TestCopy.title(_zwiebel)), findsOneWidget);
   });
 
   testWidgets('without proposal: the six groups; a group opens its intro', (

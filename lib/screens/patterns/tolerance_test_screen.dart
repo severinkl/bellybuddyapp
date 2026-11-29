@@ -8,7 +8,7 @@ import '../../models/insights.dart';
 import '../../models/pattern_stats.dart';
 import '../../models/tolerance_test.dart';
 import '../../providers/pattern_stats_provider.dart';
-import '../../providers/plus_provider.dart';
+import '../../providers/patterns_access_provider.dart';
 import '../../providers/test_day_provider.dart';
 import '../../providers/today_provider.dart';
 import '../../providers/tolerance_test_provider.dart';
@@ -93,7 +93,7 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final plusLocked = ref.watch(plusLockedProvider);
+    final plusLocked = ref.watch(patternsLockedProvider);
     final state = ref.watch(patternStatsProvider);
     // Null while reloading after a user change (maybe another user's).
     final stats = state.currentValue;

@@ -10,6 +10,7 @@ import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/providers/journey_rewards_provider.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/insight_card.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/patterns_more_link.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_dots.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_reward_line.dart';
 import 'package:belly_buddy/widgets/common/insight_progress_row.dart';
@@ -30,6 +31,7 @@ Future<GoRouter> _pump(
   bool scrolling = true,
   InsightPick? pick,
   Widget? nextSteps,
+  Widget? more,
 }) async {
   final card = InsightCard(
     insights: insights,
@@ -37,6 +39,7 @@ Future<GoRouter> _pump(
     journeyReward: journeyReward,
     pick: pick,
     nextSteps: nextSteps,
+    more: more,
   );
   const padding = EdgeInsets.all(AppConstants.spacingLg);
   final router = GoRouter(
@@ -52,7 +55,7 @@ Future<GoRouter> _pump(
                 ),
         ),
       ),
-      ...stubRoutes([RoutePaths.patterns]),
+      ...stubRoutes([RoutePaths.patterns, RoutePaths.plus]),
     ],
   );
   addTearDown(router.dispose);
@@ -345,7 +348,7 @@ void main() {
       );
       expect(find.byIcon(Icons.lock_outline), findsOneWidget);
       expect(
-        find.text('Noch 5 Tage, dann zeig ich dir erste Muster.'),
+        find.text('Noch 5 Tage mit Einträgen, dann zeig ich dir erste Muster.'),
         findsOneWidget,
       );
       expect(find.text('Tage mit Einträgen'), findsOneWidget);
@@ -359,11 +362,41 @@ void main() {
       await _expectOpensPatterns(tester);
     });
 
-    testWidgets('locked: singular', (tester) async {
+    testWidgets('locked: the last day missing and none today (W2)', (
+      tester,
+    ) async {
       await _pump(tester, _locked(6, 3));
 
       expect(
-        find.text('Noch 1 Tag, dann zeig ich dir erste Muster.'),
+        find.text('Trag heute noch etwas ein, dann zeig ich dir erste Muster.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('locked: the last day missing, today counted already', (
+      tester,
+    ) async {
+      final today = DateTime(2026, 11, 29);
+      await _pump(
+        tester,
+        AsyncData(
+          Insights(
+            progress: const InsightProgress(
+              activeDays: 6,
+              gutFeelingEntries: 3,
+            ),
+            calendar: [InsightDay(day: today, dayClass: DayClass.none)],
+            goodDays: const DayColumn(days: 0),
+            hardDays: const DayColumn(days: 0),
+            noticed: const [],
+            pick: const NothingYetPick(),
+            journey: [JourneyDay(today, gutFeeling: false)],
+          ),
+        ),
+      );
+
+      expect(
+        find.text('Noch 1 Tag mit Einträgen, dann zeig ich dir erste Muster.'),
         findsOneWidget,
       );
     });
@@ -598,7 +631,7 @@ void main() {
             label:
                 'Muster ansehen\n'
                 'Was ich über deinen Bauch lerne\n'
-                'Noch 5 Tage, dann zeig ich dir erste Muster.\n'
+                'Noch 5 Tage mit Einträgen, dann zeig ich dir erste Muster.\n'
                 'Tage mit Einträgen: 2 von 7\n'
                 'Bauchgefühl-Einträge: 1 von 3',
             isButton: true,
@@ -663,6 +696,44 @@ void main() {
     testWidgets('locked: never shown', (tester) async {
       await _pump(tester, _locked(3, 1), nextSteps: stepsButton());
       expect(find.byKey(steps), findsNothing);
+    });
+  });
+
+  group('variant B (Muster locked from journey day 14)', () {
+    testWidgets('the taste with its next steps and „+ 2 weitere mit Belly '
+        'Buddy Plus" opening /plus', (tester) async {
+      final router = await _pump(
+        tester,
+        _noticed(),
+        nextSteps: const Text('steps'),
+        more: const PatternsMoreLink(count: 2),
+      );
+      expect(find.text(InsightCopyProbe.zwiebelHeadline), findsOneWidget);
+      expect(find.text('steps'), findsOneWidget);
+      final more = find.text('+ 2 weitere mit Belly Buddy Plus ›');
+      expect(more, findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(PatternsMoreLink.tapKey)).height,
+        greaterThanOrEqualTo(48),
+      );
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, RoutePaths.plus);
+    });
+
+    testWidgets('never under a locked (pre-day-7) card', (tester) async {
+      await _pump(
+        tester,
+        _locked(3, 1),
+        more: const PatternsMoreLink(count: 2),
+      );
+      expect(find.byKey(PatternsMoreLink.tapKey), findsNothing);
+    });
+
+    test('orNull: none without hidden items', () {
+      expect(PatternsMoreLink.orNull(null), isNull);
+      expect(PatternsMoreLink.orNull(0), isNull);
+      expect(PatternsMoreLink.orNull(2), isA<PatternsMoreLink>());
     });
   });
 }

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:riverpod/src/internals.dart' show Override;
 
 import 'package:belly_buddy/models/plus_status.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/services/purchases/purchases_gateway.dart';
 
@@ -172,6 +173,16 @@ class FakePlusNotifier extends PlusNotifier {
 final plusLockedOverrides = <Override>[
   plusAccessProvider.overrideWithValue(PlusAccess.locked),
 ];
+
+/// Plus is locked and the user is at journey day [days]: the Muster are
+/// locked from day 14 ([patternsLockedProvider]), free before.
+List<Override> plusLockedAtDay(int days) => [
+  plusAccessProvider.overrideWithValue(PlusAccess.locked),
+  journeyDaysProvider.overrideWithValue(days),
+];
+
+/// Plus is locked and the Muster too (journey day 14).
+final patternsLockedOverrides = plusLockedAtDay(14);
 
 /// Plus is usable.
 final plusOpenOverrides = <Override>[

@@ -21,6 +21,7 @@ import 'ingredient_suggestion_provider.dart';
 import 'learned_record_provider.dart';
 import 'minute_provider.dart';
 import 'pattern_stats_provider.dart';
+import 'patterns_access_provider.dart';
 import 'plus_provider.dart';
 import 'profile_provider.dart';
 
@@ -41,11 +42,12 @@ final dailyReviewUpsellRouteProvider = Provider<String?>(
 );
 
 /// Lines of other tracks on the card (Insights v2): one while a
-/// Verträglichkeits-Test runs and Plus is open
-/// ([TestCopy.dailyReviewLine], to the test page); none otherwise, also
-/// while the stats load for another user or are locked.
+/// Verträglichkeits-Test runs and the Muster are open
+/// ([patternsLockedProvider]; [TestCopy.dailyReviewLine], to the test
+/// page); none otherwise, also while the stats load for another user or are
+/// locked.
 final dailyReviewExtrasProvider = Provider<List<DailyReviewLine>>((ref) {
-  if (ref.watch(plusLockedProvider)) return const [];
+  if (ref.watch(patternsLockedProvider)) return const [];
   final stats = ref.watch(patternStatsProvider);
   if (stats.isLocked) return const [];
   final test = stats.currentValue?.test;

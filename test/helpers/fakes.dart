@@ -34,6 +34,7 @@ import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/knowledge_repository.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
+import 'package:belly_buddy/services/journey_days_service.dart';
 import 'package:belly_buddy/services/notifications/reminder_planner.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
@@ -1402,6 +1403,21 @@ class FakeAppVersionService extends AppVersionService {
     opened++;
     if (openStoreThrows) throw Exception('no store');
     return openStoreResult;
+  }
+}
+
+/// Core's `journey_days` RPC, faked: answers [days] (null: unknown, as
+/// before migration 0035 is deployed). Counts [calls].
+class FakeJourneyDaysService implements JourneyDaysService {
+  FakeJourneyDaysService([this.days]);
+
+  int? days;
+  int calls = 0;
+
+  @override
+  Future<int?> fetch() async {
+    calls++;
+    return days;
   }
 }
 

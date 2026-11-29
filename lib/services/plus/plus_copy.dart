@@ -66,10 +66,45 @@ abstract final class PlusCopy {
       'Mit Belly Buddy Plus siehst du, was an guten und schweren Tagen '
       'auffällig oft dabei war.';
 
-  /// „Muster frei!" (day 7) while Plus is locked.
+  /// „Muster frei!" while the Muster are locked (the first patterns came
+  /// after journey day 14), with a finding to show.
   static const patternsUnlockedLine =
       '7 Tage und 3× Bauchgefühl: Ich hab mir deine Einträge angeschaut. '
-      'Deine ersten Muster sind da.';
+      'Eine erste Beobachtung zeig ich dir gleich, alle Muster gibt\'s mit '
+      'Belly Buddy Plus.';
+
+  /// The same without a finding yet.
+  static const overviewUnlockedLine =
+      '7 Tage und 3× Bauchgefühl: Deine erste Übersicht ist da. Alle Muster '
+      'gibt\'s mit Belly Buddy Plus.';
+
+  // Variant B: from journey day 14, one finding free as a taste.
+
+  /// Under the taste on Home: the other „Fällt mir auf" items.
+  static String moreFindings(int n) => '+ $n weitere mit Belly Buddy Plus';
+
+  /// On the Muster page above the locked rows: „2 weitere Muster".
+  static String hiddenFindings(int n) =>
+      n == 1 ? '1 weiteres Muster' : '$n weitere Muster';
+
+  /// The locked rows, to a screen reader.
+  static String hiddenFindingsSemantics(int n) =>
+      '${hiddenFindings(n)}, mit Belly Buddy Plus';
+
+  static const tasteTitle = 'Alle Muster mit Belly Buddy Plus';
+
+  /// The Muster page's Plus card in the first week of the lock: honest that
+  /// everything was free until now.
+  static const tasteNewLine =
+      'Bis hier waren alle Muster frei. Ab jetzt zeig ich dir eine '
+      'Beobachtung gratis – alle weiteren, den Vergleich über 90 Tage und '
+      'die Verträglichkeits-Tests gibt\'s mit Belly Buddy Plus.';
+
+  /// The same card later on.
+  static const tasteLine =
+      'Eine Beobachtung zeig ich dir gratis. Alle weiteren, den Vergleich '
+      'über 90 Tage und die Verträglichkeits-Tests gibt\'s mit Belly Buddy '
+      'Plus.';
 
   static const tipsTitle = 'Jeden Montag neue Tipps';
   static const tipsLine =

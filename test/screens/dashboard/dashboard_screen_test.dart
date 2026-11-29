@@ -69,11 +69,14 @@ import 'package:belly_buddy/widgets/buddy/streak_badge.dart';
 import 'package:belly_buddy/widgets/buddy/streak_chip.dart';
 import 'package:belly_buddy/widgets/buddy/streak_week_row.dart';
 
+import 'package:belly_buddy/screens/patterns/widgets/finding_next_steps.dart';
+
 import '../../helpers/app_lifecycle.dart';
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/logs.dart';
+import '../../helpers/purchases_fakes.dart';
 import '../../helpers/riverpod_helpers.dart';
 import '../../helpers/widget_tester_helpers.dart';
 
@@ -244,9 +247,13 @@ Future<ProviderContainer> _pumpHome(
   WidgetTester tester, {
   FakeRecommendationRepository? tips,
   FakeProfileRepository? profiles,
+  List<Override> extra = const [],
 }) async {
   final container = ProviderContainer.test(
-    overrides: baseOverrides(tips: tips, profiles: profiles),
+    overrides: [
+      ...baseOverrides(tips: tips, profiles: profiles),
+      ...extra,
+    ],
   );
   await tester.pumpWidget(
     UncontrolledProviderScope(container: container, child: const AppTestHost()),
@@ -283,6 +290,60 @@ void main() {
       AppConstants.keyNotificationModalShown: true,
     }),
   );
+
+  group('variant B (Review Focus 4)', () {
+    final three = unlockedInsights(
+      noticed: [
+        noticedItem('Zwiebel'),
+        noticedItem('Knoblauch'),
+        noticedItem('Lauch'),
+      ],
+    );
+    const more = '+ 2 weitere mit Belly Buddy Plus ›';
+
+    testWidgets('Muster locked: exactly the first item with its next steps '
+        'and „+ 2 weitere mit Belly Buddy Plus"', (tester) async {
+      await _pumpHome(
+        tester,
+        extra: [insightsProviderSeededWith(three), ...patternsLockedOverrides],
+      );
+      final card = find.byKey(InsightCard.cardKey, skipOffstage: false);
+      Finder inCard(Finder f) =>
+          find.descendant(of: card, matching: f, skipOffstage: false);
+      expect(
+        inCard(find.text('Zwiebel war an 4 von 5 schweren Tagen dabei.')),
+        findsOneWidget,
+      );
+      expect(inCard(find.textContaining('Knoblauch')), findsNothing);
+      expect(inCard(find.textContaining('Lauch')), findsNothing);
+      expect(
+        inCard(find.byKey(FindingNextSteps.alternativesKey('Zwiebel'))),
+        findsOneWidget,
+      );
+      expect(inCard(find.text(more)), findsOneWidget);
+    });
+
+    for (final (name, plus) in [
+      ('paywall off', plusSwitchOffOverrides),
+      ('with Plus', plusOpenOverrides),
+      ('Plus locked before journey day 14', plusLockedAtDay(13)),
+    ]) {
+      testWidgets('$name: no Plus line', (tester) async {
+        await _pumpHome(
+          tester,
+          extra: [insightsProviderSeededWith(three), ...plus],
+        );
+        expect(find.text(more, skipOffstage: false), findsNothing);
+        expect(
+          find.text(
+            'Zwiebel war an 4 von 5 schweren Tagen dabei.',
+            skipOffstage: false,
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+  });
 
   group('DashboardScreen Neue Tipps row', () {
     testWidgets('an unseen tip set shows the row under the insight card', (

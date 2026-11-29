@@ -7,7 +7,7 @@ import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
-import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/today_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_provider.dart';
 import 'package:belly_buddy/repositories/tolerance_test_repository.dart';
@@ -124,7 +124,7 @@ void main() {
       patternStatsServiceProvider.overrideWithValue(service),
       toleranceTestRepositoryProvider.overrideWithValue(repo),
       entriesRevisionProvider.overrideWith(_Revision.new),
-      plusLockedProvider.overrideWithValue(plusLocked),
+      patternsLockedProvider.overrideWithValue(plusLocked),
       todayProvider.overrideWith(() => _Today(today ?? DateTime(2026, 11, 30))),
       (user ?? SwitchableUserId('u1')).override,
     ],

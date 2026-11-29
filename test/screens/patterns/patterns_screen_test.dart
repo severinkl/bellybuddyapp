@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:belly_buddy/models/insight_source.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
@@ -16,6 +17,7 @@ import 'package:belly_buddy/screens/patterns/widgets/insight_calendar.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_locked.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_plus_locked.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_preview.dart';
+import 'package:belly_buddy/screens/patterns/widgets/patterns_taste.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_unlocked.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
@@ -180,7 +182,7 @@ void main() {
       expect(find.text('Muster'), findsOneWidget);
       expect(find.text('Ich sammle noch!'), findsOneWidget);
       expect(
-        find.text('Noch 5 Tage, dann zeig ich dir erste Muster.'),
+        find.text('Noch 5 Tage mit Einträgen, dann zeig ich dir erste Muster.'),
         findsOneWidget,
       );
       expect(find.text('BIS ZU DEN ERSTEN MUSTERN'), findsOneWidget);
@@ -264,45 +266,65 @@ void main() {
     });
   });
 
-  group('Belly Buddy Plus', () {
-    final locked = plusLockedOverrides;
+  group('Belly Buddy Plus (Muster free until journey day 14)', () {
     final open = plusOpenOverrides;
     final switchOff = plusSwitchOffOverrides;
 
-    testWidgets('locked after the unlock: the Plus card and the preview', (
-      tester,
-    ) async {
-      await _pump(tester, _entries(7, 3), plus: locked);
+    testWidgets('locked from journey day 14: the taste view with the calm '
+        'Plus card', (tester) async {
+      await _pump(tester, _entries(7, 3), plus: patternsLockedOverrides);
 
-      expect(find.byType(PatternsPlusLocked), findsOneWidget);
+      expect(find.byType(PatternsTaste), findsOneWidget);
       expect(find.byType(PatternsUnlocked), findsNothing);
       expect(find.byType(PatternsLocked), findsNothing);
-      expect(find.byType(PatternsPreview), findsOneWidget);
-      expect(find.text('Deine Muster sind da'), findsOneWidget);
+      expect(find.byType(PatternsPlusLocked), findsNothing);
+      expect(find.text('Alle Muster mit Belly Buddy Plus'), findsOneWidget);
+      // The lock's first week: honest that all was free until now.
       expect(
-        find.text(
-          'Mit Belly Buddy Plus siehst du, was an guten und schweren '
-          'Tagen auffällig oft dabei war.',
-        ),
+        find.textContaining('Bis hier waren alle Muster frei.'),
         findsOneWidget,
       );
-      expect(find.text('Belly Buddy Plus ansehen'), findsOneWidget);
+      // No day definitions under the footer while locked.
+      expect(find.textContaining('Schwerer Tag = '), findsNothing);
     });
 
     testWidgets('locked, the button opens /plus', (tester) async {
-      await _pump(tester, _entries(7, 3), plus: locked);
+      await _pump(tester, _entries(7, 3), plus: patternsLockedOverrides);
 
+      await tester.ensureVisible(find.byKey(PlusLockedCard.openKey));
       await tester.tap(find.byKey(PlusLockedCard.openKey));
       await tester.pumpAndSettle();
 
       expect(find.text('page:/plus'), findsOneWidget);
     });
 
+    testWidgets('Plus locked before journey day 14: the Muster are free', (
+      tester,
+    ) async {
+      await _pump(tester, _entries(7, 3), plus: plusLockedAtDay(13));
+
+      expect(find.byType(PatternsUnlocked), findsOneWidget);
+      expect(find.byType(PatternsTaste), findsNothing);
+      expect(find.byType(PlusLockedCard), findsNothing);
+    });
+
+    testWidgets('Plus locked, journey day unknown: free (the server gates '
+        'its data)', (tester) async {
+      await _pump(
+        tester,
+        _entries(7, 3),
+        plus: [plusAccessProvider.overrideWithValue(PlusAccess.locked)],
+      );
+
+      expect(find.byType(PatternsUnlocked), findsOneWidget);
+      expect(find.byType(PatternsTaste), findsNothing);
+    });
+
     testWidgets('locked before day 7: still PatternsLocked', (tester) async {
-      await _pump(tester, _entries(2, 1), plus: locked);
+      await _pump(tester, _entries(2, 1), plus: patternsLockedOverrides);
 
       expect(find.byType(PatternsLocked), findsOneWidget);
-      expect(find.byType(PatternsPlusLocked), findsNothing);
+      expect(find.byType(PatternsTaste), findsNothing);
       expect(find.text('Ich sammle noch!'), findsOneWidget);
     });
 
@@ -314,7 +336,7 @@ void main() {
         await _pump(tester, _entries(7, 3), plus: overrides);
 
         expect(find.byType(PatternsUnlocked), findsOneWidget);
-        expect(find.byType(PatternsPlusLocked), findsNothing);
+        expect(find.byType(PatternsTaste), findsNothing);
         expect(find.byType(PlusLockedCard), findsNothing);
       });
 
@@ -488,11 +510,11 @@ void main() {
       await _pump(
         tester,
         _entries(2, 1),
-        plus: plusLockedOverrides,
+        plus: patternsLockedOverrides,
         profiles: unlockedProfile(),
       );
 
-      expect(find.byType(PatternsPlusLocked), findsOneWidget);
+      expect(find.byType(PatternsTaste), findsOneWidget);
       expect(find.byType(PatternsLocked), findsNothing);
       expect(find.text('Ich sammle noch!'), findsNothing);
       expect(bannerFinder, findsNothing);
@@ -561,11 +583,11 @@ void main() {
         await _pump(
           tester,
           away(),
-          plus: plusLockedOverrides,
+          plus: patternsLockedOverrides,
           profiles: unlockedProfile(),
         );
 
-        expect(find.byType(PatternsPlusLocked), findsOneWidget);
+        expect(find.byType(PatternsTaste), findsOneWidget);
         expect(find.byType(PatternsLocked), findsNothing);
         expect(bannerFinder, findsNothing);
         expect(lastEntryFinder, findsNothing);

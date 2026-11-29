@@ -495,6 +495,15 @@ class AppConstants {
   /// `avoided_foods` insert policy; inserts are refused before that.
   static const String avoidListAfterPolicy = '2026-12-15';
 
+  /// With the paywall on, the Muster stay free for users without Plus
+  /// until this journey day (distinct days with any entry, all time).
+  /// Mirrors core `journey.PATTERNS_FREE_DAYS`.
+  static const int patternsFreeDays = 14;
+
+  /// Prefix of the day the Muster lock first showed, per user and device
+  /// (`patterns_locked_since_<userId>`, yyyy-MM-dd).
+  static const String keyPatternsLockedSincePrefix = 'patterns_locked_since_';
+
   /// A tolerated test keeps its subject quiet („Fällt mir auf") this many
   /// days, counted from the test's end day inclusive (60 → quiet, 61 → not).
   static const int toleratedQuietDays = 60;

@@ -13,6 +13,7 @@ import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/insights_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_provider.dart';
@@ -150,6 +151,7 @@ Future<void> _pump(
   WidgetTester tester,
   PatternStats stats, {
   bool plusLocked = false,
+  int? journeyDays = 14,
   bool reloadable = false,
 }) async {
   _openedWith = 'unopened';
@@ -183,6 +185,7 @@ Future<void> _pump(
         plusAccessProvider.overrideWithValue(
           plusLocked ? PlusAccess.locked : PlusAccess.open,
         ),
+        journeyDaysProvider.overrideWithValue(journeyDays),
       ],
       child: germanRouterApp(router),
     ),
@@ -231,6 +234,22 @@ void main() {
       await tester.tap(_card);
       await tester.pumpAndSettle();
       expect(_openedWith, 'none');
+    });
+
+    testWidgets('Plus locked before journey day 14: the card (tests are '
+        'free until then)', (tester) async {
+      await _pump(
+        tester,
+        _stats(test: _test()),
+        plusLocked: true,
+        journeyDays: 13,
+      );
+      expect(_card, findsOneWidget);
+    });
+
+    testWidgets('Muster locked from journey day 14: no card', (tester) async {
+      await _pump(tester, _stats(test: _test()), plusLocked: true);
+      expect(_card, findsNothing);
     });
 
     testWidgets('reloading after a user change: no card (the test may be '

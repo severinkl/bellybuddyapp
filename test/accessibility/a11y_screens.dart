@@ -223,6 +223,12 @@ StatItem _stat(String kind, String key, String name, StatLevel level) =>
           : null,
     );
 
+/// The Muster page from journey day 14 without Plus (variant B).
+List<Override> _patternsTasteBase() => [
+  ..._patternsUnlockedBase(),
+  ...patternsLockedOverrides,
+];
+
 /// „Genauer hingeschaut" with every level and heading.
 List<Override> _patternsUnlockedBase() => baseOverrides(
   entries: FakeEntryRepository()
@@ -564,6 +570,11 @@ const a11yScreens = <A11yScreen>[
     base: _patternsLockedBase,
   ),
   A11yScreen('Muster (frei)', RoutePaths.patterns, base: _patternsUnlockedBase),
+  A11yScreen(
+    'Muster (ab Tag 14 ohne Plus)',
+    RoutePaths.patterns,
+    base: _patternsTasteBase,
+  ),
   A11yScreen('Muster frei!', RoutePaths.patternsUnlocked),
   A11yScreen(
     'Verträglichkeits-Test',

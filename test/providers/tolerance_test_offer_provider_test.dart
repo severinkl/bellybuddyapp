@@ -16,7 +16,7 @@ import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/daily_review_provider.dart';
 import 'package:belly_buddy/providers/notification_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
-import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_offer_provider.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/services/insights/test_copy.dart';
@@ -107,7 +107,7 @@ void main() {
     final c = ProviderContainer.test(
       overrides: [
         patternStatsProvider.overrideWith(() => stats),
-        plusLockedProvider.overrideWithValue(plusLocked),
+        patternsLockedProvider.overrideWithValue(plusLocked),
         insightsProviderSeededWith(
           unlocked
               ? lockedInsights(activeDays: 7, gutFeelings: 3)
@@ -400,7 +400,7 @@ void main() {
       final c = ProviderContainer.test(
         overrides: [
           patternStatsProvider.overrideWith(() => _Stats(AsyncData(s))),
-          plusLockedProvider.overrideWithValue(plusLocked),
+          patternsLockedProvider.overrideWithValue(plusLocked),
         ],
       );
       c.listen(patternStatsProvider, (_, _) {});
@@ -415,7 +415,7 @@ void main() {
             patternStatsProvider.overrideWith(
               () => _Stats(AsyncData(_stats(test: _test(dayIndex: 2)))),
             ),
-            plusLockedProvider.overrideWithValue(false),
+            patternsLockedProvider.overrideWithValue(false),
           ],
         );
         c.listen(patternStatsProvider, (_, _) {});
@@ -436,7 +436,7 @@ void main() {
         final c = ProviderContainer.test(
           overrides: [
             patternStatsProvider.overrideWith(() => _Stats(AsyncData(s))),
-            plusLockedProvider.overrideWithValue(locked),
+            patternsLockedProvider.overrideWithValue(locked),
           ],
         );
         c.listen(patternStatsProvider, (_, _) {});

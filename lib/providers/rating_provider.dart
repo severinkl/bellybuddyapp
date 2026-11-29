@@ -16,6 +16,7 @@ import 'entries_provider.dart';
 import 'insights_provider.dart';
 import 'journey_provider.dart';
 import 'journey_rewards_provider.dart';
+import 'patterns_access_provider.dart';
 import 'today_provider.dart';
 import 'tutorial_provider.dart';
 
@@ -82,7 +83,8 @@ Future<bool> _patternsCelebrated(Ref ref) async {
 }
 
 /// Rules 1, 2, 3, 5 and 6 of the rating prompt (the hero's queue is rule
-/// 4): the first patterns are unlocked and celebrated, no onboarding or
+/// 4): the first patterns are unlocked and celebrated (and, while the
+/// Muster are locked, not on the day the lock first showed), no onboarding or
 /// tutorial runs, today's entries are known (loaded for today, without an
 /// error) and have no „Schlecht" Bauchgefühl, this version was not
 /// asked yet and the last request is 90 days ago, and the system can show
@@ -93,6 +95,12 @@ final ratingAskDueProvider = FutureProvider.autoDispose<bool>((ref) async {
   if (userId == null) return false;
   if (ref.watch(ratingAskedThisSessionProvider).contains(userId)) return false;
   if (!await _patternsCelebrated(ref)) return false;
+  // Not on the day the Muster lock first showed (journey day 14, or a
+  // celebration while locked): that visit says what is free now.
+  if (ref.watch(patternsLockedProvider)) {
+    final since = await ref.watch(patternsLockedSinceProvider.future);
+    if (since == null || isSameDay(since, today)) return false;
+  }
   if (ref.watch(buddyOnboardingRequiredProvider) ||
       ref.watch(tutorialProvider)) {
     return false;

@@ -19,7 +19,7 @@ import 'daily_review_provider.dart';
 import 'entries_provider.dart';
 import 'insights_provider.dart';
 import 'pattern_stats_provider.dart';
-import 'plus_provider.dart';
+import 'patterns_access_provider.dart';
 import 'profile_provider.dart';
 import 'today_provider.dart';
 
@@ -161,7 +161,7 @@ final notificationSyncProvider = Provider<void>((ref) {
   // wanted: no test, no stats load.
   final wantsTest =
       profile != null && profile.notificationsEnabled && profile.testReminders;
-  final test = !wantsTest || ref.watch(plusLockedProvider)
+  final test = !wantsTest || ref.watch(patternsLockedProvider)
       ? null
       : ref.watch(
           patternStatsProvider.select((s) => s.isLocked ? null : s.value?.test),

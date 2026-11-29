@@ -14,7 +14,7 @@ import 'buddy_provider.dart';
 import 'entries_provider.dart';
 import 'learned_record_provider.dart';
 import 'pattern_stats_provider.dart';
-import 'plus_provider.dart';
+import 'patterns_access_provider.dart';
 import 'today_provider.dart';
 
 /// The most recent meals a group test's chips look through (30 days of
@@ -37,7 +37,7 @@ final testDayMealsProvider = FutureProvider.autoDispose<List<MealEntry>>((
 }, retry: noRetry);
 
 /// Today in the running tolerance test ([testDayFor]) for Home's test card
-/// and the running test screen; null without one, while Plus or the stats
+/// and the running test screen; null without one, while the Muster or the stats
 /// are locked, and while the stats load after a user change.
 ///
 /// A group's foods come from the user's latest meals
@@ -47,7 +47,7 @@ final testDayMealsProvider = FutureProvider.autoDispose<List<MealEntry>>((
 /// from Home's entries (unknown reads „yes": no nudge). Rebuilt at 18:00
 /// for the evening nudge.
 final testDayProvider = Provider.autoDispose<TestDay?>((ref) {
-  if (ref.watch(plusLockedProvider)) return null;
+  if (ref.watch(patternsLockedProvider)) return null;
   final stats = ref.watch(patternStatsProvider);
   if (stats.isLocked) return null;
   final value = stats.currentValue;

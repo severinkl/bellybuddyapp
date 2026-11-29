@@ -20,7 +20,7 @@ import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/notification_provider.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
-import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/today_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
@@ -198,7 +198,7 @@ void main() {
         ],
         dailyReviewClosedProvider.overrideWith(() => _Closed(closedDay)),
         patternStatsProvider.overrideWith(() => stats),
-        plusLockedProvider.overrideWithValue(plusLocked),
+        patternsLockedProvider.overrideWithValue(plusLocked),
         todayProvider.overrideWith(_Today.new),
         appForegroundProvider.overrideWith(() => foreground),
         entriesRevisionProvider.overrideWith(() => revision),

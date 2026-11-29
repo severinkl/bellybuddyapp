@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
-import '../../../models/insight_progress.dart';
 import '../../../models/insights.dart';
 import '../../../router/route_names.dart';
 import '../../../services/insights/insight_copy.dart';
@@ -24,7 +23,8 @@ import 'journey_dots.dart';
 ///   [journey] is still undecided (null).
 /// - Unlocked, the insights' [Insights.pick]: the top „Fällt mir auf" item,
 ///   else what was often there on good days, else nothing yet; each with
-///   „kein Befund".
+///   „kein Befund". While the Muster are locked this pick is the free taste,
+///   with [more] under it.
 ///
 /// Shows only [AsyncData]: while loading, after a failure, and while the
 /// next user's insights load (the state then still holds the previous
@@ -37,6 +37,7 @@ class InsightCard extends StatelessWidget {
     this.journeyReward,
     this.pick,
     this.nextSteps,
+    this.more,
   });
 
   static const cardKey = Key('insight_card');
@@ -57,6 +58,10 @@ class InsightCard extends StatelessWidget {
   /// Under an unlocked card, outside „Muster ansehen": where its finding
   /// leads ([Testen] [Alternativen]); none when null.
   final Widget? nextSteps;
+
+  /// Under an unlocked card's [nextSteps] while the Muster are locked: what
+  /// Belly Buddy Plus holds beside it („+ 2 weitere …").
+  final Widget? more;
 
   static const _padding = EdgeInsets.fromLTRB(
     AppConstants.spacingMd,
@@ -120,16 +125,15 @@ class InsightCard extends StatelessWidget {
     if (value.unlocked || journey != true) {
       // Unlocked, its next steps below it, outside „Muster ansehen".
       final steps = value.unlocked ? nextSteps : null;
+      final plus = value.unlocked ? more : null;
       return card(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             patternsButton(
               tappable(
-                value.unlocked
-                    ? _Unlocked(pick ?? value.pick)
-                    : _Locked(value.progress),
-                steps == null
+                value.unlocked ? _Unlocked(pick ?? value.pick) : _Locked(value),
+                steps == null && plus == null
                     ? round
                     : const BorderRadius.vertical(
                         top: Radius.circular(AppConstants.radiusRound),
@@ -137,6 +141,7 @@ class InsightCard extends StatelessWidget {
               ),
             ),
             if (steps != null) Padding(padding: _stepsPadding, child: steps),
+            ?plus,
           ],
         ),
       );
@@ -229,17 +234,20 @@ class _Content extends StatelessWidget {
 
 /// How much is left until the first patterns, over both progress bars.
 class _Locked extends StatelessWidget {
-  const _Locked(this.progress);
+  const _Locked(this.insights);
 
-  final InsightProgress progress;
+  final Insights insights;
 
   @override
   Widget build(BuildContext context) {
     return _Content(
       title: InsightCopy.learningTitle,
-      line: InsightCopy.lockedLine(progress),
+      line: InsightCopy.lockedLine(
+        insights.progress,
+        loggedToday: insights.loggedToday,
+      ),
       locked: true,
-      below: [AppConstants.gap12, InsightProgressBars(progress)],
+      below: [AppConstants.gap12, InsightProgressBars(insights.progress)],
     );
   }
 }
@@ -274,7 +282,10 @@ class _Journey extends StatelessWidget {
     final progress = insights.progress;
     return _Content(
       title: InsightCopy.learningTitle,
-      line: InsightCopy.journeyLine(progress),
+      line: InsightCopy.journeyLine(
+        progress,
+        loggedToday: insights.loggedToday,
+      ),
       locked: true,
       below: [
         AppConstants.gap12,

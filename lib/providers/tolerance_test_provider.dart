@@ -9,7 +9,7 @@ import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import 'auth_provider.dart';
 import 'pattern_stats_provider.dart';
-import 'plus_provider.dart';
+import 'patterns_access_provider.dart';
 import 'today_provider.dart';
 
 export '../repositories/tolerance_test_repository.dart'
@@ -29,7 +29,7 @@ enum StartOutcome {
 }
 
 /// Starts, stops and completes the signed-in user's tolerance test. Every
-/// action does nothing while Plus ([plusLockedProvider]) or the stats
+/// action does nothing while the Muster ([patternsLockedProvider]) or the stats
 /// ([PatternStatsStateX.isLocked]) are locked.
 class ToleranceTestActions {
   ToleranceTestActions(this._ref);
@@ -41,7 +41,8 @@ class ToleranceTestActions {
   final _completions = <String, Future<bool>>{};
 
   bool get _locked =>
-      _ref.read(plusLockedProvider) || _ref.read(patternStatsProvider).isLocked;
+      _ref.read(patternsLockedProvider) ||
+      _ref.read(patternStatsProvider).isLocked;
 
   Future<void> _refresh() => _ref.read(patternStatsProvider.notifier).refresh();
 
@@ -133,13 +134,13 @@ Future<void> stopToleranceTest(WidgetRef ref, String id) =>
 
 /// Listens to [patternStatsProvider]: the first time a test arrives with
 /// phase done and status active, completes it. Watched from the app shell;
-/// while Plus is locked it does not listen (no stats load for it). The
+/// while the Muster are locked it does not listen (no stats load for it). The
 /// test's reminders come from the plan (`notificationSyncProvider`).
 final toleranceTestCompleterProvider = Provider<void>((ref) {
   ref.watch(currentUserIdProvider);
   final actions = ref.read(toleranceTestActionsProvider);
   // Known locked (an unknown status reads open).
-  if (ref.watch(plusLockedProvider)) return;
+  if (ref.watch(patternsLockedProvider)) return;
   ref.listen<AsyncValue<PatternStats?>>(patternStatsProvider, (_, next) {
     // While loading (a user change) the value may be the previous user's.
     if (next.isLoading || next.isLocked) return;
@@ -165,10 +166,10 @@ bool canOfferTest(AsyncValue<PatternStats?> stats) {
   return !(s.test?.isActive ?? false);
 }
 
-/// [canOfferTest] for the current state, with Plus open.
+/// [canOfferTest] for the current state, with the Muster open.
 final canOfferTestProvider = Provider.autoDispose<bool>((ref) {
   // Both watched, locked or not (as before the split).
-  final plusLocked = ref.watch(plusLockedProvider);
+  final plusLocked = ref.watch(patternsLockedProvider);
   final stats = ref.watch(patternStatsProvider);
   return !plusLocked && canOfferTest(stats);
 });

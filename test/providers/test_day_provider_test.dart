@@ -10,7 +10,7 @@ import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
-import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/test_day_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
@@ -104,7 +104,7 @@ void main() {
   }) => createContainer(
     overrides: [
       SwitchableUserId(testUserId).override,
-      plusLockedProvider.overrideWithValue(plusLocked),
+      patternsLockedProvider.overrideWithValue(plusLocked),
       patternStatsProvider.overrideWith(() => _Stats(_stats(test))),
       buddyClockProvider.overrideWithValue(
         () => now ?? DateTime(2026, 11, 27, 12),
