@@ -35,6 +35,8 @@ import 'package:belly_buddy/screens/shares/widgets/practice_code_scanner.dart';
 import 'package:belly_buddy/services/purchases/purchases_gateway.dart';
 import 'package:belly_buddy/services/relief/screen_awake.dart';
 import 'package:belly_buddy/services/share_service.dart';
+import 'package:belly_buddy/widgets/common/bb_bottom_nav.dart';
+import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
 
 import '../helpers/app_host.dart';
 import '../helpers/fakes.dart';
@@ -430,6 +432,16 @@ Future<void> _openQuietHours(WidgetTester tester) async {
   expect(find.byType(QuietHoursSheet), findsOneWidget);
 }
 
+/// Opens „Eintragen" from the bottom bar's centre button: today, so the
+/// Bauchgefühl option carries its „Alles gut" chip (a button in a button).
+Future<void> _openLogSheet(WidgetTester tester) async {
+  await tester.tap(find.byKey(BbBottomNav.centerButtonKey));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  expect(find.byType(LogSheet), findsOneWidget);
+  expect(find.byKey(LogSheet.allGoodChipKey), findsOneWidget);
+}
+
 /// The connect screen; its camera scan finds nothing.
 List<Override> _connect() => [
   ..._oneShare(),
@@ -607,6 +619,11 @@ const a11yScreens = <A11yScreen>[
     RoutePaths.dashboard,
     base: _deviceOptInBase,
     cue: true,
+  ),
+  A11yScreen(
+    'Eintragen (heute, mit „Alles gut“)',
+    RoutePaths.dashboard,
+    open: _openLogSheet,
   ),
   A11yScreen(
     'Home (offline: ein Eintrag wartet, ein Entwurf)',

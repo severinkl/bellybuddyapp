@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
@@ -189,6 +191,31 @@ void main() {
         lessThanOrEqualTo(60),
         reason: '$at',
       );
+    });
+
+    testWidgets('the chip is its own button inside the Bauchgefühl button: '
+        'each is read and tapped on its own', (tester) async {
+      final handle = tester.ensureSemantics();
+      final pushed = await _pump(tester, day: _now);
+      final chip = tester.getSemantics(find.byKey(LogSheet.allGoodChipKey));
+      expect(
+        chip,
+        isSemantics(
+          label: 'Alles gut, Bauchgefühl jetzt eintragen',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      final option = find.semantics.byLabel(CareNeed.gutFeeling.label);
+      final node = option.evaluate().single;
+      expect(node.flagsCollection.isButton, isTrue);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      expect(node.label, isNot(contains('Alles gut')));
+
+      tester.semantics.tap(option);
+      await tester.pumpAndSettle();
+      expect(pushed, [('/gut-feeling-tracker', null)]);
+      handle.dispose();
     });
 
     testWidgets('is not offered for another day', (tester) async {
