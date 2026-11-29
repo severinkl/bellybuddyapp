@@ -12,7 +12,7 @@ class DateTimeChips extends StatelessWidget {
     required this.onChanged,
     this.chipColor = AppTheme.background,
     this.showQuickTimes = true,
-    this.now,
+    this.clock,
   });
 
   final DateTime value;
@@ -26,10 +26,10 @@ class DateTimeChips extends StatelessWidget {
   /// have them, the diary edit sheets do not.
   final bool showQuickTimes;
 
-  /// The current wall clock; defaults to [DateTime.now()] (tests pass one).
-  final DateTime? now;
+  /// The current wall clock; defaults to [DateTime.now] (tests pass one).
+  final DateTime Function()? clock;
 
-  DateTime get _now => now ?? DateTime.now();
+  DateTime get _now => (clock ?? DateTime.now)();
 
   Future<void> _pickDate(BuildContext context) async {
     final date = await showDatePicker(
@@ -72,7 +72,7 @@ class DateTimeChips extends StatelessWidget {
         if (showQuickTimes) ...[
           QuickTimeChips(
             value: value,
-            now: current,
+            clock: clock,
             onChanged: _change,
             chipColor: chipColor,
           ),

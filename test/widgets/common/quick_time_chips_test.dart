@@ -3,12 +3,20 @@ import 'package:belly_buddy/widgets/common/quick_time_chips.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-Widget _host(DateTime value, DateTime now, ValueChanged<DateTime> on) =>
-    MaterialApp(
-      home: Scaffold(
-        body: QuickTimeChips(value: value, onChanged: on, now: now),
-      ),
-    );
+Widget _host(
+  DateTime value,
+  DateTime now,
+  ValueChanged<DateTime> on, {
+  DateTime Function()? clock,
+}) => MaterialApp(
+  home: Scaffold(
+    body: QuickTimeChips(
+      value: value,
+      onChanged: on,
+      clock: clock ?? () => now,
+    ),
+  ),
+);
 
 void main() {
   group('QuickTime.value', () {
@@ -89,6 +97,22 @@ void main() {
       expect(got, DateTime(2026, 11, 29, 11, 30));
       await tester.tap(find.text('Gestern'));
       expect(got, DateTime(2026, 11, 28, 14, 30));
+    });
+
+    testWidgets('a tap takes the time of the tap, not of the last build', (
+      tester,
+    ) async {
+      var clock = now;
+      DateTime? got;
+      await tester.pumpWidget(
+        _host(now, now, (d) => got = d, clock: () => clock),
+      );
+      // The screen stays open for a while without rebuilding.
+      clock = now.add(const Duration(minutes: 20));
+      await tester.tap(find.text('Jetzt'));
+      expect(got, DateTime(2026, 11, 29, 14, 50));
+      await tester.tap(find.text('vor 1 Std'));
+      expect(got, DateTime(2026, 11, 29, 13, 50));
     });
 
     testWidgets('the chip matching the value (±1 min) is selected', (

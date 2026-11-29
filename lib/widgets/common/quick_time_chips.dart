@@ -65,28 +65,32 @@ List<QuickTimeEntry> visibleQuickTimes(DateTime now) => filterQuickTimes([
 ], now);
 
 /// Jetzt / vor 1 Std / vor 3 Std / Gestern. The chip matching [value]
-/// (within a minute) is selected; chips out of range are left out.
+/// (within a minute, as of the build) is selected; chips out of range are
+/// left out. A tap sets its time as of the tap.
 class QuickTimeChips extends StatelessWidget {
   const QuickTimeChips({
     super.key,
     required this.value,
     required this.onChanged,
-    this.now,
+    this.clock,
     this.chipColor = AppTheme.background,
   });
 
   final DateTime value;
   final ValueChanged<DateTime> onChanged;
 
-  /// The current wall clock; defaults to [DateTime.now()] (tests pass one).
-  final DateTime? now;
+  /// The current wall clock; defaults to [DateTime.now] (tests pass one).
+  final DateTime Function()? clock;
 
   /// The fill of the chips that are not selected.
   final Color chipColor;
 
+  DateTime _now() => (clock ?? DateTime.now)();
+
   @override
   Widget build(BuildContext context) {
-    final current = now ?? DateTime.now();
+    // Which chips show and which is selected: as of this build's minute.
+    final current = _now();
     Widget chip(QuickTime q, DateTime v) {
       final selected = _sameMinute(value, v);
       return BbPillChip(
@@ -94,7 +98,8 @@ class QuickTimeChips extends StatelessWidget {
         selected: selected,
         color: selected ? AppTheme.primary : chipColor,
         bold: selected,
-        onTap: () => onChanged(v),
+        // The time of the tap: the screen may have stood a while since.
+        onTap: () => onChanged(q.value(_now())),
       );
     }
 

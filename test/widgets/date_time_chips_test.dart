@@ -26,7 +26,7 @@ void main() {
       final now = DateTime(2026, 11, 29, 14, 30);
       await tester.pumpWithProviders(
         Scaffold(
-          body: DateTimeChips(value: now, now: now, onChanged: (_) {}),
+          body: DateTimeChips(value: now, clock: () => now, onChanged: (_) {}),
         ),
       );
       expect(find.text('Heute'), findsOneWidget);
@@ -209,7 +209,7 @@ class _LiveChipsState extends State<_LiveChips> {
   @override
   Widget build(BuildContext context) => DateTimeChips(
     value: _value,
-    now: widget.now,
+    clock: () => widget.now,
     onChanged: (v) => setState(() => _value = _LiveChips.last = v),
   );
 }
