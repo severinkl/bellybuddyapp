@@ -93,6 +93,33 @@ void main() {
         isNotNull,
       );
     });
+
+    test('a failed search drops the earlier suggestions', () async {
+      when(
+        () => mockRepo.search('Zwi', userId: any(named: 'userId')),
+      ).thenAnswer(
+        (_) async => const [
+          IngredientSearchResult(
+            id: 'i-1',
+            name: 'Zwiebel',
+            matchedName: 'Zwiebel',
+            isOwn: false,
+          ),
+        ],
+      );
+      when(
+        () => mockRepo.search('Zwie', userId: any(named: 'userId')),
+      ).thenThrow(Exception('boom'));
+
+      final container = makeContainer();
+      final notifier = container.read(ingredientAutocompleteProvider.notifier);
+      await notifier.searchIngredients('Zwi');
+      await notifier.searchIngredients('Zwie');
+
+      final state = container.read(ingredientAutocompleteProvider);
+      expect(state.searchError, isNotNull);
+      expect(state.suggestions, isEmpty);
+    });
   });
 
   group('IngredientAutocompleteNotifier.addIngredient', () {

@@ -54,7 +54,7 @@ class IngredientAutocompleteNotifier
     } catch (e, st) {
       if (seq != _searchSeq) return;
       _log.error('search failed', e, st);
-      state = state.copyWith(searchError: e);
+      state = state.copyWith(suggestions: [], searchError: e);
     }
   }
 
