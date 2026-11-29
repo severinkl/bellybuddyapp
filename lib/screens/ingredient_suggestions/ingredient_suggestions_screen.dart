@@ -114,7 +114,10 @@ class _IngredientSuggestionsScreenState
               loading: () =>
                   const BbLoadingState(message: 'Vorschläge laden...'),
               error: (e, _) => BbErrorState(
-                message: ErrorCopy.loadFailed('Deine Tipps', plural: true),
+                message: ErrorCopy.loadFailed(
+                  'Deine Alternativen',
+                  plural: true,
+                ),
                 onRetry: () => ref
                     .read(ingredientSuggestionProvider.notifier)
                     .fetchSuggestions(),

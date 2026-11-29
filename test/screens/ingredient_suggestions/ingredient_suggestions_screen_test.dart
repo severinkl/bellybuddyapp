@@ -102,7 +102,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       expect(
-        find.text('Deine Tipps konnten gerade nicht geladen werden.'),
+        find.text('Deine Alternativen konnten gerade nicht geladen werden.'),
         findsNothing,
       );
       expect(find.text('Zwiebel'), findsOneWidget);

@@ -25,7 +25,7 @@ const _ctx = FeedbackContext(
 
 const _tooMany =
     "Du hast heute schon 5-mal Feedback geschickt. Morgen geht's wieder.";
-const _generic = 'Das hat nicht geklappt. Versuch es später nochmal.';
+const _generic = 'Das hat nicht geklappt. Versuch es bitte nochmal.';
 const _thanks = 'Danke! Dein Feedback ist angekommen.';
 
 /// One call of [FeedbackService.send].

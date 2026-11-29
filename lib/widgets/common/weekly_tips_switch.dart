@@ -24,8 +24,8 @@ class WeeklyTipsSwitch extends ConsumerStatefulWidget {
       'deine Tests, die Alternativen, die nicht zu dir passen, und deine '
       'Bewertungen meiner Tipps an unseren KI-Dienst.';
   static const failure =
-      'Wöchentliche Tipps konnten nicht gespeichert werden. '
-      'Versuch es später nochmal.';
+      'Die wöchentlichen Tipps konnten nicht gespeichert werden. '
+      'Versuch es bitte nochmal.';
   static const switchKey = Key('weekly_tips_switch');
 
   @override

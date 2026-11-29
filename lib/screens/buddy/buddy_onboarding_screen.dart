@@ -26,6 +26,7 @@ import '../registration/steps/buddy_name_step.dart';
 import 'streak_goal_picker.dart';
 import 'widgets/reminder_preview.dart';
 import 'widgets/streak_moment.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 
 /// Where `/buddy-onboarding` was opened from.
 enum BuddyOnboardingEntry {
@@ -385,9 +386,7 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
     }
     if (failure != null) {
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Der Name konnte nicht gespeichert werden.'),
-        ),
+        SnackBar(content: Text(ErrorCopy.actionFailed('Speichern'))),
       );
     }
     _advance();

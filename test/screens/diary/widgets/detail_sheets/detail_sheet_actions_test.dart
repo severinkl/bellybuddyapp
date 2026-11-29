@@ -132,7 +132,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Eintrag konnte nicht gelöscht werden.'),
+        find.text('Löschen hat nicht geklappt. Versuch es bitte nochmal.'),
         findsOneWidget,
       );
       expect(find.text('Eintrag löschen'), findsOneWidget);

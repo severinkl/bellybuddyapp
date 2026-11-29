@@ -13,6 +13,9 @@ class ErrorCopy {
       ? '$what konnten gerade nicht geladen werden.'
       : '$what konnte gerade nicht geladen werden.';
 
+  /// When nothing more specific is known.
+  static const generic = 'Das hat nicht geklappt. Versuch es bitte nochmal.';
+
   static const retry = 'Nochmal versuchen';
   static const busy =
       'Gerade ist viel los. Versuch es in ein paar Minuten nochmal.';

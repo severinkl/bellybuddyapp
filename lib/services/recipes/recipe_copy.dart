@@ -1,6 +1,7 @@
 import '../../models/adapted_recipe.dart';
 import '../plus/plus_copy.dart';
 import '../../utils/german_list.dart';
+import '../../utils/error_copy.dart';
 
 /// German copy for how a collection recipe fits the user: observations
 /// from their intolerances, never a diagnosis or a health claim.
@@ -93,8 +94,7 @@ abstract final class RecipeCopy {
   /// What the Buddy says when no adaptation came back. Never „passt": a
   /// recipe without anything to swap may still rest on unknowns.
   static String adaptFailed(AdaptFailure f) => switch (f) {
-    AdaptFailure.later =>
-      'Ich bin gerade ausgelastet. Versuch es bitte später nochmal.',
+    AdaptFailure.later => ErrorCopy.busy,
     AdaptFailure.failed => failed,
     AdaptFailure.nothingToAdapt => 'Hier muss ich für dich nichts tauschen.',
     AdaptFailure.cannotJudge =>

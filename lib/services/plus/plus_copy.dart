@@ -47,14 +47,14 @@ abstract final class PlusCopy {
 
   static const unavailable =
       'Belly Buddy Plus ist gerade nicht verfügbar. '
-      'Versuch es später nochmal.';
+      'Versuch es bitte nochmal.';
   static const welcome = 'Willkommen bei Belly Buddy Plus!';
   static const pending = 'Dein Kauf wartet noch auf Bestätigung.';
   static const failed =
       'Der Kauf hat nicht geklappt. Du wurdest nicht belastet.';
   static const restoreNone = 'Wir haben kein Abo gefunden.';
   static const restoreFailed =
-      'Wiederherstellen hat nicht geklappt. Versuch es später nochmal.';
+      'Wiederherstellen hat nicht geklappt. Versuch es bitte nochmal.';
 
   // Locks (spec 4.4).
 

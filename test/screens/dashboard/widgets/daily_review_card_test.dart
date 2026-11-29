@@ -386,7 +386,7 @@ void main() {
     });
 
     testWidgets('Probiere ich fails: SnackBar „Das hat nicht geklappt. '
-        'Versuch es später noch einmal.", buttons stay', (tester) async {
+        'Versuch es bitte nochmal.", buttons stay', (tester) async {
       final h = _Harness()..service.fail = true;
       await h.pump(tester);
 

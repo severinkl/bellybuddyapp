@@ -5,6 +5,7 @@ import '../../../providers/notification_provider.dart';
 import '../../../services/buddy/buddy_copy.dart';
 import '../../../utils/logger.dart';
 import '../../../widgets/buddy/buddy_ask_sheet.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 
 /// The Buddy asks again for reminders while they are off
 /// ([RemindersAskSheet]), over the bottom bar. True for „Einschalten";
@@ -47,8 +48,7 @@ class RemindersAskSheet extends StatelessWidget {
 const remindersTurnOnLabel = 'Einschalten';
 
 /// What a SnackBar says when „Einschalten" got nowhere.
-const remindersTurnOnFailure =
-    'Das hat gerade nicht geklappt. Versuch es später nochmal.';
+const remindersTurnOnFailure = ErrorCopy.generic;
 
 const _log = AppLogger('RemindersTurnOn');
 

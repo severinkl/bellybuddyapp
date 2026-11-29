@@ -29,6 +29,7 @@ import '../../widgets/common/bb_settings_item.dart';
 import '../dashboard/widgets/reminders_ask_sheet.dart';
 import '../dashboard/widgets/streak_sheet.dart';
 import 'widgets/rename_buddy_dialog.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 
 /// The Ich tab, without an app bar (its body sits in a [SafeArea], as
 /// Home's does; the Buddy's name is the screen's heading): the Buddy with
@@ -111,7 +112,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
           content: Text(
             BuddyNameRules.refusedAsTooLong(e)
                 ? BuddyNameRules.tooManySymbols
-                : 'Umbenennen hat nicht geklappt. Versuch es später nochmal.',
+                : ErrorCopy.actionFailed('Umbenennen'),
           ),
         ),
       );

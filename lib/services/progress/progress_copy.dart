@@ -3,6 +3,7 @@ import '../../models/progress.dart';
 import '../../models/progress_rules.dart';
 import '../../utils/date_format_utils.dart';
 import '../insights/insight_copy.dart';
+import '../../utils/error_copy.dart';
 
 /// Every text of „Dein Verlauf" and its entries.
 abstract final class ProgressCopy {
@@ -128,7 +129,7 @@ abstract final class ProgressCopy {
       'es dir geht.';
   static const emptyAction = 'Bauchgefühl eintragen';
 
-  static const loadError = 'Dein Verlauf konnte nicht geladen werden.';
+  static final loadError = ErrorCopy.loadFailed('Dein Verlauf');
   static const retry = 'Nochmal versuchen';
 
   static const trendTitle = 'Beschwerden pro Woche';

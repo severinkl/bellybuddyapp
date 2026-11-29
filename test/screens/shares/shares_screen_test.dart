@@ -275,7 +275,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Beenden hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Beenden hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
     expect(find.text('Aktiv'), findsOneWidget);
@@ -662,7 +662,7 @@ void main() {
   });
 
   const refreshFailed =
-      'Aktualisieren hat nicht geklappt. Versuch es später nochmal.';
+      'Aktualisieren hat nicht geklappt. Versuch es bitte nochmal.';
 
   testWidgets('a failed pull to refresh says so and keeps the list', (
     tester,

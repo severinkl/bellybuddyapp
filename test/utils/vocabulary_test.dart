@@ -55,7 +55,10 @@ void main() {
     RegExp(r'Erneut versuchen'),
     RegExp(r'[Vv]ersuche es erneut'),
     RegExp(r'Bitte erneut'),
-    RegExp(r'später noch einmal'),
+    RegExp(r'später (noch ?)?(einmal|mal)'),
+    RegExp(r'später nochmal'),
+    RegExp(r'[Kk]onnte nicht (gespeichert|gelöscht)'),
+    RegExp(r'ausgelastet'),
   ];
 
   // Never used outside of copy, so a hit anywhere in code is copy.

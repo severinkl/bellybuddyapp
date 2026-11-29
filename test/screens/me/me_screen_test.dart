@@ -630,7 +630,7 @@ void main() {
 
     expect(buddy.names, ['Pepe']);
     expect(
-      find.text('Umbenennen hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Umbenennen hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
     expect(find.text('Bruno'), findsOneWidget);
@@ -658,7 +658,7 @@ void main() {
     expect(buddy.names, [hearts]);
     expect(find.text(BuddyNameRules.tooManySymbols), findsOneWidget);
     expect(
-      find.text('Umbenennen hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Umbenennen hat nicht geklappt. Versuch es bitte nochmal.'),
       findsNothing,
     );
     expect(find.text('Bruno'), findsOneWidget);
@@ -683,7 +683,7 @@ void main() {
 
     expect(find.text(BuddyNameRules.tooManySymbols), findsNothing);
     expect(
-      find.text('Umbenennen hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Umbenennen hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
   });

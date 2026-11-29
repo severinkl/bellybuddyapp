@@ -314,18 +314,24 @@ void main() {
     expect(service.writes, ['fits r-ing']);
   });
 
-  testWidgets('a failed write shows „Konnte nicht gespeichert werden." and '
-      'keeps the old order', (tester) async {
-    final service = _Service()..fail = true;
-    await pump(tester, service: service);
+  testWidgets(
+    'a failed write shows „Speichern hat nicht geklappt. Versuch es bitte nochmal." and '
+    'keeps the old order',
+    (tester) async {
+      final service = _Service()..fail = true;
+      await pump(tester, service: service);
 
-    await openSheet(tester, 'r-lauch');
-    await act(tester, AlternativeFeedbackSheet.skipKey);
+      await openSheet(tester, 'r-lauch');
+      await act(tester, AlternativeFeedbackSheet.skipKey);
 
-    expect(find.text('Konnte nicht gespeichert werden.'), findsOneWidget);
-    expect(mainRow(tester), ['Lauch', 'Schnittlauch', 'Ingwer']);
-    expect(find.byKey(SuggestionDetailModal.skippedRowKey), findsNothing);
-  });
+      expect(
+        find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
+        findsOneWidget,
+      );
+      expect(mainRow(tester), ['Lauch', 'Schnittlauch', 'Ingwer']);
+      expect(find.byKey(SuggestionDetailModal.skippedRowKey), findsNothing);
+    },
+  );
 
   testWidgets('in the detail modal, the failure shows above it', (
     tester,
@@ -359,7 +365,10 @@ void main() {
     await openSheet(tester, 'r-lauch');
     await act(tester, AlternativeFeedbackSheet.resetKey);
 
-    expect(find.text('Konnte nicht gespeichert werden.'), findsOneWidget);
+    expect(
+      find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
+      findsOneWidget,
+    );
     expect(mainRow(tester), ['Schnittlauch', 'Ingwer']);
   });
 

@@ -16,6 +16,7 @@ import '../../widgets/common/bb_button.dart';
 import '../../widgets/common/bb_chip_selector.dart';
 import '../../widgets/common/bb_labeled_field.dart';
 import '../shares/widgets/share_terms_form.dart' show ShareFormHeading;
+import 'package:belly_buddy/utils/error_copy.dart';
 
 /// „Feedback geben": a category, the message (at most
 /// [AppConstants.feedbackMaxLength] characters a person sees), „Antwort
@@ -38,7 +39,7 @@ class FeedbackScreen extends ConsumerStatefulWidget {
 
 class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
   static const _log = AppLogger('FeedbackScreen');
-  static const _generic = 'Das hat nicht geklappt. Versuch es später nochmal.';
+  static const _generic = ErrorCopy.generic;
   static const _thanks = 'Danke! Dein Feedback ist angekommen.';
   static const _notSent = 'Dein Feedback wurde nicht gesendet.';
 

@@ -22,6 +22,7 @@ import 'widgets/dietitian_share_tile.dart';
 import 'widgets/share_created_sheet.dart';
 import 'widgets/share_terms_form.dart';
 import 'widgets/share_tile.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 
 /// Ended, expired and locked shares stay in the list this long.
 const _inactiveShownDays = 90;
@@ -32,8 +33,7 @@ const _linksFullHint =
     'Du hast schon $_maxActiveLinks aktive Links. Beende einen, um einen neuen zu '
     'erstellen.';
 
-const _refreshFailed =
-    'Aktualisieren hat nicht geklappt. Versuch es später nochmal.';
+final _refreshFailed = ErrorCopy.actionFailed('Aktualisieren');
 
 /// „Deine Freigaben": the active shares first, then the ones that ended,
 /// expired or were locked in the last 90 days (counted from when they
@@ -65,11 +65,7 @@ class _SharesScreenState extends ConsumerState<SharesScreen> {
       } catch (e, st) {
         _log.error('Ending a share failed', e, st);
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Beenden hat nicht geklappt. Versuch es später nochmal.',
-            ),
-          ),
+          SnackBar(content: Text(ErrorCopy.actionFailed('Beenden'))),
         );
         // The share may have ended elsewhere already.
         unawaited(shares.refresh());
@@ -85,7 +81,7 @@ class _SharesScreenState extends ConsumerState<SharesScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final loaded = await ref.read(sharesProvider.notifier).refresh();
     if (loaded || !mounted || !ref.read(sharesProvider).hasValue) return;
-    messenger.showSnackBar(const SnackBar(content: Text(_refreshFailed)));
+    messenger.showSnackBar(SnackBar(content: Text(_refreshFailed)));
   }
 
   Future<bool> _confirmEnd() async {

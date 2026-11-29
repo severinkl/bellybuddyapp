@@ -157,7 +157,9 @@ void main() {
 
       // Readable and in front: not on the shell's Scaffold under the sheet.
       expect(
-        find.text('Eintrag konnte nicht gelöscht werden.').hitTestable(),
+        find
+            .text('Löschen hat nicht geklappt. Versuch es bitte nochmal.')
+            .hitTestable(),
         findsOneWidget,
       );
       expect(find.text('Eintrag löschen'), findsOneWidget);

@@ -109,7 +109,7 @@ void main() {
   });
 
   testWidgets('a failing share or copy shows the usual text', (tester) async {
-    const failed = 'Das hat nicht geklappt. Versuch es später nochmal.';
+    const failed = 'Das hat nicht geklappt. Versuch es bitte nochmal.';
     await open(tester);
     failShare = true;
     await tester.tap(find.text('Link senden'));
@@ -124,7 +124,7 @@ void main() {
     await tester.tap(find.text('Kopieren'));
     await tester.pumpAndSettle();
     expect(
-      find.text('Das hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Das hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
     expect(find.text('Kopiert'), findsNothing);

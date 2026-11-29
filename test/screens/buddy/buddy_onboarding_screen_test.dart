@@ -847,7 +847,7 @@ void main() {
 
       expect(find.text(BuddyNameRules.tooManySymbols), findsOneWidget);
       expect(
-        find.text('Der Name konnte nicht gespeichert werden.'),
+        find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
         findsNothing,
       );
       expect(find.byKey(BuddyNameStep.fieldKey), findsOneWidget);
@@ -877,7 +877,7 @@ void main() {
       await tapKey(tester, BuddyOnboardingScreen.nameNextKey);
 
       expect(
-        find.text('Der Name konnte nicht gespeichert werden.'),
+        find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
         findsOneWidget,
       );
       expect(find.text(BuddyNameRules.tooManySymbols), findsNothing);

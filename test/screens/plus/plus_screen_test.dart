@@ -126,7 +126,7 @@ void main() {
       expect(
         find.text(
           'Belly Buddy Plus ist gerade nicht verfügbar. '
-          'Versuch es später nochmal.',
+          'Versuch es bitte nochmal.',
         ),
         findsOneWidget,
       );
@@ -303,7 +303,7 @@ void main() {
     expect(find.byType(PlusScreen), findsOneWidget);
     expect(
       find.text(
-        'Wiederherstellen hat nicht geklappt. Versuch es später nochmal.',
+        'Wiederherstellen hat nicht geklappt. Versuch es bitte nochmal.',
       ),
       findsOneWidget,
     );

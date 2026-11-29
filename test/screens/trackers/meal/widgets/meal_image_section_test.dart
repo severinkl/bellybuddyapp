@@ -148,7 +148,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(
-        find.text('Das Bild konnte nicht geladen werden.'),
+        find.text('Das Bild konnte gerade nicht geladen werden.'),
         findsOneWidget,
       );
     });
