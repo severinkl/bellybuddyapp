@@ -1021,13 +1021,20 @@ void main() {
 
     test('day 6 counts the missing Bauchgefühl entries', () {
       expect(
-        JourneyCopy.day6Line(2),
-        'Noch ein Tag und 2× Bauchgefühl, dann schau ich nach deinen ersten '
-        'Mustern.',
+        JourneyCopy.day6Line(2, loggedToday: true),
+        'Noch ein Tag mit Einträgen und 2× Bauchgefühl, dann schau ich nach '
+        'deinen ersten Mustern.',
       );
       expect(
-        JourneyCopy.day6Line(0),
-        'Noch ein Tag, dann schau ich nach deinen ersten Mustern.',
+        JourneyCopy.day6Line(0, loggedToday: true),
+        'Noch ein Tag mit Einträgen, dann schau ich nach deinen ersten '
+        'Mustern.',
+      );
+      // W2: opened before today's entry, that entry is the missing day.
+      expect(
+        JourneyCopy.day6Line(0, loggedToday: false),
+        'Trag heute noch etwas ein, dann schau ich nach deinen ersten '
+        'Mustern.',
       );
     });
   });

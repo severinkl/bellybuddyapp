@@ -13,9 +13,16 @@ import 'patterns_preview.dart';
 /// progress bars, a hint on what helps most, and a blurred sample of what
 /// comes ([PatternsPreview]).
 class PatternsLocked extends StatelessWidget {
-  const PatternsLocked({super.key, required this.progress});
+  const PatternsLocked({
+    super.key,
+    required this.progress,
+    required this.loggedToday,
+  });
 
   final InsightProgress progress;
+
+  /// [Insights.loggedToday]: whether today's entry still counts as a day.
+  final bool loggedToday;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +44,7 @@ class PatternsLocked extends StatelessWidget {
               ),
               AppConstants.gap6,
               Text(
-                InsightCopy.lockedLine(progress),
+                InsightCopy.lockedLine(progress, loggedToday: loggedToday),
                 style: const TextStyle(
                   fontSize: AppTheme.fontSizeBodyLG,
                   height: AppTheme.lineHeightBody,

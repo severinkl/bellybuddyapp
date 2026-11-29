@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:belly_buddy/config/app_theme.dart';
+import 'package:belly_buddy/models/insight_progress.dart';
 import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/models/journey_rewards.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
@@ -50,6 +51,20 @@ class _ReloadingInsights extends InsightsNotifier {
         ? Future.value(first)
         : Completer<Insights>().future;
   }
+}
+
+/// Day 6 earned today: today has an entry ([Insights.loggedToday]).
+Insights _day6Logged({required int gutFeelings}) {
+  final today = DateTime(2026, 11, 29);
+  return Insights(
+    progress: InsightProgress(activeDays: 6, gutFeelingEntries: gutFeelings),
+    calendar: [InsightDay(day: today, dayClass: DayClass.none)],
+    goodDays: const DayColumn(days: 0),
+    hardDays: const DayColumn(days: 0),
+    noticed: const [],
+    pick: const NothingYetPick(),
+    journey: [JourneyDay(today, gutFeeling: false)],
+  );
 }
 
 void main() {
@@ -421,21 +436,23 @@ void main() {
     expect(primary('Zu den Rezepten'), findsOneWidget);
   });
 
-  testWidgets('day 6 with one Bauchgefühl missing: „Noch ein Tag und 1× '
-      'Bauchgefühl, …", „Das siehst du dann", the preview', (tester) async {
+  testWidgets('day 6 with one Bauchgefühl missing: „Noch ein Tag mit '
+      'Einträgen und 1× Bauchgefühl, …", „Das siehst du dann", the preview', (
+    tester,
+  ) async {
     final results = <bool>[];
     await pumpOpener(
       tester,
       day: 6,
       rewards: _allPicked,
-      insights: lockedInsights(activeDays: 6, gutFeelings: 2),
+      insights: _day6Logged(gutFeelings: 2),
       results: results,
     );
 
     expect(
       find.text(
-        'Noch ein Tag und 1× Bauchgefühl, dann schau ich nach deinen ersten '
-        'Mustern.',
+        'Noch ein Tag mit Einträgen und 1× Bauchgefühl, dann schau ich nach '
+        'deinen ersten Mustern.',
       ),
       findsOneWidget,
     );
@@ -460,11 +477,32 @@ void main() {
       tester,
       day: 6,
       rewards: _allPicked,
+      insights: _day6Logged(gutFeelings: 3),
+    );
+
+    expect(
+      find.text(
+        'Noch ein Tag mit Einträgen, dann schau ich nach deinen ersten '
+        'Mustern.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('day 6 opened before today\'s entry: today\'s entry is the '
+      'missing day (W2)', (tester) async {
+    await pumpOpener(
+      tester,
+      day: 6,
+      rewards: _allPicked,
       insights: lockedInsights(activeDays: 6, gutFeelings: 3),
     );
 
     expect(
-      find.text('Noch ein Tag, dann schau ich nach deinen ersten Mustern.'),
+      find.text(
+        'Trag heute noch etwas ein, dann schau ich nach deinen ersten '
+        'Mustern.',
+      ),
       findsOneWidget,
     );
   });
@@ -476,12 +514,11 @@ void main() {
       tester,
       day: 6,
       rewards: _allPicked,
-      insightsNotifier: () =>
-          _ReloadingInsights(lockedInsights(activeDays: 6, gutFeelings: 2)),
+      insightsNotifier: () => _ReloadingInsights(_day6Logged(gutFeelings: 2)),
     );
     const counted =
-        'Noch ein Tag und 1× Bauchgefühl, dann schau ich nach deinen ersten '
-        'Mustern.';
+        'Noch ein Tag mit Einträgen und 1× Bauchgefühl, dann schau ich nach '
+        'deinen ersten Mustern.';
     expect(find.text(counted), findsOneWidget);
 
     ProviderScope.containerOf(
@@ -490,7 +527,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(counted), findsOneWidget);
-    expect(find.textContaining('Noch ein Tag, dann'), findsNothing);
+    expect(
+      find.textContaining('Noch ein Tag mit Einträgen, dann'),
+      findsNothing,
+    );
   });
 
   testWidgets('day 6 with no insights at all: no count', (tester) async {
@@ -502,7 +542,10 @@ void main() {
     );
 
     expect(
-      find.text('Noch ein Tag, dann schau ich nach deinen ersten Mustern.'),
+      find.text(
+        'Noch ein Tag mit Einträgen, dann schau ich nach deinen ersten '
+        'Mustern.',
+      ),
       findsOneWidget,
     );
   });
