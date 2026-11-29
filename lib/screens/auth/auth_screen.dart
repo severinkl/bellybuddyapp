@@ -24,6 +24,7 @@ class AuthScreen extends ConsumerStatefulWidget {
   static const submitLoginButtonKey = Key('auth_submit_button');
   static const errorMessageKey = Key('auth_error_message');
   static const backButtonKey = Key('auth_back_button');
+  static const signedOutMessageKey = Key('auth_signed_out_message');
 
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
@@ -128,6 +129,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   /// Back to the welcome screen: to the one below when it pushed this
   /// screen (as it was left), otherwise a fresh one.
   void _toWelcome() {
+    // The sign-out message was seen: the router sends there no more.
+    ref.read(signedOutByServerProvider.notifier).dismiss();
     if (context.canPop()) {
       context.pop();
     } else {
@@ -195,6 +198,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   textAlign: TextAlign.center,
                 ),
                 AppConstants.gap32,
+
+                // The server ended the session (spec §10c); a deliberate
+                // „Abmelden" shows nothing.
+                if (_error == null && ref.watch(signedOutByServerProvider))
+                  const BbAuthBanner(
+                    text: ErrorCopy.signedOut,
+                    isError: false,
+                    loginMessageKey: AuthScreen.signedOutMessageKey,
+                  ),
 
                 if (_error != null)
                   BbAuthBanner(

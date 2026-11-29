@@ -3,9 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:belly_buddy/models/diary_entry.dart';
+import 'package:belly_buddy/providers/meal_tracker_provider.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/services/outbox/entry_writer.dart';
+import 'package:belly_buddy/services/outbox/meal_draft.dart';
 import 'package:belly_buddy/services/outbox/outbox_item.dart';
 
 /// A server for the outbox tests: entry rows by table and id, with the
@@ -160,4 +162,31 @@ class FakePendingOutbox extends PendingOutboxNotifier {
   Future<void> refresh() async {}
 
   void push(List<OutboxItem> items) => state = items;
+}
+
+/// A meal draft store without a device: keeps the draft in memory.
+class FakeMealDraftStore implements MealDraftStore {
+  FakeMealDraftStore([this.kept]);
+
+  MealTrackerState? kept;
+  int saves = 0;
+  int clears = 0;
+
+  @override
+  Future<void> save(MealTrackerState s) async {
+    saves++;
+    kept = s;
+  }
+
+  @override
+  Future<MealTrackerState?> load() async => kept;
+
+  @override
+  Future<void> clear() async {
+    clears++;
+    kept = null;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

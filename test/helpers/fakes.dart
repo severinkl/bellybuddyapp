@@ -193,6 +193,15 @@ class FakeAuthRepository implements AuthRepository {
     _authStateController.add(const AuthState(AuthChangeEvent.signedOut, null));
   }
 
+  /// The server ended the session (its refresh failed): signed out without
+  /// the app asking.
+  void simulateServerSignOut() {
+    signedIn = false;
+    _currentUser = null;
+    _currentSession = null;
+    _authStateController.add(const AuthState(AuthChangeEvent.signedOut, null));
+  }
+
   @override
   Future<void> resetPassword(String email) async {}
 

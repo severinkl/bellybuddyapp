@@ -9,6 +9,7 @@ import '../../../models/user_recipe.dart';
 import '../../../providers/entries_provider.dart';
 import '../../../providers/ingredient_autocomplete_provider.dart';
 import '../../../providers/ingredient_suggestion_provider.dart';
+import '../../../providers/meal_draft_provider.dart';
 import '../../../providers/meal_tracker_provider.dart';
 import '../../../providers/user_recipes_provider.dart';
 import '../../../router/navigation_extensions.dart';
@@ -44,6 +45,7 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
     this.initial,
     this.initialDate,
     this.initialRecipe,
+    this.draft,
   });
 
   /// When non-null, the screen renders in edit mode for the meal with this ID.
@@ -66,6 +68,11 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   /// via GoRouter extra. Ignored in edit mode.
   final MealPrefill? initialRecipe;
 
+  /// When non-null and in create mode, restores this kept draft (Home's
+  /// draft row). It is not analysed again on its own; saving or discarding
+  /// the meal removes the draft.
+  final MealTrackerState? draft;
+
   static const drinkTrackerButtonKey = Key('drink_tracker_button');
   static const mealTrackerTitleKey = Key('meal_tracker_title');
   static const productButtonKey = Key('meal_tracker_product_button');
@@ -73,6 +80,7 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   static const saveHintKey = Key('meal_tracker_save_hint');
   static const analysisNoteKey = Key('meal_tracker_analysis_note');
   static const analysisRetryKey = Key('meal_tracker_analysis_retry');
+  static const offlineDraftKey = Key('meal_tracker_offline_draft');
   static const saveHint =
       'Füg mindestens eine Zutat hinzu, dann kannst du speichern.';
 
@@ -111,6 +119,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         if (widget.initialRecipe != null) {
           notifier.prefillFromRecipe(widget.initialRecipe!);
         }
+        if (widget.draft != null) notifier.restoreDraft(widget.draft!);
         return;
       }
       // Prefer the meal handed to us via GoRouter `extra`; fall back to the
@@ -169,7 +178,12 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       await logEntry(
         kind: EntryKind.meal,
         trackedAt: ref.read(mealTrackerProvider).trackedAt,
-        save: notifier.save,
+        save: () async {
+          final result = await notifier.save();
+          // Sent or waiting in the outbox: the draft it came from is done.
+          await _discardOwnDraft();
+          return result;
+        },
         onRetry: _save,
       );
       return;
@@ -184,6 +198,34 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     final ok = await saveWithFeedback(context, notifier.save, onRetry: _save);
     if (mounted && ok) context.popOrGoDashboard();
   }
+
+  /// Keeps the new meal as the draft (replacing the one before); a failure
+  /// says so and stays. True when it was kept.
+  Future<bool> _keepDraft() async {
+    final kept = await ref
+        .read(mealDraftProvider.notifier)
+        .keep(ref.read(mealTrackerProvider));
+    if (!kept && mounted) {
+      showErrorSnack(context, ErrorCopy.actionFailed('Speichern'));
+    }
+    return kept;
+  }
+
+  /// Removes the draft this meal was restored from, if it was.
+  Future<void> _discardOwnDraft() async {
+    if (widget.draft != null) {
+      await ref.read(mealDraftProvider.notifier).discard();
+    }
+  }
+
+  /// A new meal with a photo or ingredients may be kept as a draft, where
+  /// the device has a place for it.
+  bool _offersDraft(MealTrackerState state) =>
+      widget.mealId == null &&
+      ref.watch(mealDraftStoreProvider).value != null &&
+      (state.imageBytes != null ||
+          state.imageUrl != null ||
+          state.ingredients.isNotEmpty);
 
   bool _canSave(MealTrackerState state) {
     if (state.isAnalyzing || state.isSaving) return false;
@@ -233,8 +275,12 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         state.hasUnsavedChanges &&
         !(recipe != null && state.matchesRecipe(recipe));
 
+    final offersDraft = _offersDraft(state);
+
     return DiscardGuard(
       dirty: dirty,
+      onKeepDraft: offersDraft ? _keepDraft : null,
+      onDiscard: _discardOwnDraft,
       child: TrackerScreenScaffold(
         titleWidget: EditableAppBarTitle(
           key: MealTrackerScreen.mealTrackerTitleKey,
@@ -278,7 +324,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             ? _buildSaveAsRecipeBottom(state)
             : null,
         onSuccessDismissed: _dismissSuccess,
-        body: _buildBody(state),
+        body: _buildBody(state, offersDraft: offersDraft),
       ),
     );
   }
@@ -394,7 +440,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     }
   }
 
-  Widget _buildBody(MealTrackerState state) {
+  Widget _buildBody(MealTrackerState state, {required bool offersDraft}) {
     final notifier = ref.read(mealTrackerProvider.notifier);
 
     return SingleChildScrollView(
@@ -433,10 +479,17 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
           ),
           if (state.analysisOutcome != AnalysisOutcome.none) ...[
             AppConstants.gap8,
-            _AnalysisOutcomeNote(
-              outcome: state.analysisOutcome,
-              onRetry: notifier.retryAnalysis,
-            ),
+            // Offline, a new meal without ingredients cannot be saved (nor
+            // queued): it is kept as a draft instead.
+            if (state.analysisOutcome == AnalysisOutcome.offline &&
+                offersDraft &&
+                state.ingredients.isEmpty)
+              _OfflineDraftNote(onKeepDraft: _keepDraftAndLeave)
+            else
+              _AnalysisOutcomeNote(
+                outcome: state.analysisOutcome,
+                onRetry: notifier.retryAnalysis,
+              ),
           ],
           AppConstants.gap16,
           OutlinedButton.icon(
@@ -506,6 +559,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     );
   }
 
+  Future<void> _keepDraftAndLeave() async {
+    if (await _keepDraft() && mounted) context.popOrGoDashboard();
+  }
+
   Future<void> _openProductFinder() async {
     final product = await showProductFinderSheet(context);
     if (product == null || !mounted) return;
@@ -531,7 +588,9 @@ class _AnalysisOutcomeNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final failed = outcome == AnalysisOutcome.failed;
+    // Offline where no draft can be kept: a failure like any other.
+    final failed =
+        outcome == AnalysisOutcome.failed || outcome == AnalysisOutcome.offline;
     return Column(
       key: MealTrackerScreen.analysisNoteKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -553,6 +612,37 @@ class _AnalysisOutcomeNote extends StatelessWidget {
             onPressed: onRetry,
             child: const Text(ErrorCopy.retry),
           ),
+      ],
+    );
+  }
+}
+
+/// Offline, a new meal with a photo and no ingredients: it waits as a draft
+/// ([ErrorCopy.offlineMealDraft]).
+class _OfflineDraftNote extends StatelessWidget {
+  const _OfflineDraftNote({required this.onKeepDraft});
+
+  final VoidCallback onKeepDraft;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: MealTrackerScreen.analysisNoteKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          ErrorCopy.offlineMealDraft,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: AppTheme.fontSizeBody,
+            color: AppTheme.mutedForeground,
+          ),
+        ),
+        TextButton(
+          key: MealTrackerScreen.offlineDraftKey,
+          onPressed: onKeepDraft,
+          child: const Text(keepDraftLabel),
+        ),
       ],
     );
   }

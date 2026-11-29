@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../utils/logger.dart';
+import 'meal_draft.dart';
 import 'outbox_item.dart';
 
 /// On-device queue of writes that could not reach the server yet.
@@ -10,6 +11,7 @@ import 'outbox_item.dart';
 /// One directory per user under [root]: `queue.json` (written atomically)
 /// plus one photo file per entry id beside it. The JSON stores photo paths
 /// relative to the user directory, so a moved app container stays valid.
+/// The user's meal draft ([MealDraftStore]) lives in the same directory.
 /// Logs only counts, never content.
 class Outbox {
   static const _log = AppLogger('Outbox');
@@ -215,9 +217,15 @@ class Outbox {
       final touched = (await queue.exists() ? queue : entity)
           .statSync()
           .modified;
-      final stale = items.isEmpty
-          ? touched.toUtc().isBefore(cutoff)
-          : items.every((e) => e.queuedAt.isBefore(cutoff));
+      // A meal draft beside the queue ([MealDraftStore]) counts by its
+      // last save.
+      final draft = File('${entity.path}/${MealDraftStore.fileName}');
+      final stale =
+          (items.isEmpty
+              ? touched.toUtc().isBefore(cutoff)
+              : items.every((e) => e.queuedAt.isBefore(cutoff))) &&
+          (!await draft.exists() ||
+              draft.statSync().modified.toUtc().isBefore(cutoff));
       if (!stale) continue;
       await entity.delete(recursive: true);
       dropped += items.length;
