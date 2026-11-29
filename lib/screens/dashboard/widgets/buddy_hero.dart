@@ -242,6 +242,10 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// The need of the log the pending follow-up answers.
   CareNeed? _loggedNeed;
 
+  /// The log the pending follow-up answers; undone meanwhile
+  /// ([BuddyEventsNotifier.isWithdrawn]), he thanks for nothing.
+  BuddyLogEvent? _loggedEvent;
+
   /// When a drink was last logged here (the entry's time may lie earlier).
   DateTime? _drinkLoggedAt;
 
@@ -685,6 +689,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       _setOverride(BuddyMood.empathetic);
     }
     _logRefresh = events.lastRefresh;
+    _loggedEvent = event;
     _loggedNeed = careNeedOf(event.kind);
     if (event.kind == EntryKind.drink) _drinkLoggedAt = event.at;
     if (!_followUpPending) {
@@ -733,13 +738,20 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     _followUpPending = false;
     final status = ref.read(buddyProvider).value;
     final today = startOfDay(_now());
-    if (status != null && status.todayCounted && _countedDay != today) {
+    final undone = ref
+        .read(buddyEventsProvider.notifier)
+        .isWithdrawn(_loggedEvent);
+    if (!undone &&
+        status != null &&
+        status.todayCounted &&
+        _countedDay != today) {
       _countedDay = today;
       _say(BuddyCopy.streakThanks(status.streak));
     } else {
-      _say(_moodLine(_buddy.mood, justLogged: _loggedNeed));
+      _say(_moodLine(_buddy.mood, justLogged: undone ? null : _loggedNeed));
     }
     _loggedNeed = null;
+    _loggedEvent = null;
   }
 
   // --- Cue queue --------------------------------------------------------------

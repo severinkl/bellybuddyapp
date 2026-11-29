@@ -33,6 +33,10 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// the server; its success page then says so ([savedOnPhoneNote]).
   bool queued = false;
 
+  /// The Buddy event of the latest new entry ([logEntry]), which
+  /// [offerUndo] takes back.
+  BuddyLogEvent? loggedEvent;
+
   /// The success sub-line to show: null (the page's own) unless the entry
   /// waits on the phone.
   String? get savedOnPhoneNote => queued ? ErrorCopy.savedOnPhone : null;
@@ -73,17 +77,53 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     }, onRetry: onRetry);
     if (saved && mounted) setState(() => queued = result == WriteResult.queued);
     if (!saved || !mounted || !(stored?.call() ?? true)) return false;
-    ref
-        .read(buddyEventsProvider.notifier)
-        .emit(
-          BuddyLogEvent(
-            kind,
-            sentiment,
-            at: ref.read(buddyClockProvider)(),
-            trackedAt: trackedAt,
-          ),
-        );
+    final event = loggedEvent = BuddyLogEvent(
+      kind,
+      sentiment,
+      at: ref.read(buddyClockProvider)(),
+      trackedAt: trackedAt,
+    );
+    ref.read(buddyEventsProvider.notifier).emit(event);
     return true;
+  }
+
+  /// After a one-tap save of a new entry ([logEntry]) whose tracker or
+  /// sheet closes now: shows [message] (or that it waits on the phone,
+  /// [savedOnPhoneNote]) with „Rückgängig" ([showUndoSnack]), which takes
+  /// the entry back. Its Buddy event is withdrawn first
+  /// ([BuddyEventsNotifier.withdraw]: Home does not thank for it), then
+  /// [delete] removes it (a delete reloads the Buddy: today may no longer
+  /// count) and [trackedAt]'s diary day reloads; a failure shows an error
+  /// SnackBar. [what] names the entry in the log. Everything is kept now:
+  /// the tracker or sheet is gone by then, the messenger (the app's) is not.
+  void offerUndo({
+    required String message,
+    required DateTime trackedAt,
+    required Future<void> Function() delete,
+    required String what,
+  }) {
+    final container = ProviderScope.containerOf(context);
+    final events = ref.read(buddyEventsProvider.notifier);
+    final event = loggedEvent;
+    final messenger = ScaffoldMessenger.of(context);
+    final day = startOfDay(trackedAt);
+    showUndoSnack(
+      context,
+      message: savedOnPhoneNote ?? message,
+      onUndo: () async {
+        if (event != null) events.withdraw(event);
+        try {
+          await delete();
+          container.invalidate(diaryEntriesProvider(day));
+        } catch (e, st) {
+          _log.error('undo of $what failed', e, st);
+          showErrorSnackOn(
+            messenger,
+            ErrorCopy.actionFailed('Das Rückgängigmachen'),
+          );
+        }
+      },
+    );
   }
 
   /// The one-tap „Alles gut": a Bauchgefühl at [trackedAt] with all four
@@ -111,26 +151,12 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       onRetry: () => logAllGood(trackedAt),
     );
     if (!logged || !mounted) return false;
-    final day = startOfDay(trackedAt);
-    container.invalidate(diaryEntriesProvider(day));
-    // Kept now: the tracker or sheet is gone when „Rückgängig" fails, the
-    // messenger (the app's) is not.
-    final messenger = ScaffoldMessenger.of(context);
-    showUndoSnack(
-      context,
-      message: savedOnPhoneNote ?? 'Bauchgefühl eingetragen.',
-      onUndo: () async {
-        try {
-          await notifier.deleteGutFeeling(entry.id);
-          container.invalidate(diaryEntriesProvider(day));
-        } catch (e, st) {
-          _log.error('undo of „Alles gut" failed', e, st);
-          showErrorSnackOn(
-            messenger,
-            ErrorCopy.actionFailed('Das Rückgängigmachen'),
-          );
-        }
-      },
+    container.invalidate(diaryEntriesProvider(startOfDay(trackedAt)));
+    offerUndo(
+      message: 'Bauchgefühl eingetragen.',
+      trackedAt: trackedAt,
+      delete: () => notifier.deleteGutFeeling(entry.id),
+      what: '„Alles gut"',
     );
     return true;
   }

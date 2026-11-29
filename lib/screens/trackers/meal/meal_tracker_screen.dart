@@ -11,7 +11,6 @@ import '../../../providers/ingredient_autocomplete_provider.dart';
 import '../../../providers/ingredient_suggestion_provider.dart';
 import '../../../providers/meal_draft_provider.dart';
 import '../../../providers/meal_tracker_provider.dart';
-import '../../../providers/diary_provider.dart';
 import '../../../providers/user_recipes_provider.dart';
 import '../../../router/navigation_extensions.dart';
 import '../../../router/route_names.dart';
@@ -35,7 +34,6 @@ import '../../../widgets/common/flagged_ingredients_line.dart';
 import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../../../widgets/common/ingredient_search.dart';
-import '../../../widgets/common/undo_snack.dart';
 import '../entry_logger.dart';
 import 'widgets/meal_image_section.dart';
 import 'widgets/meal_title_sheet.dart';
@@ -677,7 +675,6 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     setState(() => _repeating = meal);
     final notifier = ref.read(mealTrackerProvider.notifier);
     final entries = ref.read(entriesProvider.notifier);
-    final container = ProviderScope.containerOf(context);
     final at = ref.read(mealTrackerProvider).trackedAt;
     String? id;
     final logged = await logEntry(
@@ -693,25 +690,11 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     if (!mounted) return;
     final savedId = id;
     if (!logged || savedId == null) return setState(() => _repeating = null);
-    // Kept now: the tracker is gone when „Rückgängig" fails, the messenger
-    // (the app's) is not.
-    final messenger = ScaffoldMessenger.of(context);
-    final day = startOfDay(at);
-    showUndoSnack(
-      context,
-      message: savedOnPhoneNote ?? '${meal.title} eingetragen.',
-      onUndo: () async {
-        try {
-          await entries.deleteMeal(savedId);
-          container.invalidate(diaryEntriesProvider(day));
-        } catch (e, st) {
-          _log.error('undo of „Nochmal" failed', e, st);
-          showErrorSnackOn(
-            messenger,
-            ErrorCopy.actionFailed('Das Rückgängigmachen'),
-          );
-        }
-      },
+    offerUndo(
+      message: '${meal.title} eingetragen.',
+      trackedAt: at,
+      delete: () => entries.deleteMeal(savedId),
+      what: '„Nochmal"',
     );
     setState(() => _closing = true);
     context.popOrGoDashboard();
