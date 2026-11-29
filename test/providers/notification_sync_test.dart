@@ -455,4 +455,56 @@ void main() {
       expect(_ids(scheduler.plans.single), isNot(contains(testResultId)));
     });
   });
+
+  test('a failed load of today\'s entries keeps the pending plan; the '
+      'next load plans', () {
+    fakeAsync((async) {
+      make(
+        today: EntriesState(day: _today, error: StateError('offline')),
+      );
+      settle(async);
+      expect(scheduler.calls, 0);
+
+      entries.set(_entries(meals: [_meal(DateTime(2026, 11, 29, 11))]));
+      settle(async);
+      expect(_ids(scheduler.plans.single), isNot(contains(1100)));
+    });
+  });
+
+  test('a failed reload with the day\'s entries still plans with them', () {
+    fakeAsync((async) {
+      make(
+        today: EntriesState(
+          day: _today,
+          meals: [_meal(DateTime(2026, 11, 29, 11))],
+          error: StateError('offline'),
+        ),
+      );
+      settle(async);
+      expect(_ids(scheduler.plans.single), isNot(contains(1100)));
+    });
+  });
+
+  test('a failing schedule is logged; a request that joined meanwhile '
+      'still runs', () {
+    fakeAsync((async) {
+      final gate = Completer<void>();
+      make();
+      scheduler
+        ..gate = gate.future
+        ..nextError = StateError('plugin down');
+      settle(async);
+      expect(scheduler.calls, 1);
+
+      // A change while the first run waits: it joins the run.
+      entries.set(_entries(meals: [_meal(DateTime(2026, 11, 29, 9, 45))]));
+      settle(async);
+      expect(scheduler.calls, 1);
+
+      gate.complete();
+      async.flushMicrotasks();
+      expect(scheduler.calls, 2);
+      expect(_ids(scheduler.plans.single), isNot(contains(1100)));
+    });
+  });
 }

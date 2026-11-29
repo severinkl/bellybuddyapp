@@ -1002,9 +1002,24 @@ class FakeNotificationScheduler implements NotificationScheduler {
   final plans = <List<PlannedNotification>>[];
   int cancelAlls = 0;
 
+  /// [scheduleAll] calls, also those that failed.
+  int calls = 0;
+
+  /// While set, [scheduleAll] waits for it first.
+  Future<void>? gate;
+
+  /// When set, the next [scheduleAll] throws it (and records nothing).
+  Object? nextError;
+
   @override
-  Future<void> scheduleAll(List<PlannedNotification> plan) async =>
-      plans.add(plan);
+  Future<void> scheduleAll(List<PlannedNotification> plan) async {
+    calls++;
+    await gate;
+    final error = nextError;
+    nextError = null;
+    if (error != null) throw error;
+    plans.add(plan);
+  }
 
   @override
   Future<void> cancelAll() async => cancelAlls++;

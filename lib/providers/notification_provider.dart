@@ -60,15 +60,18 @@ class NotificationSyncQueue {
 
   void _fire() {
     _timer = null;
-    _runner
-        .run(() async {
-          final plan = _next;
-          _next = null;
-          if (plan != null) await _sync(plan());
-        })
-        .catchError((Object e, StackTrace st) {
-          _log.error('failed to sync notifications', e, st);
-        });
+    _runner.run(() async {
+      final plan = _next;
+      _next = null;
+      if (plan == null) return;
+      // Caught here, not by the runner: a throw would end its run and
+      // drop a request that joined meanwhile.
+      try {
+        await _sync(plan());
+      } catch (e, st) {
+        _log.error('failed to sync notifications', e, st);
+      }
+    }).ignore();
   }
 
   void dispose() => _timer?.cancel();
@@ -108,11 +111,16 @@ final notificationSyncProvider = Provider<void>((ref) {
   );
   final today = ref.watch(todayProvider);
   ref.watch(appForegroundProvider);
-  // Null while the entries hold another day, none yet, or are loading.
+  // Null while the entries hold another day, none yet, are loading, or
+  // failed to load (nothing known: the pending plan stays). A failed reload
+  // keeps the day's entries and counts.
   final todays = ref.watch(
     entriesProvider.select((e) {
       final day = e.day;
       if (day == null || e.isLoading || !isSameDay(day, today)) return null;
+      if (e.error != null && e.meals.isEmpty && e.gutFeelings.isEmpty) {
+        return null;
+      }
       return (meals: e.meals, gutFeelings: e.gutFeelings);
     }),
   );

@@ -158,13 +158,18 @@ class LocalNotificationService {
     weeklyRecapId,
   ];
 
-  /// Replaces the pending plan with [plan]: cancels every [planIds] id,
-  /// then schedules each one-shot at its wall-clock time in the device
-  /// zone ([scheduledAt]). One that is no longer ahead, or fails, is
-  /// skipped (logged). An empty [plan] only cancels.
+  /// Replaces the pending plan with [plan]: cancels every pending
+  /// [planIds] id ([_pendingPlanIds]), then schedules each one-shot at its
+  /// wall-clock time in the device zone ([scheduledAt]). A cancel or a
+  /// schedule that fails is logged and skipped, as is a time no longer
+  /// ahead. An empty [plan] only cancels.
   static Future<void> scheduleAll(List<PlannedNotification> plan) async {
-    for (final id in planIds) {
-      await _plugin.cancel(id: id);
+    for (final id in await _pendingPlanIds()) {
+      try {
+        await _plugin.cancel(id: id);
+      } catch (e, st) {
+        _log.error('notification $id failed to cancel', e, st);
+      }
     }
     final now = tz.TZDateTime.now(tz.local);
     var scheduled = 0;
@@ -197,6 +202,31 @@ class LocalNotificationService {
       }
     }
     _log.debug('plan scheduled: $scheduled of ${plan.length}');
+  }
+
+  /// The [planIds] still pending. A cancel also takes a delivered
+  /// notification out of the tray, so one that fired (no longer pending)
+  /// is left alone; the old builds' daily repeats stay pending until
+  /// cancelled. When the pending ones can't be read: every [planIds] id.
+  static Future<List<int>> _pendingPlanIds() async {
+    try {
+      final pending = await _plugin.pendingNotificationRequests();
+      return pendingPlanIds([for (final p in pending) p.id]);
+    } catch (e, st) {
+      _log.error('reading the pending notifications failed', e, st);
+      return planIds;
+    }
+  }
+
+  /// The ids of [pending] that a plan or an older build holds
+  /// ([planIds]), in [planIds] order.
+  @visibleForTesting
+  static List<int> pendingPlanIds(Iterable<int> pending) {
+    final set = pending.toSet();
+    return [
+      for (final id in planIds)
+        if (set.contains(id)) id,
+    ];
   }
 
   /// [at]'s wall-clock fields in the device zone (`tz.local`), not

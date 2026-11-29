@@ -89,14 +89,34 @@ void main() {
     const channel = MethodChannel('dexterous.com/flutter/local_notifications');
     late List<MethodCall> calls;
 
+    /// What the plugin reports pending; null: reading them fails.
+    List<int>? pending;
+
+    /// Ids whose cancel fails.
+    late Set<int> failingCancels;
+
     setUp(() {
       TestWidgetsFlutterBinding.ensureInitialized();
       calls = [];
+      pending = LocalNotificationService.planIds;
+      failingCancels = {};
       FlutterLocalNotificationsPlatform.instance =
           AndroidFlutterLocalNotificationsPlugin();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
             calls.add(call);
+            if (call.method == 'pendingNotificationRequests') {
+              final ids = pending;
+              if (ids == null) throw PlatformException(code: 'boom');
+              return [
+                for (final id in ids)
+                  {'id': id, 'title': 'Belly Buddy', 'body': '', 'payload': ''},
+              ];
+            }
+            if (call.method == 'cancel' &&
+                failingCancels.contains((call.arguments as Map)['id'])) {
+              throw PlatformException(code: 'boom');
+            }
             return null;
           });
     });
@@ -129,14 +149,16 @@ void main() {
         ),
       ]);
 
+      // Everything pending here: every id cancelled.
       expect(cancelled(), LocalNotificationService.planIds);
       final firstSchedule = calls.indexWhere(
         (c) => c.method == 'zonedSchedule',
       );
-      expect(
-        calls.take(firstSchedule).every((c) => c.method == 'cancel'),
-        isTrue,
-      );
+      expect(calls.take(firstSchedule).map((c) => c.method).toSet(), {
+        'pendingNotificationRequests',
+        'cancel',
+      });
+      expect(calls.first.method, 'pendingNotificationRequests');
 
       final s = scheduled();
       expect([for (final n in s) n['id']], [1100, 2100]);
@@ -160,6 +182,46 @@ void main() {
         ],
         ['meal_reminders', 'daily_review'],
       );
+    });
+
+    test('only pending ids are cancelled: a delivered one-shot stays in the '
+        'tray, the old builds\' repeats go, other ids are left', () async {
+      // 2100 fired (delivered, no longer pending); 1000, 2050 and 3000 are
+      // an old build's daily repeats; 42 is none of ours.
+      pending = [42, 3000, 1100, 2050, 1000, 3001];
+      await LocalNotificationService.scheduleAll(const []);
+
+      expect(cancelled(), [1000, 1100, 2050, 3000, 3001]);
+      expect(cancelled(), isNot(contains(2100)));
+    });
+
+    test('pending ones that can\'t be read: every id is cancelled', () async {
+      pending = null;
+      await LocalNotificationService.scheduleAll([
+        _n(1101, DateTime(2099, 3, 6, 18, 30)),
+      ]);
+
+      expect(cancelled(), LocalNotificationService.planIds);
+      expect([for (final n in scheduled()) n['id']], [1101]);
+    });
+
+    test('a failing cancel is skipped: the rest is cancelled and the plan '
+        'scheduled', () async {
+      failingCancels = {1000, 1100};
+      await LocalNotificationService.scheduleAll([
+        _n(1101, DateTime(2099, 3, 6, 18, 30)),
+      ]);
+
+      expect(cancelled(), LocalNotificationService.planIds);
+      expect([for (final n in scheduled()) n['id']], [1101]);
+    });
+
+    test('pendingPlanIds keeps the plan order', () {
+      expect(LocalNotificationService.pendingPlanIds([3200, 1, 2106, 1000]), [
+        1000,
+        2106,
+        3200,
+      ]);
     });
 
     test('an empty plan only cancels', () async {
