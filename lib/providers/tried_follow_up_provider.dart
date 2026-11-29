@@ -10,11 +10,16 @@ import '../utils/wall_clock.dart';
 import 'alternative_choices_provider.dart';
 import 'auth_provider.dart';
 import 'buddy_provider.dart';
+import 'entries_provider.dart';
 import 'plus_provider.dart';
 import 'today_provider.dart';
 
 /// How many days after „Probiere ich" the Buddy asks how it went.
 const triedFollowUpDays = 3;
+
+/// After this many days a „Probiere ich" choice is no longer asked about
+/// (stale; and its meals are no longer read).
+const triedFollowUpMaxDays = 30;
 
 /// The flag suffix of [BuddyAnnouncement.triedFollowUp] for [c]:
 /// `<ingredientId>_<replacementId>`, so each pair is asked about once.
@@ -22,8 +27,9 @@ String triedFollowUpSuffix(AlternativeChoice c) =>
     '${c.ingredientId}_${c.replacementId}';
 
 /// The „Probiere ich" choices the Buddy may ask about by [today]: stored,
-/// chosen at least [triedFollowUpDays] local days before (`created_at` is
-/// a real instant: its local date), oldest first.
+/// chosen at least [triedFollowUpDays] and at most [triedFollowUpMaxDays]
+/// local days before (`created_at` is a real instant: its local date),
+/// oldest first.
 List<AlternativeChoice> triedFollowUpCandidates(
   List<AlternativeChoice> tried,
   DateTime today,
@@ -31,11 +37,10 @@ List<AlternativeChoice> triedFollowUpCandidates(
   final day = startOfDay(today);
   return [
     for (final c in tried)
-      if (!c.isPending &&
-          c.kind == AlternativeChoiceKind.tryIt &&
-          daysBetween(startOfDay(c.createdAt.toLocal()), day) >=
-              triedFollowUpDays)
-        c,
+      if (!c.isPending && c.kind == AlternativeChoiceKind.tryIt)
+        if (daysBetween(startOfDay(c.createdAt.toLocal()), day) case final age
+            when age >= triedFollowUpDays && age <= triedFollowUpMaxDays)
+          c,
   ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 }
 
@@ -58,6 +63,11 @@ AlternativeChoice? firstEatenSince(
 /// [BuddyNotifier.announcementShown]); the oldest such. Null while Plus is
 /// locked (the Alternativen are Plus), signed out, without one, or when
 /// the meals can't be read (logged; asked on a later visit).
+///
+/// Read again when today's meals change (a meal with the alternative
+/// eaten today counts today, also before it reached the server: today's
+/// entries join the stored meals) and once a played follow-up left the
+/// Buddy's pending ones, so the next pair not asked about comes up.
 final triedFollowUpDueProvider = FutureProvider<AlternativeChoice?>((
   ref,
 ) async {
@@ -69,6 +79,14 @@ final triedFollowUpDueProvider = FutureProvider<AlternativeChoice?>((
     ref.watch(todayProvider),
   );
   if (candidates.isEmpty) return null;
+  final today = ref.watch(entriesProvider.select((s) => s.meals));
+  ref.watch(
+    buddyProvider.select(
+      (s) =>
+          s.value?.announcements.contains(BuddyAnnouncement.triedFollowUp) ??
+          false,
+    ),
+  );
   final buddy = ref.read(buddyProvider.notifier);
   final open = <AlternativeChoice>[];
   for (final c in candidates) {
@@ -83,7 +101,11 @@ final triedFollowUpDueProvider = FutureProvider<AlternativeChoice?>((
     final rows = await ref
         .read(ingredientServiceProvider)
         .fetchMealsSince(userId, startOfDay(open.first.createdAt.toLocal()));
+    final stored = {for (final row in rows) row['id']};
     final meals = KeyedMeals([
+      for (final m in today)
+        if (!stored.contains(m.id))
+          (trackedAt: m.trackedAt, ingredients: m.ingredients),
       for (final row in rows)
         (
           trackedAt: wallClockFromWire(row['tracked_at'] as String),

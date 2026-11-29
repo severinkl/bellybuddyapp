@@ -119,6 +119,11 @@ const _nothingYetLine =
 
 final _card = find.byKey(InsightCard.cardKey);
 
+/// The card's „Muster ansehen" button (its tappable part).
+final _button = find
+    .descendant(of: _card, matching: find.byType(InkWell))
+    .first;
+
 /// The whole card lies on the 375×667 screen.
 void _expectOnScreen(WidgetTester tester) {
   final card = tester.getRect(_card);
@@ -389,7 +394,7 @@ void main() {
 
       expect(find.text('FÄLLT MIR AUF'), findsOneWidget);
       expect(
-        tester.getSemantics(_card).label,
+        tester.getSemantics(_button).label,
         contains('Fällt mir auf'),
         reason: 'the header is read as written, not spelled in capitals',
       );
@@ -568,7 +573,7 @@ void main() {
         await _pump(tester, _noticed());
 
         expect(
-          tester.getSemantics(_card),
+          tester.getSemantics(_button),
           isSemantics(
             label:
                 'Muster ansehen\n'
@@ -588,7 +593,7 @@ void main() {
         await _pump(tester, _locked(2, 1));
 
         expect(
-          tester.getSemantics(_card),
+          tester.getSemantics(_button),
           isSemantics(
             label:
                 'Muster ansehen\n'

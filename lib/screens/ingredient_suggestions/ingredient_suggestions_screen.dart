@@ -103,6 +103,9 @@ class _IngredientSuggestionsScreenState
     final learned = ref.watch(learnedFoodsProvider);
     final whyOf = ref.watch(alternativeWhyProvider);
     final tried = ref.watch(triedAlternativesProvider);
+    final lookRunning =
+        ref.watch(alternativesGenerationProvider) ==
+        AlternativesGeneration.running;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Alternativen')),
@@ -198,7 +201,10 @@ class _IngredientSuggestionsScreenState
                     child: Padding(
                       padding: AppConstants.paddingLg,
                       child: Text(
-                        AlternativesEmptyCopy.noMatch(_searchQuery),
+                        // A look under way may still bring it: no „none".
+                        lookRunning
+                            ? AlternativesEmptyCopy.preparingMore
+                            : AlternativesEmptyCopy.noMatch(_searchQuery),
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: AppTheme.mutedForeground),
                       ),

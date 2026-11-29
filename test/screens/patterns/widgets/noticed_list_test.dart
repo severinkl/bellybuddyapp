@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:belly_buddy/widgets/common/fodmap_info_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:belly_buddy/config/app_theme.dart';
@@ -81,5 +82,33 @@ void main() {
     await _pump(tester, LearnedFoods.none);
     expect(find.text(NextStepCopy.test), findsNothing);
     expect(find.text(NextStepCopy.alternatives), findsNWidgets(2));
+  });
+
+  testWidgets('the „erst 2-mal dabei" badge is explained: „Was heißt das?" '
+      'opens the sheet', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          learnedFoodsProvider.overrideWithValue(LearnedFoods.none),
+          canOfferTestProvider.overrideWithValue(false),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: NoticedList(
+              noticed: [
+                learnedNoticed('Zwiebel'),
+                learnedNoticed('Kaffee', uncertain: true),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(NoticedList.infoKey('Zwiebel')), findsNothing);
+    final info = find.byKey(NoticedList.infoKey('Kaffee'));
+    expect(tester.getSize(info).height, greaterThanOrEqualTo(48));
+    await tester.tap(info);
+    await tester.pumpAndSettle();
+    expect(find.byType(FodmapInfoSheet), findsOneWidget);
   });
 }

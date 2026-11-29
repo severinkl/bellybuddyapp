@@ -4,6 +4,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../services/recipes/recipe_copy.dart';
 import '../../../services/recipes/recipe_fit.dart';
+import '../../../widgets/common/fodmap_info_sheet.dart';
 
 /// One ingredient line: a mark (✓ / ⚠ / ? / a neutral dot) for how it fits
 /// the user, the amount, and the name with what the Buddy changed (a swap,
@@ -20,6 +21,9 @@ class IngredientLineView extends StatelessWidget {
     this.note,
     this.amountColumn = true,
   }) : assert(amountColumn || amount == null);
+
+  /// „Was heißt das?" next to a line kritisch because of a FODMAP group.
+  static const infoKey = Key('ingredient_fodmap_info');
 
   /// The dot of a [LineMark.neutral] line.
   static const neutralKey = Key('ingredient_neutral');
@@ -93,7 +97,7 @@ class IngredientLineView extends StatelessWidget {
         Expanded(child: _nameBlock()),
       ],
     );
-    return Semantics(
+    final line = Semantics(
       container: true,
       label: _semanticsLabel,
       child: ExcludeSemantics(
@@ -113,6 +117,18 @@ class IngredientLineView extends StatelessWidget {
               : row,
         ),
       ),
+    );
+    // A FODMAP reason („wegen Laktose") explained, outside the line's node.
+    final fodmap = mark == LineMark.kritisch && replaces == null && !removed
+        ? because.where(FodmapNames.isFodmap).firstOrNull
+        : null;
+    if (fodmap == null) return line;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: line),
+        FodmapInfoButton(key: infoKey, groupKey: FodmapNames.keyOf(fodmap)),
+      ],
     );
   }
 

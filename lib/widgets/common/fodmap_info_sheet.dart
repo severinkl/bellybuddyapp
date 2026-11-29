@@ -203,3 +203,27 @@ class FodmapInfoLink extends StatelessWidget {
     ),
   );
 }
+
+/// FODMAP words as they appear in reasons („wegen Laktose"): the six
+/// groups' short names and the intolerance table's spellings, by FODMAP
+/// key; „FODMAPs" (all of them) has none.
+abstract final class FodmapNames {
+  static const _keys = <String, String?>{
+    'fruktane': 'fructans',
+    'fructane': 'fructans',
+    'gos': 'gos',
+    'laktose': 'lactose',
+    'fruktose': 'fructose',
+    'fructose': 'fructose',
+    'sorbit': 'sorbitol',
+    'mannit': 'mannitol',
+    'fodmaps': null,
+  };
+
+  /// Whether [name] is a FODMAP word.
+  static bool isFodmap(String name) =>
+      _keys.containsKey(name.trim().toLowerCase());
+
+  /// The FODMAP key of [name]; null for „FODMAPs" or another word.
+  static String? keyOf(String name) => _keys[name.trim().toLowerCase()];
+}

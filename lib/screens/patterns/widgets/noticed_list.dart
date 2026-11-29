@@ -7,7 +7,9 @@ import '../../../models/insights.dart';
 import '../../../providers/learned_record_provider.dart';
 import '../../../services/insights/insight_copy.dart';
 import '../../../services/learned/learned_foods.dart';
+import '../../../models/pattern_stats.dart';
 import '../../../widgets/common/bb_card.dart';
+import '../../../widgets/common/fodmap_info_sheet.dart';
 import 'finding_next_steps.dart';
 
 /// „Fällt mir auf": a row per item, the „noch unsicher" ones last with
@@ -19,6 +21,9 @@ class NoticedList extends ConsumerWidget {
 
   /// [Insights.noticed].
   final List<Noticed> noticed;
+
+  /// The „Was heißt das?" of the uncertain row [name].
+  static Key infoKey(String name) => Key('noticed_info_$name');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,7 +72,7 @@ class _NoticedRow extends StatelessWidget {
       style: muted ? AppTheme.bodyMutedStyle : AppTheme.bodyStyle,
     );
     if (!muted) return text;
-    return MergeSemantics(
+    final row = MergeSemantics(
       child: Wrap(
         spacing: AppConstants.spacingSm,
         runSpacing: AppConstants.spacingXs,
@@ -78,6 +83,17 @@ class _NoticedRow extends StatelessWidget {
           if (tested case final t?) _Badge(t),
         ],
       ),
+    );
+    if (!noticed.uncertain) return row;
+    // The uncertain badge explained, outside the merged row.
+    return Row(
+      children: [
+        Expanded(child: row),
+        FodmapInfoButton(
+          key: NoticedList.infoKey(noticed.name),
+          level: StatLevel.unsure,
+        ),
+      ],
     );
   }
 }

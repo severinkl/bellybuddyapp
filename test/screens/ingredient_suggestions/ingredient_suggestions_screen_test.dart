@@ -203,6 +203,24 @@ void main() {
       expect(find.text(note), findsNothing);
     });
 
+    testWidgets('a search with no match while a look runs: being prepared, '
+        'not „none"', (tester) async {
+      await tester.pumpWithProviders(
+        const IngredientSuggestionsScreen(initialQuery: 'xyz'),
+        overrides: [
+          ..._overrides(),
+          ...plusOpenOverrides,
+          alternativesGenerationProvider.overrideWith(
+            () => FixedAlternativesGeneration(AlternativesGeneration.running),
+          ),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text(AlternativesEmptyCopy.preparingMore), findsOneWidget);
+      expect(find.text(AlternativesEmptyCopy.noMatch('xyz')), findsNothing);
+    });
+
     testWidgets('opened for an ingredient: the search is filled in and '
         'filters', (tester) async {
       await tester.pumpWithProviders(

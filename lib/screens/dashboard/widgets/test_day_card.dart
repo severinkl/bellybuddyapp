@@ -12,6 +12,7 @@ import '../../../services/insights/test_day.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/bb_tap_area.dart';
+import '../../../widgets/common/fodmap_info_sheet.dart';
 import '../../patterns/widgets/test_phase_dots.dart';
 
 /// Home's card while a tolerance test runs ([testDayProvider]), under the
@@ -22,6 +23,9 @@ import '../../patterns/widgets/test_phase_dots.dart';
 /// its own gap below, so nothing is left then.
 class TestDayCard extends ConsumerWidget {
   const TestDayCard({super.key});
+
+  /// „Was heißt das?" next to a group's name.
+  static const infoKey = Key('test_day_info');
 
   static const openKey = Key('test_day_card_open');
   static const dotsKey = Key('test_day_card_dots');
@@ -48,25 +52,34 @@ class TestDayCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: AppConstants.spacing12,
           children: [
-            BbTapArea(
-              tapKey: openKey,
-              label: TestCopy.openTestSemantics(day.subject),
-              excludeChild: true,
-              onTap: () => context.push(RoutePaths.toleranceTest),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      TestCopy.title(day.subject),
-                      style: _titleStyle,
+            Row(
+              children: [
+                Expanded(
+                  child: BbTapArea(
+                    tapKey: openKey,
+                    label: TestCopy.openTestSemantics(day.subject),
+                    excludeChild: true,
+                    onTap: () => context.push(RoutePaths.toleranceTest),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            TestCopy.title(day.subject),
+                            style: _titleStyle,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right,
+                          color: AppTheme.mutedForeground,
+                        ),
+                      ],
                     ),
                   ),
-                  const Icon(
-                    Icons.chevron_right,
-                    color: AppTheme.mutedForeground,
-                  ),
-                ],
-              ),
+                ),
+                // A group's name explained („Was heißt das?").
+                if (day.subject.kind == 'group')
+                  FodmapInfoButton(key: infoKey, groupKey: day.subject.key),
+              ],
             ),
             // The status and the dots are one node: „Tag 3 von 5 ohne
             // Zwiebel. Ohne: 25. Nov – 29. Nov · Mit: …".

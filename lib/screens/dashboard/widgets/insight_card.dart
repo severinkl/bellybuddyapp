@@ -117,34 +117,27 @@ class InsightCard extends StatelessWidget {
     );
 
     const round = BorderRadius.all(Radius.circular(AppConstants.radiusRound));
-    final steps = value.unlocked ? nextSteps : null;
-    if (steps != null) {
+    if (value.unlocked || journey != true) {
+      // Unlocked, its next steps below it, outside „Muster ansehen".
+      final steps = value.unlocked ? nextSteps : null;
       return card(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             patternsButton(
               tappable(
-                _Unlocked(pick ?? value.pick),
-                const BorderRadius.vertical(
-                  top: Radius.circular(AppConstants.radiusRound),
-                ),
+                value.unlocked
+                    ? _Unlocked(pick ?? value.pick)
+                    : _Locked(value.progress),
+                steps == null
+                    ? round
+                    : const BorderRadius.vertical(
+                        top: Radius.circular(AppConstants.radiusRound),
+                      ),
               ),
             ),
-            Padding(padding: _stepsPadding, child: steps),
+            if (steps != null) Padding(padding: _stepsPadding, child: steps),
           ],
-        ),
-      );
-    }
-    if (value.unlocked || journey != true) {
-      return patternsButton(
-        card(
-          tappable(
-            value.unlocked
-                ? _Unlocked(pick ?? value.pick)
-                : _Locked(value.progress),
-            round,
-          ),
         ),
       );
     }

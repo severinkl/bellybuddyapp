@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:belly_buddy/widgets/common/fodmap_info_sheet.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -259,5 +260,26 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a group\'s name is explained: „Was heißt das?" opens the '
+      'sheet with that group first; an ingredient has none', (tester) async {
+    await _pump(tester, _day(subject: _fructans, chips: ['Zwiebel']));
+    final info = find.byKey(TestDayCard.infoKey);
+    expect(tester.getSize(info).height, greaterThanOrEqualTo(48));
+    await tester.tap(info);
+    await tester.pumpAndSettle();
+    expect(find.byType(FodmapInfoSheet), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(FodmapInfoSheet.groupKeyOf('fructans'))).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(FodmapInfoSheet.groupKeyOf('gos'))).dy,
+      ),
+    );
+  });
+
+  testWidgets('an ingredient test: no „Was heißt das?"', (tester) async {
+    await _pump(tester, _day());
+    expect(find.byKey(TestDayCard.infoKey), findsNothing);
   });
 }

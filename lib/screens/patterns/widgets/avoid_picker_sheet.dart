@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../widgets/common/fodmap_info_sheet.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/tolerance_test.dart';
@@ -167,6 +168,7 @@ class _AvoidPickerSheetState extends ConsumerState<AvoidPickerSheet> {
                     label: g.name,
                     onTap: () => _pick(g),
                   ),
+              const FodmapInfoLink(),
             ],
           ),
         ),

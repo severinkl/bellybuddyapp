@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/alternative_choice.dart';
+import 'package:belly_buddy/models/meal_entry.dart';
 import 'package:belly_buddy/providers/alternative_choices_provider.dart';
 import 'package:belly_buddy/providers/buddy_offers_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
@@ -19,6 +20,7 @@ import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/mocks.dart';
 import '../helpers/purchases_fakes.dart';
+import '../helpers/riverpod_helpers.dart';
 
 /// Today: Sunday 6 Dec 2026, afternoon.
 final _now = DateTime(2026, 12, 6, 15);
@@ -119,6 +121,7 @@ void main() {
     ProviderContainer container(
       List<AlternativeChoice> choices, {
       List<Override> plus = const [],
+      List<MealEntry> today = const [],
     }) {
       final c = ProviderContainer.test(
         overrides: [
@@ -128,6 +131,7 @@ void main() {
           alternativeChoicesProvider.overrideWith(() => _FixedChoices(choices)),
           ingredientServiceProvider.overrideWithValue(service),
           buddyProvider.overrideWith(() => FakeBuddyNotifier(() => null)),
+          entriesProviderSeededWith(today),
         ],
       );
       return c;
@@ -180,6 +184,48 @@ void main() {
             true,
       });
       expect(await due(container([kiwi])), isNull);
+      verifyNever(() => service.fetchMealsSince(any(), any()));
+    });
+
+    test('eaten today, not on the server yet: due today', () async {
+      final kiwi = _choice('k', createdAt: _daysAgo(3));
+      when(
+        () => service.fetchMealsSince(any(), any()),
+      ).thenAnswer((_) async => const []);
+      final c = container(
+        [kiwi],
+        today: [
+          testMealEntry(
+            id: 'today',
+            trackedAt: DateTime(2026, 12, 6, 12),
+            ingredients: ['Kiwi'],
+          ),
+        ],
+      );
+      expect(await due(c), kiwi);
+    });
+
+    test('the first pair asked about already: the next one comes', () async {
+      final first = _choice('k', createdAt: _daysAgo(6));
+      final second = _choice('l', createdAt: _daysAgo(4), replacement: 'Lauch');
+      SharedPreferences.setMockInitialValues({
+        '${AppConstants.keyBuddyAnnouncedPrefix}${testUserId}_'
+                'triedFollowUp_${triedFollowUpSuffix(first)}':
+            true,
+      });
+      when(() => service.fetchMealsSince(any(), any())).thenAnswer(
+        (_) async => [
+          _meal(DateTime(2026, 12, 5, 12), ['Kiwi', 'Lauch']),
+        ],
+      );
+      expect(await due(container([first, second])), second);
+    });
+
+    test('older than 30 days: no longer asked, no meals read', () async {
+      expect(
+        await due(container([_choice('k', createdAt: _daysAgo(31))])),
+        isNull,
+      );
       verifyNever(() => service.fetchMealsSince(any(), any()));
     });
 
