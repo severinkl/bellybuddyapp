@@ -177,6 +177,21 @@ class InsightCopy {
 
   // The Muster page, once unlocked.
 
+  /// On top while the patterns stay unlocked under the rule again
+  /// ([Insights.thin]), with the window's [activeDays].
+  static String thinBanner(int activeDays) =>
+      'Deine Muster stützen sich gerade auf wenige Einträge: $activeDays Tage '
+      'mit Einträgen in den letzten ${InsightRules.windowDays} Tagen. Je mehr '
+      'du einträgst, desto genauer werden sie.';
+
+  /// Below [thinBanner] when the last entry is more than
+  /// [lastEntryAgoAfterDays] days ago.
+  static String lastEntryAgo(int days) =>
+      'Dein letzter Eintrag ist $days Tage her.';
+
+  /// [lastEntryAgo] shows only after more days than this.
+  static const lastEntryAgoAfterDays = 7;
+
   /// The calendar's header: „Letzte 30 Tage · 21 Tage mit Bauchgefühl".
   static String calendarHeader(int gutFeelingDays) {
     final days = gutFeelingDays == 1 ? 'Tag' : 'Tage';

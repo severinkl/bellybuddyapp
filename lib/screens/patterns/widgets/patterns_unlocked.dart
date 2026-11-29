@@ -4,6 +4,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/insights.dart';
 import '../../../services/insights/insight_copy.dart';
+import '../../../widgets/common/bb_card.dart';
 import '../../registration/widgets/step_field_label.dart';
 import 'day_columns.dart';
 import 'insight_calendar.dart';
@@ -11,8 +12,10 @@ import 'noticed_list.dart';
 import 'stats_section.dart';
 import 'tolerance_test_card.dart';
 
-/// The Muster page once the first patterns unlock: the last 30 days as a
-/// calendar, the good and the hard days with what was often there, and
+/// The Muster page once the first patterns unlock: while they rest on few
+/// entries ([Insights.thin]), a banner saying so (and how long ago the last
+/// entry was, after a week); the last 30 days as a calendar, the good and
+/// the hard days with what was often there, and
 /// „Fällt mir auf" ([Insights.showNoticed]), then the 90-day comparison
 /// „Genauer hingeschaut" ([StatsSection], with the test actions) under the
 /// Verträglichkeits-Test card ([ToleranceTestCard]).
@@ -23,9 +26,35 @@ class PatternsUnlocked extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final daysAgo = insights.daysSinceLastEntry;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (insights.thin) ...[
+          BbCard(
+            color: AppTheme.beige,
+            showBorder: false,
+            padding: AppConstants.paddingMd,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  InsightCopy.thinBanner(insights.progress.activeDays),
+                  style: AppTheme.bodyMutedStyle,
+                ),
+                if (daysAgo != null &&
+                    daysAgo > InsightCopy.lastEntryAgoAfterDays) ...[
+                  AppConstants.gap4,
+                  Text(
+                    InsightCopy.lastEntryAgo(daysAgo),
+                    style: AppTheme.bodyMutedStyle,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          AppConstants.gap16,
+        ],
         Semantics(
           header: true,
           child: Text(

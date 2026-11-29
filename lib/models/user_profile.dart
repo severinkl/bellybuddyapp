@@ -63,6 +63,13 @@ abstract class UserProfile with _$UserProfile {
     @JsonKey(name: 'daily_review_reminder')
     @Default(false)
     bool dailyReviewReminder,
+    // When the first Muster unlocked; once set they stay unlocked. Written
+    // only by ProfileRepository.markPatternsUnlocked, never by profile
+    // updates; the server never clears it.
+    @JsonKey(name: 'patterns_unlocked_at') DateTime? patternsUnlockedAt,
+    // When the registration wizard finished. Never sent by profile updates;
+    // the server never clears it.
+    @JsonKey(name: 'registered_at') DateTime? registeredAt,
   }) = _UserProfile;
 
   const UserProfile._();

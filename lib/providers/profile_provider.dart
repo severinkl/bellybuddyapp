@@ -149,6 +149,29 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
     }
   }
 
+  /// Records that the first Muster unlocked (`patterns_unlocked_at`) and
+  /// applies it to the loaded profile, if still [userId]'s. Nothing while a
+  /// write for [userId] runs already. Rethrows on failure.
+  Future<void> markPatternsUnlocked(String userId) async {
+    if (!_markingPatterns.add(userId)) return;
+    try {
+      final at = await ref
+          .read(profileRepositoryProvider)
+          .markPatternsUnlocked(userId);
+      if (_loadedFor != userId) return;
+      if (state case AsyncData(
+        :final value?,
+      ) when value.patternsUnlockedAt == null) {
+        state = AsyncValue.data(value.copyWith(patternsUnlockedAt: at));
+      }
+    } finally {
+      _markingPatterns.remove(userId);
+    }
+  }
+
+  /// The users whose `patterns_unlocked_at` is being written.
+  final _markingPatterns = <String>{};
+
   /// Switches the weekly tips on or off: optimistic, the switch reverted
   /// and rethrown on failure (e.g. a backend without the column). Touches
   /// nothing else: a profile write meanwhile stays.

@@ -6,10 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:belly_buddy/models/insight_source.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/patterns/patterns_screen.dart';
+import 'package:belly_buddy/screens/patterns/widgets/insight_calendar.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_locked.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_plus_locked.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_preview.dart';
@@ -19,6 +22,7 @@ import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 import '../../helpers/app_lifecycle.dart';
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
+import '../../helpers/fixtures.dart';
 import '../../helpers/purchases_fakes.dart';
 
 /// The app's clock, pinned: the entries ([_entries]) lie before it, in the
@@ -32,6 +36,7 @@ Future<ProviderContainer> _pump(
   double textScale = 1,
   DateTime Function()? clock,
   List<Override> plus = const [],
+  FakeProfileRepository? profiles,
 }) async {
   tester.view
     ..physicalSize = size
@@ -39,7 +44,7 @@ Future<ProviderContainer> _pump(
   addTearDown(tester.view.reset);
   final container = ProviderContainer.test(
     overrides: [
-      ...baseOverrides(entries: entries),
+      ...baseOverrides(entries: entries, profiles: profiles),
       buddyClockProvider.overrideWithValue(clock ?? () => _now),
       ...plus,
     ],
@@ -58,6 +63,10 @@ Future<ProviderContainer> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  if (profiles != null) {
+    await container.read(profileProvider.notifier).fetchProfile();
+    await tester.pumpAndSettle();
+  }
   return container;
 }
 
@@ -423,5 +432,119 @@ void main() {
       200,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  group('stays unlocked (patterns_unlocked_at)', () {
+    FakeProfileRepository unlockedProfile() => FakeProfileRepository()
+      ..seedProfile(
+        testUserProfile().copyWith(
+          patternsUnlockedAt: DateTime.utc(2026, 11, 1),
+        ),
+      );
+    const banner2 =
+        'Deine Muster stützen sich gerade auf wenige Einträge: 2 Tage mit '
+        'Einträgen in den letzten 30 Tagen. Je mehr du einträgst, desto '
+        'genauer werden sie.';
+    final bannerFinder = find.textContaining(
+      'Deine Muster stützen sich gerade auf wenige Einträge',
+    );
+    final lastEntryFinder = find.textContaining('Dein letzter Eintrag ist');
+
+    for (final (name, overrides) in [
+      ('Plus off', plusSwitchOffOverrides),
+      ('Plus open', plusOpenOverrides),
+    ]) {
+      testWidgets('$name, under the rule again: unlocked with the thin '
+          'banner on top', (tester) async {
+        await _pump(
+          tester,
+          _entries(2, 1),
+          plus: overrides,
+          profiles: unlockedProfile(),
+        );
+
+        expect(find.byType(PatternsUnlocked), findsOneWidget);
+        expect(find.byType(PatternsLocked), findsNothing);
+        expect(find.text(banner2), findsOneWidget);
+        // The last entry was yesterday.
+        expect(lastEntryFinder, findsNothing);
+        expect(
+          tester.getTopLeft(find.text(banner2)).dy,
+          lessThan(tester.getTopLeft(find.byType(InsightCalendar)).dy),
+        );
+      });
+    }
+
+    testWidgets('Plus locked: the Plus lock, not the 7-day lock', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _entries(2, 1),
+        plus: plusLockedOverrides,
+        profiles: unlockedProfile(),
+      );
+
+      expect(find.byType(PatternsPlusLocked), findsOneWidget);
+      expect(find.byType(PatternsLocked), findsNothing);
+      expect(find.text('Ich sammle noch!'), findsNothing);
+      expect(bannerFinder, findsNothing);
+    });
+
+    testWidgets('the last entry 12 days ago: said below the banner', (
+      tester,
+    ) async {
+      final entries = FakeEntryRepository()
+        ..insightSource = InsightSource(
+          meals: const [],
+          gutFeelings: const [],
+          activityTimes: [DateTime(2026, 11, 11, 9)],
+        );
+      await _pump(
+        tester,
+        entries,
+        plus: plusSwitchOffOverrides,
+        profiles: unlockedProfile(),
+      );
+
+      expect(
+        find.text(
+          'Deine Muster stützen sich gerade auf wenige Einträge: 1 Tage mit '
+          'Einträgen in den letzten 30 Tagen. Je mehr du einträgst, desto '
+          'genauer werden sie.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Dein letzter Eintrag ist 12 Tage her.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('within the rule: no banner', (tester) async {
+      await _pump(
+        tester,
+        _entries(7, 3),
+        plus: plusSwitchOffOverrides,
+        profiles: unlockedProfile(),
+      );
+
+      expect(find.byType(PatternsUnlocked), findsOneWidget);
+      expect(bannerFinder, findsNothing);
+    });
+
+    testWidgets('never unlocked, under the rule: still PatternsLocked', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _entries(2, 1),
+        plus: plusSwitchOffOverrides,
+        profiles: FakeProfileRepository()..seedProfile(testUserProfile()),
+      );
+
+      expect(find.byType(PatternsLocked), findsOneWidget);
+      expect(bannerFinder, findsNothing);
+    });
   });
 }

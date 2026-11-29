@@ -11,11 +11,13 @@ import 'package:belly_buddy/models/insight_source.dart';
 import 'package:belly_buddy/models/journey_rewards.dart';
 import 'package:belly_buddy/models/recipe.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/insights_provider.dart';
 import 'package:belly_buddy/providers/journey_provider.dart';
 import 'package:belly_buddy/providers/journey_rewards_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/recipe_collection_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
+import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 
 import '../helpers/fakes.dart';
@@ -554,6 +556,63 @@ void main() {
       expect(c.read(journeyRewardAnnouncementProvider), isNull);
       expect(c.read(patternsUnlockedDueProvider), isFalse);
       expect(c.read(firstTipFailedProvider), isFalse);
+    });
+  });
+
+  group('the freed patterns before patterns_unlocked_at', () {
+    test('freed on this device, the loaded profile without the marker: '
+        'written once, then the insights stay unlocked', () async {
+      SharedPreferences.setMockInitialValues({
+        'journey_rewards_u1': _json(
+          const JourneyRewards(earnedDay: 7, patternsFreed: true),
+        ),
+        // The journey decided before.
+        'insight_journey_u1': true,
+      });
+      final profiles = FakeProfileRepository()
+        ..seedProfile(testUserProfile(userId: 'u1'));
+      final c = ProviderContainer.test(
+        overrides: [
+          _user.override,
+          entryRepositoryProvider.overrideWithValue(entries),
+          recipeRepositoryProvider.overrideWithValue(recipes),
+          profileRepositoryProvider.overrideWithValue(profiles),
+          buddyClockProvider.overrideWithValue(() => _now),
+        ],
+      );
+      await c.read(profileProvider.notifier).fetchProfile();
+      c.listen(insightsProvider, (_, _) {});
+
+      final rewards = await rewardsOf(c);
+      await _settle();
+
+      expect(rewards!.patternsFreed, isTrue);
+      expect(profiles.patternsUnlockedWrites, 1);
+      expect(c.read(profileProvider).value!.patternsUnlockedAt, isNotNull);
+      final insights = c.read(insightsProvider).value!;
+      expect(insights.progress.unlocked, isFalse);
+      expect(insights.unlocked, isTrue);
+      expect(insights.thin, isTrue);
+    });
+
+    test('not freed: nothing written', () async {
+      final profiles = FakeProfileRepository()
+        ..seedProfile(testUserProfile(userId: 'u1'));
+      final c = ProviderContainer.test(
+        overrides: [
+          _user.override,
+          entryRepositoryProvider.overrideWithValue(entries),
+          recipeRepositoryProvider.overrideWithValue(recipes),
+          profileRepositoryProvider.overrideWithValue(profiles),
+          buddyClockProvider.overrideWithValue(() => _now),
+        ],
+      );
+      await c.read(profileProvider.notifier).fetchProfile();
+
+      final rewards = await rewardsOf(c);
+
+      expect(rewards!.patternsFreed, isFalse);
+      expect(profiles.patternsUnlockedWrites, 0);
     });
   });
 }

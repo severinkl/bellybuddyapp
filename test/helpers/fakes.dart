@@ -258,6 +258,23 @@ class FakeProfileRepository implements ProfileRepository {
   /// The profile as last written, for asserting persisted consent fields.
   UserProfile? get storedProfile => _profile;
 
+  /// Number of [markPatternsUnlocked] calls.
+  int patternsUnlockedWrites = 0;
+
+  /// When set, [markPatternsUnlocked] throws it instead of writing.
+  Object? patternsUnlockedError;
+
+  /// Like the server: a marker once set is kept.
+  @override
+  Future<DateTime> markPatternsUnlocked(String userId, {DateTime? now}) async {
+    patternsUnlockedWrites++;
+    final error = patternsUnlockedError;
+    if (error != null) throw error;
+    final at = _profile?.patternsUnlockedAt ?? (now ?? DateTime.now()).toUtc();
+    _profile = _profile?.copyWith(patternsUnlockedAt: at);
+    return at;
+  }
+
   @override
   Future<DateTime> acceptHealthConsent(String userId, {DateTime? now}) async {
     acceptHealthConsentCount++;
@@ -414,11 +431,20 @@ class FakeEntryRepository implements EntryRepository {
     int? limit,
   }) async => _result.meals;
 
+  /// What [fetchLatestBefore] answers.
+  LatestEntries latestBefore = const LatestEntries();
+
+  /// The `before` of every [fetchLatestBefore] call, in order.
+  final List<DateTime> latestBeforeRequests = [];
+
   @override
   Future<LatestEntries> fetchLatestBefore({
     required String userId,
     required DateTime before,
-  }) async => const LatestEntries();
+  }) async {
+    latestBeforeRequests.add(before);
+    return latestBefore;
+  }
 
   /// When set, [fetchForDate] throws it (a day that fails to load).
   Object? fetchForDateError;

@@ -10,8 +10,11 @@ import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/insights_provider.dart';
+import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
+import 'package:belly_buddy/repositories/profile_repository.dart';
+import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
 import 'package:belly_buddy/services/insights/insights_engine.dart';
 
@@ -48,15 +51,19 @@ void main() {
       );
   });
 
-  ProviderContainer makeContainer({DateTime Function()? clock}) =>
-      ProviderContainer.test(
-        overrides: [
-          entryRepositoryProvider.overrideWithValue(entryRepo),
-          buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
-          _user.override,
-          buddyClockProvider.overrideWithValue(clock ?? () => now),
-        ],
-      );
+  ProviderContainer makeContainer({
+    DateTime Function()? clock,
+    FakeProfileRepository? profiles,
+  }) => ProviderContainer.test(
+    overrides: [
+      if (profiles != null)
+        profileRepositoryProvider.overrideWithValue(profiles),
+      entryRepositoryProvider.overrideWithValue(entryRepo),
+      buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
+      _user.override,
+      buddyClockProvider.overrideWithValue(clock ?? () => now),
+    ],
+  );
 
   InsightsNotifier notifier(ProviderContainer c) =>
       c.read(insightsProvider.notifier);
@@ -752,6 +759,162 @@ void main() {
         await settle();
         expect(c.read(insightsProvider).value, computeInsights(b, now));
         expect(entryRepo.insightSourceCalls, 2);
+      },
+    );
+  });
+
+  group('stays unlocked (patterns_unlocked_at)', () {
+    late FakeProfileRepository profiles;
+    final marker = DateTime.utc(2026, 11, 1, 10);
+
+    setUp(() => profiles = FakeProfileRepository());
+
+    void seed({DateTime? unlockedAt}) => profiles.seedProfile(
+      testUserProfile(userId: 'u1').copyWith(patternsUnlockedAt: unlockedAt),
+    );
+
+    Future<ProviderContainer> loaded() async {
+      final c = makeContainer(profiles: profiles);
+      await c.read(profileProvider.notifier).fetchProfile();
+      c.listen(insightsProvider, (_, _) {});
+      return c;
+    }
+
+    test('the marker set, 0 active days: unlocked and thin, nothing '
+        'written', () async {
+      seed(unlockedAt: marker);
+      entryRepo.insightSource = _noEntries;
+      final c = await loaded();
+
+      final insights = await c.read(insightsProvider.future);
+
+      expect(insights.progress.activeDays, 0);
+      expect(insights.everUnlocked, isTrue);
+      expect(insights.unlocked, isTrue);
+      expect(insights.thin, isTrue);
+      expect(profiles.patternsUnlockedWrites, 0);
+    });
+
+    test('the profile loading after the insights: recomputed with the '
+        'marker', () async {
+      seed(unlockedAt: marker);
+      entryRepo.insightSource = _noEntries;
+      final c = makeContainer(profiles: profiles);
+      c.listen(insightsProvider, (_, _) {});
+      expect((await c.read(insightsProvider.future)).unlocked, isFalse);
+
+      await c.read(profileProvider.notifier).fetchProfile();
+      await settle();
+
+      expect(c.read(insightsProvider).value!.thin, isTrue);
+    });
+
+    test('the first unlock writes the marker exactly once', () async {
+      seed();
+      entryRepo.insightSource = insightSourceFor(
+        activeDays: 7,
+        gutFeelings: 3,
+        now: now,
+      );
+      final c = await loaded();
+      await c.read(insightsProvider.future);
+      await settle();
+      for (var i = 0; i < 3; i++) {
+        await c.read(insightsProvider.notifier).refresh();
+        await c
+            .read(entriesProvider.notifier)
+            .addGutFeeling(testGutFeelingEntry());
+        await settle();
+      }
+
+      expect(profiles.patternsUnlockedWrites, 1);
+      expect(c.read(profileProvider).value!.patternsUnlockedAt, isNotNull);
+      expect(c.read(insightsProvider).value!.unlocked, isTrue);
+    });
+
+    test('locked and never unlocked: nothing written', () async {
+      seed();
+      final c = await loaded();
+      final insights = await c.read(insightsProvider.future);
+      await settle();
+
+      expect(insights.unlocked, isFalse);
+      expect(profiles.patternsUnlockedWrites, 0);
+    });
+
+    test('the profile not loaded yet: nothing written', () async {
+      seed();
+      entryRepo.insightSource = insightSourceFor(
+        activeDays: 7,
+        gutFeelings: 3,
+        now: now,
+      );
+      final c = makeContainer(profiles: profiles);
+      await c.read(insightsProvider.future);
+      await settle();
+
+      expect(profiles.patternsUnlockedWrites, 0);
+    });
+
+    test(
+      'a failed write is retried on the next load, then not again',
+      () async {
+        seed();
+        profiles.patternsUnlockedError = Exception('offline');
+        entryRepo.insightSource = insightSourceFor(
+          activeDays: 7,
+          gutFeelings: 3,
+          now: now,
+        );
+        final c = await loaded();
+        await c.read(insightsProvider.future);
+        await settle();
+        expect(profiles.patternsUnlockedWrites, 1);
+        expect(c.read(profileProvider).value!.patternsUnlockedAt, isNull);
+
+        profiles.patternsUnlockedError = null;
+        await c.read(insightsProvider.notifier).refresh();
+        await settle();
+        await c.read(insightsProvider.notifier).refresh();
+        await settle();
+
+        expect(profiles.patternsUnlockedWrites, 2);
+        expect(c.read(profileProvider).value!.patternsUnlockedAt, isNotNull);
+      },
+    );
+
+    test(
+      'thin without an entry in the window: the last entry before it',
+      () async {
+        seed(unlockedAt: marker);
+        entryRepo
+          ..insightSource = _noEntries
+          ..latestBefore = LatestEntries(
+            meal: DateTime(2026, 10, 1, 8),
+            drink: DateTime(2026, 10, 3, 21),
+            gutFeeling: DateTime(2026, 9, 30, 20),
+          );
+        final c = await loaded();
+
+        final insights = await c.read(insightsProvider.future);
+
+        expect(insights.lastEntryDay, DateTime(2026, 10, 3));
+        expect(insights.daysSinceLastEntry, 51);
+        expect(entryRepo.latestBeforeRequests, [DateTime(2026, 10, 25)]);
+      },
+    );
+
+    test(
+      'thin with an entry in the window: nothing fetched before it',
+      () async {
+        seed(unlockedAt: marker);
+        final c = await loaded();
+
+        final insights = await c.read(insightsProvider.future);
+
+        expect(insights.thin, isTrue);
+        expect(insights.lastEntryDay, DateTime(2026, 11, 22));
+        expect(entryRepo.latestBeforeRequests, isEmpty);
       },
     );
   });
