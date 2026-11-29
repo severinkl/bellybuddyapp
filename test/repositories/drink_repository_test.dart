@@ -71,13 +71,21 @@ void main() {
     });
   });
 
-  group('deleteDrink', () {
-    test('delegates to drinkService.deleteDrink', () async {
-      when(() => drinkService.deleteDrink(any())).thenAnswer((_) async {});
+  group('archiveDrink / restoreDrink', () {
+    test('archiveDrink delegates to the service', () async {
+      when(() => drinkService.archiveDrink(any())).thenAnswer((_) async {});
 
-      await repo.deleteDrink('water-id');
+      await repo.archiveDrink('water-id');
 
-      verify(() => drinkService.deleteDrink('water-id')).called(1);
+      verify(() => drinkService.archiveDrink('water-id')).called(1);
+    });
+
+    test('restoreDrink delegates to the service', () async {
+      when(() => drinkService.restoreDrink(any())).thenAnswer((_) async {});
+
+      await repo.restoreDrink('water-id');
+
+      verify(() => drinkService.restoreDrink('water-id')).called(1);
     });
   });
 

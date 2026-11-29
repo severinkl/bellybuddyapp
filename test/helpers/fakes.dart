@@ -510,9 +510,34 @@ class FakeDrinkRepository implements DrinkRepository {
     return drink;
   }
 
+  /// Drinks removed from the list; they stay in the DB.
+  List<Drink> archivedDrinks = [];
+
+  /// The ids [archiveDrink] was called with, in order.
+  final List<String> archiveCalls = [];
+
+  /// The ids [restoreDrink] was called with, in order.
+  final List<String> restoreCalls = [];
+
   @override
-  Future<void> deleteDrink(String drinkId) async =>
-      _drinks = _drinks.where((d) => d.id != drinkId).toList();
+  Future<void> archiveDrink(String drinkId) async {
+    archiveCalls.add(drinkId);
+    archivedDrinks = [
+      ...archivedDrinks,
+      ..._drinks.where((d) => d.id == drinkId),
+    ];
+    _drinks = _drinks.where((d) => d.id != drinkId).toList();
+  }
+
+  @override
+  Future<void> restoreDrink(String drinkId) async {
+    restoreCalls.add(drinkId);
+    _drinks = [..._drinks, ...archivedDrinks.where((d) => d.id == drinkId)];
+    archivedDrinks = archivedDrinks.where((d) => d.id != drinkId).toList();
+  }
+
+  @override
+  Future<List<Drink>> fetchArchivedOwn(String userId) async => archivedDrinks;
 }
 
 // -- FakeIngredientRepository --

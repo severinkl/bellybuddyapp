@@ -21,8 +21,14 @@ class DrinkRepository {
   Future<Drink> insertDrink(String name, {required String userId}) =>
       _drinkService.insertDrink(name, userId: userId);
 
-  Future<void> deleteDrink(String drinkId) =>
-      _drinkService.deleteDrink(drinkId);
+  Future<List<Drink>> fetchArchivedOwn(String userId) =>
+      _drinkService.fetchArchivedOwn(userId);
+
+  Future<void> archiveDrink(String drinkId) =>
+      _drinkService.archiveDrink(drinkId);
+
+  Future<void> restoreDrink(String drinkId) =>
+      _drinkService.restoreDrink(drinkId);
 }
 
 final drinkRepositoryProvider = Provider<DrinkRepository>(

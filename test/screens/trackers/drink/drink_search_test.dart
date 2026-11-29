@@ -47,4 +47,78 @@ void main() {
       findsNothing,
     );
   });
+
+  group('removing an own drink', () {
+    Future<FakeDrinkRepository> openSuggestions(WidgetTester tester) async {
+      final repo = FakeDrinkRepository()
+        ..seedDrinks([
+          testDrink(),
+          testDrink(
+            id: 'lemon',
+            name: 'Wasser mit Zitrone',
+            addedByUserId: 'test-user',
+          ),
+        ]);
+      await tester.pumpWithProviders(
+        const DrinkTrackerScreen(),
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),
+          drinkRepositoryProvider.overrideWithValue(repo),
+          buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
+          currentUserIdProvider.overrideWithValue('test-user'),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byKey(QuickDrinkGrid.searchTileKey));
+      await tester.pump();
+      await tester.enterText(find.byKey(DrinkSearch.searchFieldKey), 'Zitrone');
+      await tester.pump(const Duration(milliseconds: 500));
+      return repo;
+    }
+
+    testWidgets('the dialog explains that the entries stay', (tester) async {
+      final repo = await openSuggestions(tester);
+
+      await tester.tap(find.byTooltip('Aus der Liste entfernen'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Wasser mit Zitrone aus deiner Liste entfernen?'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Deine bisherigen Einträge mit Wasser mit Zitrone bleiben im '
+          'Tagebuch.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Abbrechen'), findsOneWidget);
+      expect(find.text('Entfernen'), findsOneWidget);
+
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      expect(repo.archiveCalls, isEmpty);
+    });
+
+    testWidgets('Entfernen archives it; Rückgängig restores it', (
+      tester,
+    ) async {
+      final repo = await openSuggestions(tester);
+
+      await tester.tap(find.byTooltip('Aus der Liste entfernen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Entfernen'));
+      await tester.pumpAndSettle();
+
+      expect(repo.archiveCalls, ['lemon']);
+      expect(find.text('Wasser mit Zitrone entfernt.'), findsOneWidget);
+      expect(find.text('Rückgängig'), findsOneWidget);
+
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pumpAndSettle();
+
+      expect(repo.restoreCalls, ['lemon']);
+    });
+  });
 }

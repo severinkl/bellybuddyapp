@@ -22,6 +22,7 @@ class DrinkService {
             '*, drink_synonyms(name), '
             'drink_categories(catalog_categories(drink_icon, position))',
           )
+          .isFilter('archived_at', null)
           .order('name');
       return data.map((e) => Drink.fromDbRow(e)).toList();
     } catch (e, st) {
@@ -105,13 +106,44 @@ class DrinkService {
     }
   }
 
-  /// Deletes a user-owned drink and all its associated entries.
-  Future<void> deleteDrink(String drinkId) async {
+  /// The user's own drinks they removed from their list.
+  Future<List<Drink>> fetchArchivedOwn(String userId) async {
     try {
-      await _client.from('drink_entries').delete().eq('drink_id', drinkId);
-      await _client.from('drinks').delete().eq('id', drinkId);
+      final data = await _client
+          .from('drinks')
+          .select()
+          .eq('added_by_user_id', userId)
+          .not('archived_at', 'is', null);
+      return data.map((e) => Drink.fromDbRow(e)).toList();
     } catch (e, st) {
-      _log.error('deleteDrink failed', e, st);
+      _log.error('fetchArchivedOwn failed', e, st);
+      rethrow;
+    }
+  }
+
+  /// Takes an own drink off the list; its entries stay. Sends only
+  /// `archived_at`: the server rejects an owner update of any other column.
+  Future<void> archiveDrink(String drinkId) async {
+    try {
+      await _client
+          .from('drinks')
+          .update({'archived_at': DateTime.now().toUtc().toIso8601String()})
+          .eq('id', drinkId);
+    } catch (e, st) {
+      _log.error('archiveDrink failed', e, st);
+      rethrow;
+    }
+  }
+
+  /// Puts an archived own drink back on the list.
+  Future<void> restoreDrink(String drinkId) async {
+    try {
+      await _client
+          .from('drinks')
+          .update({'archived_at': null})
+          .eq('id', drinkId);
+    } catch (e, st) {
+      _log.error('restoreDrink failed', e, st);
       rethrow;
     }
   }

@@ -253,12 +253,24 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     if (dayChanged) loadDayTotal();
   }
 
+  /// Adds an own drink and selects it. A name equal (trimmed, ignoring
+  /// case) to an own archived drink restores that drink instead: the server
+  /// allows one own drink per name.
   Future<void> createDrink(String name) async {
     final userId = ref.read(currentUserIdProvider);
     if (userId == null) return;
-    final newDrink = await ref
-        .read(drinkRepositoryProvider)
-        .insertDrink(name, userId: userId);
+    final repo = ref.read(drinkRepositoryProvider);
+    final wanted = name.trim().toLowerCase();
+    final archived = (await repo.fetchArchivedOwn(
+      userId,
+    )).where((d) => d.name.trim().toLowerCase() == wanted).firstOrNull;
+    final Drink newDrink;
+    if (archived != null) {
+      await repo.restoreDrink(archived.id);
+      newDrink = archived.copyWith(archivedAt: null);
+    } else {
+      newDrink = await repo.insertDrink(name, userId: userId);
+    }
     final updatedAll = [...state.allDrinks, newDrink]
       ..sort((a, b) => a.name.compareTo(b.name));
     state = state.copyWith(
@@ -269,47 +281,36 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     );
   }
 
-  Future<void> deleteDrink(Drink drink) async {
+  /// Takes an own [drink] off the lists; its entries stay in the diary.
+  Future<void> archiveDrink(Drink drink) async {
     try {
-      await ref.read(drinkRepositoryProvider).deleteDrink(drink.id);
-      final updatedAll = state.allDrinks
-          .where((d) => d.id != drink.id)
-          .toList();
-      final updatedQuick = state.quickDrinks
-          .where((d) => d.id != drink.id)
-          .toList();
-      final updatedSuggestions = state.suggestions
-          .where((d) => d.id != drink.id)
-          .toList();
-      state = state.copyWith(
-        allDrinks: updatedAll,
-        quickDrinks: updatedQuick,
-        suggestions: updatedSuggestions,
-      );
-      if (state.selectedDrink?.id == drink.id) {
-        clearSelection();
-      }
+      await ref.read(drinkRepositoryProvider).archiveDrink(drink.id);
     } catch (e, st) {
-      _log.error('failed to delete drink', e, st);
+      _log.error('failed to archive drink', e, st);
       rethrow;
     }
-    // The delete took the drink's entries with it: the day total may have
-    // changed, and the last entry if it was this drink's.
+    bool keep(Drink d) => d.id != drink.id;
     final wasLast = state.lastDrink?.drink.id == drink.id;
-    if (wasLast) state = state.copyWith(lastDrink: null);
-    await Future.wait([if (wasLast) _reloadLast(), loadDayTotal()]);
+    state = state.copyWith(
+      allDrinks: state.allDrinks.where(keep).toList(),
+      quickDrinks: state.quickDrinks.where(keep).toList(),
+      suggestions: state.suggestions.where(keep).toList(),
+      lastDrink: wasLast ? null : state.lastDrink,
+    );
+    if (state.selectedDrink?.id == drink.id) {
+      clearSelection();
+    }
   }
 
-  /// Re-fetches the last entry and resolves it against the loaded drinks.
-  Future<void> _reloadLast() async {
-    final userId = ref.read(currentUserIdProvider);
-    if (userId == null) return;
-    final entry = await _fetchLastEntry(
-      ref.read(drinkRepositoryProvider),
-      userId,
-    );
-    if (!ref.mounted) return;
-    state = state.copyWith(lastDrink: _resolveLast(entry, state.allDrinks));
+  /// Puts an archived [drink] back on the lists (the snackbar's „Rückgängig").
+  Future<void> restoreDrink(Drink drink) async {
+    try {
+      await ref.read(drinkRepositoryProvider).restoreDrink(drink.id);
+    } catch (e, st) {
+      _log.error('failed to restore drink', e, st);
+      rethrow;
+    }
+    await loadDrinks();
   }
 
   /// Stores the last drink and its amount at [DrinkTrackerState.trackedAt];

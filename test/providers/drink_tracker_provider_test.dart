@@ -27,6 +27,9 @@ void main() {
     when(
       () => mockDrinkRepo.fetchLastEntry(any()),
     ).thenAnswer((_) async => null);
+    when(
+      () => mockDrinkRepo.fetchArchivedOwn(any()),
+    ).thenAnswer((_) async => const []);
   });
 
   ProviderContainer makeContainer({String? userId = testUserId}) =>
@@ -428,7 +431,7 @@ void main() {
     );
   });
 
-  group('DrinkTrackerNotifier.deleteDrink', () {
+  group('DrinkTrackerNotifier archiving an own drink', () {
     final mate = testDrink(
       id: 'mate-id',
       name: 'Mate',
@@ -436,72 +439,105 @@ void main() {
     );
     final tee = testDrink(id: 'tee-id', name: 'Tee');
 
-    test('deleting the last drink moves „Wie zuletzt" to the entry before '
-        'and reloads the day total', () async {
-      stubLoad([
-        mate,
-        tee,
-      ], lastEntry: testDrinkEntry(drinkId: 'mate-id', amountMl: 250));
-      when(() => mockDrinkRepo.deleteDrink(any())).thenAnswer((_) async {});
-      when(
-        () => mockDrinkRepo.fetchDayTotal(any(), any()),
-      ).thenAnswer((_) async => 150);
+    test('archive keeps entries: only archiveDrink is called, once', () async {
+      stubLoad([mate, tee]);
+      when(() => mockDrinkRepo.archiveDrink(any())).thenAnswer((_) async {});
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
       await notifier.loadDrinks();
-      expect(container.read(drinkTrackerProvider).lastDrink?.drink, mate);
-      // The delete took Mate's entries with it.
-      when(() => mockDrinkRepo.fetchLastEntry(any())).thenAnswer(
-        (_) async => testDrinkEntry(drinkId: 'tee-id', amountMl: 400),
+
+      await notifier.archiveDrink(mate);
+
+      verify(() => mockDrinkRepo.archiveDrink('mate-id')).called(1);
+      verifyNever(() => mockDrinkRepo.fetchDayTotal(any(), any()));
+      verifyNever(
+        () => mockDrinkRepo.insertDrink(any(), userId: any(named: 'userId')),
       );
-
-      await notifier.deleteDrink(mate);
-
-      final state = container.read(drinkTrackerProvider);
-      expect(state.lastDrink, (drink: tee, amountMl: 400));
-      expect(state.dayTotal, 150);
-      verify(() => mockDrinkRepo.fetchDayTotal(testUserId, any())).called(1);
     });
 
-    test('deleting the only drink with entries hides the row', () async {
+    test('an archived drink disappears from the quick grid, search, '
+        'suggestions, selection and „Wie zuletzt"', () async {
       stubLoad([
         mate,
         tee,
       ], lastEntry: testDrinkEntry(drinkId: 'mate-id', amountMl: 250));
-      when(() => mockDrinkRepo.deleteDrink(any())).thenAnswer((_) async {});
       when(
-        () => mockDrinkRepo.fetchDayTotal(any(), any()),
-      ).thenAnswer((_) async => 0);
+        () => mockDrinkRepo.fetchRecentDrinkIds(any()),
+      ).thenAnswer((_) async => ['mate-id', 'tee-id']);
+      when(() => mockDrinkRepo.archiveDrink(any())).thenAnswer((_) async {});
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
       await notifier.loadDrinks();
-      when(
-        () => mockDrinkRepo.fetchLastEntry(any()),
-      ).thenAnswer((_) async => null);
+      notifier
+        ..selectDrink(mate)
+        ..searchDrinks('Mate');
+      expect(container.read(drinkTrackerProvider).quickDrinks, contains(mate));
+      expect(container.read(drinkTrackerProvider).lastDrink?.drink, mate);
 
-      await notifier.deleteDrink(mate);
+      await notifier.archiveDrink(mate);
 
       final state = container.read(drinkTrackerProvider);
-      expect(state.lastDrink, isNull);
-      expect(state.dayTotal, 0);
       expect(state.allDrinks, [tee]);
+      expect(state.quickDrinks, isNot(contains(mate)));
+      expect(state.suggestions, isEmpty);
+      expect(state.selectedDrink, isNull);
+      expect(state.lastDrink, isNull);
+      notifier.searchDrinks('Mate');
+      expect(container.read(drinkTrackerProvider).suggestions, isEmpty);
     });
 
-    test('a failing delete keeps the row and rethrows', () async {
-      stubLoad([
-        mate,
-      ], lastEntry: testDrinkEntry(drinkId: 'mate-id', amountMl: 250));
+    test('restore brings it back', () async {
+      stubLoad([tee]);
+      when(() => mockDrinkRepo.restoreDrink(any())).thenAnswer((_) async {});
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+      await notifier.loadDrinks();
+      // The server now lists Mate again.
+      stubLoad([mate, tee]);
+
+      await notifier.restoreDrink(mate);
+
+      verify(() => mockDrinkRepo.restoreDrink('mate-id')).called(1);
+      final state = container.read(drinkTrackerProvider);
+      expect(state.allDrinks, [mate, tee]);
+    });
+
+    test('a failing archive keeps the row and rethrows', () async {
+      stubLoad([mate]);
       when(
-        () => mockDrinkRepo.deleteDrink(any()),
+        () => mockDrinkRepo.archiveDrink(any()),
       ).thenAnswer((_) async => throw Exception('db error'));
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
       await notifier.loadDrinks();
 
-      await expectLater(notifier.deleteDrink(mate), throwsException);
+      await expectLater(notifier.archiveDrink(mate), throwsException);
 
-      expect(container.read(drinkTrackerProvider).lastDrink?.drink, mate);
-      verifyNever(() => mockDrinkRepo.fetchDayTotal(any(), any()));
+      expect(container.read(drinkTrackerProvider).allDrinks, [mate]);
+    });
+
+    test('re-adding the name restores the archived drink', () async {
+      final archived = testDrink(
+        id: 'mate-id',
+        name: 'Mate',
+        addedByUserId: testUserId,
+      );
+      when(
+        () => mockDrinkRepo.fetchArchivedOwn(any()),
+      ).thenAnswer((_) async => [archived]);
+      when(() => mockDrinkRepo.restoreDrink(any())).thenAnswer((_) async {});
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      await notifier.createDrink('  mate ');
+
+      verify(() => mockDrinkRepo.restoreDrink('mate-id')).called(1);
+      verifyNever(
+        () => mockDrinkRepo.insertDrink(any(), userId: any(named: 'userId')),
+      );
+      final state = container.read(drinkTrackerProvider);
+      expect(state.selectedDrink, archived);
+      expect(state.allDrinks, contains(archived));
     });
   });
 

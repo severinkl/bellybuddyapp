@@ -1105,22 +1105,23 @@ void main() {
         handle.dispose();
       });
 
-      testWidgets('an own drink\'s delete button is „Getränk löschen"', (
-        tester,
-      ) async {
-        final repo = FakeDrinkRepository()
-          ..seedDrinks([
-            testDrink(id: 'own', name: 'Eistee', addedByUserId: 'test-user'),
-          ]);
-        final container = await pumpWithDrink(tester, drinkRepo: repo);
-        await tester.tap(find.byKey(QuickDrinkGrid.searchTileKey));
-        await tester.pump();
-        await tester.enterText(find.byKey(DrinkSearch.searchFieldKey), 'Eis');
-        container.read(drinkTrackerProvider.notifier).searchDrinks('Eis');
-        await tester.pump(const Duration(milliseconds: 500));
+      testWidgets(
+        'an own drink\'s remove button is „Aus der Liste entfernen"',
+        (tester) async {
+          final repo = FakeDrinkRepository()
+            ..seedDrinks([
+              testDrink(id: 'own', name: 'Eistee', addedByUserId: 'test-user'),
+            ]);
+          final container = await pumpWithDrink(tester, drinkRepo: repo);
+          await tester.tap(find.byKey(QuickDrinkGrid.searchTileKey));
+          await tester.pump();
+          await tester.enterText(find.byKey(DrinkSearch.searchFieldKey), 'Eis');
+          container.read(drinkTrackerProvider.notifier).searchDrinks('Eis');
+          await tester.pump(const Duration(milliseconds: 500));
 
-        expect(find.byTooltip('Getränk löschen'), findsOneWidget);
-      });
+          expect(find.byTooltip('Aus der Liste entfernen'), findsOneWidget);
+        },
+      );
 
       testWidgets('the chosen quick drink and size are selected to assistive '
           'tech', (tester) async {

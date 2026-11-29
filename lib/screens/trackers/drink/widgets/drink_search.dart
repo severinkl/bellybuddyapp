@@ -87,16 +87,67 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
     }
   }
 
-  Future<void> _deleteDrink(Drink drink) async {
+  Future<void> _removeDrink(Drink drink) async {
     final messenger = ScaffoldMessenger.of(context);
+    final notifier = ref.read(drinkTrackerProvider.notifier);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${drink.name} aus deiner Liste entfernen?'),
+        content: Text(
+          'Deine bisherigen Einträge mit ${drink.name} bleiben im Tagebuch.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.destructive),
+            child: const Text('Entfernen'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     try {
-      await ref.read(drinkTrackerProvider.notifier).deleteDrink(drink);
+      await notifier.archiveDrink(drink);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('${drink.name} entfernt.'),
+          action: SnackBarAction(
+            label: 'Rückgängig',
+            onPressed: () => _restoreDrink(messenger, notifier, drink),
+          ),
+        ),
+      );
     } catch (_) {
-      if (mounted) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Getränk konnte nicht gelöscht werden')),
-        );
-      }
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Entfernen hat nicht geklappt. Versuch es bitte nochmal.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _restoreDrink(
+    ScaffoldMessengerState messenger,
+    DrinkTrackerNotifier notifier,
+    Drink drink,
+  ) async {
+    try {
+      await notifier.restoreDrink(drink);
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Zurückholen hat nicht geklappt. Versuch es bitte nochmal.',
+          ),
+        ),
+      );
     }
   }
 
@@ -185,7 +236,7 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
                       onTap: () => _selectDrink(drink),
                       trailing: isOwn
                           ? IconButton(
-                              tooltip: 'Getränk löschen',
+                              tooltip: 'Aus der Liste entfernen',
                               icon: Icon(
                                 Icons.delete_outline,
                                 size: AppConstants.iconSizeSm,
@@ -193,7 +244,7 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
                                   alpha: 0.6,
                                 ),
                               ),
-                              onPressed: () => _deleteDrink(drink),
+                              onPressed: () => _removeDrink(drink),
                             )
                           : null,
                     );
