@@ -241,8 +241,9 @@ void main() {
       ingredient: 'Nudeln',
     );
 
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
+    // Scrolled into view first: the keyboard of the title/ingredient fields
+    // may still be moving the button, and a tap beside it saves nothing.
+    await tester.tapVisible(find.text('Speichern'));
 
     // Success overlay shows the "Als Rezept speichern" callout. The save is
     // asynchronous with no frame scheduled meanwhile, so pumpAndSettle can
