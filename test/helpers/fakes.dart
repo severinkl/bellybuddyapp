@@ -150,8 +150,12 @@ class FakeAuthRepository implements AuthRepository {
     return AuthResponse(session: _currentSession, user: _currentUser);
   }
 
+  /// How often [signInWithGoogle] or [signInWithApple] was called.
+  int oauthSignInCount = 0;
+
   @override
   Future<AuthResponse> signInWithGoogle() async {
+    oauthSignInCount++;
     signedIn = true;
     _currentUser = _buildUser();
     _currentSession = _buildSession();
@@ -166,6 +170,7 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<AuthResponse> signInWithApple() async {
+    oauthSignInCount++;
     signedIn = true;
     _currentUser = _buildUser();
     _currentSession = _buildSession();

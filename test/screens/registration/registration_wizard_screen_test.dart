@@ -1323,6 +1323,40 @@ void main() {
       expect(app.profileRepo.lastWrittenEmail, 'new@example.com');
     });
 
+    testWidgets('a failed save after the Google sign-in: the retry only '
+        'saves, it does not sign in again', (tester) async {
+      final auth = FakeAuthRepository(
+        signedIn: false,
+        signInEmail: 'new@example.com',
+      );
+      final profiles = _FailOnceUpsertProfileRepository();
+      final app = await _pumpRoutedWizard(
+        tester,
+        authRepo: auth,
+        profileRepo: profiles,
+      );
+
+      await advanceToAuthStep(tester);
+      final google = find.widgetWithText(
+        BbSocialButton,
+        'Mit Google fortfahren',
+      );
+      await tester.tap(google);
+      await tester.pumpAndSettle();
+
+      expect(app.path, RoutePaths.registration);
+      expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
+      expect(auth.oauthSignInCount, 1);
+
+      await tester.tap(google);
+      await tester.pumpAndSettle();
+
+      expect(auth.oauthSignInCount, 1);
+      expect(profiles.createCount, 2);
+      expect(app.path, RoutePaths.buddyOnboarding);
+      expect(profiles.storedProfile!.registeredAt, isNotNull);
+    });
+
     testWidgets('email capture skip saves the name, then opens the Buddy '
         'onboarding', (tester) async {
       final app = await _pumpRoutedWizard(

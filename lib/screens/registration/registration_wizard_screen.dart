@@ -77,6 +77,10 @@ class _RegistrationWizardScreenState
 
   /// The e-mail account was created; a retry only saves the registration.
   bool _signedUp = false;
+
+  /// The Google/Apple sign-in went through; a retry only saves the
+  /// registration.
+  bool _oauthSignedIn = false;
   String? _authError;
 
   // Wizard page indices. The Buddy's name comes first; the health consent
@@ -512,40 +516,47 @@ class _RegistrationWizardScreenState
     return ErrorCopy.actionFailed('Die Registrierung');
   }
 
-  Future<void> _handleGoogleSignUp() async {
-    setState(() {
-      _isSaving = true;
-      _authError = null;
-    });
-    try {
-      await ref.read(authNotifierProvider.notifier).signInWithGoogle();
-      await _finalizeAfterOAuthSignIn();
-    } catch (e) {
-      _log.error('google sign-up failed', e);
-      if (mounted) {
-        setState(
-          () => _authError = ErrorCopy.actionFailed('Die Anmeldung mit Google'),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-  }
+  Future<void> _handleGoogleSignUp() => _handleOAuthSignUp(
+    ref.read(authNotifierProvider.notifier).signInWithGoogle,
+    'Die Anmeldung mit Google',
+  );
 
-  Future<void> _handleAppleSignUp() async {
+  Future<void> _handleAppleSignUp() => _handleOAuthSignUp(
+    ref.read(authNotifierProvider.notifier).signInWithApple,
+    'Die Anmeldung mit Apple',
+  );
+
+  /// Signs in through [signIn] (once: after it went through, a retry only
+  /// saves the registration), then finishes the registration.
+  Future<void> _handleOAuthSignUp(
+    Future<void> Function() signIn,
+    String signInWhat,
+  ) async {
     setState(() {
       _isSaving = true;
       _authError = null;
     });
+    if (!_oauthSignedIn) {
+      try {
+        await signIn();
+        _oauthSignedIn = true;
+      } catch (e) {
+        _log.error('oauth sign-up failed', e);
+        if (mounted) {
+          setState(() {
+            _authError = ErrorCopy.actionFailed(signInWhat);
+            _isSaving = false;
+          });
+        }
+        return;
+      }
+    }
     try {
-      await ref.read(authNotifierProvider.notifier).signInWithApple();
       await _finalizeAfterOAuthSignIn();
     } catch (e) {
-      _log.error('apple sign-up failed', e);
+      _log.error('saving the registration after the oauth sign-in failed', e);
       if (mounted) {
-        setState(
-          () => _authError = ErrorCopy.actionFailed('Die Anmeldung mit Apple'),
-        );
+        setState(() => _authError = ErrorCopy.actionFailed('Speichern'));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
