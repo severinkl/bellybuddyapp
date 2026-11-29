@@ -1,23 +1,32 @@
 // ignore_for_file: invalid_use_of_internal_member
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:belly_buddy/screens/settings/widgets/settings_account_screen.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
+import 'package:belly_buddy/router/route_names.dart';
 
+import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/reduce_motion.dart';
 import '../../helpers/riverpod_helpers.dart';
 
-List<Override> _buildOverrides() {
+List<Override> _buildOverrides([FakeAuthRepository? auth]) {
   return [
     currentUserProvider.overrideWithValue(null),
-    authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+    authRepositoryProvider.overrideWithValue(auth ?? FakeAuthRepository()),
     profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
     currentUserIdProvider.overrideWithValue(null),
   ];
+}
+
+class _SignOuts {
+  int calls = 0;
+  void count() => calls++;
 }
 
 void main() {
@@ -52,14 +61,90 @@ void main() {
       expect(find.text('Abmelden'), findsOneWidget);
     });
 
-    testWidgets('renders Gefahrenzone section', (tester) async {
+    testWidgets('the delete section is „Konto löschen", not „Gefahrenzone"', (
+      tester,
+    ) async {
       await tester.pumpWithProviders(
         const SettingsAccountScreen(),
         overrides: _buildOverrides(),
       );
       await tester.pump();
 
-      expect(find.text('Gefahrenzone'), findsOneWidget);
+      expect(find.text('Gefahrenzone'), findsNothing);
+      // Section title and the button.
+      expect(find.text('Konto löschen'), findsNWidgets(2));
+    });
+
+    group('sign out', () {
+      Future<_SignOuts> pump(WidgetTester tester) async {
+        final signOuts = _SignOuts();
+        final auth = FakeAuthRepository(onSignedOut: signOuts.count);
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => const SettingsAccountScreen(),
+            ),
+            GoRoute(
+              path: RoutePaths.auth,
+              builder: (_, _) => const Scaffold(body: Text('page:/auth')),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: _buildOverrides(auth),
+            child: germanRouterApp(router),
+          ),
+        );
+        await tester.pump();
+        return signOuts;
+      }
+
+      testWidgets('asks first; „Abbrechen" keeps the user signed in', (
+        tester,
+      ) async {
+        final signOuts = await pump(tester);
+
+        await tester.tap(find.text('Abmelden'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Abmelden?'), findsOneWidget);
+        expect(
+          find.text(
+            'Deine Einträge bleiben gespeichert. Du kannst dich jederzeit '
+            'wieder anmelden.',
+          ),
+          findsOneWidget,
+        );
+        expect(signOuts.calls, 0);
+
+        await tester.tap(find.text('Abbrechen'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Abmelden?'), findsNothing);
+        expect(signOuts.calls, 0);
+      });
+
+      testWidgets('signs out only after „Abmelden" in the dialog', (
+        tester,
+      ) async {
+        final signOuts = await pump(tester);
+
+        await tester.tap(find.text('Abmelden'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Abmelden'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(signOuts.calls, 1);
+        expect(find.text('page:/auth'), findsOneWidget);
+      });
     });
     testWidgets(
       'each password eye says „Passwort anzeigen", then „Passwort verbergen"',

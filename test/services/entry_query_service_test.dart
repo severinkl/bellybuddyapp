@@ -386,6 +386,54 @@ void main() {
       expect(latest.gutFeeling, isNull);
     });
 
+    test(
+      'with the Klo entry: toilet_entries too, mapped like the rest',
+      () async {
+        final qb = MockSupabaseQueryBuilder();
+        final f = SettlableFilterBuilder(
+          Future.value(<Map<String, dynamic>>[]),
+        );
+        final l = _LimitTransform([
+          {'tracked_at': '2026-11-22T23:00:00+00:00'},
+        ]);
+        when(() => client.from('toilet_entries')).thenAnswer((_) => qb);
+        when(() => qb.select(any())).thenAnswer((_) => f);
+        when(() => f.eq(any(), any())).thenAnswer((_) => f);
+        when(() => f.lt(any(), any())).thenAnswer((_) => f);
+        when(
+          () => f.order(any(), ascending: any(named: 'ascending')),
+        ).thenAnswer((_) => l);
+        setUpTables({
+          'meal_entries': [
+            {'tracked_at': '2026-11-22T19:00:00+00:00'},
+          ],
+        });
+
+        final latest = await service.fetchLatestBefore(
+          userId: testUserId,
+          before: before,
+          withToilet: true,
+        );
+
+        verify(() => f.lt('tracked_at', '2026-11-23T00:00:00.000Z')).called(1);
+        expect(latest.toilet, DateTime(2026, 11, 22, 23));
+        expect(latest.meal, DateTime(2026, 11, 22, 19));
+        expect(latest.latest, DateTime(2026, 11, 22, 23));
+      },
+    );
+
+    test('latest: the newest of them, null without any', () {
+      expect(const LatestEntries().latest, isNull);
+      expect(
+        LatestEntries(
+          meal: DateTime(2026, 11, 1),
+          toilet: DateTime(2026, 11, 3),
+          drink: DateTime(2026, 11, 2),
+        ).latest,
+        DateTime(2026, 11, 3),
+      );
+    });
+
     test('rethrows', () async {
       final qb = MockSupabaseQueryBuilder();
       when(() => client.from('meal_entries')).thenAnswer((_) => qb);
@@ -408,6 +456,7 @@ void main() {
         LatestEntries(meal: DateTime(2026, 11, 23)),
       );
       expect(LatestEntries(meal: before), isNot(const LatestEntries()));
+      expect(LatestEntries(toilet: before), isNot(const LatestEntries()));
       expect(
         LatestEntries(meal: before).hashCode,
         LatestEntries(meal: DateTime(2026, 11, 23)).hashCode,

@@ -168,6 +168,7 @@ void main() {
           toiletEntries: [_toilet('2026-11-23T23:30')],
         ),
         day,
+        now: DateTime(2030),
       );
 
       for (final need in CareNeed.values) {
@@ -186,6 +187,7 @@ void main() {
       final log = CareLog.fromEntries(
         EntriesState(day: today, drinks: [_drink('2026-11-24T04:38')]),
         today,
+        now: DateTime(2030),
       );
 
       expect(
@@ -198,6 +200,7 @@ void main() {
       final log = CareLog.fromEntries(
         EntriesState(day: day, drinks: [_drink('2026-11-23T12:00')]),
         day,
+        now: DateTime(2030),
       );
 
       // One awake hour of Trinken's drain from full.
@@ -223,6 +226,7 @@ void main() {
           ],
         ),
         day,
+        now: DateTime(2030),
       );
 
       expect(log.lastGutFeelingLevel, GutFeelingRatingLevel.schlecht);
@@ -253,9 +257,10 @@ void main() {
         final log = CareLog.fromEntries(
           EntriesState(day: day, latestBefore: latest),
           day,
+          now: DateTime(2030),
         );
         expect(log.anyOn(morning), isFalse);
-        expect(deriveBuddyMood(log, morning), BuddyMood.sleepy);
+        expect(deriveBuddyMood(log, morning, hardDay: false), BuddyMood.sleepy);
       },
     );
   });
@@ -271,6 +276,7 @@ void main() {
           gutFeelings: [_gutFeeling('2026-11-23T13:30')],
         ),
         day,
+        now: DateTime(2030),
       );
 
       expect(
@@ -289,6 +295,7 @@ void main() {
           gutFeelings: [_gutFeeling('2026-07-14T19:15')],
         ),
         day,
+        now: DateTime(2030),
       );
 
       expect(
@@ -309,6 +316,7 @@ void main() {
         care: CareLog.fromEntries(
           EntriesState(day: day, drinks: [_drink('2026-11-23T12:00')]),
           day,
+          now: DateTime(2030),
         ),
         now: now,
       );
@@ -331,6 +339,7 @@ void main() {
             ),
           ),
           day,
+          now: DateTime(2030),
         ),
         now: now,
         buddy: const BuddyStatus(

@@ -157,7 +157,9 @@ void main() {
 
       // Readable and in front: not on the shell's Scaffold under the sheet.
       expect(
-        find.text('Eintrag konnte nicht gelöscht werden.').hitTestable(),
+        find
+            .text('Löschen hat nicht geklappt. Versuch es bitte nochmal.')
+            .hitTestable(),
         findsOneWidget,
       );
       expect(find.text('Eintrag löschen'), findsOneWidget);
@@ -173,7 +175,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.text('Fehler beim Speichern.').hitTestable(), findsOneWidget);
+      expect(
+        find
+            .text('Speichern hat nicht geklappt. Versuch es bitte nochmal.')
+            .hitTestable(),
+        findsOneWidget,
+      );
       expect(find.text('Speichern'), findsOneWidget);
     });
   });

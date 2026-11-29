@@ -10,11 +10,11 @@ abstract final class PlusCopy {
   static const title = 'Belly Buddy Plus';
   static const intro = 'Damit holst du mehr aus deinen Einträgen:';
   static const benefits = [
-    'Muster: was an guten und schwierigen Tagen auffällig oft dabei war',
+    'Muster: was an guten und schweren Tagen auffällig oft dabei war',
     'Jeden Montag neue Tipps zu deinen Einträgen',
     'Alternativen zu Zutaten, die bei dir auffällig sind',
     'Rezepte für dich anpassen',
-    'Dein Tagebuch per Link mit Diätolog:in oder Ärzt:in teilen',
+    'Dein Tagebuch per Link teilen, z. B. mit Diätolog:in oder Ärzt:in',
   ];
   static const free =
       'Immer gratis: Mahlzeiten, Getränke, Bauchgefühl und Klo eintragen, '
@@ -26,9 +26,9 @@ abstract final class PlusCopy {
       ? '${_days(trialDays!)} gratis, danach $price pro Monat'
       : '$price pro Monat';
 
-  /// „{n} Tage gratis testen" or „Plus abonnieren".
+  /// „{n} Tage gratis ausprobieren" or „Plus abonnieren".
   static String buyLabel(int? trialDays) => _hasTrial(trialDays)
-      ? '${_days(trialDays!)} gratis testen'
+      ? '${_days(trialDays!)} gratis ausprobieren'
       : 'Plus abonnieren';
 
   static bool _hasTrial(int? days) => days != null && days > 0;
@@ -47,14 +47,14 @@ abstract final class PlusCopy {
 
   static const unavailable =
       'Belly Buddy Plus ist gerade nicht verfügbar. '
-      'Versuch es später nochmal.';
+      'Versuch es bitte nochmal.';
   static const welcome = 'Willkommen bei Belly Buddy Plus!';
   static const pending = 'Dein Kauf wartet noch auf Bestätigung.';
   static const failed =
       'Der Kauf hat nicht geklappt. Du wurdest nicht belastet.';
   static const restoreNone = 'Wir haben kein Abo gefunden.';
   static const restoreFailed =
-      'Wiederherstellen hat nicht geklappt. Versuch es später nochmal.';
+      'Wiederherstellen hat nicht geklappt. Versuch es bitte nochmal.';
 
   // Locks (spec 4.4).
 
@@ -63,7 +63,7 @@ abstract final class PlusCopy {
 
   static const patternsTitle = 'Deine Muster sind da';
   static const patternsLine =
-      'Mit Belly Buddy Plus siehst du, was an guten und schwierigen Tagen '
+      'Mit Belly Buddy Plus siehst du, was an guten und schweren Tagen '
       'auffällig oft dabei war.';
 
   /// „Muster frei!" (day 7) while Plus is locked.
@@ -104,7 +104,7 @@ abstract final class PlusCopy {
 
   /// The status line of spec 4.6 (Ich row subtitle, paywall with Plus).
   /// A payment problem wins; a trial or subscription without an end date
-  /// (lifetime, promotional) reads „Gratis-Test" / „Aktiv".
+  /// (lifetime, promotional) reads „Gratis-Zeitraum" / „Aktiv".
   static String statusLine(PlusStatus status) {
     if (status.billingIssue && status.state != PlusState.none) {
       return 'Zahlung offen – bitte im Store prüfen';
@@ -114,9 +114,9 @@ abstract final class PlusCopy {
     return switch (status.state) {
       PlusState.none => 'Alle Funktionen freischalten',
       PlusState.lapsed => 'Abgelaufen · Wieder abonnieren',
-      PlusState.trial when date == null => 'Gratis-Test',
-      PlusState.trial when status.willRenew => 'Gratis-Test bis $date',
-      PlusState.trial => 'Gratis-Test endet am $date',
+      PlusState.trial when date == null => 'Gratis-Zeitraum',
+      PlusState.trial when status.willRenew => 'Gratis bis $date',
+      PlusState.trial => 'Gratis-Zeitraum endet am $date',
       PlusState.active when date == null => 'Aktiv',
       PlusState.active when status.willRenew =>
         'Aktiv · verlängert sich am $date',

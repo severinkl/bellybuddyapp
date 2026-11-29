@@ -23,6 +23,9 @@ abstract class Drink with _$Drink {
     /// The icon of the drink's first category; null: the name decides.
     @JsonKey(includeFromJson: false, includeToJson: false)
     DrinkIcon? categoryIcon,
+
+    /// Set when the owner removed the drink from their list; its entries stay.
+    @JsonKey(name: 'archived_at') DateTime? archivedAt,
   }) = _Drink;
 
   const Drink._();
@@ -38,6 +41,7 @@ abstract class Drink with _$Drink {
       addedByUserId: row['added_by_user_id'] as String?,
       synonyms: _synonyms(row['drink_synonyms']),
       categoryIcon: _categoryIcon(row['drink_categories']),
+      archivedAt: DateTime.tryParse('${row['archived_at'] ?? ''}'),
     );
   }
 

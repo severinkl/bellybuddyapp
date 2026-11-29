@@ -15,6 +15,7 @@ import 'package:belly_buddy/models/recommendation.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/recipe_collection_provider.dart';
 import 'package:belly_buddy/providers/recommendation_index_provider.dart';
+import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/recommendation_provider.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
@@ -26,6 +27,7 @@ import 'package:belly_buddy/utils/date_format_utils.dart';
 import 'package:belly_buddy/widgets/common/bb_async_state.dart';
 import 'package:belly_buddy/widgets/common/bb_card.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
+import 'package:belly_buddy/widgets/common/weekly_tips_switch.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
@@ -102,8 +104,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Fehler beim Laden der Tipps.'), findsOneWidget);
-      expect(find.text('Erneut versuchen'), findsOneWidget);
+      expect(
+        find.text('Deine Tipps konnten gerade nicht geladen werden.'),
+        findsOneWidget,
+      );
+      expect(find.text('Nochmal versuchen'), findsOneWidget);
     });
 
     testWidgets('a failed reload (offline resume) keeps the open set: title '
@@ -138,7 +143,10 @@ void main() {
       ).read(recommendationProvider.notifier).fetchRecommendations();
       await tester.pumpAndSettle();
 
-      expect(find.text('Fehler beim Laden der Tipps.'), findsNothing);
+      expect(
+        find.text('Deine Tipps konnten gerade nicht geladen werden.'),
+        findsNothing,
+      );
       expect(find.byType(PageView), findsOneWidget);
       expect(title, findsOneWidget);
       final prevBtn = tester.widget<IconButton>(
@@ -263,22 +271,97 @@ void main() {
       ]);
     });
 
-    testWidgets('empty state shows mascot + "Noch keine Tipps"', (
+    testWidgets('empty state, weekly tips off: says so, with the switch', (
       tester,
     ) async {
       await tester.pumpWithProviders(
         const RecommendationsScreen(),
-        overrides: _overridesFor(const []),
+        overrides: [
+          ..._overridesFor(const []),
+          ...plusOpenOverrides,
+          weeklyTipsEnabledProvider.overrideWithValue(false),
+        ],
       );
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.textContaining('Noch keine Tipps'), findsOneWidget);
+      expect(
+        find.text(
+          'Wöchentliche Tipps sind aus. Schalte sie ein, dann bekommst du '
+          'jeden Montag 2–3 Tipps.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(WeeklyTipsSwitch.switchKey), findsOneWidget);
+      expect(find.textContaining('Noch keine Tipps'), findsNothing);
       expect(
         find.byKey(RecommendationsScreen.emptyStateRefreshKey),
         findsOneWidget,
       );
       expect(find.byType(PageView), findsNothing);
+    });
+
+    testWidgets('empty state, weekly tips on: when they come', (tester) async {
+      await tester.pumpWithProviders(
+        const RecommendationsScreen(),
+        overrides: [
+          ..._overridesFor(const []),
+          ...plusOpenOverrides,
+          weeklyTipsEnabledProvider.overrideWithValue(true),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(
+        find.text(
+          'Deine Tipps kommen jeden Montag, sobald du in der Woche '
+          'mindestens 5 Mahlzeiten eingetragen hast.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(WeeklyTipsSwitch.switchKey), findsNothing);
+      expect(find.textContaining('sind aus'), findsNothing);
+    });
+
+    testWidgets('empty state, weekly tips unknown (profile loading or '
+        'failed): promises neither', (tester) async {
+      await tester.pumpWithProviders(
+        const RecommendationsScreen(),
+        overrides: [
+          ..._overridesFor(const []),
+          ...plusOpenOverrides,
+          weeklyTipsEnabledProvider.overrideWithValue(null),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.textContaining('jeden Montag'), findsNothing);
+      expect(find.textContaining('sind aus'), findsNothing);
+      expect(find.byKey(WeeklyTipsSwitch.switchKey), findsNothing);
+      expect(
+        find.byKey(RecommendationsScreen.emptyStateRefreshKey),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('empty state, Plus switch off, weekly tips off: same as open', (
+      tester,
+    ) async {
+      await tester.pumpWithProviders(
+        const RecommendationsScreen(),
+        overrides: [
+          ..._overridesFor(const []),
+          ...plusSwitchOffOverrides,
+          weeklyTipsEnabledProvider.overrideWithValue(false),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.textContaining('Tipps sind aus'), findsOneWidget);
+      expect(find.byKey(WeeklyTipsSwitch.switchKey), findsOneWidget);
     });
 
     testWidgets(
@@ -929,7 +1012,11 @@ void main() {
       addTearDown(router.dispose);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [..._overridesFor(recs), plus],
+          overrides: [
+            ..._overridesFor(recs),
+            plus,
+            weeklyTipsEnabledProvider.overrideWithValue(true),
+          ],
           child: germanRouterApp(router),
         ),
       );
@@ -967,6 +1054,8 @@ void main() {
       expect(find.text(title), findsOneWidget);
       expect(find.text(line), findsOneWidget);
       expect(find.textContaining('Noch keine Tipps'), findsNothing);
+      expect(find.textContaining('jeden Montag, sobald'), findsNothing);
+      expect(find.textContaining('Tipps sind aus'), findsNothing);
 
       await tester.tap(find.byKey(PlusLockedCard.openKey));
       await tester.pumpAndSettle();
@@ -1023,10 +1112,10 @@ void main() {
         expect(find.byType(PlusLockedCard, skipOffstage: false), findsNothing);
       });
 
-      testWidgets('$name and empty: today\'s empty state', (tester) async {
+      testWidgets('$name and empty: the empty Tipps text', (tester) async {
         await pumpRouted(tester, const [], plus);
 
-        expect(find.textContaining('Noch keine Tipps'), findsOneWidget);
+        expect(find.textContaining('jeden Montag, sobald'), findsOneWidget);
         expect(
           find.byKey(RecommendationsScreen.emptyStateRefreshKey),
           findsOneWidget,
@@ -1040,8 +1129,8 @@ void main() {
     const letter =
         'Mir ist aufgefallen, dass an deinen schweren Tagen oft Zwiebel '
         'dabei war. Lass uns diese Woche etwas Neues ausprobieren.';
-    // „Dein Wochenbrief", drawn in capitals (StepFieldLabel.style).
-    const letterLabel = 'DEIN WOCHENBRIEF';
+    // „Zusammenfassung", drawn in capitals (StepFieldLabel.style).
+    const letterLabel = 'ZUSAMMENFASSUNG';
     final anyLetterLabel = find.textContaining(
       RegExp('wochenbrief', caseSensitive: false),
     );
@@ -1142,14 +1231,14 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(RecommendationCard).first,
-          matching: find.text('Fokus der Woche'),
+          matching: find.text('Tipp der Woche'),
         ),
         findsOneWidget,
       );
-      expect(find.text('Fokus der Woche'), findsOneWidget);
+      expect(find.text('Tipp der Woche'), findsOneWidget);
       expect(find.byKey(RecommendationCard.focusLabelKey), findsOneWidget);
       expect(
-        tester.getTopLeft(find.text('Fokus der Woche')).dy,
+        tester.getTopLeft(find.text('Tipp der Woche')).dy,
         lessThan(tester.getTopLeft(find.text('Zwiebel')).dy),
       );
       final [focus, other] = tipCards(tester);
@@ -1159,15 +1248,13 @@ void main() {
       expect(other.showBorder, isFalse);
     });
 
-    testWidgets('„Dein Wochenbrief" is a header, read normally', (
-      tester,
-    ) async {
+    testWidgets('„Zusammenfassung" is a header, read normally', (tester) async {
       final handle = tester.ensureSemantics();
       await pumpTips(tester, letterSet());
 
       expect(
         tester.getSemantics(find.text(letterLabel)),
-        matchesSemantics(label: 'Dein Wochenbrief', isHeader: true),
+        matchesSemantics(label: 'Zusammenfassung', isHeader: true),
       );
       handle.dispose();
     });
@@ -1189,7 +1276,7 @@ void main() {
       await pumpTips(tester, old);
 
       expect(anyLetterLabel, findsNothing);
-      expect(find.text('Fokus der Woche'), findsNothing);
+      expect(find.text('Tipp der Woche'), findsNothing);
       expect(find.byKey(RecommendationCard.focusLabelKey), findsNothing);
       expect(find.byType(TipRecipeLink), findsNothing);
       expect(find.textContaining('Passendes Rezept'), findsNothing);
@@ -1247,7 +1334,7 @@ void main() {
       collection.collection = [testRecipe(id: 'r-2', title: 'Hirse-Bowl')];
       await pumpTips(tester, letterSet());
 
-      expect(find.text('Fokus der Woche'), findsOneWidget);
+      expect(find.text('Tipp der Woche'), findsOneWidget);
       expect(find.byKey(TipRecipeLink.keyFor('r-1')), findsNothing);
       expect(find.textContaining('Passendes Rezept'), findsNothing);
     });
@@ -1263,7 +1350,7 @@ void main() {
       );
 
       expect(container.read(recipeCollectionProvider).isLoading, isTrue);
-      expect(find.text('Fokus der Woche'), findsOneWidget);
+      expect(find.text('Tipp der Woche'), findsOneWidget);
       expect(find.byKey(TipRecipeLink.keyFor('r-1')), findsNothing);
       expect(find.textContaining('Passendes Rezept'), findsNothing);
 

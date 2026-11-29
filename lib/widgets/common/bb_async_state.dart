@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import 'mascot_image.dart';
@@ -49,8 +50,8 @@ class BbErrorState extends StatelessWidget {
 
   const BbErrorState({
     super.key,
-    this.message = 'Ein Fehler ist aufgetreten.',
-    this.retryLabel = 'Erneut versuchen',
+    this.message = 'Das konnte gerade nicht geladen werden.',
+    this.retryLabel = ErrorCopy.retry,
     this.onRetry,
     this.mascotAsset = AppConstants.mascotSad,
   });

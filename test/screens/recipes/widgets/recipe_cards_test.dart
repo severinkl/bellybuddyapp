@@ -160,7 +160,7 @@ void main() {
         );
       });
       expect(verticalOverflows(errors), isEmpty);
-      expect(find.text('2 Zutaten sind für dich kritisch'), findsOneWidget);
+      expect(find.text('2 Zutaten, die du meidest'), findsOneWidget);
       expect(find.text('Histamin bitte selbst prüfen'), findsOneWidget);
       expect(find.text('Passt zu dir'), findsOneWidget);
     });

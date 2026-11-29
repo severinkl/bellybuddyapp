@@ -32,6 +32,11 @@ final DateTime testTutorialAlreadySeenAt = DateTime.utc(2026, 1, 1);
 /// `hasHealthConsent: false` or an outdated `privacyPolicyVersion`.
 final DateTime testHealthConsentAt = DateTime.utc(2026, 11, 22);
 
+/// Default `registeredAt` for test fixtures, so tests that seed a profile
+/// aren't sent through the registration gate. Registration tests pass
+/// `registered: false`.
+final DateTime testRegisteredAt = DateTime.utc(2026, 11, 22, 9);
+
 UserProfile testUserProfile({
   String? userId,
   int? birthYear,
@@ -56,6 +61,8 @@ UserProfile testUserProfile({
   bool weeklyTipsEnabled = false,
   String dailyReviewTime = '19:30',
   bool dailyReviewReminder = false,
+  DateTime? registeredAt,
+  bool registered = true,
 }) => UserProfile(
   userId: userId ?? testUserId,
   birthYear: birthYear ?? 1990,
@@ -83,6 +90,7 @@ UserProfile testUserProfile({
   weeklyTipsEnabled: weeklyTipsEnabled,
   dailyReviewTime: dailyReviewTime,
   dailyReviewReminder: dailyReviewReminder,
+  registeredAt: registeredAt ?? (registered ? testRegisteredAt : null),
 );
 
 MealEntry testMealEntry({

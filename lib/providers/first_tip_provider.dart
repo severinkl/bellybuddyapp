@@ -10,6 +10,7 @@ import '../repositories/recommendation_repository.dart';
 import '../utils/logger.dart';
 import 'auth_provider.dart';
 import 'journey_rewards_provider.dart';
+import 'plus_provider.dart';
 import 'profile_provider.dart';
 import 'recommendation_provider.dart';
 
@@ -82,14 +83,18 @@ class FirstTipNotifier extends Notifier<void> {
       return FirstTipAcceptance.notReady;
     }
     if (rewards.firstTip != null) return FirstTipAcceptance.started;
-    try {
-      // Fails by throwing (and switches back): never a request then.
-      await ref.read(profileProvider.notifier).setWeeklyTips(true);
-    } catch (e, st) {
-      _log.error('accept: switching the weekly tips on failed', e, st);
-      return FirstTipAcceptance.failed;
+    // While Plus is locked the first tip is free and the weekly ones are
+    // not: the opt-in stays off.
+    if (!ref.read(plusLockedProvider)) {
+      try {
+        // Fails by throwing (and switches back): never a request then.
+        await ref.read(profileProvider.notifier).setWeeklyTips(true);
+      } catch (e, st) {
+        _log.error('accept: switching the weekly tips on failed', e, st);
+        return FirstTipAcceptance.failed;
+      }
+      if (!_stillFor(userId)) return FirstTipAcceptance.failed;
     }
-    if (!_stillFor(userId)) return FirstTipAcceptance.failed;
     await ref
         .read(journeyRewardsProvider.notifier)
         .answerTipOffer(accepted: true);

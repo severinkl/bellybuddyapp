@@ -9,6 +9,7 @@ import '../../../models/replacement_ingredient.dart';
 import '../../../providers/alternative_choices_provider.dart';
 import '../../../services/daily_review/daily_review_copy.dart';
 import '../../../widgets/common/bb_drag_handle.dart';
+import '../../../utils/error_copy.dart';
 
 /// The words of a verdict on an alternative, one wording across the app.
 abstract final class AlternativeVerdictCopy {
@@ -18,7 +19,7 @@ abstract final class AlternativeVerdictCopy {
   static const reset = 'Zurücksetzen';
 
   /// The app's text for a write that did not get through.
-  static const failed = 'Konnte nicht gespeichert werden.';
+  static final failed = ErrorCopy.actionFailed('Speichern');
 
   static String of(AlternativeChoiceKind kind) => switch (kind) {
     AlternativeChoiceKind.fits => fits,
@@ -86,9 +87,7 @@ class AlternativeFeedbackSheet extends ConsumerWidget {
     if (!await write()) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text(AlternativeVerdictCopy.failed)),
-        );
+        ..showSnackBar(SnackBar(content: Text(AlternativeVerdictCopy.failed)));
     }
   }
 

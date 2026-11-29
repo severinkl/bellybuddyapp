@@ -371,15 +371,15 @@ void main() {
       );
       expect(find.text(InsightCopy.noticedRow(_zwiebel)), findsOneWidget);
       expect(find.text(InsightCopy.noticedRow(_lauch)), findsOneWidget);
-      expect(find.text('noch unsicher'), findsOneWidget);
+      expect(find.text('erst 2-mal dabei'), findsOneWidget);
       // The badge belongs to Lauch's row and is read with it.
       expect(
         tester.getSemantics(find.text(InsightCopy.noticedRow(_lauch))).label,
-        contains('noch unsicher'),
+        contains('erst 2-mal dabei'),
       );
       expect(
         tester.getSemantics(find.text(InsightCopy.noticedRow(_zwiebel))).label,
-        isNot(contains('noch unsicher')),
+        isNot(contains('erst 2-mal dabei')),
       );
       expect(find.text(InsightCopy.nothingYet), findsNothing);
     });
@@ -470,7 +470,8 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     // Fällt mir auf's three, then the comparison's three.
-    expect(find.text('noch unsicher'), findsNWidgets(6));
+    expect(find.text('erst 2-mal dabei'), findsNWidgets(3));
+    expect(find.text('noch unsicher'), findsNWidgets(3));
 
     // Scrolls to the footer.
     await tester.scrollUntilVisible(find.text(_definitions), 200);

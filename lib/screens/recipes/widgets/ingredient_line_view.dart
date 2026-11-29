@@ -61,7 +61,7 @@ class IngredientLineView extends StatelessWidget {
     if (removed) return '$head, ${RecipeCopy.removed}';
     return switch (mark) {
       LineMark.kritisch =>
-        '$head, ${RecipeCopy.kritischSemantics}, '
+        '$head, ${RecipeCopy.meidestSemantics}, '
             '${RecipeCopy.because(because)}',
       LineMark.fits => '$head, ${RecipeCopy.fitsSemantics}',
       LineMark.unknown => '$head, ${RecipeCopy.notInCatalog}',
@@ -153,7 +153,7 @@ class IngredientLineView extends StatelessWidget {
       );
     } else if (mark == LineMark.kritisch) {
       title = Text(
-        '$name ${RecipeCopy.kritischSuffix}',
+        '$name ${RecipeCopy.meidestSuffix}',
         style: body.copyWith(
           fontWeight: FontWeight.w700,
           color: AppTheme.gutFeelingNeutralIcon,

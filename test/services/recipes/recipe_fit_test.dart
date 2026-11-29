@@ -81,7 +81,7 @@ void main() {
       expect(fit.kritisch.map((l) => l.line), [_quark]);
       expect(fit.kritischCount, 1);
       expect(fit.badge, const KritischBadge(1));
-      expect(fit.badge!.label, '1 Zutat ist für dich kritisch');
+      expect(fit.badge!.label, '1 Zutat, die du meidest');
       expect(fit.passtZuMir, isFalse);
     });
 
@@ -116,7 +116,7 @@ void main() {
       expect(fit.kritischCount, 1);
       expect(fit.kritisch.single.line, _weizenmehl);
       expect(fit.kritisch.single.because, ['Gluten', 'Weizen']);
-      expect(fit.badge!.label, '1 Zutat ist für dich kritisch');
+      expect(fit.badge!.label, '1 Zutat, die du meidest');
 
       // In profile order.
       final reversed = _fit([_weizenmehl], ['Weizen', 'Gluten']);
@@ -275,7 +275,7 @@ void main() {
 
       expect(fit.kritisch.map((l) => l.line), [_honig, _quark]);
       expect(fit.badge, const KritischBadge(2));
-      expect(fit.badge!.label, '2 Zutaten sind für dich kritisch');
+      expect(fit.badge!.label, '2 Zutaten, die du meidest');
     });
 
     test('an empty table hits nothing', () {
@@ -432,7 +432,7 @@ void main() {
       diet: diet,
     );
 
-    test('against the diet: no „Passt zu dir", no ✓, not „Passt zu mir"', () {
+    test('against the diet: no „Passt zu dir", no ✓, not „Passt zu dir"', () {
       final fit = dietFit([_reis]);
 
       expect(fit.offDiet, 'vegan');
@@ -551,7 +551,7 @@ void main() {
     test('against the diet, and the adapt hint for it', () {
       expect(
         RecipeCopy.offDiet('vegan'),
-        'Passt nicht zu deiner Ernährungsweise (vegan)',
+        'Nicht für deine Ernährungsform (vegan)',
       );
       expect(
         RecipeCopy.adaptHint(const ['Honig']),
@@ -569,8 +569,8 @@ void main() {
     });
 
     test('joins names in German', () {
-      expect(RecipeCopy.kritisch(1), '1 Zutat ist für dich kritisch');
-      expect(RecipeCopy.kritisch(3), '3 Zutaten sind für dich kritisch');
+      expect(RecipeCopy.kritisch(1), '1 Zutat, die du meidest');
+      expect(RecipeCopy.kritisch(3), '3 Zutaten, die du meidest');
       expect(
         RecipeCopy.selfCheck(['Histamin']),
         'Histamin bitte selbst prüfen',
@@ -589,7 +589,7 @@ void main() {
         'Histamin kann ich nicht prüfen, bitte schau da selbst.',
       );
       expect(RecipeCopy.fits, 'Passt zu dir');
-      expect(RecipeCopy.kritischSuffix, '— für dich kritisch');
+      expect(RecipeCopy.meidestSuffix, '— meidest du');
       expect(RecipeCopy.notInCatalog, 'nicht im Katalog');
     });
   });

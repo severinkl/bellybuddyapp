@@ -1,6 +1,7 @@
 import '../../models/adapted_recipe.dart';
 import '../plus/plus_copy.dart';
 import '../../utils/german_list.dart';
+import '../../utils/error_copy.dart';
 
 /// German copy for how a collection recipe fits the user: observations
 /// from their intolerances, never a diagnosis or a health claim.
@@ -9,9 +10,8 @@ abstract final class RecipeCopy {
   static const fits = 'Passt zu dir';
 
   /// The badge of a recipe with [n] kritisch ingredients.
-  static String kritisch(int n) => n == 1
-      ? '1 Zutat ist für dich kritisch'
-      : '$n Zutaten sind für dich kritisch';
+  static String kritisch(int n) =>
+      n == 1 ? '1 Zutat, die du meidest' : '$n Zutaten, die du meidest';
 
   /// The badge for intolerances the catalog can't judge: „Histamin bitte
   /// selbst prüfen".
@@ -22,7 +22,7 @@ abstract final class RecipeCopy {
   static String because(List<String> names) => 'wegen ${joinGerman(names)}';
 
   /// After a kritisch line's name.
-  static const kritischSuffix = '— für dich kritisch';
+  static const meidestSuffix = '— meidest du';
 
   /// After an unmapped line's name, while it can't be judged.
   static const notInCatalog = 'nicht im Katalog';
@@ -37,7 +37,7 @@ abstract final class RecipeCopy {
   /// Screen-reader fragments of an ingredient line and a step.
   static String swappedSemantics(String from, String to) =>
       '$from getauscht gegen $to';
-  static const kritischSemantics = 'für dich kritisch';
+  static const meidestSemantics = 'meidest du';
   static const fitsSemantics = 'passt';
   static const stepChanged = 'geändert';
 
@@ -58,7 +58,7 @@ abstract final class RecipeCopy {
   /// A recipe that doesn't fit the profile's [diet] (`vegan`,
   /// `vegetarisch`).
   static String offDiet(String diet) =>
-      'Passt nicht zu deiner Ernährungsweise ($diet)';
+      'Nicht für deine Ernährungsform ($diet)';
 
   /// Below „Für mich anpassen": which ingredients the Buddy swaps, and the
   /// [diet] he makes it fit.
@@ -70,7 +70,7 @@ abstract final class RecipeCopy {
     return 'Ich $what und schreibe die Schritte passend um.';
   }
 
-  /// Below the „Passt zu mir" toggle: what it can't check.
+  /// Below the „Passt zu dir" toggle: what it can't check.
   static String selfCheckFilter(List<String> names) =>
       '${joinGerman(names)} kann ich nicht prüfen, bitte schau da selbst.';
 
@@ -80,7 +80,7 @@ abstract final class RecipeCopy {
   /// The Buddy at work on „Für mich anpassen", and the line below him.
   static const adaptWorking = 'Ich bau’s für dich um …';
   static const adaptWorkingSub =
-      'Ich tausche, was für dich kritisch ist, und prüfe jede Zutat im '
+      'Ich tausche, was du meidest, und prüfe jede Zutat im '
       'FODMAP-Katalog.';
 
   /// An adapted recipe's check line: all ingredients in the catalog.
@@ -93,8 +93,7 @@ abstract final class RecipeCopy {
   /// What the Buddy says when no adaptation came back. Never „passt": a
   /// recipe without anything to swap may still rest on unknowns.
   static String adaptFailed(AdaptFailure f) => switch (f) {
-    AdaptFailure.later =>
-      'Ich bin gerade ausgelastet. Versuch es bitte später nochmal.',
+    AdaptFailure.later => ErrorCopy.busy,
     AdaptFailure.failed => failed,
     AdaptFailure.nothingToAdapt => 'Hier muss ich für dich nichts tauschen.',
     AdaptFailure.cannotJudge =>
@@ -113,10 +112,12 @@ abstract final class RecipeCopy {
   /// The quiet line in „Meine Rezepte" when the saved recipes couldn't be
   /// loaded (the own ones and „Erstes Rezept erstellen" stay), and its
   /// retry.
-  static const savedFailed = 'Gemerkte Rezepte konnten nicht geladen werden.';
-  static const retry = 'Nochmal versuchen';
+  static final savedFailed = ErrorCopy.loadFailed(
+    'Gemerkte Rezepte',
+    plural: true,
+  );
+  static const retry = ErrorCopy.retry;
 
   /// When saving an adapted recipe in „Meine Rezepte" failed.
-  static const adaptSaveFailed =
-      'Speichern hat nicht geklappt. Versuch es bitte nochmal.';
+  static final adaptSaveFailed = ErrorCopy.actionFailed('Speichern');
 }

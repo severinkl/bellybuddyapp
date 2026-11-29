@@ -8,6 +8,8 @@ import '../providers/buddy_onboarding_gate_provider.dart';
 import '../providers/health_consent_provider.dart';
 import '../providers/home_cover_provider.dart';
 import '../providers/plus_provider.dart';
+import '../providers/profile_provider.dart';
+import '../providers/registration_gate_provider.dart';
 import '../providers/relief_provider.dart';
 import '../providers/upgrade_gate_provider.dart';
 import '../utils/logger.dart';
@@ -21,6 +23,8 @@ class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
     ref.listen(isAuthenticatedProvider, (_, _) => notifyListeners());
     ref.listen(hardGateActiveProvider, (_, _) => notifyListeners());
+    ref.listen(registrationRequiredProvider, (_, _) => notifyListeners());
+    ref.listen(registrationInProgressProvider, (_, _) => notifyListeners());
     ref.listen(healthConsentRequiredProvider, (_, _) => notifyListeners());
     ref.listen(buddyOnboardingRequiredProvider, (_, _) => notifyListeners());
     ref.listen(buddyOnboardingGatePendingProvider, (_, _) => notifyListeners());
@@ -60,10 +64,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isAuthenticated = ref.read(isAuthenticatedProvider);
       final path = state.matchedLocation;
 
-      final isAuthRoute =
-          path == RoutePaths.welcome ||
-          path == RoutePaths.auth ||
-          path == RoutePaths.resetPassword;
+      final isAuthRoute = path == RoutePaths.welcome || path == RoutePaths.auth;
 
       _log.debug('redirect: path=$path auth=$isAuthenticated');
 
@@ -81,9 +82,30 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (!isAuthenticated) {
-        // Allow unauthenticated users on welcome, auth, registration, reset-password
+        // Allow unauthenticated users on welcome, auth, registration
         if (isAuthRoute || path == RoutePaths.registration) return null;
         return RoutePaths.welcome;
+      }
+
+      // Registration gate: a signed-in user whose loaded profile never
+      // finished the wizard (`registered_at` unset: a new account from the
+      // sign-in screen, or the app was killed in the wizard) resumes it.
+      // The wizard itself is theirs alone: no later gate sends them away
+      // from it (its own steps ask for the consent).
+      final inProgress = ref.read(registrationInProgressProvider);
+      final profile = ref.read(profileProvider).value;
+      final profileLoaded = profileLoadedFor(ref);
+      final registrationTarget = registrationRedirect(
+        authenticated: isAuthenticated,
+        profile: profile,
+        profileLoaded: profileLoaded,
+        inProgress: inProgress,
+        path: path,
+      );
+      if (registrationTarget != null) return registrationTarget;
+      final isRegistration = path == RoutePaths.registration;
+      if (isRegistration && profileLoaded && needsRegistration(profile)) {
+        return null;
       }
 
       // Health-data consent gate (GDPR Art. 9): a signed-in user whose loaded
@@ -91,7 +113,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       // only see the consent screen. It ranks below the upgrade gate and the
       // signed-out branch above, so sign-in / reset flows stay reachable for
       // signed-out users; signing out from the consent screen lifts it.
-      if (ref.read(healthConsentRequiredProvider)) {
+      // The running wizard is left alone: right after sign-up the account's
+      // empty row (no consent yet) may load before the wizard's write.
+      if (ref.read(healthConsentRequiredProvider) &&
+          !(isRegistration && inProgress)) {
         return path == RoutePaths.healthConsent
             ? null
             : RoutePaths.healthConsent;
@@ -128,8 +153,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       // Authenticated on auth route → dashboard
-      // NOTE: /registration is NOT in isAuthRoute — user stays there to finish
-      // saving profile after signup before being redirected
+      // NOTE: /registration is NOT in isAuthRoute — the wizard leaves by
+      // itself once the registration is saved.
       if (isAuthRoute) return RoutePaths.dashboard;
 
       return null;
@@ -146,14 +171,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AuthScreen(),
       ),
       GoRoute(
-        path: RoutePaths.resetPassword,
-        name: RouteNames.resetPassword,
-        builder: (context, state) => const ResetPasswordScreen(),
-      ),
-      GoRoute(
         path: RoutePaths.registration,
         name: RouteNames.registration,
-        builder: (context, state) => const RegistrationWizardScreen(),
+        builder: (context, state) => RegistrationWizardScreen(
+          resume: state.uri.queryParameters[registrationResumeParam] == '1',
+        ),
       ),
 
       // The four tabs (Home · Tagebuch · Entdecken · Ich) under the bottom

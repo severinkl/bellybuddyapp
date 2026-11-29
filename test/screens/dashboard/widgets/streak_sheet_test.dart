@@ -201,7 +201,7 @@ void main() {
 
       expect(buddy.goals, [30]);
       expect(
-        find.text('Das Ziel konnte nicht gespeichert werden.'),
+        find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
         findsNothing,
       );
     });
@@ -225,7 +225,7 @@ void main() {
 
       expect(buddy.goals, [30]);
       expect(
-        find.text('Das Ziel konnte nicht gespeichert werden.'),
+        find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
         findsOneWidget,
       );
     });

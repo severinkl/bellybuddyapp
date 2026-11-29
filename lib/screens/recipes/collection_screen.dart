@@ -11,13 +11,14 @@ import '../../router/navigation_extensions.dart';
 import '../../router/route_names.dart';
 import '../../services/recipes/recipe_copy.dart';
 import '../../services/recipes/recipe_ranking.dart';
+import '../../utils/error_copy.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_labeled_field.dart';
 import '../../widgets/common/bb_chip_selector.dart';
 import 'widgets/recipe_list_tile.dart';
 
 /// Rezepte: the whole collection, ranked for the user, with a meal filter,
-/// „Passt zu mir" and a search.
+/// „Passt zu dir" and a search.
 class CollectionScreen extends ConsumerStatefulWidget {
   const CollectionScreen({super.key});
 
@@ -64,7 +65,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           ? _buildList(ranked)
           : async.hasError
           ? BbErrorState(
-              message: 'Rezepte konnten nicht geladen werden.',
+              message: ErrorCopy.loadFailed('Rezepte', plural: true),
               onRetry: () => unawaited(_refresh()),
             )
           : const BbLoadingState(message: 'Laden…'),
@@ -127,8 +128,8 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           if (ranked.checked) ...[
             SwitchListTile(
               key: CollectionScreen.fitToggleKey,
-              title: const Text('Passt zu mir'),
-              subtitle: const Text('Nur Rezepte ohne kritische Zutaten'),
+              title: const Text('Passt zu dir'),
+              subtitle: const Text('Nur Rezepte ohne Zutaten, die du meidest'),
               value: fitsOnly,
               activeThumbColor: AppTheme.primary,
               contentPadding: EdgeInsets.zero,

@@ -146,13 +146,13 @@ void main() {
 
     expect(inLine('Reis', find.byIcon(Icons.check)), findsOneWidget);
     expect(find.text('200 g'), findsOneWidget);
-    expect(find.text('Honig — für dich kritisch'), findsOneWidget);
+    expect(find.text('Honig — meidest du'), findsOneWidget);
     expect(find.text('wegen Fruktose'), findsOneWidget);
     expect(
       inLine('Honig', find.byIcon(Icons.warning_amber_rounded)),
       findsOneWidget,
     );
-    expect(find.text('1 Zutat ist für dich kritisch'), findsOneWidget);
+    expect(find.text('1 Zutat, die du meidest'), findsOneWidget);
     expect(find.text('Passt zu dir'), findsNothing);
   });
 
@@ -229,7 +229,7 @@ void main() {
   });
 
   group('against the diet', () {
-    const offDiet = 'Passt nicht zu deiner Ernährungsweise (vegan)';
+    const offDiet = 'Nicht für deine Ernährungsform (vegan)';
 
     testWidgets('no „Passt zu dir", no ✓; says so and offers to adapt', (
       tester,
@@ -271,7 +271,7 @@ void main() {
       await pump(tester, diet: 'vegan');
 
       expect(find.text(offDiet), findsOneWidget);
-      expect(find.text('1 Zutat ist für dich kritisch'), findsOneWidget);
+      expect(find.text('1 Zutat, die du meidest'), findsOneWidget);
       expect(
         find.text(
           'Ich tausche Honig, mache es vegan und schreibe die Schritte '
@@ -295,7 +295,7 @@ void main() {
 
     expect(find.text('Histamin bitte selbst prüfen'), findsOneWidget);
     expect(find.text('Passt zu dir'), findsNothing);
-    expect(find.text('Honig — für dich kritisch'), findsNothing);
+    expect(find.text('Honig — meidest du'), findsNothing);
     expect(find.byKey(CollectionRecipeScreen.adaptKey), findsNothing);
     // No ✓ and no „passt": that would read like a verdict on Histamin.
     expect(find.byIcon(Icons.check), findsNothing);
@@ -317,7 +317,7 @@ void main() {
     ];
     await pump(tester, intolerances: const ['Laktose', 'Histamin']);
 
-    expect(find.text('Quark — für dich kritisch'), findsOneWidget);
+    expect(find.text('Quark — meidest du'), findsOneWidget);
     expect(find.text('wegen Laktose'), findsOneWidget);
     expect(
       inLine('Quark', find.byIcon(Icons.warning_amber_rounded)),
@@ -325,7 +325,7 @@ void main() {
     );
     expect(inLine('Reis', find.byKey(IngredientLineView.neutralKey)), findsOne);
     expect(find.byIcon(Icons.check), findsNothing);
-    expect(find.text('1 Zutat ist für dich kritisch'), findsOneWidget);
+    expect(find.text('1 Zutat, die du meidest'), findsOneWidget);
     expect(
       find.text('Ich tausche Quark und schreibe die Schritte passend um.'),
       findsOneWidget,
@@ -341,7 +341,7 @@ void main() {
     expect(find.byType(FitBadgeView), findsNothing);
     expect(find.byIcon(Icons.check), findsNothing);
     expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
-    expect(find.text('Honig — für dich kritisch'), findsNothing);
+    expect(find.text('Honig — meidest du'), findsNothing);
     expect(find.byKey(CollectionRecipeScreen.adaptKey), findsNothing);
     // The lines are still there, unmarked.
     expect(line('Reis'), findsOneWidget);
@@ -675,12 +675,12 @@ void main() {
     expect(find.byKey(CollectionRecipeScreen.logKey), findsNothing);
 
     repo.collectionError = null;
-    await tester.tap(find.text('Erneut versuchen'));
+    await tester.tap(find.text('Nochmal versuchen'));
     await tester.pumpAndSettle();
 
     expect(find.byType(BbErrorState), findsNothing);
     expect(find.text('Reis mit Honig'), findsOneWidget);
-    expect(find.text('1 Zutat ist für dich kritisch'), findsOneWidget);
+    expect(find.text('1 Zutat, die du meidest'), findsOneWidget);
   });
 
   testWidgets('retry shows the spinner while it loads', (tester) async {
@@ -692,7 +692,7 @@ void main() {
     expect(find.byType(BbErrorState), findsOneWidget);
 
     held.collectionError = null;
-    await tester.tap(find.text('Erneut versuchen'));
+    await tester.tap(find.text('Nochmal versuchen'));
     await tester.pump();
     expect(find.byType(BbErrorState), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -712,11 +712,11 @@ void main() {
     repo
       ..collectionError = null
       ..rulesError = null;
-    await tester.tap(find.text('Erneut versuchen'));
+    await tester.tap(find.text('Nochmal versuchen'));
     await tester.pumpAndSettle();
 
     expect(repo.rulesFetches, 2);
-    expect(find.text('1 Zutat ist für dich kritisch'), findsOneWidget);
+    expect(find.text('1 Zutat, die du meidest'), findsOneWidget);
   });
 
   testWidgets('loading → spinner', (tester) async {

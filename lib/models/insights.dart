@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show setEquals;
 
+import '../utils/date_format_utils.dart';
 import 'insight_progress.dart';
 import 'insight_rules.dart';
 
@@ -232,7 +233,9 @@ class JourneyDay {
 
 /// What the last 30 local days of entries show (`computeInsights`):
 /// observations from the user's own entries, never a finding. Everything
-/// except [progress] is meant for display only once [unlocked].
+/// except [progress] is meant for display only once [unlocked]: by the
+/// 30-day rule, or for good once the first patterns were unlocked
+/// ([everUnlocked]).
 class Insights {
   const Insights({
     required this.progress,
@@ -243,12 +246,34 @@ class Insights {
     required this.pick,
     this.journey = const [],
     this.calmDayIngredients = const {},
+    this.everUnlocked = false,
+    this.lastEntryDay,
   });
 
   /// Toward the first patterns: active days and gut-feeling entries.
   final InsightProgress progress;
 
-  bool get unlocked => progress.unlocked;
+  /// The first patterns were unlocked once (the profile's
+  /// `patterns_unlocked_at`): they stay unlocked, whatever [progress] says.
+  final bool everUnlocked;
+
+  bool get unlocked => progress.unlocked || everUnlocked;
+
+  /// Unlocked only through [everUnlocked], the 30-day counts below the rule
+  /// again: the Muster page says it rests on few entries.
+  bool get thin => everUnlocked && !progress.unlocked;
+
+  /// The local day of the latest entry up to today (its wall-clock day);
+  /// null when unknown: none in the window and none looked up before it.
+  final DateTime? lastEntryDay;
+
+  /// Days from [lastEntryDay] to today (the last [calendar] day); null
+  /// while [lastEntryDay] is.
+  int? get daysSinceLastEntry {
+    final last = lastEntryDay;
+    if (last == null || calendar.isEmpty) return null;
+    return daysBetween(last, calendar.last.day);
+  }
 
   /// Every day of the window, oldest first; the last one is today.
   final List<InsightDay> calendar;
@@ -294,7 +319,9 @@ class Insights {
       _listEquals(other.noticed, noticed) &&
       other.pick == pick &&
       _listEquals(other.journey, journey) &&
-      setEquals(other.calmDayIngredients, calmDayIngredients);
+      setEquals(other.calmDayIngredients, calmDayIngredients) &&
+      other.everUnlocked == everUnlocked &&
+      other.lastEntryDay == lastEntryDay;
 
   @override
   int get hashCode => Object.hash(
@@ -306,13 +333,16 @@ class Insights {
     pick,
     Object.hashAll(journey),
     Object.hashAllUnordered(calmDayIngredients),
+    everUnlocked,
+    lastEntryDay,
   );
 
   @override
   String toString() =>
       'Insights($progress, goodDays: $goodDays, hardDays: $hardDays, '
       'noticed: $noticed, pick: $pick, journey: $journey, '
-      'calmDayIngredients: $calmDayIngredients)';
+      'calmDayIngredients: $calmDayIngredients, '
+      'everUnlocked: $everUnlocked, lastEntryDay: $lastEntryDay)';
 }
 
 bool _listEquals<T>(List<T> a, List<T> b) {

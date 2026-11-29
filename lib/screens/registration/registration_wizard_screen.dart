@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../config/buddy_reactions.dart';
 import '../../config/constants.dart';
@@ -12,7 +13,9 @@ import '../../models/buddy_state.dart';
 import '../../models/user_profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/buddy_provider.dart';
+import '../../providers/health_consent_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/registration_gate_provider.dart';
 import '../../repositories/auth_repository.dart';
 import '../../router/route_names.dart';
 import '../../services/haptic_service.dart';
@@ -36,8 +39,15 @@ import 'widgets/buddy_step_host.dart';
 /// gives the health consent, answers the profile questions (he reacts to
 /// every answer) and signs up. Afterwards the profile and his name are
 /// saved and the Buddy onboarding (`/buddy-onboarding`) takes over.
+///
+/// [resume]d (`/registration?resume=1`, the registration gate) for a
+/// signed-in account that never finished it: no sign-up steps, and the
+/// consent step only without a current consent; the last profile step
+/// saves.
 class RegistrationWizardScreen extends ConsumerStatefulWidget {
-  const RegistrationWizardScreen({super.key});
+  const RegistrationWizardScreen({super.key, this.resume = false});
+
+  final bool resume;
 
   static const nextButtonKey = Key('registration_next_button');
 
@@ -64,6 +74,13 @@ class _RegistrationWizardScreenState
   final _pageController = PageController();
   int _currentStep = 0;
   bool _isSaving = false;
+
+  /// The e-mail account was created; a retry only saves the registration.
+  bool _signedUp = false;
+
+  /// The Google/Apple sign-in went through; a retry only saves the
+  /// registration.
+  bool _oauthSignedIn = false;
   String? _authError;
 
   // Wizard page indices. The Buddy's name comes first; the health consent
@@ -121,16 +138,46 @@ class _RegistrationWizardScreenState
 
   // Dynamic: the email-capture step is only present for OAuth sign-ins that
   // didn't return a usable real email (Apple Hide-My-Email or empty).
-  int get _totalSteps =>
-      (_showEmailCapture ? _emailCaptureStep : _authStep) + 1;
-
   bool _showEmailCapture = false;
   String? _capturedEmail;
+
+  /// Whether the consent step is shown: always, except in a [resume]d
+  /// wizard whose account consented to the current policy already.
+  late final bool _askConsent;
+
+  /// The steps shown, in order (the PageView's pages); rebuilt only when
+  /// [_showEmailCapture] flips.
+  late List<int> _flow = _buildFlow();
+
+  /// The position of [_currentStep] in [_flow].
+  int get _pageIndex => _flow.indexOf(_currentStep);
+
+  List<int> _buildFlow() => [
+    _nameStep,
+    if (_askConsent) _consentStep,
+    for (var step = _birthYearStep; step <= _intolerancesStep; step++) step,
+    if (!widget.resume) _authStep,
+    if (!widget.resume && _showEmailCapture) _emailCaptureStep,
+  ];
+
+  bool get _onLastProfileStep => _currentStep == _intolerancesStep;
+
+  /// Held from the first step until the wizard leaves; read once, so it
+  /// works after an `await` and in [dispose].
+  late final RegistrationInProgress _inProgress;
 
   @override
   void initState() {
     super.initState();
     _buddy = BuddyController();
+    final profile = ref.read(profileProvider).value;
+    _askConsent =
+        !widget.resume || profile == null || needsHealthConsent(profile);
+    _inProgress = ref.read(registrationInProgressProvider.notifier);
+    // Not while the tree builds.
+    Future.microtask(() {
+      if (mounted) _inProgress.begin(this);
+    });
     final intro = _introFor(_nameStep);
     if (intro != null) _react(intro);
   }
@@ -151,7 +198,7 @@ class _RegistrationWizardScreenState
   /// [RegistrationWizardScreen.buddyFollowUpDelay].
   void _goToStep(int step, {BuddyLine? farewell}) {
     _pageController.animateToPage(
-      step,
+      _flow.indexOf(step),
       duration: AppConstants.animMedium,
       curve: Curves.easeInOut,
     );
@@ -268,19 +315,21 @@ class _RegistrationWizardScreenState
   };
 
   void _next() {
-    if (_currentStep < _totalSteps - 1 && _canAdvance) {
+    final flow = _flow;
+    final index = _pageIndex;
+    if (index < flow.length - 1 && _canAdvance) {
       HapticService.light();
       FocusManager.instance.primaryFocus?.unfocus();
       if (_currentStep == _consentStep) {
         _healthConsentAt = DateTime.now().toUtc();
       }
-      _goToStep(_currentStep + 1, farewell: _farewell);
+      _goToStep(flow[index + 1], farewell: _farewell);
     }
   }
 
   void _back() {
     HapticService.light();
-    _goToStep(_currentStep - 1);
+    _goToStep(_flow[_pageIndex - 1]);
   }
 
   bool _needsEmailCapture(User? user) {
@@ -289,16 +338,22 @@ class _RegistrationWizardScreenState
     return email.toLowerCase().endsWith(AppConstants.appleRelayEmailSuffix);
   }
 
-  Future<void> _createProfile() async {
+  /// The answers as the registration saves them.
+  UserProfile _draft() {
     // If we've reached the capture step, the wizard already judged
     // authUser.email unusable (null/empty/Apple relay). In that case use
     // only the typed value — a null here means the user skipped, and we
-    // must NOT silently persist the relay in profiles.email. Otherwise
+    // must NOT silently persist the relay in profiles.email. A resumed
+    // wizard asks for none: an unusable address stays unsaved. Otherwise
     // (OAuth already returned a real email, or email+password) fall back
     // to the auth-provided address.
     final authUser = ref.read(authRepositoryProvider).currentUser;
-    final email = _showEmailCapture ? _capturedEmail : authUser?.email;
-    final profile = UserProfile(
+    final email = _showEmailCapture
+        ? _capturedEmail
+        : widget.resume && _needsEmailCapture(authUser)
+        ? null
+        : authUser?.email;
+    return UserProfile(
       birthYear: _birthYear,
       gender: _gender,
       height: _height,
@@ -310,18 +365,17 @@ class _RegistrationWizardScreenState
       lactoseTriggers: _triggers['Laktose'] ?? [],
       histaminTriggers: _triggers['Histamin'] ?? [],
       email: email,
-      // Normally always set (the consent step gates the wizard). If it ever
-      // isn't, both stay null and the post-login consent gate asks instead.
+      // Set by the consent step; null when a resumed wizard skipped it
+      // (the account's current consent stays).
       healthConsentAt: _healthConsentAt,
-      privacyPolicyVersion: _healthConsentAt == null
-          ? null
-          : AppConstants.privacyPolicyVersion,
     );
-    await ref.read(profileProvider.notifier).createProfile(profile);
   }
 
   /// Every sign-up path ends here once the user is authenticated: saves the
-  /// profile, then hands over to the Buddy onboarding.
+  /// answers, the consent and `registered_at` in one write, then hands over
+  /// to the Buddy onboarding. The notifiers are read before the first
+  /// `await`, so the Buddy's name is saved even if the wizard is gone by
+  /// then.
   ///
   /// An account that already has a Buddy (an OAuth sign-in into an existing
   /// account) keeps its name: it goes to the dashboard once its onboarding
@@ -332,35 +386,76 @@ class _RegistrationWizardScreenState
   /// background (one attempt; a failure is logged, not shown) and the
   /// onboarding's later writes queue behind it.
   Future<void> _completeRegistration() async {
-    await _createProfile();
-    if (!mounted) return;
+    final profiles = ref.read(profileProvider.notifier);
     final buddy = ref.read(buddyProvider.notifier);
+    await profiles.completeRegistration(_draft());
     final BuddyState? row;
     try {
       row = await buddy.fetchStoredRow().timeout(_buddyLookupTimeout);
     } catch (e, st) {
       _log.error('looking up the Buddy after sign-in failed', e, st);
-      if (mounted) _openOnboardingFromGate();
+      _openOnboardingFromGate();
       return;
     }
-    if (!mounted) return;
     if (row != null) {
       if (row.onboardingCompletedAt != null) {
-        context.go(RoutePaths.dashboard);
+        _leave(RoutePaths.dashboard);
       } else {
         _openOnboardingFromGate();
       }
       return;
     }
     unawaited(_saveName(buddy));
-    context.go(
+    _leave(
       RoutePaths.buddyOnboarding,
       extra: BuddyOnboardingEntry.afterRegistration,
     );
   }
 
   void _openOnboardingFromGate() =>
-      context.go(RoutePaths.buddyOnboarding, extra: BuddyOnboardingEntry.gate);
+      _leave(RoutePaths.buddyOnboarding, extra: BuddyOnboardingEntry.gate);
+
+  /// Ends the wizard's run, then goes to [location] if still shown.
+  void _leave(String location, {Object? extra}) {
+    _inProgress.end(this);
+    if (mounted) context.go(location, extra: extra);
+  }
+
+  /// The resumed wizard's last step: saves the registration.
+  Future<void> _finishResumed() async {
+    if (_isSaving) return;
+    HapticService.light();
+    setState(() => _isSaving = true);
+    try {
+      await _completeRegistration();
+    } catch (e) {
+      _log.error('resumed registration failed', e);
+      if (mounted) {
+        showErrorSnack(
+          context,
+          ErrorCopy.actionFailed('Speichern'),
+          onRetry: () {
+            if (mounted) unawaited(_finishResumed());
+          },
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  /// Leaves the resumed wizard for the sign-in, signed out.
+  Future<void> _signOut() async {
+    try {
+      await ref.read(authNotifierProvider.notifier).signOut();
+      _leave(RoutePaths.auth);
+    } catch (e, st) {
+      _log.error('signOut failed', e, st);
+      if (mounted) {
+        showErrorSnack(context, ErrorCopy.actionFailed('Abmelden'));
+      }
+    }
+  }
 
   Future<void> _saveName(BuddyNotifier buddy) async {
     try {
@@ -375,15 +470,30 @@ class _RegistrationWizardScreenState
       _isSaving = true;
       _authError = null;
     });
+    if (!_signedUp) {
+      try {
+        await ref
+            .read(authNotifierProvider.notifier)
+            .signUpWithEmail(email, password);
+        _signedUp = true;
+      } catch (e) {
+        _log.error('email sign-up failed', e);
+        if (mounted) {
+          setState(() {
+            _authError = _mapSignUpError(e);
+            _isSaving = false;
+          });
+        }
+        return;
+      }
+    }
     try {
-      await ref
-          .read(authNotifierProvider.notifier)
-          .signUpWithEmail(email, password);
       await _completeRegistration();
     } catch (e) {
-      _log.error('email sign-up failed', e);
+      // The account exists: a retry only saves again.
+      _log.error('saving the registration after sign-up failed', e);
       if (mounted) {
-        setState(() => _authError = _mapSignUpError(e));
+        setState(() => _authError = ErrorCopy.actionFailed('Speichern'));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -403,50 +513,82 @@ class _RegistrationWizardScreenState
     if (e is AuthApiException && e.code == 'user_already_exists') {
       return 'Diese E-Mail ist bereits registriert. Bitte melde dich an.';
     }
-    return 'Registrierung fehlgeschlagen.';
+    return ErrorCopy.actionFailed('Die Registrierung');
   }
 
-  Future<void> _handleGoogleSignUp() async {
+  Future<void> _handleGoogleSignUp() => _handleOAuthSignUp(
+    ref.read(authNotifierProvider.notifier).signInWithGoogle,
+    'Die Anmeldung mit Google',
+  );
+
+  Future<void> _handleAppleSignUp() => _handleOAuthSignUp(
+    ref.read(authNotifierProvider.notifier).signInWithApple,
+    'Die Anmeldung mit Apple',
+  );
+
+  /// Signs in through [signIn] (once: after it went through, a retry only
+  /// saves the registration), then finishes the registration.
+  Future<void> _handleOAuthSignUp(
+    Future<void> Function() signIn,
+    String signInWhat,
+  ) async {
     setState(() {
       _isSaving = true;
       _authError = null;
     });
+    if (!_oauthSignedIn) {
+      try {
+        await signIn();
+        _oauthSignedIn = true;
+      } catch (e) {
+        _log.error('oauth sign-up failed', e);
+        if (mounted) {
+          setState(() {
+            _authError = ErrorCopy.actionFailed(signInWhat);
+            _isSaving = false;
+          });
+        }
+        return;
+      }
+    }
     try {
-      await ref.read(authNotifierProvider.notifier).signInWithGoogle();
       await _finalizeAfterOAuthSignIn();
     } catch (e) {
-      _log.error('google sign-up failed', e);
+      _log.error('saving the registration after the oauth sign-in failed', e);
       if (mounted) {
-        setState(() => _authError = 'Google-Anmeldung fehlgeschlagen.');
+        setState(() => _authError = ErrorCopy.actionFailed('Speichern'));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  Future<void> _handleAppleSignUp() async {
-    setState(() {
-      _isSaving = true;
-      _authError = null;
-    });
-    try {
-      await ref.read(authNotifierProvider.notifier).signInWithApple();
-      await _finalizeAfterOAuthSignIn();
-    } catch (e) {
-      _log.error('apple sign-up failed', e);
-      if (mounted) {
-        setState(() => _authError = 'Apple-Anmeldung fehlgeschlagen.');
-      }
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-  }
-
+  /// After the Google/Apple sign-in: an account that already finished the
+  /// registration goes on as after a sign-in (nothing of the wizard is
+  /// saved over it); otherwise asks for an e-mail if needed, then saves.
+  /// Throws when the profile can't be read or saved.
   Future<void> _finalizeAfterOAuthSignIn() async {
     if (!mounted) return;
+    final profiles = ref.read(profileProvider.notifier);
+    await profiles.fetchProfile();
+    if (!mounted) return;
+    final loaded = ref.read(profileProvider);
+    if (loaded case AsyncError(:final error, :final stackTrace)) {
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+    if (loaded is! AsyncData<UserProfile?>) {
+      throw StateError('the profile did not load');
+    }
+    if (!needsRegistration(loaded.value)) {
+      _leave(RoutePaths.dashboard);
+      return;
+    }
     final user = ref.read(authRepositoryProvider).currentUser;
     if (_needsEmailCapture(user)) {
-      setState(() => _showEmailCapture = true);
+      setState(() {
+        _showEmailCapture = true;
+        _flow = _buildFlow();
+      });
       // Defer _goToStep until after the rebuild that materialises the
       // email-capture PageView child; animating to an index that doesn't
       // exist yet is undefined behaviour.
@@ -471,10 +613,7 @@ class _RegistrationWizardScreenState
     } catch (e) {
       _log.error('profile create after email capture failed', e);
       if (mounted) {
-        setState(
-          () =>
-              _authError = 'Speichern fehlgeschlagen. Bitte erneut versuchen.',
-        );
+        setState(() => _authError = ErrorCopy.actionFailed('Speichern'));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -494,6 +633,8 @@ class _RegistrationWizardScreenState
 
   @override
   void dispose() {
+    // Not while the tree is finalized.
+    Future.microtask(() => _inProgress.end(this));
     _cancelPendingLines();
     _buddy.dispose();
     _pageController.dispose();
@@ -503,6 +644,88 @@ class _RegistrationWizardScreenState
   /// Steps laid out as a plain column scroll when they don't fit below the
   /// Buddy.
   static Widget _scrollable(Widget step) => SingleChildScrollView(child: step);
+
+  /// The page of [step].
+  Widget _page(int step) => switch (step) {
+    _nameStep => SingleChildScrollView(
+      padding: AppConstants.wizardStepPadding,
+      child: BuddyNameStep(
+        value: _buddyName,
+        onChanged: (v) => setState(() => _buddyName = v),
+        onSubmitted: _next,
+      ),
+    ),
+    _consentStep => HealthConsentStep(
+      checked: _healthConsentChecked,
+      onChanged: (v) => setState(() => _healthConsentChecked = v),
+    ),
+    _birthYearStep => BirthYearStep(
+      value: _birthYear,
+      onChanged: (v) {
+        setState(() => _birthYear = v);
+        _reactWhenSettled('birthYear');
+      },
+    ),
+    _genderStep => _scrollable(
+      GenderStep(
+        value: _gender,
+        onChanged: (v) {
+          setState(() => _gender = v);
+          _reactTo(wizardKey('gender', v));
+        },
+      ),
+    ),
+    _heightWeightStep => HeightWeightStep(
+      height: _height,
+      weight: _weight,
+      onHeightChanged: (v) {
+        setState(() => _height = v);
+        _reactWhenSettled('heightWeight');
+      },
+      onWeightChanged: (v) {
+        setState(() => _weight = v);
+        _reactWhenSettled('heightWeight');
+      },
+    ),
+    _dietStep => _scrollable(
+      DietStep(
+        value: _diet,
+        onChanged: (v) {
+          setState(() => _diet = v);
+          _reactTo(wizardKey('diet', v));
+        },
+      ),
+    ),
+    _symptomsStep => _scrollable(
+      SymptomsStep(selected: _symptoms, onChanged: _onSymptomsChanged),
+    ),
+    _intolerancesStep => IntolerancesStep(
+      selected: _intolerances,
+      onChanged: _onIntolerancesChanged,
+      triggers: _triggers,
+      onTriggersChanged: (intolerance, t) =>
+          setState(() => _triggers = {..._triggers, intolerance: t}),
+    ),
+    _authStep => AuthStep(
+      isLoading: _isSaving,
+      error: _authError,
+      onEmailSignUp: _handleEmailSignUp,
+      onGoogleSignUp: _handleGoogleSignUp,
+      onAppleSignUp: _handleAppleSignUp,
+    ),
+    _ => EmailCaptureStep(
+      value: _capturedEmail,
+      isLoading: _isSaving,
+      error: _authError,
+      // Plain assignment: the wizard only reads _capturedEmail at submit
+      // time, so per-keystroke rebuilds of the entire wizard tree are pure
+      // waste. The step drives its own button-enabled state via its
+      // internal controller.
+      onChanged: (v) => _capturedEmail = v,
+      onSubmit: _handleEmailCaptureSubmit,
+      onSkip: _handleEmailCaptureSkip,
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -523,7 +746,7 @@ class _RegistrationWizardScreenState
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(AppConstants.radiusXs),
                 child: LinearProgressIndicator(
-                  value: (_currentStep + 1) / _totalSteps,
+                  value: (_pageIndex + 1) / _flow.length,
                   backgroundColor: AppTheme.muted,
                   valueColor: const AlwaysStoppedAnimation(AppTheme.primary),
                   minHeight: 6,
@@ -543,107 +766,31 @@ class _RegistrationWizardScreenState
                 child: PageView(
                   controller: _pageController,
                   physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    SingleChildScrollView(
-                      padding: AppConstants.wizardStepPadding,
-                      child: BuddyNameStep(
-                        value: _buddyName,
-                        onChanged: (v) => setState(() => _buddyName = v),
-                        onSubmitted: _next,
-                      ),
-                    ),
-                    HealthConsentStep(
-                      checked: _healthConsentChecked,
-                      onChanged: (v) =>
-                          setState(() => _healthConsentChecked = v),
-                    ),
-                    BirthYearStep(
-                      value: _birthYear,
-                      onChanged: (v) {
-                        setState(() => _birthYear = v);
-                        _reactWhenSettled('birthYear');
-                      },
-                    ),
-                    _scrollable(
-                      GenderStep(
-                        value: _gender,
-                        onChanged: (v) {
-                          setState(() => _gender = v);
-                          _reactTo(wizardKey('gender', v));
-                        },
-                      ),
-                    ),
-                    HeightWeightStep(
-                      height: _height,
-                      weight: _weight,
-                      onHeightChanged: (v) {
-                        setState(() => _height = v);
-                        _reactWhenSettled('heightWeight');
-                      },
-                      onWeightChanged: (v) {
-                        setState(() => _weight = v);
-                        _reactWhenSettled('heightWeight');
-                      },
-                    ),
-                    _scrollable(
-                      DietStep(
-                        value: _diet,
-                        onChanged: (v) {
-                          setState(() => _diet = v);
-                          _reactTo(wizardKey('diet', v));
-                        },
-                      ),
-                    ),
-                    _scrollable(
-                      SymptomsStep(
-                        selected: _symptoms,
-                        onChanged: _onSymptomsChanged,
-                      ),
-                    ),
-                    IntolerancesStep(
-                      selected: _intolerances,
-                      onChanged: _onIntolerancesChanged,
-                      triggers: _triggers,
-                      onTriggersChanged: (intolerance, t) => setState(
-                        () => _triggers = {..._triggers, intolerance: t},
-                      ),
-                    ),
-                    AuthStep(
-                      isLoading: _isSaving,
-                      error: _authError,
-                      onEmailSignUp: _handleEmailSignUp,
-                      onGoogleSignUp: _handleGoogleSignUp,
-                      onAppleSignUp: _handleAppleSignUp,
-                    ),
-                    if (_showEmailCapture)
-                      EmailCaptureStep(
-                        value: _capturedEmail,
-                        isLoading: _isSaving,
-                        error: _authError,
-                        // Plain assignment: the wizard only reads _capturedEmail
-                        // at submit time, so per-keystroke rebuilds of the entire
-                        // wizard tree are pure waste. The step drives its own
-                        // button-enabled state via its internal controller.
-                        onChanged: (v) => _capturedEmail = v,
-                        onSubmit: _handleEmailCaptureSubmit,
-                        onSkip: _handleEmailCaptureSkip,
-                      ),
-                  ],
+                  children: [for (final step in _flow) _page(step)],
                 ),
               ),
             ),
-            // Next button — only shown on pre-auth pages (not AuthStep, not EmailCaptureStep)
+            // Next button — only shown on pre-auth pages (not AuthStep, not
+            // EmailCaptureStep); a resumed wizard's last step saves.
             if (_currentStep < _authStep)
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppConstants.spacingLg,
                 ),
-                child: BbButton(
-                  tapKey: RegistrationWizardScreen.nextButtonKey,
-                  label: 'Weiter',
-                  icon: Icons.arrow_forward,
-                  onPressed: _canAdvance ? _next : null,
-                ),
+                child: widget.resume && _onLastProfileStep
+                    ? BbButton(
+                        tapKey: RegistrationWizardScreen.nextButtonKey,
+                        label: 'Fertig',
+                        icon: Icons.check,
+                        isLoading: _isSaving,
+                        onPressed: _finishResumed,
+                      )
+                    : BbButton(
+                        tapKey: RegistrationWizardScreen.nextButtonKey,
+                        label: 'Weiter',
+                        icon: Icons.arrow_forward,
+                        onPressed: _canAdvance ? _next : null,
+                      ),
               ),
             // Back button — shown everywhere except on EmailCaptureStep
             if (_currentStep < _emailCaptureStep)
@@ -656,9 +803,11 @@ class _RegistrationWizardScreenState
                 ),
                 child: TextButton.icon(
                   icon: const Icon(Icons.arrow_back, size: 18),
-                  label: _currentStep == 0
-                      ? const Text('Zur Anmeldung')
-                      : const Text('Zurück'),
+                  label: _currentStep != _nameStep
+                      ? const Text('Zurück')
+                      : widget.resume
+                      ? const Text('Abmelden')
+                      : const Text('Zur Anmeldung'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppTheme.mutedForeground,
                   ),
@@ -666,10 +815,12 @@ class _RegistrationWizardScreenState
                     HapticService.light();
                     FocusManager.instance.primaryFocus?.unfocus();
 
-                    if (_currentStep == 0) {
-                      context.go(RoutePaths.auth);
-                    } else {
+                    if (_currentStep != _nameStep) {
                       _back();
+                    } else if (widget.resume) {
+                      _signOut();
+                    } else {
+                      _leave(RoutePaths.auth);
                     }
                   },
                 ),

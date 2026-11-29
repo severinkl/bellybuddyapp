@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../utils/error_copy.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/drink.dart';
@@ -7,6 +10,7 @@ import '../../../../providers/drink_tracker_provider.dart';
 import '../../../../providers/core_providers.dart';
 import '../../../../services/haptic_service.dart';
 import '../../../../widgets/common/bb_labeled_field.dart';
+import '../../../../widgets/common/confirm_dialog.dart';
 
 /// Drink autocomplete. Suggestions render inline under the TextField in the
 /// normal widget tree — not in an OverlayPortal — so dragging inside the
@@ -80,23 +84,67 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
       }
     } catch (_) {
       if (mounted) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Getränk konnte nicht erstellt werden')),
-        );
+        showErrorSnackOn(messenger, ErrorCopy.actionFailed('Anlegen'));
       }
     }
   }
 
-  Future<void> _deleteDrink(Drink drink) async {
+  Future<void> _removeDrink(Drink drink) async {
     final messenger = ScaffoldMessenger.of(context);
+    final notifier = ref.read(drinkTrackerProvider.notifier);
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '${drink.name} aus deiner Liste entfernen?',
+      body: 'Deine bisherigen Einträge mit ${drink.name} bleiben im Tagebuch.',
+      cancelLabel: 'Abbrechen',
+      confirmLabel: 'Entfernen',
+      destructive: true,
+    );
+    if (!confirmed) return;
+    await _archive(messenger, notifier, drink);
+  }
+
+  /// Archives [drink], offering „Rückgängig" (or „Nochmal" on a failure).
+  Future<void> _archive(
+    ScaffoldMessengerState messenger,
+    DrinkTrackerNotifier notifier,
+    Drink drink,
+  ) async {
     try {
-      await ref.read(drinkTrackerProvider.notifier).deleteDrink(drink);
+      await notifier.archiveDrink(drink);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('${drink.name} entfernt.'),
+          action: SnackBarAction(
+            label: 'Rückgängig',
+            onPressed: () => _restoreDrink(messenger, notifier, drink),
+          ),
+        ),
+      );
     } catch (_) {
-      if (mounted) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Getränk konnte nicht gelöscht werden')),
-        );
-      }
+      showErrorSnackOn(
+        messenger,
+        ErrorCopy.actionFailed('Entfernen'),
+        onRetry: () {
+          if (mounted) unawaited(_archive(messenger, notifier, drink));
+        },
+      );
+    }
+  }
+
+  Future<void> _restoreDrink(
+    ScaffoldMessengerState messenger,
+    DrinkTrackerNotifier notifier,
+    Drink drink,
+  ) async {
+    try {
+      await notifier.restoreDrink(drink);
+    } catch (_) {
+      showErrorSnackOn(
+        messenger,
+        ErrorCopy.actionFailed('Zurückholen'),
+        onRetry: () => unawaited(_restoreDrink(messenger, notifier, drink)),
+      );
     }
   }
 
@@ -185,7 +233,7 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
                       onTap: () => _selectDrink(drink),
                       trailing: isOwn
                           ? IconButton(
-                              tooltip: 'Getränk löschen',
+                              tooltip: 'Aus der Liste entfernen',
                               icon: Icon(
                                 Icons.delete_outline,
                                 size: AppConstants.iconSizeSm,
@@ -193,7 +241,7 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
                                   alpha: 0.6,
                                 ),
                               ),
-                              onPressed: () => _deleteDrink(drink),
+                              onPressed: () => _removeDrink(drink),
                             )
                           : null,
                     );

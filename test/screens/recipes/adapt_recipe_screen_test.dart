@@ -547,7 +547,7 @@ void main() {
   group('failure', () {
     final cases = {
       AdaptFailure.later:
-          'Ich bin gerade ausgelastet. Versuch es bitte später nochmal.',
+          'Gerade ist viel los. Versuch es in ein paar Minuten nochmal.',
       AdaptFailure.failed:
           'Das hat gerade nicht geklappt. Versuch es bitte nochmal.',
       AdaptFailure.nothingToAdapt: 'Hier muss ich für dich nichts tauschen.',

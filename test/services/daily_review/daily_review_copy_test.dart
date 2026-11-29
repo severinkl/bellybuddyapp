@@ -110,7 +110,7 @@ void main() {
     expect(DailyReviewCopy.upsell, 'Mehr erfahren');
     expect(
       DailyReviewCopy.failed,
-      'Das hat nicht geklappt. Versuch es später noch einmal.',
+      'Das hat nicht geklappt. Versuch es bitte nochmal.',
     );
     expect(DailyReviewCopy.close, 'Schließen');
     expect(

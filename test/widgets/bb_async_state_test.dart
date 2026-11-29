@@ -40,8 +40,8 @@ void main() {
           body: BbErrorState(message: 'Fehler', onRetry: () => retried = true),
         ),
       );
-      expect(find.text('Erneut versuchen'), findsOneWidget);
-      await tester.tap(find.text('Erneut versuchen'));
+      expect(find.text('Nochmal versuchen'), findsOneWidget);
+      await tester.tap(find.text('Nochmal versuchen'));
       await tester.pump();
       expect(retried, isTrue);
     });
@@ -50,7 +50,7 @@ void main() {
       await tester.pumpWithProviders(
         const Scaffold(body: BbErrorState(message: 'Fehler ohne Retry')),
       );
-      expect(find.text('Erneut versuchen'), findsNothing);
+      expect(find.text('Nochmal versuchen'), findsNothing);
     });
   });
 }

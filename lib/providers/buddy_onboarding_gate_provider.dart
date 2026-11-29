@@ -9,24 +9,26 @@ import 'health_consent_provider.dart';
 import 'profile_provider.dart';
 
 /// Whether a signed-in user still has to go through the Buddy onboarding:
-/// their profile is loaded, complete and consented, and their Buddy is
+/// their profile is loaded, registered and consented, and their Buddy is
 /// loaded without a completed onboarding (no `buddy_state` row yet, as for
 /// users from before the Buddy, or a row without `onboardingCompletedAt`,
 /// as when the app was killed mid-onboarding).
 ///
 /// Anything not loaded yet or failed to load counts as "not required": the
 /// gate never blocks the app on a backend error or flashes before the
-/// Buddy is known. A missing or incomplete profile (still in the wizard) and
-/// a missing health consent (its own gate comes first) don't gate either.
+/// Buddy is known. A missing or unregistered profile (the registration gate
+/// comes first) and a missing health consent (its own gate comes first)
+/// don't gate either.
 bool needsBuddyOnboarding({
   required bool isAuthenticated,
   required AsyncValue<UserProfile?> profile,
   required AsyncValue<BuddyStatus?> buddy,
 }) => isAuthenticated && _profileReady(profile) && _buddyPending(buddy);
 
-/// The profile is loaded, complete and has a current health consent.
+/// The profile is loaded, registered and has a current health consent.
 bool _profileReady(AsyncValue<UserProfile?> profile) => switch (profile) {
-  AsyncData(value: final user?) => user.isComplete && !needsHealthConsent(user),
+  AsyncData(value: final user?) =>
+    user.registeredAt != null && !needsHealthConsent(user),
   _ => false,
 };
 
@@ -54,14 +56,18 @@ final buddyOnboardingRequiredProvider = Provider<bool>((ref) {
 /// from before the sign-in — and where the gate can apply to it, the Buddy
 /// has loaded (or failed). Watches the Buddy only then, like the gate.
 final _gateInputsKnownProvider = Provider<bool>((ref) {
+  if (!ref.watch(_profileSettledProvider)) return false;
+  if (!_profileReady(ref.watch(profileProvider))) return true;
+  return !ref.watch(buddyProvider).isLoading;
+});
+
+/// Whether the signed-in user's own profile has loaded or failed to load
+/// (not still in flight, not one left over from before the sign-in).
+final _profileSettledProvider = Provider<bool>((ref) {
   final userId = ref.watch(currentUserIdProvider);
   final profile = ref.watch(profileProvider);
-  if (profile.isLoading ||
-      ref.read(profileProvider.notifier).loadedFor != userId) {
-    return false;
-  }
-  if (!_profileReady(profile)) return true;
-  return !ref.watch(buddyProvider).isLoading;
+  return !profile.isLoading &&
+      ref.read(profileProvider.notifier).loadedFor == userId;
 });
 
 /// True from sign-in (or an app start with a session) until the gate knows
@@ -71,16 +77,35 @@ final _gateInputsKnownProvider = Provider<bool>((ref) {
 ///
 /// Settles once per signed-in user: later profile or Buddy reloads never
 /// hold the app again. A failed load settles it like a loaded one (the
-/// gate never blocks on a backend error), and the loading screen
-/// [release]s it after [AppConstants.buddyGateMaxWait] at the latest.
+/// gate never blocks on a backend error). The loading screen [giveUp]s on
+/// the Buddy after [AppConstants.buddyGateMaxWait]; the profile is waited
+/// for until it loads or fails (at most [AppConstants.profileGateMaxWait],
+/// then the loading screen [release]s), so a new account on a slow network
+/// never sees Home before the registration gate sends it to the wizard.
 class BuddyOnboardingGatePendingNotifier extends Notifier<bool> {
+  bool _gaveUp = false;
+
   @override
   bool build() {
+    _gaveUp = false;
     if (ref.watch(currentUserIdProvider) == null) return false;
     final known = ref.listen<bool>(_gateInputsKnownProvider, (_, known) {
       if (known) release();
     });
+    ref.listen<bool>(_profileSettledProvider, (_, settled) {
+      if (settled && _gaveUp) release();
+    });
     return !known.read();
+  }
+
+  /// Stops waiting for the Buddy: releases now, or once the profile has
+  /// loaded or failed if it is still in flight.
+  void giveUp() {
+    if (ref.read(_profileSettledProvider)) {
+      release();
+    } else {
+      _gaveUp = true;
+    }
   }
 
   /// Stops holding: the app goes on as if no onboarding were due (the gate

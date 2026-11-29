@@ -69,6 +69,8 @@ class ProfileRepository {
     data.remove('weekly_tips_enabled');
     data.remove('meal_reminder_times');
     data.remove('mood_reminder_times');
+    // Written only by markPatternsUnlocked.
+    data.remove('patterns_unlocked_at');
     // Not the model's default (Europe/Berlin): the device's own zone.
     _applyDeviceTimezone(data);
     data.removeWhere((key, value) => value == null);
@@ -90,8 +92,23 @@ class ProfileRepository {
     // Written only by setWeeklyTips: a stale profile must not flip the
     // opt-in, and a backend without migration 0009 must still accept this.
     data.remove('weekly_tips_enabled');
+    // Set once (markPatternsUnlocked, the registration's create) and never
+    // cleared: a profile edit leaves them alone.
+    data.remove('patterns_unlocked_at');
+    data.remove('registered_at');
     _applyDeviceTimezone(data);
     await _profileService.update(userId, data);
+  }
+
+  /// Records that the first Muster unlocked, as a real instant (UTC), and
+  /// returns it. Touches only that column; the server keeps an earlier
+  /// value.
+  Future<DateTime> markPatternsUnlocked(String userId, {DateTime? now}) async {
+    final at = (now ?? DateTime.now()).toUtc();
+    await _profileService.update(userId, {
+      'patterns_unlocked_at': at.toIso8601String(),
+    });
+    return at;
   }
 
   /// Records the user's explicit consent (GDPR Art. 9) to the processing of

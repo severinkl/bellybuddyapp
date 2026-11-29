@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../models/recommendation.dart';
 import '../../providers/plus_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../providers/recipe_collection_provider.dart';
 import '../../providers/recommendation_index_provider.dart';
 import '../../providers/recommendation_provider.dart';
@@ -17,6 +19,7 @@ import '../../utils/page_controller_utils.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/mascot_image.dart';
 import '../../widgets/common/plus_locked_card.dart';
+import '../../widgets/common/weekly_tips_switch.dart';
 import 'widgets/recommendation_card.dart';
 import 'widgets/recommendation_feedback_view.dart';
 import 'widgets/recommendation_summary_card.dart';
@@ -182,7 +185,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
           children: [
             SizedBox(height: MediaQuery.of(context).size.height * 0.2),
             BbErrorState(
-              message: 'Fehler beim Laden der Tipps.',
+              message: ErrorCopy.loadFailed('Deine Tipps', plural: true),
               onRetry: () => ref
                   .read(recommendationProvider.notifier)
                   .fetchRecommendations(),
@@ -227,19 +230,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
                   ),
                 )
               else
-                const Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: AppConstants.spacingXl,
-                  ),
-                  child: Text(
-                    'Noch keine Tipps — sobald Belly Buddy deine Daten analysiert hat, siehst du sie hier.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: AppTheme.fontSizeBodyLG,
-                      color: AppTheme.mutedForeground,
-                    ),
-                  ),
-                ),
+                _emptyTipsNote(),
               AppConstants.gap16,
               // The free first tip may still be on its way.
               Center(child: _refreshButton()),
@@ -249,6 +240,38 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
       ],
     );
   }
+
+  /// What the empty screen says about the weekly tips: they are off (with
+  /// the switch), or when they come. Nothing while the switch is unknown
+  /// (the profile is loading or failed to load).
+  Widget _emptyTipsNote() {
+    final enabled = ref.watch(weeklyTipsEnabledProvider);
+    if (enabled == null) return const SizedBox.shrink();
+    final off = !enabled;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppConstants.spacingXl),
+      child: Column(
+        children: [
+          Text(
+            off ? _weeklyTipsOff : _weeklyTipsOn,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: AppTheme.fontSizeBodyLG,
+              color: AppTheme.mutedForeground,
+            ),
+          ),
+          if (off) ...[AppConstants.gap16, const WeeklyTipsSwitch()],
+        ],
+      ),
+    );
+  }
+
+  static const _weeklyTipsOff =
+      'Wöchentliche Tipps sind aus. Schalte sie ein, dann bekommst du jeden '
+      'Montag 2–3 Tipps.';
+  static const _weeklyTipsOn =
+      'Deine Tipps kommen jeden Montag, sobald du in der Woche mindestens 5 '
+      'Mahlzeiten eingetragen hast.';
 
   Widget _refreshButton() => TextButton.icon(
     key: RecommendationsScreen.emptyStateRefreshKey,

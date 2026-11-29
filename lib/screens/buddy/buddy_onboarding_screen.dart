@@ -18,6 +18,7 @@ import '../../router/route_names.dart';
 import '../../services/buddy/buddy_mood_logic.dart';
 import '../../utils/buddy_name.dart';
 import '../../utils/date_format_utils.dart';
+import '../../utils/error_copy.dart';
 import '../../utils/logger.dart';
 import '../../widgets/buddy/buddy.dart';
 import '../../widgets/buddy/buddy_side_header.dart';
@@ -384,11 +385,7 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
       return;
     }
     if (failure != null) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Der Name konnte nicht gespeichert werden.'),
-        ),
-      );
+      showErrorSnackOn(messenger, ErrorCopy.actionFailed('Speichern'));
     }
     _advance();
     final reaction = wizardReaction('name:confirmed');
@@ -504,11 +501,7 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
       return;
     }
     _setBusy(false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Das hat nicht geklappt. Bitte versuch es noch einmal.'),
-      ),
-    );
+    showErrorSnack(context, ErrorCopy.generic);
   }
 
   // ---------------------------------------------------------------------------

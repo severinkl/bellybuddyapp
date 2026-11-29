@@ -292,7 +292,10 @@ void main() {
       await tester.tap(find.text('Hilfreich'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Konnte nicht gespeichert werden.'), findsOneWidget);
+      expect(
+        find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
+        findsOneWidget,
+      );
     });
   });
 }

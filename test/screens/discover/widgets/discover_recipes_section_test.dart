@@ -52,7 +52,10 @@ void main() {
       mine: const AsyncLoading(),
     );
 
-    expect(find.text('Rezepte konnten nicht geladen werden.'), findsOneWidget);
+    expect(
+      find.text('Rezepte konnten gerade nicht geladen werden.'),
+      findsOneWidget,
+    );
     expect(find.text('Laden…'), findsOneWidget);
   });
 

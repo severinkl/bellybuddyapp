@@ -389,7 +389,7 @@ void main() {
     expect(find.byType(DietitianConnectScreen), findsOneWidget);
     expect(find.text('Gefunden'), findsOneWidget);
     expect(
-      find.text('Das hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Das hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
   });
@@ -403,7 +403,7 @@ void main() {
     await tester.tap(submit());
     await tester.pumpAndSettle();
     expect(
-      find.text('Das hat nicht geklappt. Versuch es später nochmal.'),
+      find.text('Das hat nicht geklappt. Versuch es bitte nochmal.'),
       findsOneWidget,
     );
     expect(find.byType(DietitianConnectScreen), findsOneWidget);

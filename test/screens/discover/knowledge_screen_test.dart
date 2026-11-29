@@ -334,7 +334,7 @@ void main() {
     await pump(tester);
 
     expect(
-      find.text('Die Artikel konnten nicht geladen werden.'),
+      find.text('Die Artikel konnten gerade nicht geladen werden.'),
       findsOneWidget,
     );
     expect(find.text('Nochmal versuchen'), findsOneWidget);

@@ -11,6 +11,7 @@ import '../../../widgets/common/bb_drag_handle.dart';
 import '../../../widgets/common/bb_progress_bar.dart';
 import '../../buddy/streak_goal_picker.dart';
 import '../../buddy/widgets/streak_moment.dart';
+import '../../../utils/error_copy.dart';
 
 const _log = AppLogger('StreakSheet');
 
@@ -48,9 +49,7 @@ Future<void> openStreakSheetAndSaveGoal(
   if (goal == null || !context.mounted) return;
   final saved = await saveStreakGoal(ref, goal);
   if (saved || !context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('Das Ziel konnte nicht gespeichert werden.')),
-  );
+  showErrorSnack(context, ErrorCopy.actionFailed('Speichern'));
 }
 
 /// Sets the Buddy's streak goal to [goal]. Never throws: a failing save is

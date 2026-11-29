@@ -27,20 +27,34 @@ void main() {
       );
 
   group('IngredientAutocompleteNotifier.searchIngredients', () {
-    test('returns empty list when query is shorter than 3 chars', () async {
+    test(
+      'returns empty list when the trimmed query is under 2 chars',
+      () async {
+        final container = makeContainer();
+        await container
+            .read(ingredientAutocompleteProvider.notifier)
+            .searchIngredients(' E ');
+
+        expect(
+          container.read(ingredientAutocompleteProvider).suggestions,
+          isEmpty,
+        );
+        verifyNever(() => mockRepo.search(any(), userId: any(named: 'userId')));
+      },
+    );
+
+    test("'Ei' searches", () async {
+      when(
+        () => mockRepo.search(any(), userId: any(named: 'userId')),
+      ).thenAnswer((_) async => const []);
       final container = makeContainer();
       await container
           .read(ingredientAutocompleteProvider.notifier)
-          .searchIngredients('ab');
-
-      expect(
-        container.read(ingredientAutocompleteProvider).suggestions,
-        isEmpty,
-      );
-      verifyNever(() => mockRepo.search(any(), userId: any(named: 'userId')));
+          .searchIngredients('Ei');
+      verify(() => mockRepo.search('Ei', userId: testUserId)).called(1);
     });
 
-    test('populates suggestions for 3+ char query', () async {
+    test('populates suggestions for a 3+ char query', () async {
       when(
         () => mockRepo.search(any(), userId: any(named: 'userId')),
       ).thenAnswer(
@@ -78,6 +92,33 @@ void main() {
         container.read(ingredientAutocompleteProvider).searchError,
         isNotNull,
       );
+    });
+
+    test('a failed search drops the earlier suggestions', () async {
+      when(
+        () => mockRepo.search('Zwi', userId: any(named: 'userId')),
+      ).thenAnswer(
+        (_) async => const [
+          IngredientSearchResult(
+            id: 'i-1',
+            name: 'Zwiebel',
+            matchedName: 'Zwiebel',
+            isOwn: false,
+          ),
+        ],
+      );
+      when(
+        () => mockRepo.search('Zwie', userId: any(named: 'userId')),
+      ).thenThrow(Exception('boom'));
+
+      final container = makeContainer();
+      final notifier = container.read(ingredientAutocompleteProvider.notifier);
+      await notifier.searchIngredients('Zwi');
+      await notifier.searchIngredients('Zwie');
+
+      final state = container.read(ingredientAutocompleteProvider);
+      expect(state.searchError, isNotNull);
+      expect(state.suggestions, isEmpty);
     });
   });
 
@@ -138,7 +179,7 @@ void main() {
       final container = makeContainer();
       final notifier = container.read(ingredientAutocompleteProvider.notifier);
       await notifier.searchIngredients('abc');
-      await notifier.deleteUserIngredient('i-1');
+      expect(await notifier.deleteUserIngredient('i-1'), isTrue);
 
       expect(
         container
@@ -148,6 +189,34 @@ void main() {
         ['i-2'],
       );
       verify(() => mockRepo.deleteUserIngredient('i-1')).called(1);
+    });
+
+    test('a failed delete returns false and keeps the suggestion', () async {
+      when(
+        () => mockRepo.search(any(), userId: any(named: 'userId')),
+      ).thenAnswer(
+        (_) async => const [
+          IngredientSearchResult(
+            id: 'i-1',
+            name: 'A',
+            matchedName: 'A',
+            isOwn: true,
+          ),
+        ],
+      );
+      when(
+        () => mockRepo.deleteUserIngredient('i-1'),
+      ).thenThrow(Exception('boom'));
+
+      final container = makeContainer();
+      final notifier = container.read(ingredientAutocompleteProvider.notifier);
+      await notifier.searchIngredients('abc');
+
+      expect(await notifier.deleteUserIngredient('i-1'), isFalse);
+      expect(
+        container.read(ingredientAutocompleteProvider).suggestions,
+        hasLength(1),
+      );
     });
   });
 

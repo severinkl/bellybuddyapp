@@ -32,8 +32,18 @@ import 'day_class.dart';
 /// The journey holds the latest [InsightRules.daysNeeded] days with any
 /// entry, from the same active-day set as the progress.
 ///
+/// [everUnlocked]: the first patterns were unlocked once, so they stay
+/// ([Insights.everUnlocked]). The last entry's day is the latest active
+/// day of the window, else that of [lastEntryBefore] (the latest entry
+/// before the window, wall clock), else unknown.
+///
 /// Pure: no I/O and no clock.
-Insights computeInsights(InsightSource source, DateTime now) {
+Insights computeInsights(
+  InsightSource source,
+  DateTime now, {
+  bool everUnlocked = false,
+  DateTime? lastEntryBefore,
+}) {
   final start = addDays(startOfDay(now.toLocal()), 1 - InsightRules.windowDays);
   final end = addDays(start, InsightRules.windowDays);
   bool inWindow(DateTime t) => !t.isBefore(start) && t.isBefore(end);
@@ -122,6 +132,12 @@ Insights computeInsights(InsightSource source, DateTime now) {
         JourneyDay(day, gutFeeling: entriesByDay.containsKey(day)),
     ]),
     calmDayIngredients: Set.unmodifiable(calmDayIngredients),
+    everUnlocked: everUnlocked,
+    lastEntryDay: sortedDays.isNotEmpty
+        ? sortedDays.last
+        : lastEntryBefore == null
+        ? null
+        : startOfDay(lastEntryBefore),
   );
 }
 

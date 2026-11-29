@@ -12,6 +12,7 @@ import '../../../utils/logger.dart';
 import '../../../utils/share_origin.dart';
 import '../../../widgets/common/bb_bottom_sheet.dart';
 import '../../../widgets/common/bb_button.dart';
+import '../../../utils/error_copy.dart';
 
 /// Shows the link and code of a share: the link to send or copy, the code
 /// to tell separately. [title] is „Link und Code" for an existing share.
@@ -46,7 +47,7 @@ class _ShareSecretSheet extends ConsumerStatefulWidget {
 class _ShareSecretSheetState extends ConsumerState<_ShareSecretSheet> {
   static const _log = AppLogger('ShareSecretSheet');
 
-  static const _failed = 'Das hat nicht geklappt. Versuch es später nochmal.';
+  static const _failed = ErrorCopy.generic;
 
   final _sendKey = GlobalKey();
   bool _copied = false;

@@ -24,7 +24,7 @@ void main() {
     expect(now.at, _t(14));
     expect(now.log, log);
     expect(now.meters, CareMeters.at(log, _t(14)));
-    expect(now.mood, deriveBuddyMood(log, _t(14)));
+    expect(now.mood, deriveBuddyMood(log, _t(14), hardDay: false));
     expect(now.mood, BuddyMood.hungry);
     expect(now.action, nextCareAction(log, _t(14)));
     expect(now.action, CareAction.drink);

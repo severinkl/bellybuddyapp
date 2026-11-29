@@ -29,7 +29,7 @@ class DateTimeChips extends StatelessWidget {
       locale: const Locale('de'),
     );
     if (date != null && context.mounted) {
-      onChanged(
+      _change(
         DateTime(date.year, date.month, date.day, value.hour, value.minute),
       );
     }
@@ -41,11 +41,15 @@ class DateTimeChips extends StatelessWidget {
       initialTime: TimeOfDay.fromDateTime(value),
     );
     if (time != null && context.mounted) {
-      onChanged(
+      _change(
         DateTime(value.year, value.month, value.day, time.hour, time.minute),
       );
     }
   }
+
+  /// Passes [picked] on, stopped at now.
+  void _change(DateTime picked) =>
+      onChanged(clampToNow(picked, DateTime.now()));
 
   @override
   Widget build(BuildContext context) {

@@ -10,6 +10,7 @@ import '../../models/data_share.dart';
 import '../../providers/buddy_provider.dart';
 import '../../providers/shares_provider.dart';
 import '../../services/share_service.dart';
+import '../../utils/error_copy.dart';
 import '../../utils/logger.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_button.dart';
@@ -79,7 +80,7 @@ class _DietitianShareEditScreenState
           ? _content(shares.requireValue)
           : shares.hasError
           ? BbErrorState(
-              message: 'Deine Freigaben konnten nicht geladen werden.',
+              message: ErrorCopy.loadFailed('Deine Freigaben', plural: true),
               onRetry: () => ref.invalidate(sharesProvider),
             )
           : const BbLoadingState(),

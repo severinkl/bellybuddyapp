@@ -5,6 +5,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/recommendation.dart';
 import '../../../providers/recommendation_provider.dart';
+import '../../../utils/error_copy.dart';
 
 /// Opens the "Warum nicht hilfreich?" bottom sheet for the given
 /// recommendation. Callers do not await the returned Future unless they
@@ -86,7 +87,7 @@ class _RecommendationDislikeSheetState
   void _showSaveError() {
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     messenger.showSnackBar(
-      const SnackBar(content: Text('Konnte nicht gespeichert werden.')),
+      SnackBar(content: Text(ErrorCopy.actionFailed('Speichern'))),
     );
   }
 

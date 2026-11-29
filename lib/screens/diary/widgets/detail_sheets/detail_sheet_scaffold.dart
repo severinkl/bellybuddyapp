@@ -7,6 +7,7 @@ import '../../../../utils/date_format_utils.dart';
 import '../../../../utils/save_helper.dart';
 import '../../../../widgets/common/bb_button.dart';
 import '../../../../widgets/common/date_time_chips.dart';
+import '../../../../utils/error_copy.dart';
 
 class DetailSheetScaffold extends StatefulWidget {
   final String title;
@@ -77,7 +78,7 @@ class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
     final ok = await saveWithFeedback(
       context,
       widget.onDelete,
-      errorMessage: 'Eintrag konnte nicht gelöscht werden.',
+      errorMessage: ErrorCopy.actionFailed('Löschen'),
     );
     if (!mounted) return;
     if (ok) {

@@ -242,7 +242,10 @@ void main() {
 
       expect(container.read(buddyEventsProvider), isNull);
       expect(find.byType(BuddyReactionView), findsNothing);
-      expect(find.text('Fehler beim Speichern.'), findsOneWidget);
+      expect(
+        find.text('Speichern hat nicht geklappt. Versuch es bitte nochmal.'),
+        findsOneWidget,
+      );
     });
 
     for (final scale in [1.0, 1.3]) {

@@ -65,7 +65,10 @@ void main() {
       'es dir geht.',
     );
     expect(ProgressCopy.emptyAction, 'Bauchgefühl eintragen');
-    expect(ProgressCopy.loadError, 'Dein Verlauf konnte nicht geladen werden.');
+    expect(
+      ProgressCopy.loadError,
+      'Dein Verlauf konnte gerade nicht geladen werden.',
+    );
     expect(ProgressCopy.retry, 'Nochmal versuchen');
   });
 

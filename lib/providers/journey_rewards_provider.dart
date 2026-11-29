@@ -32,6 +32,10 @@ import 'today_provider.dart';
 ///   unstored, so they never overwrite the stored ones (a later read, after
 ///   a restart or another user, brings those back);
 /// - a failed write still applies in memory.
+///
+/// Rewards that freed the patterns before the profile had
+/// `patterns_unlocked_at` write it, once the profile is loaded without it
+/// (a failure is logged and tried again on the next change).
 class JourneyRewardsNotifier extends Notifier<JourneyRewards?> {
   JourneyRewardsNotifier({
     Future<SharedPreferences> Function() preferences =
@@ -76,7 +80,13 @@ class JourneyRewardsNotifier extends Notifier<JourneyRewards?> {
           unawaited(_apply(_same));
         }
       }, fireImmediately: true)
-      ..listen(weeklyTipsEnabledProvider, (_, _) => unawaited(_apply(_same)));
+      ..listen(weeklyTipsEnabledProvider, (_, _) => unawaited(_apply(_same)))
+      ..listen(
+        profileProvider.select(
+          (p) => p.value != null && p.value!.patternsUnlockedAt == null,
+        ),
+        (_, _) => _backfillMarker(),
+      );
     _ranking = ref.listen(
       rankedRecipesProvider,
       (_, _) => unawaited(_apply(_same)),
@@ -115,10 +125,30 @@ class JourneyRewardsNotifier extends Notifier<JourneyRewards?> {
   /// missing.
   void _set(JourneyRewards rewards) {
     state = rewards;
+    _backfillMarker();
     if (!picksMissing(rewards)) {
       _ranking?.close();
       _ranking = null;
     }
+  }
+
+  /// Writes `patterns_unlocked_at` while the rewards freed the patterns
+  /// and this user's loaded profile lacks it.
+  void _backfillMarker() {
+    final userId = _userId;
+    if (userId == null || state?.patternsFreed != true) return;
+    final profiles = ref.read(profileProvider.notifier);
+    if (profiles.loadedFor != userId) return;
+    final profile = ref.read(profileProvider).value;
+    if (profile == null || profile.patternsUnlockedAt != null) return;
+    unawaited(
+      profiles.markPatternsUnlocked(userId).catchError((
+        Object e,
+        StackTrace st,
+      ) {
+        _log.error('Recording the freed patterns failed', e, st);
+      }),
+    );
   }
 
   /// [r] moved on by the settled insights and the weekly tips, with the

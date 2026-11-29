@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../utils/error_copy.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
@@ -164,11 +165,7 @@ class _RecipeEditorScreenState extends ConsumerState<RecipeEditorScreen> {
     } catch (e, st) {
       _log.error('save failed', e, st);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Speichern fehlgeschlagen. Bitte erneut versuchen.'),
-          ),
-        );
+        showErrorSnack(context, ErrorCopy.actionFailed('Speichern'));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -241,6 +238,7 @@ class _RecipeEditorScreenState extends ConsumerState<RecipeEditorScreen> {
                           ingredients: _ingredients,
                           suggestions: autocomplete.suggestions,
                           onSearch: autocompleteNotifier.searchIngredients,
+                          searchError: autocomplete.searchError != null,
                           onAdd: (name) {
                             final key = name.trim().toLowerCase();
                             if (_ingredients.any(

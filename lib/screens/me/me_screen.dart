@@ -21,6 +21,7 @@ import '../../services/plus/plus_copy.dart';
 import '../../services/progress/progress_copy.dart';
 import '../../services/purchases/purchases_gateway.dart';
 import '../../utils/buddy_name.dart';
+import '../../utils/error_copy.dart';
 import '../../utils/logger.dart';
 import '../../utils/share_origin.dart';
 import '../../widgets/buddy/buddy.dart';
@@ -111,7 +112,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
           content: Text(
             BuddyNameRules.refusedAsTooLong(e)
                 ? BuddyNameRules.tooManySymbols
-                : 'Umbenennen hat nicht geklappt. Versuch es später nochmal.',
+                : ErrorCopy.actionFailed('Umbenennen'),
           ),
         ),
       );
@@ -201,7 +202,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
     } catch (e, st) {
       _log.error('Opening the share sheet for the invite failed', e, st);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Das Teilen hat nicht geklappt.')),
+        SnackBar(content: Text(ErrorCopy.actionFailed('Teilen'))),
       );
     } finally {
       _sharing = false;
@@ -298,7 +299,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
         key: MeScreen.shareKey,
         icon: Icons.person_add_alt_1_outlined,
         title: 'Mit Berater:in teilen',
-        subtitle: 'Tagebuch für Diätolog:in oder Ärzt:in freigeben',
+        subtitle: 'Tagebuch freigeben, z. B. für Diätolog:in oder Ärzt:in',
         badge: showShareBadge ? 'Neu' : null,
         onTap: _openShare,
       ),

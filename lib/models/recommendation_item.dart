@@ -6,7 +6,7 @@ class RecommendationItem {
   final String reason;
   final String? alternative;
 
-  /// „Fokus der Woche" (core #12); false on older sets.
+  /// „Tipp der Woche" (core #12); false on older sets.
   final bool focus;
 
   /// The collection recipe core matched to a Tausch-Tipp; null on older

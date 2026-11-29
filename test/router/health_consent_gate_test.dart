@@ -39,6 +39,20 @@ class _SlowProfileRepository extends FakeProfileRepository {
   }
 }
 
+/// A profile repository whose [createProfile] (the registration's upsert)
+/// waits for [release].
+class _SlowUpsertProfileRepository extends FakeProfileRepository {
+  final _gate = Completer<void>();
+
+  void release() => _gate.complete();
+
+  @override
+  Future<void> createProfile(String userId, UserProfile profile) async {
+    await _gate.future;
+    return super.createProfile(userId, profile);
+  }
+}
+
 List<Override> _overrides({
   required FakeProfileRepository profiles,
   bool signedIn = true,
@@ -56,13 +70,24 @@ String _currentPath(ProviderContainer container) =>
 
 Future<ProviderContainer> _pumpHost(
   WidgetTester tester,
-  List<Override> overrides,
-) async {
+  List<Override> overrides, {
+  bool followAuth = false,
+  bool settle = true,
+}) async {
   final container = ProviderContainer.test(overrides: overrides);
   await tester.pumpWidget(
-    UncontrolledProviderScope(container: container, child: const AppTestHost()),
+    UncontrolledProviderScope(
+      container: container,
+      child: AppTestHost(followAuth: followAuth),
+    ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    // The app waits on /loading for the profile (its spinner never
+    // settles).
+    await tester.pump(AppConstants.buddyGateMaxWait * 2);
+  }
   return container;
 }
 
@@ -235,11 +260,7 @@ void main() {
       expect(_currentPath(container), RoutePaths.welcome);
 
       final router = container.read(routerProvider);
-      for (final route in [
-        RoutePaths.auth,
-        RoutePaths.registration,
-        RoutePaths.resetPassword,
-      ]) {
+      for (final route in [RoutePaths.auth, RoutePaths.registration]) {
         router.go(route);
         await tester.pumpAndSettle();
         expect(_currentPath(container), route);
@@ -293,6 +314,64 @@ void main() {
       expect(find.byType(HealthConsentScreen), findsNothing);
     });
 
+    testWidgets('trigger row arriving mid-wizard does not redirect to '
+        'consent', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      reduceMotion(tester);
+
+      // Core creates an empty row (no consent) as the account is created;
+      // the sign-in's fetch loads it while the wizard's upsert still runs.
+      final profiles = _SlowUpsertProfileRepository();
+      final auth = FakeAuthRepository(signedIn: false)
+        ..onSignedIn = ((_) => profiles.simulateTriggerRow())
+        ..signUpDelay = const Duration(milliseconds: 50);
+      final container = await _pumpHost(
+        tester,
+        baseOverrides(
+          auth: auth,
+          profiles: profiles,
+          buddies: FakeBuddyRepository(),
+        ),
+        followAuth: true,
+      );
+      container.read(routerProvider).go(RoutePaths.registration);
+      await tester.pumpAndSettle();
+
+      await advanceToAuthStep(tester);
+      await tester.enterText(
+        find.byKey(AuthStep.emailFieldKey),
+        'new@example.com',
+      );
+      await tester.enterText(
+        find.byKey(BbPasswordField.passwordFieldKey),
+        'TestPassword123',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(AuthStep.submitButtonKey));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // The empty row is loaded and lacks a consent: still the wizard.
+      final loaded = container.read(profileProvider).value;
+      expect(loaded, isNotNull);
+      expect(loaded!.healthConsentAt, isNull);
+      expect(_currentPath(container), RoutePaths.registration);
+      expect(find.byType(HealthConsentScreen), findsNothing);
+
+      profiles.release();
+      await tester.pumpAndSettle();
+
+      expect(_currentPath(container), RoutePaths.buddyOnboarding);
+      expect(find.byType(HealthConsentScreen), findsNothing);
+      final stored = profiles.storedProfile!;
+      expect(stored.registeredAt, isNotNull);
+      expect(stored.privacyPolicyVersion, AppConstants.privacyPolicyVersion);
+    });
+
     testWidgets('signing out from the consent screen reaches sign-in', (
       tester,
     ) async {
@@ -317,7 +396,11 @@ void main() {
     ) async {
       final profiles = _SlowProfileRepository()
         ..seedProfile(testUserProfile(hasHealthConsent: false));
-      final container = await _pumpHost(tester, _overrides(profiles: profiles));
+      final container = await _pumpHost(
+        tester,
+        _overrides(profiles: profiles),
+        settle: false,
+      );
 
       // Profile still loading: no consent screen yet.
       expect(container.read(profileProvider).isLoading, isTrue);

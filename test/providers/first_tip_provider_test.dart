@@ -14,6 +14,7 @@ import 'package:belly_buddy/models/journey_rewards.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/first_tip_provider.dart';
 import 'package:belly_buddy/providers/journey_rewards_provider.dart';
+import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
@@ -154,6 +155,39 @@ void main() {
       expect(seen.last, (TipOffer.accepted, FirstTipState.done));
       expect(tips.fetchCount, 1);
       expect(tips.marked, isEmpty);
+      expect(tips.firstTipRequests, hasLength(1));
+    });
+
+    test(
+      'Plus locked: the first tip is made, the weekly tips stay off',
+      () async {
+        tips.firstTipSet = _set;
+        profiles.weeklyTipsError = Exception('must not be called');
+        final c = container(
+          overrides: [plusLockedProvider.overrideWithValue(true)],
+        );
+
+        expect(await accept(c), FirstTipAcceptance.started);
+        await _settle();
+
+        expect(profiles.weeklyTipsWrites, isEmpty);
+        expect(weeklyTipsOf(c), isFalse);
+        expect(tips.firstTipRequests, hasLength(1));
+        expect(rewardsOf(c)?.tipOffer, TipOffer.accepted);
+        expect(rewardsOf(c)?.firstTip, FirstTipState.done);
+      },
+    );
+
+    test('Plus open: the weekly tips are switched on', () async {
+      tips.firstTipSet = _set;
+      final c = container(
+        overrides: [plusLockedProvider.overrideWithValue(false)],
+      );
+
+      expect(await accept(c), FirstTipAcceptance.started);
+      await _settle();
+
+      expect(profiles.weeklyTipsWrites, [true]);
       expect(tips.firstTipRequests, hasLength(1));
     });
 
