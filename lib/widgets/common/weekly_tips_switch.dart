@@ -20,8 +20,9 @@ class WeeklyTipsSwitch extends ConsumerStatefulWidget {
   static const title = 'Wöchentliche Tipps';
   static const subline = 'Jeden Montag 2–3 Tipps';
   static const sentence =
-      'Dafür schicke ich deine Einträge der letzten Wochen, die Muster daraus '
-      'und deine Bewertungen meiner Tipps an unseren KI-Dienst.';
+      'Dafür schicke ich deine Einträge der letzten Wochen, die Muster daraus, '
+      'deine Tests, die Alternativen, die nicht zu dir passen, und deine '
+      'Bewertungen meiner Tipps an unseren KI-Dienst.';
   static const failure =
       'Wöchentliche Tipps konnten nicht gespeichert werden. '
       'Versuch es später nochmal.';

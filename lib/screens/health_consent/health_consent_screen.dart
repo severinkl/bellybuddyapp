@@ -25,6 +25,17 @@ class HealthConsentScreen extends ConsumerStatefulWidget {
   static const consentCheckboxKey = HealthConsentContent.checkboxKey;
   static const acceptButtonKey = Key('health_consent_accept_button');
 
+  /// Under [policyUpdated]: what this policy version adds.
+  static const policyNewHeading = 'Neu in dieser Fassung:';
+  static const policyNews = [
+    'Muster über 90 Tage und Verträglichkeits-Tests',
+    'Deine Tests und abgelehnten Alternativen fließen in die wöchentlichen '
+        'Tipps ein',
+    'Barcode-Scan und Produktsuche über Open Food Facts, ohne Daten von dir '
+        'an Open Food Facts',
+    'Feedback direkt in der App',
+  ];
+
   /// Above the copy when the user consented to an older policy version.
   static String get policyUpdated =>
       'Wir haben unsere Datenschutzerklärung aktualisiert (Stand '
@@ -123,6 +134,17 @@ class _HealthConsentScreenState extends ConsumerState<HealthConsentScreen> {
                       color: AppTheme.foreground,
                     ),
                   ),
+                  AppConstants.gap8,
+                  const Text(
+                    HealthConsentScreen.policyNewHeading,
+                    style: TextStyle(
+                      fontSize: AppTheme.fontSizeBody,
+                      color: AppTheme.foreground,
+                    ),
+                  ),
+                  AppConstants.gap4,
+                  for (final line in HealthConsentScreen.policyNews)
+                    HealthConsentBullet(line),
                   AppConstants.gap12,
                 ],
                 HealthConsentContent(

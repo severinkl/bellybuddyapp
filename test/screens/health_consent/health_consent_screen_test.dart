@@ -11,17 +11,18 @@ import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/riverpod_helpers.dart';
 
-/// The re-consent line for the policy of 01.12.2026.
+/// The re-consent line for the policy of 15.12.2026.
 const _policyUpdated =
-    'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 01.12.2026).';
+    'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 15.12.2026).';
 
 /// What the copy says goes to the KI-Dienst, sentence by sentence.
 const _aiSentences = [
   'Fotos und Beschreibungen deiner Mahlzeiten werden von einem KI-Dienst '
       '(Anthropic, USA) analysiert.',
   'Wenn du die wöchentlichen Tipps einschaltest, gehen deine Einträge der '
-      'letzten Wochen, die Muster daraus und deine Bewertungen der bisherigen '
-      'Tipps an diesen KI-Dienst.',
+      'letzten Wochen, die Muster daraus, deine Verträglichkeits-Tests, die '
+      'Alternativen, die du abgelehnt hast, und deine Bewertungen der '
+      'bisherigen Tipps an diesen KI-Dienst.',
   'Erst wenn du bei einem Rezept auf „Für mich anpassen“ tippst, gehen dieses '
       'Rezept, deine Unverträglichkeiten und deine Ernährungsform an den '
       'KI-Dienst.',
@@ -89,6 +90,39 @@ void main() {
 
       expect(find.text('Deine Gesundheitsdaten'), findsOneWidget);
       expect(find.textContaining('aktualisiert'), findsNothing);
+      expect(find.text(HealthConsentScreen.policyNewHeading), findsNothing);
+    });
+
+    testWidgets('a re-consent lists what the new policy adds, under the '
+        'update line', (tester) async {
+      profiles = FakeProfileRepository()
+        ..seedProfile(testUserProfile(privacyPolicyVersion: '2026-12-01'));
+      await pumpScreen(tester);
+
+      final heading = find.text(HealthConsentScreen.policyNewHeading);
+      expect(heading, findsOneWidget);
+      expect(
+        tester.getRect(find.text(_policyUpdated)).bottom,
+        lessThanOrEqualTo(tester.getRect(heading).top),
+      );
+      for (final line in HealthConsentScreen.policyNews) {
+        expect(find.text(line), findsOneWidget, reason: line);
+      }
+    });
+
+    testWidgets('the copy names the 90-day comparison, without AI and not as '
+        'a finding', (tester) async {
+      await pumpScreen(tester);
+
+      expect(
+        find.text(
+          'Für die Muster vergleichen wir deine Einträge der letzten 90 Tage, '
+          'ohne KI, und schlagen dir daraus Verträglichkeits-Tests vor. Das '
+          'ist eine Beobachtung aus deinen Einträgen, kein medizinischer '
+          'Befund.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the KI-Dienst copy names the weekly Tipps and „Für mich '

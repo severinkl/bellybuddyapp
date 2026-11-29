@@ -11,8 +11,9 @@ const _line =
     'Ich hab genug für deinen ersten Tipp! Soll ich ihn dir machen? ✨';
 const _body =
     'Dann schalte ich die wöchentlichen Tipps ein: jeden Montag 2–3 Tipps. '
-    'Dafür schicke ich deine Einträge der letzten Wochen, die Muster daraus '
-    'und deine Bewertungen meiner Tipps an unseren KI-Dienst. Ausschalten '
+    'Dafür schicke ich deine Einträge der letzten Wochen, die Muster daraus, '
+    'deine Tests, die Alternativen, die nicht zu dir passen, und deine '
+    'Bewertungen meiner Tipps an unseren KI-Dienst. Ausschalten '
     'kannst du sie jederzeit in den Einstellungen.';
 
 void main() {

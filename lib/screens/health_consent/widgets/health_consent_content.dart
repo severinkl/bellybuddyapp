@@ -43,19 +43,30 @@ class HealthConsentContent extends StatelessWidget {
           ),
         ),
         AppConstants.gap8,
-        const _Bullet('Mahlzeiten mit Fotos'),
-        const _Bullet('Getränke'),
-        const _Bullet('Bauchgefühl und Symptome'),
-        const _Bullet('Toiletten-Einträge'),
+        const HealthConsentBullet('Mahlzeiten mit Fotos'),
+        const HealthConsentBullet('Getränke'),
+        const HealthConsentBullet('Bauchgefühl und Symptome'),
+        const HealthConsentBullet('Toiletten-Einträge'),
         AppConstants.gap12,
         const Text(
           'Fotos und Beschreibungen deiner Mahlzeiten werden von einem '
           'KI-Dienst (Anthropic, USA) analysiert. Wenn du die wöchentlichen '
           'Tipps einschaltest, gehen deine Einträge der letzten Wochen, die '
-          'Muster daraus und deine Bewertungen der bisherigen Tipps an diesen '
-          'KI-Dienst. Erst wenn du bei einem Rezept auf „Für mich anpassen“ '
-          'tippst, gehen dieses Rezept, deine Unverträglichkeiten und deine '
-          'Ernährungsform an den KI-Dienst.',
+          'Muster daraus, deine Verträglichkeits-Tests, die Alternativen, die '
+          'du abgelehnt hast, und deine Bewertungen der bisherigen Tipps an '
+          'diesen KI-Dienst. Erst wenn du bei einem Rezept auf „Für mich '
+          'anpassen“ tippst, gehen dieses Rezept, deine Unverträglichkeiten '
+          'und deine Ernährungsform an den KI-Dienst.',
+          style: TextStyle(
+            fontSize: AppTheme.fontSizeBody,
+            color: AppTheme.foreground,
+          ),
+        ),
+        AppConstants.gap12,
+        const Text(
+          'Für die Muster vergleichen wir deine Einträge der letzten 90 Tage, '
+          'ohne KI, und schlagen dir daraus Verträglichkeits-Tests vor. Das ist '
+          'eine Beobachtung aus deinen Einträgen, kein medizinischer Befund.',
           style: TextStyle(
             fontSize: AppTheme.fontSizeBody,
             color: AppTheme.foreground,
@@ -157,10 +168,11 @@ class HealthConsentCheckbox extends StatelessWidget {
   }
 }
 
-class _Bullet extends StatelessWidget {
+/// One line of a list in the consent copy, after a check icon.
+class HealthConsentBullet extends StatelessWidget {
   final String text;
 
-  const _Bullet(this.text);
+  const HealthConsentBullet(this.text, {super.key});
 
   @override
   Widget build(BuildContext context) {
