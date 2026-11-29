@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show AsyncData;
+import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart'
+    show AlternativesGeneration, AlternativesGenerationNotifier;
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/adapted_recipe.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
@@ -1426,5 +1428,24 @@ class FakePatternStatsService implements PatternStatsService {
     final e = error;
     if (e != null) throw e;
     return stats;
+  }
+}
+
+/// Where the Alternativen generation stands, fixed at [initial]; [run]
+/// only counts (and sets [afterRun] when given).
+class FixedAlternativesGeneration extends AlternativesGenerationNotifier {
+  FixedAlternativesGeneration(this.initial, {this.afterRun});
+
+  final AlternativesGeneration initial;
+  final AlternativesGeneration? afterRun;
+  int runs = 0;
+
+  @override
+  AlternativesGeneration build() => initial;
+
+  @override
+  Future<void> run() async {
+    runs++;
+    if (afterRun case final next?) state = next;
   }
 }

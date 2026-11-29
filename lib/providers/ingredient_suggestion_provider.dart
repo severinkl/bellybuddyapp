@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/ingredient_suggestion_group.dart';
 import '../repositories/ingredient_repository.dart';
@@ -165,26 +167,88 @@ final mealSuggestionGroupsProvider = Provider.autoDispose
       );
     });
 
+/// Where the server's work on the Alternativen stands this session (W7):
+/// it looks at the meals after each one reaches the server, and once when
+/// an empty list is shown ([AlternativesGenerationNotifier.ensureChecked]).
+/// The server keeps no „pending" state the app could read, so this is
+/// what the app itself asked and heard.
+enum AlternativesGeneration {
+  /// Not asked yet this session (for this user).
+  unknown,
+
+  /// A look at the meals is under way: new ones may be on their way.
+  running,
+
+  /// The last look finished and the list was loaded after it: what it
+  /// shows is what there is.
+  done,
+
+  /// The last look failed: whether more could come is unknown.
+  failed,
+}
+
+/// [AlternativesGeneration] for the signed-in user; a new user starts at
+/// [AlternativesGeneration.unknown].
+class AlternativesGenerationNotifier extends Notifier<AlternativesGeneration> {
+  static const _log = AppLogger('IngredientSuggestions');
+
+  /// Looks under way (several meals may be saved at once).
+  int _running = 0;
+
+  @override
+  AlternativesGeneration build() {
+    ref.watch(currentUserIdProvider);
+    _running = 0;
+    return AlternativesGeneration.unknown;
+  }
+
+  /// Has the server look at the meals, then loads the suggestions again
+  /// (whatever it created). [AlternativesGeneration.running] meanwhile,
+  /// then done or failed (logged). Never throws.
+  Future<void> run() async {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    _running++;
+    state = AlternativesGeneration.running;
+    var ok = false;
+    try {
+      await ref.read(mealMediaRepositoryProvider).refreshSuggestions();
+      // Read after the (long) wait: the user may have changed meanwhile.
+      if (!ref.mounted || !ref.isCurrentUser(userId)) return;
+      await ref.read(ingredientSuggestionProvider.notifier).fetchSuggestions();
+      ok = true;
+    } catch (e, st) {
+      _log.error('refreshSuggestions failed', e, st);
+    } finally {
+      if (ref.mounted && ref.isCurrentUser(userId)) {
+        _running = _running > 0 ? _running - 1 : 0;
+        if (_running == 0) {
+          state = ok
+              ? AlternativesGeneration.done
+              : AlternativesGeneration.failed;
+        }
+      }
+    }
+  }
+
+  /// Once per session: an empty list is shown and nobody asked the server
+  /// yet, so it looks now ([run]); otherwise nothing.
+  void ensureChecked() {
+    if (state == AlternativesGeneration.unknown) unawaited(run());
+  }
+}
+
+final alternativesGenerationProvider =
+    NotifierProvider<AlternativesGenerationNotifier, AlternativesGeneration>(
+      AlternativesGenerationNotifier.new,
+    );
+
 /// After a meal reached the server (saved, or sent from the outbox): has
 /// the server look at the meals in the background and, once it is done
 /// (whatever it created), loads the suggestions again, so the success
-/// screen and the diary show the meal's flagged ingredients. Never blocks;
-/// a failure is only logged.
+/// screen and the diary show the meal's flagged ingredients
+/// ([AlternativesGenerationNotifier.run]). Never blocks; a failure is only
+/// logged.
 void refreshIngredientSuggestionsAfterMeal(Ref ref) {
-  ref
-      .read(mealMediaRepositoryProvider)
-      .refreshSuggestions()
-      // Read after the (long) wait: the suggestions may have been rebuilt
-      // (a sign-out) meanwhile.
-      .then((_) async {
-        if (!ref.mounted) return;
-        await ref
-            .read(ingredientSuggestionProvider.notifier)
-            .fetchSuggestions();
-      })
-      .catchError((Object e, StackTrace st) {
-        const AppLogger(
-          'IngredientSuggestions',
-        ).error('refreshSuggestions failed', e, st);
-      });
+  unawaited(ref.read(alternativesGenerationProvider.notifier).run());
 }

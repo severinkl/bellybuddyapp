@@ -1,7 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../../utils/error_copy.dart';
 import '../../config/app_theme.dart';
 import '../../models/ingredient_suggestion_group.dart';
@@ -14,6 +13,8 @@ import '../../services/plus/plus_copy.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_labeled_field.dart';
 import '../../widgets/common/plus_locked_card.dart';
+import '../../providers/alternative_choices_provider.dart';
+import 'widgets/alternatives_empty_note.dart';
 import 'widgets/suggestion_card.dart';
 import 'widgets/tried_alternatives_section.dart';
 import 'widgets/suggestion_detail_modal.dart';
@@ -101,6 +102,7 @@ class _IngredientSuggestionsScreenState
     final plusLocked = ref.watch(plusLockedProvider);
     final learned = ref.watch(learnedFoodsProvider);
     final whyOf = ref.watch(alternativeWhyProvider);
+    final tried = ref.watch(triedAlternativesProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Alternativen')),
@@ -177,13 +179,28 @@ class _IngredientSuggestionsScreenState
                   );
                 }
 
+                // None at all: where the server's work stands (W7), never
+                // „none" over the „Probiere ich" rows above.
+                if (groups.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: AppConstants.paddingLg,
+                      child: AlternativesEmptyNote(
+                        more: tried.isNotEmpty,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                }
+
                 if (filtered.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Padding(
                       padding: AppConstants.paddingLg,
                       child: Text(
-                        'Noch keine Alternativen.',
-                        style: TextStyle(color: AppTheme.mutedForeground),
+                        AlternativesEmptyCopy.noMatch(_searchQuery),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppTheme.mutedForeground),
                       ),
                     ),
                   );

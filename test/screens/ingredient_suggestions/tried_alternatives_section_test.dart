@@ -5,7 +5,9 @@ import 'package:riverpod/src/internals.dart' show Override;
 
 import 'package:belly_buddy/models/alternative_choice.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
+import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
 import 'package:belly_buddy/screens/ingredient_suggestions/widgets/alternative_feedback_sheet.dart';
+import 'package:belly_buddy/screens/ingredient_suggestions/widgets/alternatives_empty_note.dart';
 import 'package:belly_buddy/screens/ingredient_suggestions/ingredient_suggestions_screen.dart';
 import 'package:belly_buddy/screens/ingredient_suggestions/widgets/tried_alternatives_section.dart';
 import 'package:belly_buddy/services/alternative_choice_service.dart';
@@ -217,6 +219,50 @@ void main() {
           greaterThanOrEqualTo(48),
         );
       }
+    });
+  });
+
+  group('W7: the empty line never contradicts the rows above', () {
+    Future<void> pumpScreen(
+      WidgetTester tester,
+      AlternativesGeneration generation, {
+      List<Map<String, dynamic>>? rows,
+    }) async {
+      await tester.pumpWithProviders(
+        const IngredientSuggestionsScreen(),
+        overrides: [
+          ..._overrides(_Service(rows ?? _rows)),
+          ingredientRepositoryProvider.overrideWithValue(
+            FakeIngredientRepository(groups: const []),
+          ),
+          alternativesGenerationProvider.overrideWith(
+            () => FixedAlternativesGeneration(generation),
+          ),
+          ...plusOpenOverrides,
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    testWidgets('„Probiere ich" rows and none after the look: „weitere"', (
+      tester,
+    ) async {
+      await pumpScreen(tester, AlternativesGeneration.done);
+      expect(find.text('Lauch statt Knoblauch'), findsOneWidget);
+      expect(find.text(AlternativesEmptyCopy.noneMore), findsOneWidget);
+      expect(find.text(AlternativesEmptyCopy.none), findsNothing);
+      expect(find.textContaining('Noch keine Alternativen'), findsNothing);
+    });
+
+    testWidgets('„Probiere ich" rows while the look runs: further ones are '
+        'being prepared', (tester) async {
+      await pumpScreen(tester, AlternativesGeneration.running);
+      expect(find.text(AlternativesEmptyCopy.preparingMore), findsOneWidget);
+    });
+
+    testWidgets('no rows, none after the look: „Noch keine"', (tester) async {
+      await pumpScreen(tester, AlternativesGeneration.done, rows: const []);
+      expect(find.text(AlternativesEmptyCopy.none), findsOneWidget);
     });
   });
 }

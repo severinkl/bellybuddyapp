@@ -13,6 +13,11 @@ class ErrorCopy {
       ? '$what konnten gerade nicht geladen werden.'
       : '$what konnte gerade nicht geladen werden.';
 
+  /// „Neue Alternativen konnten gerade nicht erstellt werden."
+  static String createFailed(String what, {bool plural = false}) => plural
+      ? '$what konnten gerade nicht erstellt werden.'
+      : '$what konnte gerade nicht erstellt werden.';
+
   /// When nothing more specific is known.
   static const generic = 'Das hat nicht geklappt. Versuch es bitte nochmal.';
 

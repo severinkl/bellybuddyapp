@@ -7,6 +7,7 @@ import 'package:riverpod/src/internals.dart' show Override;
 import 'package:belly_buddy/screens/ingredient_suggestions/ingredient_suggestions_screen.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
+import 'package:belly_buddy/screens/ingredient_suggestions/widgets/alternatives_empty_note.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
 
@@ -149,6 +150,9 @@ void main() {
       return [
         ingredientRepositoryProvider.overrideWithValue(repo),
         currentUserIdProvider.overrideWithValue('test-user'),
+        alternativesGenerationProvider.overrideWith(
+          () => FixedAlternativesGeneration(AlternativesGeneration.done),
+        ),
         plus,
       ];
     }
@@ -164,29 +168,28 @@ void main() {
 
       expect(find.text(note), findsOneWidget);
       expect(find.byKey(PlusLink.openKey), findsOneWidget);
-      expect(find.text('Noch keine Alternativen.'), findsNothing);
+      expect(find.text(AlternativesEmptyCopy.none), findsNothing);
     });
 
     for (final (name, plus) in [
       ('open', plusOpenOverrides.single),
       ('switch off', plusSwitchOffOverrides.single),
     ]) {
-      testWidgets('$name: today\'s empty line', (tester) async {
+      testWidgets('$name: the empty line after the look', (tester) async {
         await tester.pumpWithProviders(
           const IngredientSuggestionsScreen(),
           overrides: none(plus),
         );
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(find.text('Noch keine Alternativen.'), findsOneWidget);
+        expect(find.text(AlternativesEmptyCopy.none), findsOneWidget);
         expect(find.text(note), findsNothing);
         expect(find.byKey(PlusLink.openKey), findsNothing);
       });
     }
 
-    testWidgets('locked with groups, a search with no match: the empty line', (
-      tester,
-    ) async {
+    testWidgets('locked with groups, a search with no match: says so for '
+        'the search', (tester) async {
       await tester.pumpWithProviders(
         const IngredientSuggestionsScreen(),
         overrides: [..._overrides(), ...plusLockedOverrides],
@@ -195,7 +198,8 @@ void main() {
       await tester.enterText(find.byType(TextField), 'xyz');
       await tester.pump();
 
-      expect(find.text('Noch keine Alternativen.'), findsOneWidget);
+      expect(find.text(AlternativesEmptyCopy.noMatch('xyz')), findsOneWidget);
+      expect(find.text(AlternativesEmptyCopy.none), findsNothing);
       expect(find.text(note), findsNothing);
     });
 

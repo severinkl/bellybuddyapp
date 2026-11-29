@@ -5,24 +5,27 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
+import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
 import 'package:belly_buddy/router/route_names.dart';
+import 'package:belly_buddy/screens/ingredient_suggestions/widgets/alternatives_empty_note.dart';
 import 'package:belly_buddy/screens/discover/widgets/discover_alternatives_section.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 
 import '../../helpers/app_host.dart';
+import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/purchases_fakes.dart';
 
-const _today =
-    'Noch keine Alternativen – sie entstehen nach deinen Mahlzeiten.';
+const _today = AlternativesEmptyCopy.none;
 const _note =
     'Alternativen zu auffälligen Zutaten gibt es mit Belly Buddy Plus.';
 
 Future<void> _pump(
   WidgetTester tester,
   List<IngredientSuggestionGroup> groups,
-  Override plus,
-) async {
+  Override plus, {
+  FixedAlternativesGeneration? generation,
+}) async {
   final router = GoRouter(
     routes: [
       GoRoute(
@@ -43,7 +46,17 @@ Future<void> _pump(
   );
   addTearDown(router.dispose);
   await tester.pumpWidget(
-    ProviderScope(overrides: [plus], child: germanRouterApp(router)),
+    ProviderScope(
+      overrides: [
+        plus,
+        alternativesGenerationProvider.overrideWith(
+          () =>
+              generation ??
+              FixedAlternativesGeneration(AlternativesGeneration.done),
+        ),
+      ],
+      child: germanRouterApp(router),
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -84,6 +97,35 @@ void main() {
       expect(find.text(_today), findsOneWidget);
       expect(find.text(_note), findsNothing);
       expect(find.byKey(PlusLink.openKey), findsNothing);
+    });
+
+    testWidgets('$name and none, not asked yet: being prepared, and the '
+        'server is asked once', (tester) async {
+      final generation = FixedAlternativesGeneration(
+        AlternativesGeneration.unknown,
+      );
+      await _pump(tester, const [], plus, generation: generation);
+
+      expect(find.text(AlternativesEmptyCopy.preparing), findsOneWidget);
+      expect(find.text(_today), findsNothing);
+      expect(generation.runs, 1);
+    });
+
+    testWidgets('$name and none, the look failed: the error and its retry', (
+      tester,
+    ) async {
+      final generation = FixedAlternativesGeneration(
+        AlternativesGeneration.failed,
+      );
+      await _pump(tester, const [], plus, generation: generation);
+
+      expect(find.text(AlternativesEmptyCopy.failed), findsOneWidget);
+      expect(find.text(_today), findsNothing);
+      // Failed is known: no automatic second look.
+      expect(generation.runs, 0);
+      await tester.tap(find.byKey(AlternativesEmptyNote.retryKey));
+      await tester.pump();
+      expect(generation.runs, 1);
     });
 
     testWidgets('$name with groups: the groups', (tester) async {
