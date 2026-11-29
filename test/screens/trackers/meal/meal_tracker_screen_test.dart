@@ -1456,15 +1456,24 @@ void _recentTests() {
       expect(find.text('Bowl eingetragen.'), findsOneWidget);
     });
 
-    testWidgets('„Rückgängig" deletes the new entry', (tester) async {
+    testWidgets('„Rückgängig" deletes the new entry and takes back its Buddy '
+        'event', (tester) async {
       final entries = FakeEntryRepository();
-      await pump(tester, entries);
+      final container = await pump(tester, entries);
       await tapRepeat(tester);
+      final event = container.read(buddyEventsProvider);
+      expect(event?.kind, EntryKind.meal);
 
       await tester.tap(find.text('Rückgängig'));
       await tester.pump();
 
       expect(entries.deleted, [('meal', entries.addedMeals.single.id)]);
+      // Home never thanks for it.
+      expect(container.read(buddyEventsProvider), isNull);
+      expect(
+        container.read(buddyEventsProvider.notifier).isWithdrawn(event),
+        isTrue,
+      );
     });
 
     testWidgets('a failing „Rückgängig" shows the error on the screen below', (
