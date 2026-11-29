@@ -241,6 +241,12 @@ void main() {
 
       await tester.tap(find.byKey(QuickDrinkGrid.tileKey('tea-id')));
       await tester.pump();
+      // The drink comes with an amount; one the form refuses disables Save.
+      await tester.enterText(
+        find.byKey(DrinkSizeSelector.customAmountKey),
+        '99999',
+      );
+      await tester.pump();
 
       expect(find.text('Pfefferminztee eintragen'), findsOneWidget);
       expect(

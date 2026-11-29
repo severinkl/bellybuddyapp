@@ -111,8 +111,10 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
 
   /// Reset to fresh state at [trackedAt] (default: now) — call when
   /// opening the tracker screen. The search is closed, without suggestions.
-  void reset({DateTime? trackedAt}) =>
-      state = DrinkTrackerState(trackedAt: trackedAt ?? DateTime.now());
+  void reset({DateTime? trackedAt}) {
+    _amountIsPreselected = false;
+    state = DrinkTrackerState(trackedAt: trackedAt ?? DateTime.now());
+  }
 
   Future<void> loadDrinks() async {
     try {
@@ -255,8 +257,11 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   void closeSearch() =>
       state = state.copyWith(isSearchOpen: false, suggestions: []);
 
-  void toggleDrink(Drink drink) {
+  /// Selects [drink] (a second tap deselects it) and, when it is selected,
+  /// preselects its amount: see [_preselectAmount]. Completes with it.
+  Future<void> toggleDrink(Drink drink) {
     if (state.selectedDrink?.id == drink.id) {
+      _amountIsPreselected = false;
       state = state.copyWith(
         selectedDrink: null,
         selectedAmount: null,
@@ -264,26 +269,65 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         suggestions: [],
         isSearchOpen: false,
       );
-    } else {
-      state = state.copyWith(
-        selectedDrink: drink,
-        suggestions: [],
-        isSearchOpen: false,
-      );
+      return Future.value();
     }
-  }
-
-  /// Selects [drink] as picked in the search, which closes: never
-  /// deselects, and the chosen amount stays.
-  void selectDrink(Drink drink) {
     state = state.copyWith(
       selectedDrink: drink,
       suggestions: [],
       isSearchOpen: false,
     );
+    return _preselectAmount(drink);
+  }
+
+  /// Selects [drink] as picked in the search, which closes: never
+  /// deselects. The drink already selected keeps the chosen amount; another
+  /// one gets its amount preselected ([_preselectAmount]).
+  Future<void> selectDrink(Drink drink) {
+    final changed = state.selectedDrink?.id != drink.id;
+    state = state.copyWith(
+      selectedDrink: drink,
+      suggestions: [],
+      isSearchOpen: false,
+    );
+    return changed ? _preselectAmount(drink) : Future.value();
+  }
+
+  /// Whether [DrinkTrackerState.selectedAmount] was set by
+  /// [_preselectAmount] and not chosen by the user.
+  bool _amountIsPreselected = false;
+
+  /// Selects the amount [drink] was entered with last, or
+  /// [AppConstants.drinkGlassMl] (never entered, signed out, the lookup
+  /// failed or its amount is one the form would refuse). An amount the user
+  /// chose stays; so does the state when the selection moved on meanwhile.
+  /// Only the server's entries count, not the drinks waiting in the outbox
+  /// (as with [DrinkTrackerState.lastDrink]).
+  Future<void> _preselectAmount(Drink drink) async {
+    bool canSet() =>
+        ref.mounted &&
+        state.selectedDrink?.id == drink.id &&
+        (state.selectedAmount == null || _amountIsPreselected);
+    if (!canSet()) return;
+    int? last;
+    if (ref.read(currentUserIdProvider) != null) {
+      try {
+        last = await ref
+            .read(drinkRepositoryProvider)
+            .fetchLastAmountFor(drink.id);
+      } catch (e, st) {
+        _log.error('failed to load the last amount', e, st);
+      }
+    }
+    if (!canSet()) return;
+    final amount = last != null && DrinkHelpers.isValidAmount(last)
+        ? last
+        : AppConstants.drinkGlassMl;
+    _amountIsPreselected = true;
+    state = state.copyWith(selectedAmount: amount, customAmount: '');
   }
 
   void clearSelection() {
+    _amountIsPreselected = false;
     state = state.copyWith(
       selectedDrink: null,
       selectedAmount: null,
@@ -292,10 +336,12 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   }
 
   void selectAmount(int amount) {
+    _amountIsPreselected = false;
     state = state.copyWith(selectedAmount: amount, customAmount: '');
   }
 
   void setCustomAmount(String value) {
+    _amountIsPreselected = false;
     state = state.copyWith(
       customAmount: value,
       selectedAmount: DrinkHelpers.parseAmount(value),
@@ -341,6 +387,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       suggestions: [],
       isSearchOpen: false,
     );
+    await _preselectAmount(newDrink);
   }
 
   /// Takes an own [drink] off the lists; its entries stay in the diary.

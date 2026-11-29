@@ -275,6 +275,41 @@ void main() {
     });
   });
 
+  group('DrinkService.fetchLastAmountFor', () {
+    MockPostgrestFilterBuilder stub(Map<String, dynamic>? result) {
+      final fb = mockSelect(client, table: 'drink_entries');
+      when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
+      when(
+        () => fb.order(any(), ascending: any(named: 'ascending')),
+      ).thenAnswer((_) => fb);
+      when(() => fb.limit(any())).thenAnswer((_) => fb);
+      when(() => fb.maybeSingle()).thenAnswer((_) => settleMaybeSingle(result));
+      return fb;
+    }
+
+    test('reads the newest entry of the drink, by tracked_at then '
+        'created_at', () async {
+      final fb = stub({'amount_ml': 330});
+
+      final ml = await service.fetchLastAmountFor('tee-id');
+
+      expect(ml, 330);
+      verifyInOrder([
+        () => fb.eq('drink_id', 'tee-id'),
+        () => fb.order('tracked_at', ascending: false),
+        () => fb.order('created_at', ascending: false),
+        () => fb.limit(1),
+        () => fb.maybeSingle(),
+      ]);
+    });
+
+    test('returns null for a drink never entered', () async {
+      stub(null);
+
+      expect(await service.fetchLastAmountFor('tee-id'), isNull);
+    });
+  });
+
   group('DrinkService.insertDrink', () {
     test('inserts drink with name and userId, returns Drink', () async {
       final queryBuilder = MockSupabaseQueryBuilder();

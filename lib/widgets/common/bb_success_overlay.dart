@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
@@ -16,8 +18,7 @@ class BbSuccessOverlay extends StatefulWidget {
   final String? mascotAsset;
 
   /// Shown instead of the mascot image (e.g. an animated Buddy reaction) and
-  /// styled like a mascot overlay: tap to dismiss, no auto-dismiss. It brings
-  /// its own animation, so the mascot bounce is not applied to it. It gets
+  /// styled like a mascot overlay. It brings its own animation, so the mascot bounce is not applied to it. It gets
   /// the height left over by the text and actions, so it should shrink
   /// gracefully (e.g. cap its height with a max constraint).
   final Widget? illustration;
@@ -25,6 +26,11 @@ class BbSuccessOverlay extends StatefulWidget {
   /// The calm variant, after a hard moment (a bad Bauchgefühl or Klo
   /// entry): a soft background instead of the bright celebration.
   final bool calm;
+
+  /// Closes itself after [AppConstants.successAutoCloseDuration] (a tap
+  /// closes it at once). Never with [actions]: they need time. `false` for a
+  /// page with more to see, like the first flame of the day.
+  final bool autoClose;
 
   const BbSuccessOverlay({
     super.key,
@@ -36,6 +42,7 @@ class BbSuccessOverlay extends StatefulWidget {
     this.mascotAsset,
     this.illustration,
     this.calm = false,
+    this.autoClose = true,
   });
 
   @override
@@ -55,6 +62,7 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
   late final Animation<Offset> _textSlideAnimation;
 
   bool _introStarted = false;
+  Timer? _autoCloseTimer;
 
   /// A mascot image or an illustration is shown.
   bool get _hasHero =>
@@ -111,14 +119,20 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _textController, curve: Curves.easeOut));
 
-    // Auto-dismiss only without a hero (mascot or illustration) and actions
-    // (legacy behavior)
+    // Closes itself, unless there are actions to take or more to see.
     final hasActions = widget.actions != null && widget.actions!.isNotEmpty;
-    if (!hasActions && !_hasHero) {
-      Future.delayed(AppConstants.successOverlayDuration, () {
-        if (mounted) widget.onDismissed();
-      });
+    if (widget.autoClose && !hasActions) {
+      _autoCloseTimer = Timer(
+        AppConstants.successAutoCloseDuration,
+        () => widget.onDismissed(),
+      );
     }
+  }
+
+  /// A tap: closes now; the timer must not close again.
+  void _dismiss() {
+    _autoCloseTimer?.cancel();
+    widget.onDismissed();
   }
 
   @override
@@ -147,6 +161,7 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
 
   @override
   void dispose() {
+    _autoCloseTimer?.cancel();
     _fadeController.dispose();
     _mascotController.dispose();
     _textController.dispose();
@@ -293,7 +308,7 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
                         if (hasHero) ...[
                           const SizedBox(height: AppConstants.spacingXl),
                           BbTapArea(
-                            onTap: widget.onDismissed,
+                            onTap: _dismiss,
                             label: 'Schließen',
                             excludeChild: true,
                             child: FadeTransition(
@@ -323,7 +338,7 @@ class _BbSuccessOverlayState extends State<BbSuccessOverlay>
       // A tap anywhere dismisses; screen readers get the „Schließen"
       // button above instead of a nameless full-screen node.
       content = GestureDetector(
-        onTap: widget.onDismissed,
+        onTap: _dismiss,
         excludeFromSemantics: true,
         child: content,
       );

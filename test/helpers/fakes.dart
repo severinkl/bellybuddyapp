@@ -570,6 +570,11 @@ class FakeDrinkRepository implements DrinkRepository {
     return lastEntry;
   }
 
+  /// What [fetchLastAmountFor] returns per drink id; missing: never entered.
+  final Map<String, int> lastAmounts = {};
+  @override
+  Future<int?> fetchLastAmountFor(String drinkId) async => lastAmounts[drinkId];
+
   /// The day of every [fetchDayTotal] call, in order.
   final List<DateTime> dayTotalFetches = [];
   @override

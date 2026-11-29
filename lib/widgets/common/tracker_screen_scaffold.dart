@@ -17,6 +17,9 @@ class TrackerScreenScaffold extends StatelessWidget {
 
   /// The calm success screen (see [BbSuccessOverlay.calm]).
   final bool successCalm;
+
+  /// See [BbSuccessOverlay.autoClose].
+  final bool successAutoClose;
   final Widget body;
   final List<Widget>? appBarActions;
   final List<Widget>? successActions;
@@ -35,6 +38,7 @@ class TrackerScreenScaffold extends StatelessWidget {
     this.successMascotAsset,
     this.successIllustration,
     this.successCalm = false,
+    this.successAutoClose = true,
     this.appBarActions,
     this.successActions,
     this.successBottomCallout,
@@ -51,6 +55,7 @@ class TrackerScreenScaffold extends StatelessWidget {
         mascotAsset: successMascotAsset,
         illustration: successIllustration,
         calm: successCalm,
+        autoClose: successAutoClose,
         onDismissed: onSuccessDismissed ?? context.popOrGoDashboard,
         actions: successActions,
         bottomCallout: successBottomCallout,

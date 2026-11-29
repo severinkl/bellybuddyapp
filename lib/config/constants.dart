@@ -634,7 +634,9 @@ class AppConstants {
 
   // Durations
   static const Duration pressScaleDuration = Duration(milliseconds: 100);
-  static const Duration successOverlayDuration = Duration(milliseconds: 1500);
+
+  /// A success page closes itself after this long (a tap closes it at once).
+  static const Duration successAutoCloseDuration = Duration(milliseconds: 2500);
   static const Duration autoAdvanceDuration = Duration(seconds: 4);
   static const Duration debounceDuration = Duration(milliseconds: 800);
 

@@ -5,7 +5,6 @@ import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../models/ingredient_search_result.dart';
 import '../../utils/error_copy.dart';
-import 'bb_icon_tap.dart';
 import 'bb_labeled_field.dart';
 import 'confirm_dialog.dart';
 import 'bb_tap_area.dart';
@@ -157,9 +156,16 @@ class _IngredientSearchState extends State<IngredientSearch> {
     }
   }
 
+  /// Adds [name]; the field is cleared and keeps the focus for the next
+  /// one („Fertig" or leaving the empty field closes it).
   void _add(String name) {
     widget.onAdd(name);
-    _close();
+    _controller.clear();
+    _flushSearch('');
+    setState(() => _showSubmitHint = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _isAdding) _focusNode.requestFocus();
+    });
   }
 
   void _close() {
@@ -273,11 +279,23 @@ class _IngredientSearchState extends State<IngredientSearch> {
                           horizontal: AppConstants.spacing12,
                           vertical: AppConstants.spacingSm,
                         ),
-                        suffixIcon: BbIconTap(
-                          icon: Icons.close,
-                          iconSize: AppConstants.iconSizeSm,
-                          semanticLabel: 'Suche schließen',
+                        suffixIcon: BbTapArea(
+                          label: 'Fertig',
+                          excludeChild: true,
                           onTap: _close,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppConstants.spacingSm,
+                            ),
+                            child: Text(
+                              'Fertig',
+                              style: TextStyle(
+                                fontSize: AppTheme.fontSizeBody,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.primary,
+                              ),
+                            ),
+                          ),
                         ),
                         suffixIconConstraints: const BoxConstraints(
                           minWidth: AppConstants.minTapTarget,

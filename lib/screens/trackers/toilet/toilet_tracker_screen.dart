@@ -75,6 +75,8 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
             ? 'Klo-Eintrag gespeichert.'
             : 'Klo-Eintrag gespeichert!',
         successCalm: calm,
+        // The first flame of the day has more to show: no auto-close.
+        successAutoClose: moment?.ignitesDay == null,
         successSubMessage: savedOnPhoneNote,
         successIllustration: moment == null
             ? null

@@ -26,7 +26,7 @@ void main() {
         BbSuccessOverlay(
           message: 'Gespeichert!',
           onDismissed: () {},
-          // mascotAsset keeps the overlay alive (no auto-dismiss timer).
+          // mascotAsset: the overlay is not the plain check page.
           mascotAsset: 'assets/images/mascot/mascot-cool.png',
           actions: const [Text('Aktion 1'), Text('Aktion 2')],
         ),
@@ -129,7 +129,7 @@ void main() {
       expect(find.byType(MascotImage), findsNothing);
     });
 
-    testWidgets('does not auto-dismiss and dismisses on tap', (tester) async {
+    testWidgets('closes itself after the auto-close time', (tester) async {
       var dismissed = 0;
       await _pumpOverlay(
         tester,
@@ -140,10 +140,84 @@ void main() {
         ),
       );
       await tester.pump(
-        AppConstants.successOverlayDuration + const Duration(seconds: 1),
+        AppConstants.successAutoCloseDuration - const Duration(seconds: 1),
       );
       expect(dismissed, 0);
       expect(find.text('Tippen zum Fortfahren'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(dismissed, 1);
+    });
+
+    testWidgets('a tap closes at once, and the timer does not close again', (
+      tester,
+    ) async {
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+        ),
+      );
+
+      await tester.tap(find.text('Gespeichert!'));
+      expect(dismissed, 1);
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+      expect(dismissed, 1);
+    });
+
+    testWidgets('removed before the time, it never closes later', (
+      tester,
+    ) async {
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+        ),
+      );
+
+      await tester.pumpWidget(_wrap(const SizedBox()));
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+
+      expect(dismissed, 0);
+    });
+
+    testWidgets('with action pills it stays until tapped', (tester) async {
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+          actions: const [Text('Aktion')],
+        ),
+      );
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+      expect(dismissed, 0);
+
+      await tester.tap(find.text('Gespeichert!'));
+      expect(dismissed, 1);
+    });
+
+    testWidgets('autoClose: false stays until tapped', (tester) async {
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+          autoClose: false,
+        ),
+      );
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+      expect(dismissed, 0);
 
       await tester.tap(find.text('Gespeichert!'));
       expect(dismissed, 1);

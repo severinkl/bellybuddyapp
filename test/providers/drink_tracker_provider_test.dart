@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -36,6 +37,9 @@ void main() {
     when(
       () => mockDrinkRepo.fetchArchivedOwn(any()),
     ).thenAnswer((_) async => const []);
+    when(
+      () => mockDrinkRepo.fetchLastAmountFor(any()),
+    ).thenAnswer((_) async => null);
   });
 
   ProviderContainer makeContainer({String? userId = testUserId}) =>
@@ -196,6 +200,141 @@ void main() {
       notifier.toggleDrink(drink);
 
       expect(container.read(drinkTrackerProvider).selectedDrink, isNull);
+    });
+  });
+
+  group('DrinkTrackerNotifier amount preselection', () {
+    final tee = testDrink(id: 'tee-id', name: 'Tee');
+
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    test('selecting a drink preselects its last amount', () async {
+      when(
+        () => mockDrinkRepo.fetchLastAmountFor('tee-id'),
+      ).thenAnswer((_) async => 330);
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      await notifier.toggleDrink(tee);
+
+      expect(container.read(drinkTrackerProvider).selectedAmount, 330);
+    });
+
+    test('a drink never entered gets 250 ml', () async {
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      await notifier.selectDrink(tee);
+
+      expect(container.read(drinkTrackerProvider).selectedAmount, 250);
+    });
+
+    test('a failing lookup falls back to 250 ml', () async {
+      when(
+        () => mockDrinkRepo.fetchLastAmountFor(any()),
+      ).thenAnswer((_) async => throw Exception('offline'));
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      await notifier.toggleDrink(tee);
+
+      expect(container.read(drinkTrackerProvider).selectedAmount, 250);
+    });
+
+    test('an amount the form would refuse falls back to 250 ml', () async {
+      when(
+        () => mockDrinkRepo.fetchLastAmountFor(any()),
+      ).thenAnswer((_) async => 0);
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      await notifier.toggleDrink(tee);
+
+      expect(container.read(drinkTrackerProvider).selectedAmount, 250);
+    });
+
+    test('signed out: 250 ml without a lookup', () async {
+      final container = makeContainer(userId: null);
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      await notifier.toggleDrink(tee);
+
+      expect(container.read(drinkTrackerProvider).selectedAmount, 250);
+      verifyNever(() => mockDrinkRepo.fetchLastAmountFor(any()));
+    });
+
+    test('another drink gets its own last amount', () async {
+      when(
+        () => mockDrinkRepo.fetchLastAmountFor('tee-id'),
+      ).thenAnswer((_) async => 330);
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      await notifier.toggleDrink(testDrink());
+      await notifier.toggleDrink(tee);
+
+      expect(container.read(drinkTrackerProvider).selectedAmount, 330);
+    });
+
+    test('an amount the user chose is kept', () async {
+      when(
+        () => mockDrinkRepo.fetchLastAmountFor(any()),
+      ).thenAnswer((_) async => 330);
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      notifier.selectAmount(500);
+      await notifier.toggleDrink(tee);
+
+      expect(container.read(drinkTrackerProvider).selectedAmount, 500);
+    });
+
+    test('an amount tapped while the lookup runs wins', () async {
+      final answer = Completer<int?>();
+      when(
+        () => mockDrinkRepo.fetchLastAmountFor(any()),
+      ).thenAnswer((_) => answer.future);
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      final selecting = notifier.toggleDrink(tee);
+      notifier.selectAmount(500);
+      answer.complete(330);
+      await selecting;
+
+      expect(container.read(drinkTrackerProvider).selectedAmount, 500);
+    });
+
+    test('a late answer for a deselected drink changes nothing', () async {
+      final answer = Completer<int?>();
+      when(
+        () => mockDrinkRepo.fetchLastAmountFor(any()),
+      ).thenAnswer((_) => answer.future);
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+
+      final selecting = notifier.toggleDrink(tee);
+      notifier.clearSelection();
+      answer.complete(330);
+      await selecting;
+      await settle();
+
+      expect(container.read(drinkTrackerProvider).selectedDrink, isNull);
+      expect(container.read(drinkTrackerProvider).selectedAmount, isNull);
+    });
+
+    test('picking the selected drink in the search keeps its amount', () async {
+      when(
+        () => mockDrinkRepo.fetchLastAmountFor(any()),
+      ).thenAnswer((_) async => 330);
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+      await notifier.toggleDrink(tee);
+      notifier.selectAmount(500);
+
+      await notifier.selectDrink(tee);
+
+      expect(container.read(drinkTrackerProvider).selectedAmount, 500);
     });
   });
 

@@ -104,6 +104,8 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
         showSuccess: showSuccess,
         successMessage: 'Getränk gespeichert!',
         successSubMessage: savedOnPhoneNote,
+        // The first flame of the day has more to show: no auto-close.
+        successAutoClose: moment?.ignitesDay == null,
         successIllustration: moment == null
             ? null
             : LogSuccessHero(moment: moment),

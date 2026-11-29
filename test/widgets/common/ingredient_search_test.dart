@@ -300,6 +300,62 @@ void main() {
     expect(find.byKey(IngredientSearch.addTypedKey), findsOneWidget);
   });
 
+  testWidgets('adding clears the field and keeps it open and focused for the '
+      'next one', (tester) async {
+    await pump(tester);
+    await type(tester, 'Hafer');
+
+    await tester.tap(find.text('Haferkleie'));
+    await tester.pumpAndSettle();
+
+    expect(added, ['Haferkleie']);
+    expect(field(), findsOneWidget);
+    expect(tester.widget<TextField>(field()).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(field()).focusNode!.hasFocus, isTrue);
+    // The first one is not offered again; the next one is added the same way.
+    await type(tester, 'Hafer');
+    expect(find.widgetWithText(ListTile, 'Haferkleie'), findsNothing);
+    await tester.tap(find.widgetWithText(ListTile, 'Haferflocken'));
+    await tester.pumpAndSettle();
+    expect(added, ['Haferkleie', 'Haferflocken']);
+    expect(field(), findsOneWidget);
+  });
+
+  testWidgets('Return on an exact match keeps the field open', (tester) async {
+    await pump(tester);
+    await type(tester, 'haferflocken');
+
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(added, ['Haferflocken']);
+    expect(field(), findsOneWidget);
+    expect(tester.widget<TextField>(field()).controller!.text, isEmpty);
+  });
+
+  testWidgets('„Fertig" closes the field', (tester) async {
+    await pump(tester);
+
+    await tester.tap(find.text('Fertig'));
+    await tester.pumpAndSettle();
+
+    expect(field(), findsNothing);
+    expect(find.text('+ Hinzufügen'), findsOneWidget);
+  });
+
+  testWidgets('leaving the empty field after an add closes it', (tester) async {
+    await pump(tester);
+    await type(tester, 'Hafer');
+    await tester.tap(find.text('Haferkleie'));
+    await tester.pumpAndSettle();
+    expect(field(), findsOneWidget);
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+
+    expect(field(), findsNothing);
+  });
+
   testWidgets('leaving the field does not add the typed text', (tester) async {
     await pump(tester);
     await type(tester, 'Hafer');
@@ -405,40 +461,40 @@ void main() {
     expect(find.text('Haferkleie löschen?'), findsNothing);
   });
 
-  testWidgets('the ingredient search ✕ is „Suche schließen", 48 × 48; an own '
-      'ingredient\'s delete is „Zutat löschen"', (tester) async {
-    final handle = tester.ensureSemantics();
-    await tester.pumpWithProviders(
-      _Host(catalog: catalog, added: added, own: const {'Haferkleie'}),
-    );
-    await tester.tap(find.text('+ Hinzufügen'));
-    await tester.pumpAndSettle();
-    await type(tester, 'Hafer');
+  testWidgets(
+    'the ingredient search\'s „Fertig" is one button, 48 high; an own '
+    'ingredient\'s delete is „Zutat löschen"',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWithProviders(
+        _Host(catalog: catalog, added: added, own: const {'Haferkleie'}),
+      );
+      await tester.tap(find.text('+ Hinzufügen'));
+      await tester.pumpAndSettle();
+      await type(tester, 'Hafer');
 
-    final close = find.bySemanticsLabel('Suche schließen');
-    expect(close, findsOneWidget);
-    expect(tester.getSize(close), const Size(48, 48));
-    expect(
-      find.semantics
-          .byLabel('Suche schließen')
-          .evaluate()
-          .single
-          .isMergedIntoParent,
-      isFalse,
-    );
-    expect(find.byTooltip('Zutat löschen'), findsOneWidget);
+      final close = find.bySemanticsLabel('Fertig');
+      expect(close, findsOneWidget);
+      expect(tester.getSize(close).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(close).width, greaterThanOrEqualTo(48));
+      expect(
+        find.semantics.byLabel('Fertig').evaluate().single.isMergedIntoParent,
+        isFalse,
+      );
+      expect(find.byTooltip('Zutat löschen'), findsOneWidget);
 
-    // The field keeps its name with text in it, beside its own ✕.
-    expect(
-      tester.getSemantics(find.byType(EditableText)).getSemanticsData().label,
-      contains('Zutat suchen'),
-    );
+      // The field keeps its name with text in it, beside its own „Fertig".
+      expect(
+        tester.getSemantics(find.byType(EditableText)).getSemanticsData().label,
+        contains('Zutat suchen'),
+      );
 
-    tester.semantics.tap(find.semantics.byLabel('Suche schließen'));
-    await tester.pumpAndSettle();
-    expect(field(), findsNothing);
-    handle.dispose();
-  });
+      tester.semantics.tap(find.semantics.byLabel('Fertig'));
+      await tester.pumpAndSettle();
+      expect(field(), findsNothing);
+      handle.dispose();
+    },
+  );
 
   testWidgets('while empty, „Zutat suchen" is read once, with an example', (
     tester,

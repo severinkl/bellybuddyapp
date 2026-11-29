@@ -55,6 +55,17 @@ void main() {
     });
   });
 
+  group('fetchLastAmountFor', () {
+    test('delegates to drinkService.fetchLastAmountFor', () async {
+      when(
+        () => drinkService.fetchLastAmountFor(any()),
+      ).thenAnswer((_) async => 330);
+
+      expect(await repo.fetchLastAmountFor('tee-id'), 330);
+      verify(() => drinkService.fetchLastAmountFor('tee-id')).called(1);
+    });
+  });
+
   group('insertDrink', () {
     test('delegates to drinkService.insertDrink with userId', () async {
       final drink = testDrink(name: 'Tee', addedByUserId: 'user-123');
