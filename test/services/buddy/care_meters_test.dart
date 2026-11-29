@@ -1,3 +1,4 @@
+import 'package:belly_buddy/config/constants.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -345,15 +346,34 @@ void main() {
         'zuletzt vor 3 Std',
       );
     });
-    test('spoken: a later time or under 10 min ago is „gerade eben", like '
-        'careAgo', () {
+    test('up to 5 min ahead is „gerade eben"; later keeps its time, on '
+        'screen and spoken', () {
+      final atTolerance = now.add(AppConstants.futureEntryTolerance);
+      final pastTolerance = atTolerance.add(const Duration(minutes: 1));
+      expect(isJustNow(_t(14, 4), now), isTrue);
+      expect(isJustNow(atTolerance, now), isTrue);
+      expect(isJustNow(pastTolerance, now), isFalse);
+      expect(careAgo(atTolerance, now), 'gerade eben');
+      expect(careAgo(pastTolerance, now), 'um 14:06');
       expect(
-        CareCopy.spoken(CareNeed.drink, CareLog(lastDrinkAt: _t(18)), now),
+        CareCopy.spoken(CareNeed.drink, CareLog(lastDrinkAt: atTolerance), now),
         'gerade eben',
       );
       expect(
+        CareCopy.spoken(
+          CareNeed.drink,
+          CareLog(lastDrinkAt: pastTolerance),
+          now,
+        ),
+        'eingetragen für 14:06',
+      );
+      expect(
+        CareCopy.spoken(CareNeed.drink, CareLog(lastDrinkAt: _t(18)), now),
+        'eingetragen für 18:00',
+      );
+      expect(
         CareCopy.spoken(CareNeed.toilet, CareLog(lastToiletAt: _t(18)), now),
-        'gerade eben',
+        'eingetragen für 18:00',
       );
       expect(
         CareCopy.spoken(
@@ -364,13 +384,10 @@ void main() {
           ),
           now,
         ),
-        'gerade eben, Mittel',
+        'eingetragen für 18:30, Mittel',
       );
       // Klo's line under its bubble stays short.
-      expect(
-        CareCopy.looLine(CareLog(lastToiletAt: _t(18)), now),
-        'gerade eben',
-      );
+      expect(CareCopy.looLine(CareLog(lastToiletAt: _t(18)), now), 'um 18:00');
     });
     test('spoken: 9 min ago is gerade eben, 10 min ago is zuletzt', () {
       expect(
@@ -381,7 +398,6 @@ void main() {
         CareCopy.spoken(CareNeed.drink, CareLog(lastDrinkAt: _t(13, 50)), now),
         'zuletzt vor 10 Min',
       );
-      expect(isJustNow(_t(14, 4), now), isTrue);
     });
     test('spoken Bauchgefühl names how it was', () {
       expect(
