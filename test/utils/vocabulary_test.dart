@@ -59,6 +59,15 @@ void main() {
     RegExp(r'später nochmal'),
     RegExp(r'[Kk]onnte nicht (gespeichert|gelöscht)'),
     RegExp(r'ausgelastet'),
+    // Glossary (spec 4): one word per concept.
+    RegExp(r'\bkritisch'),
+    RegExp(r'Wochenbrief'),
+    RegExp(r'Fokus der Woche'),
+    RegExp(r'Gratis-Test'),
+    RegExp(r'gratis testen'),
+    RegExp(r'schwierige[nr]? Tag'),
+    RegExp(r'Toilette'),
+    RegExp(r'Vorschläge?\b'),
   ];
 
   // Never used outside of copy, so a hit anywhere in code is copy.

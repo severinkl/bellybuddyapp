@@ -63,7 +63,7 @@ void main() {
 
   testWidgets('without tips: nothing at all', (tester) async {
     await pump(tester, []);
-    expect(find.text('Von deiner Berater:in'), findsNothing);
+    expect(find.text('Tipps von deiner Berater:in'), findsNothing);
     expect(find.text(quiet), findsNothing);
   });
 
@@ -72,7 +72,7 @@ void main() {
   ) async {
     await pump(tester, [testTip(createdAt: DateTime(2026, 11, 26, 9, 12))]);
 
-    expect(find.text('Von deiner Berater:in'), findsOneWidget);
+    expect(find.text('Tipps von deiner Berater:in'), findsOneWidget);
     expect(find.text('Julia Berger'), findsOneWidget);
     expect(
       find.text('Diätolog:in (eigene Angabe) · heute, 09:12'),
@@ -209,7 +209,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.removed, ['t1']);
-    expect(find.text('Von deiner Berater:in'), findsNothing);
+    expect(find.text('Tipps von deiner Berater:in'), findsNothing);
   });
 
   testWidgets('remove failing: the tip stays and it says so', (tester) async {

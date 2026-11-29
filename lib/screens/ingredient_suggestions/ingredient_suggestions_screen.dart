@@ -111,8 +111,9 @@ class _IngredientSuggestionsScreenState
           ),
           Expanded(
             child: state.when(
-              loading: () =>
-                  const BbLoadingState(message: 'Vorschläge laden...'),
+              loading: () => const BbLoadingState(
+                message: 'Alternativen werden geladen …',
+              ),
               error: (e, _) => BbErrorState(
                 message: ErrorCopy.loadFailed(
                   'Deine Alternativen',
@@ -161,7 +162,7 @@ class _IngredientSuggestionsScreenState
                     child: Padding(
                       padding: AppConstants.paddingLg,
                       child: Text(
-                        'Keine Vorschläge vorhanden.',
+                        'Noch keine Alternativen.',
                         style: TextStyle(color: AppTheme.mutedForeground),
                       ),
                     ),
@@ -179,7 +180,7 @@ class _IngredientSuggestionsScreenState
                         AppConstants.spacingSm,
                       ),
                       child: Text(
-                        '${filtered.length} ${filtered.length == 1 ? 'Vorschlag' : 'Vorschläge'}',
+                        '${filtered.length} ${filtered.length == 1 ? 'Alternative' : 'Alternativen'}',
                         style: const TextStyle(
                           fontSize: AppTheme.fontSizeCaptionLG,
                           color: AppTheme.mutedForeground,

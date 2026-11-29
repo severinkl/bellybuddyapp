@@ -917,10 +917,10 @@ void main() {
     expect(find.text('Rezept hinzufügen'), findsOneWidget);
   });
 
-  group('Von deiner Berater:in', () {
+  group('Tipps von deiner Berater:in', () {
     testWidgets('no tip: no section', (tester) async {
       await pump(tester);
-      expect(find.text('Von deiner Berater:in'), findsNothing);
+      expect(find.text('Tipps von deiner Berater:in'), findsNothing);
     });
 
     testWidgets('a tip: the section sits above Tipps, loaded by _load', (
@@ -941,7 +941,10 @@ void main() {
 
       expect(tipService.listCalls, greaterThanOrEqualTo(1));
       expect(find.text('Mehr trinken.'), findsOneWidget);
-      final tops = sectionTops(tester, ['Von deiner Berater:in', 'Tipps']);
+      final tops = sectionTops(tester, [
+        'Tipps von deiner Berater:in',
+        'Tipps',
+      ]);
       expect(tops[0], lessThan(tops[1]));
       expect(tipService.seenCalls, [
         ['t1'],

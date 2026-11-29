@@ -299,7 +299,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
         key: MeScreen.shareKey,
         icon: Icons.person_add_alt_1_outlined,
         title: 'Mit Berater:in teilen',
-        subtitle: 'Tagebuch für Diätolog:in oder Ärzt:in freigeben',
+        subtitle: 'Tagebuch freigeben, z. B. für Diätolog:in oder Ärzt:in',
         badge: showShareBadge ? 'Neu' : null,
         onTap: _openShare,
       ),

@@ -17,7 +17,7 @@ import '../../widgets/common/bb_chip_selector.dart';
 import 'widgets/recipe_list_tile.dart';
 
 /// Rezepte: the whole collection, ranked for the user, with a meal filter,
-/// „Passt zu mir" and a search.
+/// „Passt zu dir" and a search.
 class CollectionScreen extends ConsumerStatefulWidget {
   const CollectionScreen({super.key});
 
@@ -127,8 +127,8 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           if (ranked.checked) ...[
             SwitchListTile(
               key: CollectionScreen.fitToggleKey,
-              title: const Text('Passt zu mir'),
-              subtitle: const Text('Nur Rezepte ohne kritische Zutaten'),
+              title: const Text('Passt zu dir'),
+              subtitle: const Text('Nur Rezepte ohne Zutaten, die du meidest'),
               value: fitsOnly,
               activeThumbColor: AppTheme.primary,
               contentPadding: EdgeInsets.zero,

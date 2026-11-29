@@ -221,7 +221,7 @@ class _SharesScreenState extends ConsumerState<SharesScreen> {
               padding: const EdgeInsets.all(AppConstants.spacingMd),
               child: visible.isEmpty
                   ? const Text(
-                      'Teile dein Tagebuch mit deiner Diätolog:in oder '
+                      'Teile dein Tagebuch, z. B. mit Diätolog:in oder '
                       'Ärzt:in. Du entscheidest, was sie sehen, und kannst es '
                       'jederzeit beenden.',
                       style: TextStyle(

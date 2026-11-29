@@ -275,7 +275,7 @@ void main() {
           ),
         ],
       );
-      expect(rowText('Gratis-Test endet am 10.12.'), findsOneWidget);
+      expect(rowText('Gratis-Zeitraum endet am 10.12.'), findsOneWidget);
     });
 
     testWidgets('lapsed', (tester) async {
@@ -358,7 +358,7 @@ void main() {
         UncontrolledProviderScope(container: c, child: germanRouterApp(r)),
       );
       await tester.pumpAndSettle();
-      expect(rowText('Gratis-Test endet am 10.12.'), findsOneWidget);
+      expect(rowText('Gratis-Zeitraum endet am 10.12.'), findsOneWidget);
 
       final bStatus = gateway.holdNextStatus();
       user.set(c, 'b');
@@ -368,7 +368,7 @@ void main() {
       expect(find.byKey(MeScreen.plusKey), findsOneWidget);
       for (final t in [
         'Alle Funktionen freischalten',
-        'Gratis-Test endet am 10.12.',
+        'Gratis-Zeitraum endet am 10.12.',
       ]) {
         expect(rowText(t), findsNothing);
       }
@@ -391,7 +391,7 @@ void main() {
 
       expect(find.text('Mit Berater:in teilen'), findsOneWidget);
       expect(
-        find.text('Tagebuch für Diätolog:in oder Ärzt:in freigeben'),
+        find.text('Tagebuch freigeben, z. B. für Diätolog:in oder Ärzt:in'),
         findsOneWidget,
       );
       expect(find.byIcon(Icons.person_add_alt_1_outlined), findsOneWidget);

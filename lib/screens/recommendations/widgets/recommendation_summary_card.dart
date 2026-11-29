@@ -7,14 +7,14 @@ import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/mascot_image.dart';
 import '../../registration/widgets/step_field_label.dart';
 
-/// The set's summary: a weekly letter under „Dein Wochenbrief" (core #12),
+/// The set's summary: a weekly letter under „Zusammenfassung" (core #12),
 /// an older set's summary in bold.
 class RecommendationSummaryCard extends StatelessWidget {
   final Recommendation recommendation;
 
   const RecommendationSummaryCard({super.key, required this.recommendation});
 
-  static const _letterLabel = 'Dein Wochenbrief';
+  static const _letterLabel = 'Zusammenfassung';
 
   static const _letterStyle = TextStyle(
     fontSize: AppTheme.fontSizeBodyLG,

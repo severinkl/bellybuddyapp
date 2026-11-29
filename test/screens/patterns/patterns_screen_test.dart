@@ -281,7 +281,7 @@ void main() {
       expect(find.text('Deine Muster sind da'), findsOneWidget);
       expect(
         find.text(
-          'Mit Belly Buddy Plus siehst du, was an guten und schwierigen '
+          'Mit Belly Buddy Plus siehst du, was an guten und schweren '
           'Tagen auffällig oft dabei war.',
         ),
         findsOneWidget,

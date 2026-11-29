@@ -243,7 +243,7 @@ class InsightCopy {
       'Noch zu wenige ${hard ? 'schwere' : 'gute'} Tage';
 
   /// The badge of a „Fällt mir auf" item seen on only 2 hard days.
-  static const uncertain = 'noch unsicher';
+  static const uncertain = 'erst 2-mal dabei';
 
   /// The Muster page's footer, locked or not.
   static const footer =

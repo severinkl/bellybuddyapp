@@ -123,14 +123,16 @@ void main() {
       expect(find.text('Neu'), findsOneWidget);
     });
 
-    testWidgets('renders Vorschläge count text after loading', (tester) async {
+    testWidgets('renders Alternativen count text after loading', (
+      tester,
+    ) async {
       await tester.pumpWithProviders(
         const IngredientSuggestionsScreen(),
         overrides: _overrides(),
       );
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.textContaining('Vorschlag'), findsOneWidget);
+      expect(find.text('1 Alternative'), findsOneWidget);
     });
   });
 
@@ -162,7 +164,7 @@ void main() {
 
       expect(find.text(note), findsOneWidget);
       expect(find.byKey(PlusLink.openKey), findsOneWidget);
-      expect(find.text('Keine Vorschläge vorhanden.'), findsNothing);
+      expect(find.text('Noch keine Alternativen.'), findsNothing);
     });
 
     for (final (name, plus) in [
@@ -176,7 +178,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(find.text('Keine Vorschläge vorhanden.'), findsOneWidget);
+        expect(find.text('Noch keine Alternativen.'), findsOneWidget);
         expect(find.text(note), findsNothing);
         expect(find.byKey(PlusLink.openKey), findsNothing);
       });
@@ -193,7 +195,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'xyz');
       await tester.pump();
 
-      expect(find.text('Keine Vorschläge vorhanden.'), findsOneWidget);
+      expect(find.text('Noch keine Alternativen.'), findsOneWidget);
       expect(find.text(note), findsNothing);
     });
   });

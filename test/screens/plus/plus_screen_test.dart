@@ -105,7 +105,7 @@ void main() {
         find.text('14 Tage gratis, danach 6,90 € pro Monat'),
         findsOneWidget,
       );
-      expect(find.text('14 Tage gratis testen'), findsOneWidget);
+      expect(find.text('14 Tage gratis ausprobieren'), findsOneWidget);
     },
   );
 
@@ -389,7 +389,7 @@ void main() {
         '14 Tage gratis, danach 6,90 € pro Monat',
       );
       expect(PlusCopy.priceLine('6,90 €', null), '6,90 € pro Monat');
-      expect(PlusCopy.buyLabel(14), '14 Tage gratis testen');
+      expect(PlusCopy.buyLabel(14), '14 Tage gratis ausprobieren');
       expect(PlusCopy.buyLabel(null), 'Plus abonnieren');
     });
 
@@ -403,11 +403,11 @@ void main() {
         PlusCopy.statusLine(
           PlusStatus(state: PlusState.trial, expiresAt: at, willRenew: true),
         ),
-        'Gratis-Test bis 10.12.',
+        'Gratis bis 10.12.',
       );
       expect(
         PlusCopy.statusLine(PlusStatus(state: PlusState.trial, expiresAt: at)),
-        'Gratis-Test endet am 10.12.',
+        'Gratis-Zeitraum endet am 10.12.',
       );
       expect(
         PlusCopy.statusLine(

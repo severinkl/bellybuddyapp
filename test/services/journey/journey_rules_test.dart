@@ -37,7 +37,7 @@ Recipe _recipe(String id, List<String> lines, {String? title}) => testRecipe(
   ingredients: [for (final name in lines) testLine(name)],
 );
 
-/// Passes „Passt zu mir": no kritisch line.
+/// Passes „Passt zu dir": no kritisch line.
 final _a = _recipe('a', ['Reis'], title: 'Apfel-Reis');
 final _c = _recipe('c', ['Kartoffel'], title: 'Couscous-Salat');
 

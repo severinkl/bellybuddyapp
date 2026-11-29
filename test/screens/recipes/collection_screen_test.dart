@@ -107,7 +107,7 @@ void main() {
     expect(find.byType(RecipeListTile), findsNWidgets(2));
   });
 
-  testWidgets('Passt zu mir hides kritisch and unjudged recipes', (
+  testWidgets('Passt zu dir hides kritisch and unjudged recipes', (
     tester,
   ) async {
     repo.collection = [
@@ -133,7 +133,7 @@ void main() {
   testWidgets('Histamin line under the toggle', (tester) async {
     await pump(tester, intolerances: const ['Histamin']);
 
-    expect(find.text('Passt zu mir'), findsOneWidget);
+    expect(find.text('Passt zu dir'), findsOneWidget);
     expect(
       find.text('Histamin kann ich nicht prüfen, bitte schau da selbst.'),
       findsOneWidget,

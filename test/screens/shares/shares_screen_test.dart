@@ -89,7 +89,7 @@ void main() {
     expect(find.text('Deine Freigaben'), findsOneWidget);
     expect(
       find.text(
-        'Teile dein Tagebuch mit deiner Diätolog:in oder Ärzt:in. Du '
+        'Teile dein Tagebuch, z. B. mit Diätolog:in oder Ärzt:in. Du '
         'entscheidest, was sie sehen, und kannst es jederzeit beenden.',
       ),
       findsOneWidget,

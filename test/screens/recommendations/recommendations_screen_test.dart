@@ -1103,8 +1103,8 @@ void main() {
     const letter =
         'Mir ist aufgefallen, dass an deinen schweren Tagen oft Zwiebel '
         'dabei war. Lass uns diese Woche etwas Neues ausprobieren.';
-    // „Dein Wochenbrief", drawn in capitals (StepFieldLabel.style).
-    const letterLabel = 'DEIN WOCHENBRIEF';
+    // „Zusammenfassung", drawn in capitals (StepFieldLabel.style).
+    const letterLabel = 'ZUSAMMENFASSUNG';
     final anyLetterLabel = find.textContaining(
       RegExp('wochenbrief', caseSensitive: false),
     );
@@ -1205,14 +1205,14 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(RecommendationCard).first,
-          matching: find.text('Fokus der Woche'),
+          matching: find.text('Tipp der Woche'),
         ),
         findsOneWidget,
       );
-      expect(find.text('Fokus der Woche'), findsOneWidget);
+      expect(find.text('Tipp der Woche'), findsOneWidget);
       expect(find.byKey(RecommendationCard.focusLabelKey), findsOneWidget);
       expect(
-        tester.getTopLeft(find.text('Fokus der Woche')).dy,
+        tester.getTopLeft(find.text('Tipp der Woche')).dy,
         lessThan(tester.getTopLeft(find.text('Zwiebel')).dy),
       );
       final [focus, other] = tipCards(tester);
@@ -1222,15 +1222,13 @@ void main() {
       expect(other.showBorder, isFalse);
     });
 
-    testWidgets('„Dein Wochenbrief" is a header, read normally', (
-      tester,
-    ) async {
+    testWidgets('„Zusammenfassung" is a header, read normally', (tester) async {
       final handle = tester.ensureSemantics();
       await pumpTips(tester, letterSet());
 
       expect(
         tester.getSemantics(find.text(letterLabel)),
-        matchesSemantics(label: 'Dein Wochenbrief', isHeader: true),
+        matchesSemantics(label: 'Zusammenfassung', isHeader: true),
       );
       handle.dispose();
     });
@@ -1252,7 +1250,7 @@ void main() {
       await pumpTips(tester, old);
 
       expect(anyLetterLabel, findsNothing);
-      expect(find.text('Fokus der Woche'), findsNothing);
+      expect(find.text('Tipp der Woche'), findsNothing);
       expect(find.byKey(RecommendationCard.focusLabelKey), findsNothing);
       expect(find.byType(TipRecipeLink), findsNothing);
       expect(find.textContaining('Passendes Rezept'), findsNothing);
@@ -1310,7 +1308,7 @@ void main() {
       collection.collection = [testRecipe(id: 'r-2', title: 'Hirse-Bowl')];
       await pumpTips(tester, letterSet());
 
-      expect(find.text('Fokus der Woche'), findsOneWidget);
+      expect(find.text('Tipp der Woche'), findsOneWidget);
       expect(find.byKey(TipRecipeLink.keyFor('r-1')), findsNothing);
       expect(find.textContaining('Passendes Rezept'), findsNothing);
     });
@@ -1326,7 +1324,7 @@ void main() {
       );
 
       expect(container.read(recipeCollectionProvider).isLoading, isTrue);
-      expect(find.text('Fokus der Woche'), findsOneWidget);
+      expect(find.text('Tipp der Woche'), findsOneWidget);
       expect(find.byKey(TipRecipeLink.keyFor('r-1')), findsNothing);
       expect(find.textContaining('Passendes Rezept'), findsNothing);
 

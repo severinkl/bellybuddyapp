@@ -30,10 +30,10 @@ void main() {
 
   testWidgets('kritisch: 1 and 2', (tester) async {
     await pump(tester, const KritischBadge(1));
-    expect(find.text('1 Zutat ist für dich kritisch'), findsOneWidget);
+    expect(find.text('1 Zutat, die du meidest'), findsOneWidget);
     expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
     await pump(tester, const KritischBadge(2));
-    expect(find.text('2 Zutaten sind für dich kritisch'), findsOneWidget);
+    expect(find.text('2 Zutaten, die du meidest'), findsOneWidget);
   });
 
   testWidgets('self check: Histamin', (tester) async {
