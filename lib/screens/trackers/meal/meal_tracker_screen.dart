@@ -602,11 +602,13 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         ],
       ),
     );
+    final saveHintShown =
+        !_canSave(state) && !state.isAnalyzing && !state.isSaving;
     final pinned = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!_canSave(state) && !state.isAnalyzing && !state.isSaving) ...[
+        if (saveHintShown) ...[
           const Text(
             MealTrackerScreen.saveHint,
             key: MealTrackerScreen.saveHintKey,
@@ -621,6 +623,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         BbButton(
           key: MealTrackerScreen.mealEditSaveKey,
           label: 'Speichern',
+          semanticHint: saveHintShown ? MealTrackerScreen.saveHint : null,
           isLoading: state.isSaving,
           onPressed: _canSave(state) && _repeating == null ? _save : null,
         ),

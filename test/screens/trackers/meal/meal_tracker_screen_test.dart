@@ -370,8 +370,13 @@ void _explainTests() {
     testWidgets('hint under the disabled Speichern, gone with an ingredient', (
       tester,
     ) async {
+      final semantics = tester.ensureSemantics();
       final container = await pump(tester, FakeMealMediaRepository());
       expect(find.byKey(MealTrackerScreen.saveHintKey), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byKey(MealTrackerScreen.mealEditSaveKey)).hint,
+        MealTrackerScreen.saveHint,
+      );
       expect(
         find.text('Füg mindestens eine Zutat hinzu, dann kannst du speichern.'),
         findsOneWidget,
@@ -379,6 +384,11 @@ void _explainTests() {
       container.read(mealTrackerProvider.notifier).addIngredient('Reis');
       await tester.pump();
       expect(find.byKey(MealTrackerScreen.saveHintKey), findsNothing);
+      expect(
+        tester.getSemantics(find.byKey(MealTrackerScreen.mealEditSaveKey)).hint,
+        isEmpty,
+      );
+      semantics.dispose();
     });
 
     testWidgets('failed analysis: message, retry runs it again', (

@@ -457,6 +457,18 @@ Future<void> _chooseDrinkAndNote(
   await _openNote(tester, container);
 }
 
+/// The drink tracker with a drink but no valid amount: Speichern is off and
+/// the line under it says why.
+Future<void> _chooseDrinkWithoutAmount(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  container.read(drinkTrackerProvider.notifier)
+    ..toggleDrink(testDrink())
+    ..setCustomAmount('');
+  await tester.pumpAndSettle();
+}
+
 // -- The screens --------------------------------------------------------------
 
 /// Every [RoutePaths] route except loading (and the not-found page, which
@@ -496,6 +508,7 @@ const a11yScreens = <A11yScreen>[
     RoutePaths.dashboard,
     seed: _offlineSeed,
   ),
+  // On today: the day switcher with „Heute" and the next arrow disabled.
   A11yScreen('Tagebuch', RoutePaths.diary, base: _diaryBase),
   A11yScreen('Entdecken', RoutePaths.discover),
   A11yScreen(
@@ -542,6 +555,11 @@ const a11yScreens = <A11yScreen>[
     'Getränk (ohne Verlauf)',
     RoutePaths.drinkTracker,
     base: _drinkNoHistoryBase,
+  ),
+  A11yScreen(
+    'Getränk (Speichern aus, mit Hinweis)',
+    RoutePaths.drinkTracker,
+    afterOpen: _chooseDrinkWithoutAmount,
   ),
   A11yScreen(
     'Getränk (Notiz offen)',

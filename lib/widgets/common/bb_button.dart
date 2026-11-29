@@ -30,6 +30,10 @@ class BbButton extends StatelessWidget {
   /// „Eintragen"); the visible text stays [label].
   final String? semanticLabel;
 
+  /// What assistive tech reads after the name (why the button is off: the
+  /// same words as the line shown under it).
+  final String? semanticHint;
+
   const BbButton({
     super.key,
     required this.label,
@@ -44,6 +48,7 @@ class BbButton extends StatelessWidget {
     this.icon,
     this.leading,
     this.semanticLabel,
+    this.semanticHint,
   }) : assert(
          icon == null || leading == null,
          'An icon or a leading widget, not both',
@@ -102,10 +107,12 @@ class BbButton extends StatelessWidget {
           )
         : Text(label);
     // The spoken name merges into the button's node like the text would.
-    final named = spoken == null || isLoading
+    final hint = semanticHint;
+    final named = (spoken == null && hint == null) || isLoading
         ? child
         : Semantics(
-            label: spoken,
+            label: spoken ?? label,
+            hint: hint,
             child: ExcludeSemantics(child: child),
           );
 

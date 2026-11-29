@@ -227,12 +227,47 @@ void main() {
         tester.widget<Text>(find.byKey(DrinkTrackerScreen.summaryKey)).data,
         '400 ml Pfefferminztee',
       );
+      expect(find.byKey(DrinkTrackerScreen.saveHintKey), findsNothing);
       expect(
         tester
             .widget<ElevatedButton>(find.byKey(DrinkTrackerScreen.saveKey))
             .onPressed,
         isNotNull,
       );
+    });
+
+    testWidgets('the disabled Speichern says what is missing, by text and by '
+        'its semantics hint', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWithProviders(
+        const DrinkTrackerScreen(),
+        overrides: _overrides(drinkRepo: _teaRepo()),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byKey(QuickDrinkGrid.tileKey('tea-id')));
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(DrinkSizeSelector.customAmountKey),
+        '99999',
+      );
+      await tester.pump();
+
+      expect(find.byKey(DrinkTrackerScreen.saveHintKey), findsOneWidget);
+      final node = tester.getSemantics(find.byKey(DrinkTrackerScreen.saveKey));
+      expect(node.hint, DrinkTrackerScreen.saveHint);
+      expect(node.label, 'Speichern');
+
+      await tester.enterText(
+        find.byKey(DrinkSizeSelector.customAmountKey),
+        '300',
+      );
+      await tester.pump();
+      expect(find.byKey(DrinkTrackerScreen.saveHintKey), findsNothing);
+      expect(
+        tester.getSemantics(find.byKey(DrinkTrackerScreen.saveKey)).hint,
+        isEmpty,
+      );
+      semantics.dispose();
     });
 
     testWidgets('with a drink but no valid amount the button reads '
@@ -253,6 +288,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Pfefferminztee'), findsWidgets);
+      expect(find.text(DrinkTrackerScreen.saveHint), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(DrinkTrackerScreen.summaryKey)).data,
         'Pfefferminztee',

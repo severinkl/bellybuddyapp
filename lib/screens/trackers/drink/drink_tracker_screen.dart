@@ -29,6 +29,8 @@ class DrinkTrackerScreen extends ConsumerStatefulWidget {
 
   static const trackerKey = Key('drink_tracker_screen');
   static const summaryKey = Key('drink_summary');
+  static const saveHintKey = Key('drink_tracker_save_hint');
+  static const saveHint = 'Wähl noch eine Menge, dann kannst du speichern.';
   static const saveKey = Key('drink_save');
   static const loadErrorKey = Key('drink_load_error');
   static const loadRetryKey = Key('drink_load_retry');
@@ -93,6 +95,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
         ),
       ),
     );
+    final keypadOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final notifier = ref.read(drinkTrackerProvider.notifier);
     final moment = logMoment;
 
@@ -187,9 +190,25 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                             ),
                           ),
                           AppConstants.gap8,
+                          // Not over the keypad: the field says it there.
+                          if (amount == null && !keypadOpen) ...[
+                            const Text(
+                              DrinkTrackerScreen.saveHint,
+                              key: DrinkTrackerScreen.saveHintKey,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: AppTheme.fontSizeBody,
+                                color: AppTheme.mutedForeground,
+                              ),
+                            ),
+                            AppConstants.gap8,
+                          ],
                           BbButton(
                             tapKey: DrinkTrackerScreen.saveKey,
                             label: 'Speichern',
+                            semanticHint: amount == null
+                                ? DrinkTrackerScreen.saveHint
+                                : null,
                             isLoading: isSaving,
                             onPressed: amount == null
                                 ? null
