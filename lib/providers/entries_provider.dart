@@ -470,17 +470,37 @@ class EntriesNotifier extends Notifier<EntriesState> {
     ..._trackedAtJson(trackedAt),
   }, display: current?.toJson() ?? const {});
 
+  /// A non-null [drinkId] changes the entry's drink; [drinkName] is that
+  /// drink's name, so a queued edit shows the new drink at once (the
+  /// display snapshot of [current] otherwise keeps the old name).
   Future<WriteResult> updateDrinkById(
     String id, {
     required int amountMl,
+    String? drinkId,
+    String? drinkName,
     String? notes,
     DateTime? trackedAt,
     DrinkEntry? current,
-  }) => _update(DiaryEntryType.drink, id, {
-    'amount_ml': amountMl,
-    'notes': notes,
-    ..._trackedAtJson(trackedAt),
-  }, display: current == null ? const {} : _drinkDisplay(current));
+  }) => _update(
+    DiaryEntryType.drink,
+    id,
+    {
+      'amount_ml': amountMl,
+      'drink_id': ?drinkId,
+      'notes': notes,
+      ..._trackedAtJson(trackedAt),
+    },
+    display: current == null
+        ? const {}
+        : _drinkDisplay(
+            drinkId == null || drinkId == current.drinkId
+                ? current
+                : current.copyWith(
+                    drinkId: drinkId,
+                    drinkName: drinkName ?? current.drinkName,
+                  ),
+          ),
+  );
 
   /// `tracked_at` as the entry models write it, or nothing for null.
   static Map<String, dynamic> _trackedAtJson(DateTime? trackedAt) => {

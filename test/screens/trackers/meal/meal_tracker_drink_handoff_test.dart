@@ -181,7 +181,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.text('home-sentinel'), findsOneWidget);
-      expect(find.text('Mahlzeit gespeichert!'), findsNothing);
+      expect(find.text('Eingetragen!'), findsNothing);
     });
 
     testWidgets('leaving the drink tracker unsaved returns to the meal '
@@ -193,7 +193,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.text('Mahlzeit gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
     });
 
     testWidgets('the success screen offers to save the meal as a recipe', (

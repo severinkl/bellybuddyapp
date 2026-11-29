@@ -219,9 +219,13 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(DrinkTrackerScreen.saveKey),
-          matching: find.text('400 ml Pfefferminztee eintragen'),
+          matching: find.text('Speichern'),
         ),
         findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.byKey(DrinkTrackerScreen.summaryKey)).data,
+        '400 ml Pfefferminztee',
       );
       expect(
         tester
@@ -248,7 +252,11 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Pfefferminztee eintragen'), findsOneWidget);
+      expect(find.text('Pfefferminztee'), findsWidgets);
+      expect(
+        tester.widget<Text>(find.byKey(DrinkTrackerScreen.summaryKey)).data,
+        'Pfefferminztee',
+      );
       expect(
         tester
             .widget<ElevatedButton>(find.byKey(DrinkTrackerScreen.saveKey))
@@ -329,7 +337,7 @@ void main() {
       final event = container.read(buddyEventsProvider);
       expect(event?.kind, EntryKind.drink);
       expect(event?.trackedAt, lastNight);
-      expect(find.text('Getränk gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       expect(
         tester.widget<BuddyReactionView>(find.byType(BuddyReactionView)).kind,
         EntryKind.drink,
@@ -470,7 +478,7 @@ void main() {
         ..openSearch();
       await tester.pumpAndSettle();
       expect(find.byKey(DrinkSearch.searchFieldKey), findsOneWidget);
-      expect(find.text('400 ml Pfefferminztee eintragen'), findsOneWidget);
+      expect(find.text('400 ml Pfefferminztee'), findsOneWidget);
       expect(find.text('+ 400 ml'), findsOneWidget);
 
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
@@ -640,7 +648,7 @@ void main() {
       expect(event?.kind, EntryKind.drink);
       expect(event?.sentiment, LogSentiment.good);
       expect(event?.trackedAt, lastNight);
-      expect(find.text('Getränk gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       final view = tester.widget<BuddyReactionView>(
         find.byType(BuddyReactionView),
       );
@@ -832,8 +840,8 @@ void main() {
     }
 
     testWidgets('375×667 at 200 % text with a 41-character drink, 400 ml and '
-        'the search open: no overflow, the tile name ellipsised, the button '
-        'label wrapped', (tester) async {
+        'the search open: no overflow, the tile name ellipsised, the summary '
+        'wrapped', (tester) async {
       final handle = tester.ensureSemantics();
       tester.view
         ..physicalSize = const Size(375, 667)
@@ -877,15 +885,13 @@ void main() {
       expect(tileName.didExceedMaxLines, isTrue);
       expect(tester.getSemantics(tile).label, name);
 
-      // The button's label wraps onto more than one line, inside it.
-      final saveLabel = DrinkHelpers.saveLabel(long, 400);
+      // The summary above the button wraps onto more than one line.
+      final summary = DrinkHelpers.summaryLine(long, 400);
       final button = find.byKey(DrinkTrackerScreen.saveKey);
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
-      final labelFinder = find.descendant(
-        of: button,
-        matching: find.text(saveLabel),
-      );
+      final labelFinder = find.byKey(DrinkTrackerScreen.summaryKey);
+      expect(tester.widget<Text>(labelFinder).data, summary);
       final label = tester.renderObject<RenderParagraph>(labelFinder);
       final oneLine = TextPainter(
         text: label.text,
@@ -896,8 +902,9 @@ void main() {
       expect(label.didExceedMaxLines, isFalse);
       final buttonRect = tester.getRect(button);
       final labelRect = tester.getRect(labelFinder);
-      expect(labelRect.top, greaterThanOrEqualTo(buttonRect.top));
-      expect(labelRect.bottom, lessThanOrEqualTo(buttonRect.bottom));
+      // Above the button, inside the screen.
+      expect(labelRect.bottom, lessThanOrEqualTo(buttonRect.top));
+      expect(labelRect.top, greaterThanOrEqualTo(0));
       oneLine.dispose();
       handle.dispose();
     });
@@ -955,7 +962,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
 
-      await tester.tap(find.text('Getränk gespeichert!'));
+      await tester.tap(find.text('Eingetragen!'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
@@ -973,7 +980,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
 
-      await tester.tap(find.text('Getränk gespeichert!'));
+      await tester.tap(find.text('Eingetragen!'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 

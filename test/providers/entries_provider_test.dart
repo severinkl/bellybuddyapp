@@ -575,6 +575,31 @@ void main() {
     });
   });
 
+  group('EntriesNotifier.updateDrinkById', () {
+    Future<Map<String, dynamic>> sentBy({String? drinkId}) async {
+      when(
+        () => mockRepo.updateEntry(any(), any(), any()),
+      ).thenAnswer((_) async {});
+      await makeContainer()
+          .read(entriesProvider.notifier)
+          .updateDrinkById('d', amountMl: 300, drinkId: drinkId);
+      return verify(
+            () => mockRepo.updateEntry(any(), 'd', captureAny()),
+          ).captured.single
+          as Map<String, dynamic>;
+    }
+
+    test('a new drink goes along as drink_id', () async {
+      final sent = await sentBy(drinkId: 'tea-id');
+      expect(sent['drink_id'], 'tea-id');
+      expect(sent['amount_ml'], 300);
+    });
+
+    test('without one the drink is not touched', () async {
+      expect((await sentBy()).containsKey('drink_id'), isFalse);
+    });
+  });
+
   group('EntriesNotifier moves an entry', () {
     test('to the new time as the wall clock, every kind', () async {
       when(

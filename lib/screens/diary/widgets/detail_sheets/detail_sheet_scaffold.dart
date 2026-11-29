@@ -116,9 +116,9 @@ class _DetailSheetScaffoldState extends State<DetailSheetScaffold> {
                 ),
               ),
               if (widget.canEdit && !widget.isEditing)
-                IconButton(
-                  icon: const Icon(Icons.edit, size: 20),
-                  tooltip: 'Bearbeiten',
+                TextButton.icon(
+                  icon: const Icon(Icons.edit, size: AppConstants.iconSizeSm),
+                  label: const Text('Bearbeiten'),
                   onPressed: widget.onEditPressed,
                 ),
             ],

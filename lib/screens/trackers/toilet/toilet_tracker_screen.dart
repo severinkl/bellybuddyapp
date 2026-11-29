@@ -8,6 +8,7 @@ import '../../../providers/diary_provider.dart';
 import '../../../providers/entries_provider.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../utils/date_format_utils.dart';
+import '../../../utils/success_copy.dart';
 import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_slider.dart';
@@ -77,15 +78,14 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     return DiscardGuard(
       dirty: _dirty,
       child: TrackerScreenScaffold(
-        title: 'Am Klo \u{1F4A9} gewesen?',
+        title: 'Wie war\'s am Klo?',
         showSuccess: moment != null,
-        successMessage: calm
-            ? 'Klo-Eintrag gespeichert.'
-            : 'Klo-Eintrag gespeichert!',
+        successMessage: SuccessCopy.headline(calm),
         successCalm: calm,
         // The first flame of the day has more to show: no auto-close.
         successAutoClose: moment?.ignitesDay == null,
-        successSubMessage: savedOnPhoneNote,
+        successSubMessage:
+            savedOnPhoneNote ?? SuccessCopy.sub(EntryKind.toilet),
         successIllustration: moment == null
             ? null
             : LogSuccessHero(moment: moment),

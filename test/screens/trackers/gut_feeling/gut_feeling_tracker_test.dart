@@ -58,7 +58,7 @@ void main() {
       // Use pump with duration to let entry animations start
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('Wie geht es dir?'), findsOneWidget);
+      expect(find.text("Wie geht's deinem Bauch?"), findsOneWidget);
     });
 
     testWidgets('is one screen: the sliders, no tabs, the Stimmung row '
@@ -163,7 +163,7 @@ void main() {
       expect(event?.kind, EntryKind.gutFeeling);
       // All sliders at their default 1 → spiGut → good.
       expect(event?.sentiment, LogSentiment.good);
-      expect(find.text('Eintrag gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       final view = tester.widget<BuddyReactionView>(
         find.byType(BuddyReactionView),
       );
@@ -619,7 +619,7 @@ void main() {
         expect(find.text('page:/from'), findsOneWidget);
         expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
         expect(find.text('Rückgängig'), findsOneWidget);
-        expect(find.text('Eintrag gespeichert!'), findsNothing);
+        expect(find.text('Eingetragen!'), findsNothing);
       });
 
       testWidgets('Rückgängig deletes the entry', (tester) async {

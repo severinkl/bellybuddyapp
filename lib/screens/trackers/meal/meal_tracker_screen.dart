@@ -18,6 +18,7 @@ import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/meals/recent_meals.dart';
 import '../../../services/user_recipe_service.dart';
+import '../../../utils/success_copy.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/error_copy.dart';
 import '../../../utils/logger.dart';
@@ -336,8 +337,8 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       child: TrackerScreenScaffold(
         title: MealTrackerScreen.appBarTitle,
         showSuccess: state.showSuccess,
-        successMessage: 'Mahlzeit gespeichert!',
-        successSubMessage: savedOnPhoneNote,
+        successMessage: SuccessCopy.headline(false),
+        successSubMessage: savedOnPhoneNote ?? SuccessCopy.sub(EntryKind.meal),
         successIllustration: moment == null
             ? null
             : LogSuccessHero(moment: moment, foodImageBytes: state.imageBytes),
@@ -487,7 +488,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   Widget _buildBody(MealTrackerState state, {required bool offersDraft}) {
     final notifier = ref.read(mealTrackerProvider.notifier);
 
-    return SingleChildScrollView(
+    final content = SingleChildScrollView(
       padding: const EdgeInsets.symmetric(
         horizontal: AppConstants.spacingLg,
         vertical: AppConstants.spacingMd,
@@ -495,6 +496,11 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          DateTimeChips(
+            value: state.trackedAt,
+            onChanged: notifier.setTrackedAt,
+          ),
+          AppConstants.gap16,
           if (widget.mealId == null) _buildRecentMeals(state),
           Consumer(
             builder: (_, ref, _) {
@@ -534,11 +540,6 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
                 onRetry: notifier.retryAnalysis,
               ),
           ],
-          AppConstants.gap16,
-          DateTimeChips(
-            value: state.trackedAt,
-            onChanged: notifier.setTrackedAt,
-          ),
           AppConstants.gap16,
           EditableAppBarTitle(
             key: MealTrackerScreen.mealTrackerTitleKey,
@@ -589,28 +590,50 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
               side: const BorderSide(color: AppTheme.info),
             ),
           ),
-          AppConstants.gap8,
-          // Save button
-          BbButton(
-            key: MealTrackerScreen.mealEditSaveKey,
-            label: 'Speichern',
-            isLoading: state.isSaving,
-            onPressed: _canSave(state) && _repeating == null ? _save : null,
-          ),
-          if (!_canSave(state) && !state.isAnalyzing && !state.isSaving) ...[
-            AppConstants.gap8,
-            const Text(
-              MealTrackerScreen.saveHint,
-              key: MealTrackerScreen.saveHintKey,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: AppTheme.fontSizeBody,
-                color: AppTheme.mutedForeground,
-              ),
-            ),
-          ],
         ],
       ),
+    );
+    final pinned = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_canSave(state) && !state.isAnalyzing && !state.isSaving) ...[
+          const Text(
+            MealTrackerScreen.saveHint,
+            key: MealTrackerScreen.saveHintKey,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: AppTheme.fontSizeBody,
+              color: AppTheme.mutedForeground,
+            ),
+          ),
+          AppConstants.gap8,
+        ],
+        BbButton(
+          key: MealTrackerScreen.mealEditSaveKey,
+          label: 'Speichern',
+          isLoading: state.isSaving,
+          onPressed: _canSave(state) && _repeating == null ? _save : null,
+        ),
+      ],
+    );
+    // The save button is pinned: the content ends above it.
+    return Column(
+      children: [
+        Expanded(child: content),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppConstants.spacingLg,
+              AppConstants.spacingSm,
+              AppConstants.spacingLg,
+              AppConstants.spacingMd,
+            ),
+            child: pinned,
+          ),
+        ),
+      ],
     );
   }
 

@@ -7,6 +7,7 @@ import '../../../providers/drink_tracker_provider.dart';
 import '../../../providers/outbox_provider.dart' show WriteResult;
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
+import '../../../utils/success_copy.dart';
 import '../../../utils/drink_helpers.dart';
 import '../../../utils/error_copy.dart';
 import '../../../widgets/buddy/log_success_hero.dart';
@@ -27,6 +28,7 @@ class DrinkTrackerScreen extends ConsumerStatefulWidget {
   final DateTime? initialTrackedAt;
 
   static const trackerKey = Key('drink_tracker_screen');
+  static const summaryKey = Key('drink_summary');
   static const saveKey = Key('drink_save');
   static const loadErrorKey = Key('drink_load_error');
   static const loadRetryKey = Key('drink_load_retry');
@@ -108,8 +110,8 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
         trackerKey: DrinkTrackerScreen.trackerKey,
         title: 'Was hast du getrunken?',
         showSuccess: showSuccess,
-        successMessage: 'Getränk gespeichert!',
-        successSubMessage: savedOnPhoneNote,
+        successMessage: SuccessCopy.headline(false),
+        successSubMessage: savedOnPhoneNote ?? SuccessCopy.sub(EntryKind.drink),
         // The first flame of the day has more to show: no auto-close.
         successAutoClose: moment?.ignitesDay == null,
         successIllustration: moment == null
@@ -134,6 +136,8 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          const DrinkTimeLine(),
+                          AppConstants.gap12,
                           const DrinkTodayCard(),
                           AppConstants.gap12,
                           if (hasLast && drink == null) ...[
@@ -143,8 +147,6 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                           const QuickDrinkGrid(),
                           AppConstants.gap12,
                           const DrinkSizeSelector(),
-                          AppConstants.gap12,
-                          const DrinkTimeLine(),
                           // A note goes with the chosen drink; „Wie zuletzt"
                           // saves without one.
                           if (drink != null) ...[
@@ -170,13 +172,30 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                         AppConstants.spacingLg,
                         AppConstants.spacingLg,
                       ),
-                      child: BbButton(
-                        tapKey: DrinkTrackerScreen.saveKey,
-                        label: DrinkHelpers.saveLabel(drink, amount),
-                        isLoading: isSaving,
-                        onPressed: amount == null
-                            ? null
-                            : () => _log(notifier.save),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            DrinkHelpers.summaryLine(drink, amount),
+                            key: DrinkTrackerScreen.summaryKey,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: AppTheme.fontSizeTitle,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.foreground,
+                            ),
+                          ),
+                          AppConstants.gap8,
+                          BbButton(
+                            tapKey: DrinkTrackerScreen.saveKey,
+                            label: 'Speichern',
+                            isLoading: isSaving,
+                            onPressed: amount == null
+                                ? null
+                                : () => _log(notifier.save),
+                          ),
+                        ],
                       ),
                     ),
                 ],

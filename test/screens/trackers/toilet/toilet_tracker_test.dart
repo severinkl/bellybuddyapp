@@ -40,7 +40,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Am Klo 💩 gewesen?'), findsOneWidget);
+      expect(find.text("Wie war's am Klo?"), findsOneWidget);
     });
 
     testWidgets('renders Konsistenz? label', (tester) async {
@@ -114,7 +114,7 @@ void main() {
       expect(event?.kind, EntryKind.toilet);
       // Default stool type 3 ("normal").
       expect(event?.sentiment, LogSentiment.good);
-      expect(find.text('Klo-Eintrag gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       final view = tester.widget<BuddyReactionView>(
         find.byType(BuddyReactionView),
       );
@@ -138,12 +138,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
 
-      expect(find.text('Klo-Eintrag gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       expect(find.text(ErrorCopy.savedOnPhone), findsNothing);
-      expect(
-        find.text('Ist jetzt in deinem Tagebuch eingetragen.'),
-        findsOneWidget,
-      );
+      expect(find.text('Klo-Eintrag ist in deinem Tagebuch.'), findsOneWidget);
     });
 
     testWidgets('an entry that waits in the outbox says so, and the Buddy '
@@ -166,7 +163,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
 
-      expect(find.text('Klo-Eintrag gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       expect(
         find.text(
           'Gespeichert auf deinem Handy. Ich schick\'s, sobald du wieder '
@@ -202,7 +199,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
       expect(entries.inserted, hasLength(1));
-      expect(find.text('Klo-Eintrag gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
     });
 
     testWidgets('the Klo success page has no circle', (tester) async {
@@ -250,7 +247,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
 
       expect(container.read(buddyEventsProvider)?.sentiment, LogSentiment.bad);
-      expect(find.text('Klo-Eintrag gespeichert.'), findsOneWidget);
+      expect(find.text('Eingetragen.'), findsOneWidget);
       expect(
         tester.widget<BbSuccessOverlay>(find.byType(BbSuccessOverlay)).calm,
         isTrue,

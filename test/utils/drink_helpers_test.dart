@@ -333,11 +333,11 @@ void main() {
       expect(r, [wasser, kaffee, tee, saft, milch]);
     });
 
-    test('saveLabel', () {
+    test('summaryLine', () {
       final t = makeDrink('p', 'Pfefferminztee');
-      expect(DrinkHelpers.saveLabel(t, 400), '400 ml Pfefferminztee eintragen');
-      expect(DrinkHelpers.saveLabel(t, 1000), '1 l Pfefferminztee eintragen');
-      expect(DrinkHelpers.saveLabel(t, null), 'Pfefferminztee eintragen');
+      expect(DrinkHelpers.summaryLine(t, 400), '400 ml Pfefferminztee');
+      expect(DrinkHelpers.summaryLine(t, 1000), '1 l Pfefferminztee');
+      expect(DrinkHelpers.summaryLine(t, null), 'Pfefferminztee');
     });
 
     test('timeLabel', () {

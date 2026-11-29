@@ -102,14 +102,17 @@ void main() {
     for (final type in DiaryEntryType.values.where(
       (t) => t != DiaryEntryType.meal,
     )) {
-      testWidgets('${type.name}: ✎ is read as „Bearbeiten"', (tester) async {
+      testWidgets('${type.name}: the button is labelled „Bearbeiten"', (
+        tester,
+      ) async {
         final semantics = tester.ensureSemantics();
         await openSheet(tester, _entryOf(type));
 
-        // VoiceOver reads an icon button's tooltip as its label.
+        // A text button: seen and read as its label.
+        expect(find.text('Bearbeiten'), findsOneWidget);
         expect(
-          tester.getSemantics(find.byIcon(Icons.edit)).tooltip,
-          'Bearbeiten',
+          tester.getSemantics(find.text('Bearbeiten')).label,
+          contains('Bearbeiten'),
         );
         semantics.dispose();
       });
@@ -367,6 +370,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), '750');
       await tester.pump();
+      await tester.ensureVisible(find.text('Speichern'));
       await tester.tap(find.text('Speichern'));
       await tester.pumpAndSettle();
 

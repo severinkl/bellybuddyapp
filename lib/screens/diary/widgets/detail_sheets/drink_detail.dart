@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
+import '../../../../models/drink.dart';
 import '../../../../models/drink_entry.dart';
+import '../../../trackers/drink/widgets/drink_search.dart';
 import '../../../../utils/drink_helpers.dart';
 import '../../../../widgets/common/bb_labeled_field.dart';
 import '../../../../widgets/common/note_field.dart';
@@ -14,6 +16,20 @@ class DrinkDetail extends StatelessWidget {
   final String? editNotes;
   final ValueChanged<String?> onNotesChanged;
 
+  /// The drink shown while editing (the picked one, else the entry's).
+  final String? editDrinkName;
+
+  /// Whether the drink search is open under the drink row.
+  final bool pickingDrink;
+
+  /// Opens or closes the drink search.
+  final VoidCallback? onToggleDrinkPick;
+
+  /// A drink picked in the search.
+  final ValueChanged<Drink>? onDrinkPicked;
+
+  static const drinkRowKey = Key('drink_detail_drink_row');
+
   const DrinkDetail({
     super.key,
     required this.drink,
@@ -21,6 +37,10 @@ class DrinkDetail extends StatelessWidget {
     required this.amountController,
     this.editNotes,
     required this.onNotesChanged,
+    this.editDrinkName,
+    this.pickingDrink = false,
+    this.onToggleDrinkPick,
+    this.onDrinkPicked,
   });
 
   @override
@@ -29,6 +49,37 @@ class DrinkDetail extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const Text(
+            'Getränk',
+            style: TextStyle(
+              fontSize: AppTheme.fontSizeBody,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          AppConstants.gap8,
+          Semantics(
+            button: true,
+            label: 'Getränk ändern, ${editDrinkName ?? drink.drinkName}',
+            excludeSemantics: true,
+            onTap: onToggleDrinkPick,
+            child: ListTile(
+              key: drinkRowKey,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppConstants.radiusSm),
+                side: const BorderSide(color: AppTheme.border),
+              ),
+              title: Text(editDrinkName ?? drink.drinkName),
+              trailing: Icon(
+                pickingDrink ? Icons.expand_less : Icons.expand_more,
+              ),
+              onTap: onToggleDrinkPick,
+            ),
+          ),
+          if (pickingDrink) ...[
+            AppConstants.gap8,
+            DrinkSearch(autofocus: true, onPicked: onDrinkPicked),
+          ],
+          AppConstants.gap16,
           const Text(
             'Menge (ml)',
             style: TextStyle(

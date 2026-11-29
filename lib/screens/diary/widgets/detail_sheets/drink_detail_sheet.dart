@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../widgets/common/bb_sheet_messenger.dart';
 import '../../../../providers/diary_provider.dart';
+import '../../../../models/drink.dart';
+import '../../../../providers/drink_tracker_provider.dart';
 import '../../../../providers/entries_provider.dart';
 import '../../../../services/outbox/entry_writer.dart' show WriteResult;
 import '../../../../utils/drink_helpers.dart';
@@ -34,6 +38,10 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
   late DateTime _trackedAt;
   String? _notes;
 
+  /// The drink picked while editing; null: the entry's own.
+  Drink? _pickedDrink;
+  bool _pickingDrink = false;
+
   @override
   void initState() {
     super.initState();
@@ -53,6 +61,8 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
     _amountController.text = widget.data.drink.amountMl.toString();
     _trackedAt = widget.data.drink.trackedAt;
     _notes = widget.data.drink.notes;
+    _pickedDrink = null;
+    _pickingDrink = false;
   }
 
   /// The typed amount, or null when it isn't 1 to 3000 ml.
@@ -70,6 +80,8 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
           .updateDrinkById(
             widget.entry.id,
             amountMl: _amountMl!,
+            drinkId: _pickedDrink?.id,
+            drinkName: _pickedDrink?.name,
             notes: _notes,
             trackedAt: movedTo,
             current: drink,
@@ -85,6 +97,17 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
     }
   }
 
+  void _startEditing() {
+    setState(() => _isEditing = true);
+    // The search needs the drinks (usually loaded already).
+    final tracker = widget.parentRef.read(drinkTrackerProvider);
+    if (tracker.allDrinks.isEmpty) {
+      unawaited(
+        widget.parentRef.read(drinkTrackerProvider.notifier).loadDrinks(),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return DetailSheetScaffold(
@@ -94,7 +117,7 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
       canEdit: true,
       isEditing: _isEditing,
       saving: _saving,
-      onEditPressed: () => setState(() => _isEditing = true),
+      onEditPressed: _startEditing,
       onCancelPressed: () => setState(() {
         _resetEditState();
         _isEditing = false;
@@ -114,6 +137,13 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
         amountController: _amountController,
         editNotes: _notes,
         onNotesChanged: (v) => setState(() => _notes = v),
+        editDrinkName: _pickedDrink?.name,
+        pickingDrink: _pickingDrink,
+        onToggleDrinkPick: () => setState(() => _pickingDrink = !_pickingDrink),
+        onDrinkPicked: (d) => setState(() {
+          _pickedDrink = d;
+          _pickingDrink = false;
+        }),
       ),
     );
   }

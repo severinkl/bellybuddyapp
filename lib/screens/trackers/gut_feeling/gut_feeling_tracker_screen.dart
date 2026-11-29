@@ -13,6 +13,7 @@ import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/relief/relief_content.dart';
 import '../../../services/relief/relief_rules.dart';
+import '../../../utils/success_copy.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/gut_feeling_rating.dart';
 import '../../../utils/reduced_motion.dart';
@@ -196,12 +197,11 @@ class _GutFeelingTrackerScreenState
       // After a hard day no celebration: calm, without the „!".
       final hardDay = moment.sentiment == LogSentiment.bad;
       return BbSuccessOverlay(
-        message: hardDay ? 'Eintrag gespeichert.' : 'Eintrag gespeichert!',
+        message: SuccessCopy.headline(hardDay),
         calm: hardDay,
         // The first flame of the day has more to show: no auto-close.
         autoClose: moment.ignitesDay == null,
-        subMessage:
-            savedOnPhoneNote ?? 'Ist jetzt in deinem Tagebuch eingetragen.',
+        subMessage: savedOnPhoneNote ?? SuccessCopy.sub(EntryKind.gutFeeling),
         illustration: LogSuccessHero(moment: moment),
         actions: _offerRelief
             ? [
@@ -233,7 +233,7 @@ class _GutFeelingTrackerScreenState
               if (!didPop && context.mounted) context.popOrGoDashboard();
             },
           ),
-          title: const Text('Wie geht es dir?'),
+          title: const Text("Wie geht's deinem Bauch?"),
         ),
         body: Column(
           children: [
@@ -247,14 +247,6 @@ class _GutFeelingTrackerScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
-                          "Wie geht's deinem Bauch?",
-                          style: TextStyle(
-                            fontSize: AppTheme.fontSizeTitleLG,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        AppConstants.gap16,
                         DateTimeChips(
                           value: _trackedAt,
                           onChanged: (dt) => setState(() => _trackedAt = dt),

@@ -17,7 +17,11 @@ import '../../../../widgets/common/confirm_dialog.dart';
 /// list scrolls the enclosing page naturally and taps on the list do not
 /// collapse the dropdown. Mirrors the pattern used in `IngredientSearch`.
 class DrinkSearch extends ConsumerStatefulWidget {
-  const DrinkSearch({super.key, this.autofocus = false});
+  const DrinkSearch({super.key, this.autofocus = false, this.onPicked});
+
+  /// Pick mode: a tapped suggestion goes to this callback instead of
+  /// becoming the tracker's chosen drink (a diary entry changing its drink).
+  final ValueChanged<Drink>? onPicked;
 
   /// Focus the field (and so show its suggestions) as soon as it appears.
   final bool autofocus;
@@ -67,6 +71,8 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
     HapticService.selection();
     _controller.clear();
     _focusNode.unfocus();
+    final onPicked = widget.onPicked;
+    if (onPicked != null) return onPicked(drink);
     unawaited(ref.read(drinkTrackerProvider.notifier).selectDrink(drink));
   }
 
@@ -79,6 +85,10 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
     _focusNode.unfocus();
     try {
       await ref.read(drinkTrackerProvider.notifier).createDrink(query);
+      // Pick mode: the new drink is the pick (createDrink also leaves it
+      // chosen in the tracker, which starts afresh when it opens).
+      final created = ref.read(drinkTrackerProvider).selectedDrink;
+      if (created != null) widget.onPicked?.call(created);
       if (mounted) {
         messenger.showSnackBar(SnackBar(content: Text('„$query" hinzugefügt')));
       }
