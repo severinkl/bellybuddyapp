@@ -79,6 +79,17 @@ void main() {
         isFalse,
       );
     });
+
+    test('a note typed on the prefill no longer matches it', () {
+      final container = makeContainer();
+      container.read(mealTrackerProvider.notifier)
+        ..prefillFromRecipe(prefill)
+        ..setNotes('Mit Hafermilch');
+      expect(
+        container.read(mealTrackerProvider).matchesRecipe(prefill),
+        isFalse,
+      );
+    });
   });
 
   group('MealTrackerNotifier.setTitle', () {

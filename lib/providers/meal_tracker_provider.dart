@@ -99,12 +99,13 @@ class MealTrackerState {
   }
 
   /// This is [recipe] as it was put in, unchanged (title, ingredients and
-  /// photo).
+  /// photo, and no note: a prefill brings none).
   bool matchesRecipe(MealPrefill recipe) =>
       title == recipe.title &&
       _listEq(ingredients, recipe.ingredients) &&
       imageBytes == null &&
-      imageUrl == recipe.imageUrl;
+      imageUrl == recipe.imageUrl &&
+      notes == null;
 
   // Ingredient order is not user-meaningful (chips render in insertion order but
   // mean the same meal regardless), so dirty-tracking uses set equality.
