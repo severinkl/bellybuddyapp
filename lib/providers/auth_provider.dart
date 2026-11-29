@@ -182,10 +182,14 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     }
   }
 
-  Future<void> signOut() async {
+  /// Signs out; with [discardUnsent] the user's outbox and meal draft on
+  /// this device are wiped first (otherwise they stay for the same user's
+  /// return).
+  Future<void> signOut({bool discardUnsent = false}) async {
     state = const AsyncValue.loading();
     final userId = ref.read(currentUserIdProvider);
     try {
+      if (discardUnsent) await _clearOutbox(userId);
       await _deliberately(_repo.signOut);
       await _clearShareSecrets(userId);
       state = const AsyncValue.data(null);
