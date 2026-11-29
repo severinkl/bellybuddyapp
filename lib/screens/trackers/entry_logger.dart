@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart'
-    show MediaQuery, ScaffoldMessenger, VoidCallback;
+    show MediaQuery, ScaffoldMessenger, ScaffoldMessengerState, VoidCallback;
 import 'package:uuid/uuid.dart';
 
 import '../../providers/buddy_events_provider.dart';
@@ -39,6 +39,10 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// The Buddy event of the latest new entry ([logEntry]), which
   /// [offerUndo] takes back.
   BuddyLogEvent? loggedEvent;
+
+  /// The messenger the undo SnackBar shows on ([offerUndo]), which outlasts
+  /// the tracker; a sheet with its own messenger returns the page's.
+  ScaffoldMessengerState pageMessenger() => ScaffoldMessenger.of(context);
 
   /// The success sub-line to show: null (the page's own) unless the entry
   /// waits on the phone.
@@ -108,7 +112,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     final container = ProviderScope.containerOf(context);
     final events = ref.read(buddyEventsProvider.notifier);
     final event = loggedEvent;
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = pageMessenger();
     final day = startOfDay(trackedAt);
     showUndoSnackOn(
       messenger,
@@ -159,8 +163,13 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// symptoms at 1 and no mood, saved like any other ([logEntry]: future-time
   /// check, Buddy event, outbox). On success an undo SnackBar shows
   /// („Rückgängig" deletes the entry again); the caller then closes itself.
-  /// True when the entry is saved.
-  Future<bool> logAllGood(DateTime trackedAt) async {
+  /// True when the entry is saved. A failed save's „Nochmal" runs [onRetry]:
+  /// the caller's own „Alles gut", so a retry that succeeds closes like a
+  /// first success.
+  Future<bool> logAllGood(
+    DateTime trackedAt, {
+    required VoidCallback onRetry,
+  }) async {
     final entry = GutFeelingEntry(
       id: const Uuid().v4(),
       trackedAt: trackedAt,
@@ -171,10 +180,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
     final notifier = ref.read(entriesProvider.notifier);
     final container = ProviderScope.containerOf(context);
-    final logged = await logGutFeeling(
-      entry,
-      onRetry: () => logAllGood(trackedAt),
-    );
+    final logged = await logGutFeeling(entry, onRetry: onRetry);
     if (!logged || !mounted) return false;
     container.invalidate(diaryEntriesProvider(startOfDay(trackedAt)));
     offerUndo(

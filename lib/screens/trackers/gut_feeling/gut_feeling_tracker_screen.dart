@@ -173,7 +173,7 @@ class _GutFeelingTrackerScreenState
   Future<void> _saveAllGood() async {
     if (_isSaving || _isSavingAllGood) return;
     setState(() => _isSavingAllGood = true);
-    final logged = await logAllGood(_trackedAt);
+    final logged = await logAllGood(_trackedAt, onRetry: _saveAllGood);
     if (!mounted) return;
     if (!logged) return setState(() => _isSavingAllGood = false);
     setState(() => _closing = true);

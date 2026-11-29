@@ -7,6 +7,7 @@ import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../helpers/fakes.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:belly_buddy/widgets/buddy/need_icon.dart';
 import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
@@ -171,6 +172,42 @@ void main() {
       await tester.tap(find.text('Rückgängig'));
       await tester.pumpAndSettle();
       expect(entries.deleted, [('gutFeeling', saved['id'])]);
+    });
+
+    testWidgets('a failed save shows its error in the sheet; „Nochmal" '
+        'saves once and closes the sheet', (tester) async {
+      final entries = FakeEntryRepository()..insertFailures = 1;
+      final pushed = await _pump(tester, day: _now, entries: entries);
+      await tester.tap(find.byKey(LogSheet.allGoodChipKey));
+      await tester.pumpAndSettle();
+
+      final error = find.text(ErrorCopy.actionFailed('Speichern'));
+      // Above the scrim: in the sheet's own messenger, not the page's.
+      expect(
+        find.descendant(of: find.byType(BottomSheet), matching: error),
+        findsOneWidget,
+      );
+      expect(find.text('Eintragen'), findsOneWidget);
+      expect(entries.inserted, isEmpty);
+
+      await tester.tap(find.text(ErrorCopy.retryShort));
+      await tester.pumpAndSettle();
+
+      expect(entries.inserted, hasLength(1));
+      expect(pushed, isEmpty);
+      expect(find.text('Eintragen'), findsNothing);
+      // The undo snack outlasts the sheet: on the page below.
+      expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
+      // The sheet is gone: a second tap cannot log twice.
+      expect(find.byKey(LogSheet.allGoodChipKey), findsNothing);
+    });
+
+    testWidgets('the sheet keeps its own height (it does not fill the '
+        'screen)', (tester) async {
+      await _pump(tester, day: _now);
+      final sheet = tester.getSize(find.byType(LogSheet));
+      final screen = tester.getSize(find.byType(MaterialApp));
+      expect(sheet.height, lessThan(screen.height * 0.9));
     });
 
     testWidgets('saves at the moment of the tap, not when the sheet opened', (

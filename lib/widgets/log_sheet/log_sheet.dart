@@ -11,6 +11,7 @@ import '../../utils/date_format_utils.dart';
 import '../buddy/need_icon.dart';
 import '../common/bb_drag_handle.dart';
 import '../common/bb_pill_chip.dart';
+import '../common/bb_sheet_messenger.dart';
 
 /// Opens the „Eintragen" sheet for [day]: pick what to log, then its tracker
 /// opens. [now] is the current moment; [suggested] is highlighted.
@@ -24,7 +25,10 @@ Future<void> showLogSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: false,
-    builder: (_) => LogSheet(day: day, now: now, suggested: suggested),
+    // Its own messenger: a failed save's SnackBar shows above the scrim.
+    builder: (_) => BbSheetMessenger.fitContent(
+      child: LogSheet(day: day, now: now, suggested: suggested),
+    ),
   );
 }
 
@@ -64,7 +68,7 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
     HapticService.selection();
     _saving = true;
     final navigator = Navigator.of(context);
-    final logged = await logAllGood(buildTrackedAt(null));
+    final logged = await logAllGood(buildTrackedAt(null), onRetry: _allGood);
     if (!mounted) return;
     _saving = false;
     if (logged) navigator.pop();
@@ -123,6 +127,10 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
       ),
     );
   }
+
+  /// The undo SnackBar outlasts the sheet: on the page below.
+  @override
+  ScaffoldMessengerState pageMessenger() => BbSheetMessenger.pageOf(context);
 
   Widget _option(BuildContext context, CareNeed need, bool today) {
     return Expanded(
