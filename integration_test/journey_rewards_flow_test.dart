@@ -291,18 +291,18 @@ void main() {
 
     await tester.tapVisible(row);
     expect(find.byType(RecommendationsScreen), findsOneWidget);
-    // „Dein Wochenbrief", drawn in capitals.
-    expect(find.text('DEIN WOCHENBRIEF'), findsOneWidget);
+    // „Zusammenfassung", drawn in capitals.
+    expect(find.text('ZUSAMMENFASSUNG'), findsOneWidget);
     expect(find.text(_letter), findsOneWidget);
 
-    // The focus first: Zwiebel, with „Fokus der Woche" and its recipe.
+    // The focus first: Zwiebel, with „Tipp der Woche" and its recipe.
     final focus = find.byType(RecommendationCard).first;
     expect(tester.widget<RecommendationCard>(focus).item.ingredient, 'Zwiebel');
     expect(
-      find.descendant(of: focus, matching: find.text('Fokus der Woche')),
+      find.descendant(of: focus, matching: find.text('Tipp der Woche')),
       findsOneWidget,
     );
-    expect(find.text('Fokus der Woche'), findsOneWidget);
+    expect(find.text('Tipp der Woche'), findsOneWidget);
     final link = find.descendant(
       of: focus,
       matching: find.text('Passendes Rezept: $_hirseBowl'),

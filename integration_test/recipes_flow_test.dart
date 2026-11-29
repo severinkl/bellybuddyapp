@@ -16,6 +16,7 @@ import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
 import '../test/helpers/fakes.dart';
 import '../test/helpers/widget_tester_helpers.dart';
 import 'helpers/test_app.dart';
+import 'helpers/welcome_driver.dart' show pumpUntilFound;
 
 /// Entdecken → Meine Rezepte → „Alle ›". The link only shows while the
 /// user has recipes (no links to empty screens); the section's header has
@@ -240,10 +241,14 @@ void main() {
       ingredient: 'Nudeln',
     );
 
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
+    // Scrolled into view first: the keyboard of the title/ingredient fields
+    // may still be moving the button, and a tap beside it saves nothing.
+    await tester.tapVisible(find.text('Speichern'));
 
-    // Success overlay shows the "Als Rezept speichern" callout.
+    // Success overlay shows the "Als Rezept speichern" callout. The save is
+    // asynchronous with no frame scheduled meanwhile, so pumpAndSettle can
+    // return before the overlay is up: wait for it.
+    await pumpUntilFound(tester, find.text('Als Rezept speichern'));
     expect(find.text('Als Rezept speichern'), findsOneWidget);
     await tester.tap(find.text('Als Rezept speichern'));
     await tester.pumpAndSettle();
