@@ -499,11 +499,11 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// outbox (none on the device) the entry is kept; it shows again, as the
   /// hidden ids reset with the user ([hiddenEntryIdsProvider]).
   void _queuePendingDeletes() {
-    final pending = {..._pendingDeletes};
-    _pendingDeletes.clear();
-    for (final MapEntry(key: id, value: p) in pending.entries) {
+    // _queueDelete touches the map only after its first await.
+    for (final MapEntry(key: id, value: p) in _pendingDeletes.entries) {
       unawaited(_queueDelete(id, p));
     }
+    _pendingDeletes.clear();
   }
 
   static Future<void> _queueDelete(String id, _PendingDelete p) async {

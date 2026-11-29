@@ -2,45 +2,38 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
-import 'bb_tap_area.dart';
+import 'bb_pill_chip.dart';
 
-/// The one-tap times above the date and time chips.
+/// The one-tap times above the date and time chips: [hours] or [days]
+/// back from now.
 enum QuickTime {
   now('Jetzt'),
-  oneHourAgo('vor 1 Std'),
-  threeHoursAgo('vor 3 Std'),
-  yesterday('Gestern');
+  oneHourAgo('vor 1 Std', hours: 1),
+  threeHoursAgo('vor 3 Std', hours: 3),
+  yesterday('Gestern', days: 1);
 
-  const QuickTime(this.label);
+  const QuickTime(this.label, {this.hours = 0, this.days = 0});
   final String label;
+  final int hours;
+  final int days;
+
+  /// This time as a wall-clock time relative to [now]. Pure calendar
+  /// arithmetic, no zone math: „Gestern" is the same clock time on the
+  /// previous calendar day.
+  DateTime value(DateTime now) => this == QuickTime.now
+      ? now
+      : DateTime(
+          now.year,
+          now.month,
+          now.day - days,
+          now.hour - hours,
+          now.minute,
+        );
 }
 
-/// [q] as a wall-clock time relative to [now]. Pure calendar arithmetic, no
-/// zone math: „Gestern" is the same clock time on the previous calendar day.
-DateTime quickTimeValue(QuickTime q, DateTime now) => switch (q) {
-  QuickTime.now => now,
-  QuickTime.oneHourAgo => DateTime(
-    now.year,
-    now.month,
-    now.day,
-    now.hour - 1,
-    now.minute,
-  ),
-  QuickTime.threeHoursAgo => DateTime(
-    now.year,
-    now.month,
-    now.day,
-    now.hour - 3,
-    now.minute,
-  ),
-  QuickTime.yesterday => DateTime(
-    now.year,
-    now.month,
-    now.day - 1,
-    now.hour,
-    now.minute,
-  ),
-};
+/// Whether [a] and [b] are within a minute of each other.
+bool _sameMinute(DateTime a, DateTime b) =>
+    a.difference(b).abs() <= const Duration(minutes: 1);
 
 /// Whether [v] may be offered: not before 00:00 of yesterday, not after [now].
 bool isQuickTimeAllowed(DateTime v, DateTime now) =>
@@ -58,20 +51,17 @@ List<QuickTimeEntry> filterQuickTimes(
 ) {
   final out = <QuickTimeEntry>[];
   for (final e in entries) {
-    if (!isQuickTimeAllowed(e.value, now)) continue;
-    if (out.any(
-      (o) => o.value.difference(e.value).abs() <= const Duration(minutes: 1),
-    )) {
-      continue;
+    if (isQuickTimeAllowed(e.value, now) &&
+        !out.any((o) => _sameMinute(o.value, e.value))) {
+      out.add(e);
     }
-    out.add(e);
   }
   return out;
 }
 
 /// The chips to offer for [now], in order.
 List<QuickTimeEntry> visibleQuickTimes(DateTime now) => filterQuickTimes([
-  for (final q in QuickTime.values) (q: q, value: quickTimeValue(q, now)),
+  for (final q in QuickTime.values) (q: q, value: q.value(now)),
 ], now);
 
 /// Jetzt / vor 1 Std / vor 3 Std / Gestern. The chip matching [value]
@@ -97,36 +87,20 @@ class QuickTimeChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = now ?? DateTime.now();
-    final chips = <Widget>[];
-    for (final (:q, value: v) in visibleQuickTimes(current)) {
-      final selected = value.difference(v).abs() <= const Duration(minutes: 1);
-      chips.add(
-        BbTapArea(
-          label: q.label,
-          selected: selected,
-          excludeChild: true,
-          onTap: () => onChanged(v),
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.spacingMd,
-              vertical: AppConstants.spacing10,
-            ),
-            decoration: BoxDecoration(
-              color: selected ? AppTheme.primary : chipColor,
-              borderRadius: BorderRadius.circular(AppConstants.radiusXl),
-            ),
-            child: Text(
-              q.label,
-              style: TextStyle(
-                fontSize: AppTheme.fontSizeBody,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: AppTheme.foreground,
-              ),
-            ),
-          ),
-        ),
+    Widget chip(QuickTime q, DateTime v) {
+      final selected = _sameMinute(value, v);
+      return BbPillChip(
+        label: q.label,
+        selected: selected,
+        color: selected ? AppTheme.primary : chipColor,
+        bold: selected,
+        onTap: () => onChanged(v),
       );
     }
+
+    final chips = [
+      for (final (:q, value: v) in visibleQuickTimes(current)) chip(q, v),
+    ];
     return Center(
       child: Wrap(
         alignment: WrapAlignment.center,

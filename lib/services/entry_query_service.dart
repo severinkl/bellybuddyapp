@@ -34,14 +34,27 @@ class EntryQueryResult {
   );
 
   /// These entries without the ones whose id is in [ids].
-  EntryQueryResult without(Set<String> ids) => ids.isEmpty
-      ? this
-      : EntryQueryResult(
-          meals: [...meals.where((e) => !ids.contains(e.id))],
-          toiletEntries: [...toiletEntries.where((e) => !ids.contains(e.id))],
-          gutFeelings: [...gutFeelings.where((e) => !ids.contains(e.id))],
-          drinks: [...drinks.where((e) => !ids.contains(e.id))],
-        );
+  /// Itself when none of them is here.
+  EntryQueryResult without(Set<String> ids) {
+    bool hit(Iterable<String> entryIds) => entryIds.any(ids.contains);
+    if (ids.isEmpty ||
+        !(hit(meals.map((e) => e.id)) ||
+            hit(toiletEntries.map((e) => e.id)) ||
+            hit(gutFeelings.map((e) => e.id)) ||
+            hit(drinks.map((e) => e.id)))) {
+      return this;
+    }
+    List<T> drop<T>(List<T> entries, String Function(T) idOf) => [
+      for (final e in entries)
+        if (!ids.contains(idOf(e))) e,
+    ];
+    return EntryQueryResult(
+      meals: drop(meals, (e) => e.id),
+      toiletEntries: drop(toiletEntries, (e) => e.id),
+      gutFeelings: drop(gutFeelings, (e) => e.id),
+      drinks: drop(drinks, (e) => e.id),
+    );
+  }
 }
 
 /// When the user last logged a meal, a drink, a Bauchgefühl (and, when

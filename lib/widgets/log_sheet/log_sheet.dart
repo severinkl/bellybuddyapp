@@ -10,7 +10,7 @@ import '../../services/haptic_service.dart';
 import '../../utils/date_format_utils.dart';
 import '../buddy/need_icon.dart';
 import '../common/bb_drag_handle.dart';
-import '../common/bb_tap_area.dart';
+import '../common/bb_pill_chip.dart';
 
 /// Opens the „Eintragen" sheet for [day]: pick what to log, then its tracker
 /// opens. [now] is the current moment; [suggested] is highlighted.
@@ -220,30 +220,12 @@ class _AllGoodChip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return BbTapArea(
-      tapKey: LogSheet.allGoodChipKey,
-      label: 'Alles gut, Bauchgefühl jetzt eintragen',
-      excludeChild: true,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.spacingMd,
-          vertical: AppConstants.spacing10,
-        ),
-        decoration: BoxDecoration(
-          color: AppTheme.primary,
-          borderRadius: BorderRadius.circular(AppConstants.radiusXl),
-        ),
-        child: const Text(
-          'Alles gut',
-          style: TextStyle(
-            fontSize: AppTheme.fontSizeBody,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.foreground,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => BbPillChip(
+    tapKey: LogSheet.allGoodChipKey,
+    label: 'Alles gut',
+    semanticLabel: 'Alles gut, Bauchgefühl jetzt eintragen',
+    color: AppTheme.primary,
+    bold: true,
+    onTap: onTap,
+  );
 }

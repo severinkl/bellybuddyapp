@@ -235,7 +235,9 @@ String formatDiaryDayLabel(DateTime date, DateTime today) =>
     ? 'Heute'
     : isSameDay(date, addDays(today, -1))
     ? 'Gestern'
-    : DateFormat('E, d. MMM', 'de_DE').format(date);
+    : _diaryDayFormat.format(date);
+
+final _diaryDayFormat = DateFormat('E, d. MMM', 'de_DE');
 
 /// Said when an entry's time is later than now.
 const futureTimeMessage =

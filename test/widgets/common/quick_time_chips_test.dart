@@ -11,42 +11,36 @@ Widget _host(DateTime value, DateTime now, ValueChanged<DateTime> on) =>
     );
 
 void main() {
-  group('quickTimeValue', () {
+  group('QuickTime.value', () {
     final now = DateTime(2026, 11, 29, 14, 30);
 
     test('now, 1 h, 3 h, yesterday', () {
-      expect(quickTimeValue(QuickTime.now, now), now);
+      expect(QuickTime.now.value(now), now);
+      expect(QuickTime.oneHourAgo.value(now), DateTime(2026, 11, 29, 13, 30));
       expect(
-        quickTimeValue(QuickTime.oneHourAgo, now),
-        DateTime(2026, 11, 29, 13, 30),
-      );
-      expect(
-        quickTimeValue(QuickTime.threeHoursAgo, now),
+        QuickTime.threeHoursAgo.value(now),
         DateTime(2026, 11, 29, 11, 30),
       );
-      expect(
-        quickTimeValue(QuickTime.yesterday, now),
-        DateTime(2026, 11, 28, 14, 30),
-      );
+      expect(QuickTime.yesterday.value(now), DateTime(2026, 11, 28, 14, 30));
     });
 
     test('Gestern at 00:30 is yesterday 00:30, not two days back', () {
       expect(
-        quickTimeValue(QuickTime.yesterday, DateTime(2026, 11, 29, 0, 30)),
+        QuickTime.yesterday.value(DateTime(2026, 11, 29, 0, 30)),
         DateTime(2026, 11, 28, 0, 30),
       );
     });
 
     test('vor 3 Std at 01:00 is yesterday 22:00', () {
       expect(
-        quickTimeValue(QuickTime.threeHoursAgo, DateTime(2026, 11, 29, 1)),
+        QuickTime.threeHoursAgo.value(DateTime(2026, 11, 29, 1)),
         DateTime(2026, 11, 28, 22),
       );
     });
 
     test('Gestern across a month boundary', () {
       expect(
-        quickTimeValue(QuickTime.yesterday, DateTime(2026, 12, 1, 9, 5)),
+        QuickTime.yesterday.value(DateTime(2026, 12, 1, 9, 5)),
         DateTime(2026, 11, 30, 9, 5),
       );
     });
@@ -54,7 +48,7 @@ void main() {
     test('no zone math: vor 1 Std is plain wall-clock arithmetic', () {
       // Host-zone independent: only checks the arithmetic, not a DST zone.
       expect(
-        quickTimeValue(QuickTime.oneHourAgo, DateTime(2026, 6, 1, 0, 15)),
+        QuickTime.oneHourAgo.value(DateTime(2026, 6, 1, 0, 15)),
         DateTime(2026, 5, 31, 23, 15),
       );
     });
