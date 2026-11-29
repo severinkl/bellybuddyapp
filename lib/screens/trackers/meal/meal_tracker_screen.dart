@@ -24,6 +24,7 @@ import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_success_overlay.dart' show BbPillAction;
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/date_time_chips.dart';
+import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/editable_app_bar_title.dart';
 import '../../../widgets/common/flagged_ingredients_line.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
@@ -174,6 +175,11 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     }
     // Edit mode: pop only on success — saveWithFeedback already surfaced the
     // error SnackBar on failure, and keeping the screen lets the user retry.
+    final futureError = futureTimeError(
+      ref.read(mealTrackerProvider).trackedAt,
+      DateTime.now(),
+    );
+    if (futureError != null) return showErrorSnack(context, futureError);
     final ok = await saveWithFeedback(context, notifier.save);
     if (mounted && ok) context.popOrGoDashboard();
   }
@@ -222,19 +228,12 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     final moment = logMoment;
     // A meal started from a recipe and left unchanged has nothing to lose.
     final recipe = widget.initialRecipe;
-    final canPop =
-        !state.hasUnsavedChanges ||
-        (recipe != null && state.matchesRecipe(recipe));
+    final dirty =
+        state.hasUnsavedChanges &&
+        !(recipe != null && state.matchesRecipe(recipe));
 
-    return PopScope(
-      canPop: canPop,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        final confirmed = await _confirmDiscard(context);
-        if (confirmed == true && context.mounted) {
-          context.popOrGoDashboard();
-        }
-      },
+    return DiscardGuard(
+      dirty: dirty,
       child: TrackerScreenScaffold(
         titleWidget: EditableAppBarTitle(
           key: MealTrackerScreen.mealTrackerTitleKey,
@@ -392,27 +391,6 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         context,
       ).showSnackBar(const SnackBar(content: Text('Fehler beim Speichern')));
     }
-  }
-
-  Future<bool?> _confirmDiscard(BuildContext context) {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Änderungen verwerfen?'),
-        content: const Text('Deine Änderungen gehen verloren.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Weiter bearbeiten'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.destructive),
-            child: const Text('Verwerfen'),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildBody(MealTrackerState state) {

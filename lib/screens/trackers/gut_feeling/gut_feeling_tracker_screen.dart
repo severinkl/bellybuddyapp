@@ -21,6 +21,7 @@ import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_success_overlay.dart';
 import '../../../widgets/common/date_time_chips.dart';
+import '../../../widgets/common/discard_guard.dart';
 import '../entry_logger.dart';
 import 'widgets/bauchgefuehl_tab.dart';
 import 'widgets/mood_tab_selector.dart';
@@ -40,6 +41,7 @@ class _GutFeelingTrackerScreenState
     extends ConsumerState<GutFeelingTrackerScreen>
     with TickerProviderStateMixin, EntryLogger {
   late DateTime _trackedAt = buildTrackedAt(widget.initialDate);
+  late final DateTime _startedAt = _trackedAt;
   int _activeTab = 0;
   bool _isSaving = false;
 
@@ -62,6 +64,21 @@ class _GutFeelingTrackerScreenState
   int? _energy;
   int? _focus;
   int? _bodyFeel;
+
+  /// Whether anything differs from the start: a Bauchgefühl or mood value,
+  /// or the time.
+  bool get _dirty =>
+      !_saved &&
+      (_bloating != 1 ||
+          _gas != 1 ||
+          _cramps != 1 ||
+          _fullness != 1 ||
+          _stress != null ||
+          _happiness != null ||
+          _energy != null ||
+          _focus != null ||
+          _bodyFeel != null ||
+          _trackedAt != _startedAt);
 
   // Page controller for smooth tab transitions
   late final PageController _pageController;
@@ -208,137 +225,147 @@ class _GutFeelingTrackerScreenState
       );
     }
 
-    return Scaffold(
-      backgroundColor: AppTheme.screenBackground,
-      appBar: AppBar(
+    return DiscardGuard(
+      dirty: _dirty,
+      child: Scaffold(
         backgroundColor: AppTheme.screenBackground,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => context.popOrGoDashboard(),
+        appBar: AppBar(
+          backgroundColor: AppTheme.screenBackground,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            // Through maybePop so the DiscardGuard can intercept.
+            onPressed: () async {
+              final didPop = await Navigator.maybePop(context);
+              if (!didPop && context.mounted) context.popOrGoDashboard();
+            },
+          ),
+          title: const Text('Wie geht es dir?'),
         ),
-        title: const Text('Wie geht es dir?'),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppConstants.spacingMd,
-              AppConstants.spacingMd,
-              AppConstants.spacingMd,
-              0,
-            ),
-            child: DateTimeChips(
-              value: _trackedAt,
-              onChanged: (dt) => setState(() => _trackedAt = dt),
-            ),
-          ),
-          AppConstants.gap8,
-
-          // Pill tab selector (fixed, not scrollable)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppConstants.spacingMd,
-              AppConstants.spacingSm,
-              AppConstants.spacingMd,
-              0,
-            ),
-            child: SlideTransition(
-              position: _tabSelectorSlide,
-              child: FadeTransition(
-                opacity: _tabSelectorFade,
-                child: MoodTabSelector(
-                  activeTab: _activeTab,
-                  onTabChanged: (tab) {
-                    HapticService.light();
-                    setState(() => _activeTab = tab);
-                    _animateToTab(tab);
-                  },
-                ),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppConstants.spacingMd,
+                AppConstants.spacingMd,
+                AppConstants.spacingMd,
+                0,
+              ),
+              child: DateTimeChips(
+                value: _trackedAt,
+                onChanged: (dt) => setState(() => _trackedAt = dt),
               ),
             ),
-          ),
-          AppConstants.gap24,
+            AppConstants.gap8,
 
-          // PageView for smooth tab transitions
-          Expanded(
-            child: SlideTransition(
-              position: _slidersSlide,
-              child: FadeTransition(
-                opacity: _slidersFade,
-                child: PageView(
-                  controller: _pageController,
-                  onPageChanged: (index) {
-                    if (_activeTab != index) {
-                      HapticService.light();
-                      setState(() => _activeTab = index);
-                    }
-                  },
-                  children: [
-                    SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppConstants.spacingMd,
-                        0,
-                        AppConstants.spacingMd,
-                        AppConstants.spacingMd,
-                      ),
-                      child: BauchgefuehlTab(
-                        bloating: _bloating,
-                        gas: _gas,
-                        cramps: _cramps,
-                        fullness: _fullness,
-                        onBloatingChanged: (v) => setState(() => _bloating = v),
-                        onGasChanged: (v) => setState(() => _gas = v),
-                        onCrampsChanged: (v) => setState(() => _cramps = v),
-                        onFullnessChanged: (v) => setState(() => _fullness = v),
-                      ),
-                    ),
-                    SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppConstants.spacingMd,
-                        0,
-                        AppConstants.spacingMd,
-                        AppConstants.spacingMd,
-                      ),
-                      child: StimmungTab(
-                        stress: _stress,
-                        happiness: _happiness,
-                        energy: _energy,
-                        focus: _focus,
-                        bodyFeel: _bodyFeel,
-                        onStressChanged: (v) => setState(() => _stress = v),
-                        onHappinessChanged: (v) =>
-                            setState(() => _happiness = v),
-                        onEnergyChanged: (v) => setState(() => _energy = v),
-                        onFocusChanged: (v) => setState(() => _focus = v),
-                        onBodyFeelChanged: (v) => setState(() => _bodyFeel = v),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // Pinned bottom button: the pages end above it, so nothing sits
-          // under it at rest
-          SafeArea(
-            top: false,
-            child: Padding(
+            // Pill tab selector (fixed, not scrollable)
+            Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppConstants.spacingMd,
                 AppConstants.spacingSm,
                 AppConstants.spacingMd,
-                AppConstants.spacingMd,
+                0,
               ),
-              child: BbButton(
-                label: _activeTab == 0 ? 'Weiter' : 'Speichern',
-                isLoading: _isSaving,
-                onPressed: _onNextOrSave,
+              child: SlideTransition(
+                position: _tabSelectorSlide,
+                child: FadeTransition(
+                  opacity: _tabSelectorFade,
+                  child: MoodTabSelector(
+                    activeTab: _activeTab,
+                    onTabChanged: (tab) {
+                      HapticService.light();
+                      setState(() => _activeTab = tab);
+                      _animateToTab(tab);
+                    },
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+            AppConstants.gap24,
+
+            // PageView for smooth tab transitions
+            Expanded(
+              child: SlideTransition(
+                position: _slidersSlide,
+                child: FadeTransition(
+                  opacity: _slidersFade,
+                  child: PageView(
+                    controller: _pageController,
+                    onPageChanged: (index) {
+                      if (_activeTab != index) {
+                        HapticService.light();
+                        setState(() => _activeTab = index);
+                      }
+                    },
+                    children: [
+                      SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppConstants.spacingMd,
+                          0,
+                          AppConstants.spacingMd,
+                          AppConstants.spacingMd,
+                        ),
+                        child: BauchgefuehlTab(
+                          bloating: _bloating,
+                          gas: _gas,
+                          cramps: _cramps,
+                          fullness: _fullness,
+                          onBloatingChanged: (v) =>
+                              setState(() => _bloating = v),
+                          onGasChanged: (v) => setState(() => _gas = v),
+                          onCrampsChanged: (v) => setState(() => _cramps = v),
+                          onFullnessChanged: (v) =>
+                              setState(() => _fullness = v),
+                        ),
+                      ),
+                      SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppConstants.spacingMd,
+                          0,
+                          AppConstants.spacingMd,
+                          AppConstants.spacingMd,
+                        ),
+                        child: StimmungTab(
+                          stress: _stress,
+                          happiness: _happiness,
+                          energy: _energy,
+                          focus: _focus,
+                          bodyFeel: _bodyFeel,
+                          onStressChanged: (v) => setState(() => _stress = v),
+                          onHappinessChanged: (v) =>
+                              setState(() => _happiness = v),
+                          onEnergyChanged: (v) => setState(() => _energy = v),
+                          onFocusChanged: (v) => setState(() => _focus = v),
+                          onBodyFeelChanged: (v) =>
+                              setState(() => _bodyFeel = v),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // Pinned bottom button: the pages end above it, so nothing sits
+            // under it at rest
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppConstants.spacingMd,
+                  AppConstants.spacingSm,
+                  AppConstants.spacingMd,
+                  AppConstants.spacingMd,
+                ),
+                child: BbButton(
+                  label: _activeTab == 0 ? 'Weiter' : 'Speichern',
+                  isLoading: _isSaving,
+                  onPressed: _onNextOrSave,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

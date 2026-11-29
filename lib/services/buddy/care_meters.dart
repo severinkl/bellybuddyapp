@@ -42,7 +42,8 @@ Duration awakeBetween(DateTime from, DateTime to) {
 const _drainedAfter = Duration(days: 2);
 
 /// A need's level from 1.0 (just logged) down to the floor, linear in awake
-/// time since [last]; a future [last] counts as just logged.
+/// time since [last]; a future [last] counts as just logged (an entry a few
+/// minutes ahead is allowed; [CareLog.fromEntries] drops later ones).
 double meterLevel(DateTime? last, DateTime now, Duration drain) {
   const floor = AppConstants.careMeterFloor;
   if (last == null || now.difference(last) > _drainedAfter) return floor;
@@ -84,28 +85,38 @@ class CareLog {
   });
 
   /// The log as [s] shows it at [day]: each need's latest entry of the
-  /// loaded day or, failing that, of the days before ([EntriesState
-  /// .latestBefore]). Klo has only the loaded day's.
-  factory CareLog.fromEntries(EntriesState s, DateTime day) {
+  /// .latestBefore]). Klo has only the loaded day's. Entries later than
+  /// [now] have not happened yet and are left out.
+  factory CareLog.fromEntries(
+    EntriesState s,
+    DateTime day, {
+    required DateTime now,
+  }) {
+    bool happened(DateTime t) => !t.isAfter(now);
     final todaysGutFeeling = _latest(
-      s.gutFeelings.where((g) => isSameDay(g.trackedAt, day)),
+      s.gutFeelings.where(
+        (g) => isSameDay(g.trackedAt, day) && happened(g.trackedAt),
+      ),
       (GutFeelingEntry g) => g.trackedAt,
     );
     final before = s.latestBefore;
     return CareLog(
       lastMealAt: _latest([
-        ...s.meals.map((e) => e.trackedAt),
+        ...s.meals.map((e) => e.trackedAt).where(happened),
         ?before.meal,
       ], _self),
       lastDrinkAt: _latest([
-        ...s.drinks.map((e) => e.trackedAt),
+        ...s.drinks.map((e) => e.trackedAt).where(happened),
         ?before.drink,
       ], _self),
       lastGutFeelingAt: _latest([
-        ...s.gutFeelings.map((e) => e.trackedAt),
+        ...s.gutFeelings.map((e) => e.trackedAt).where(happened),
         ?before.gutFeeling,
       ], _self),
-      lastToiletAt: _latest(s.toiletEntries.map((e) => e.trackedAt), _self),
+      lastToiletAt: _latest(
+        s.toiletEntries.map((e) => e.trackedAt).where(happened),
+        _self,
+      ),
       lastGutFeelingLevel: todaysGutFeeling == null
           ? null
           : calculateGutFeelingRating(todaysGutFeeling).level,

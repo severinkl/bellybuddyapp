@@ -10,6 +10,7 @@ import '../../../utils/drink_helpers.dart';
 import '../../../utils/error_copy.dart';
 import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_button.dart';
+import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
 import 'widgets/drink_size_selector.dart';
@@ -81,71 +82,75 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
     final notifier = ref.read(drinkTrackerProvider.notifier);
     final moment = logMoment;
 
-    return TrackerScreenScaffold(
-      trackerKey: DrinkTrackerScreen.trackerKey,
-      title: 'Was hast du getrunken?',
-      showSuccess: showSuccess,
-      successMessage: 'Getränk gespeichert!',
-      successIllustration: moment == null
-          ? null
-          : LogSuccessHero(moment: moment),
-      // Closes with true: the opener knows a drink was saved (the meal
-      // success screen then closes as well).
-      onSuccessDismissed: () => context.canPop()
-          ? context.pop(true)
-          : context.go(RoutePaths.dashboard),
-      body: !_ready || isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppTheme.primary),
-            )
-          : loadFailed
-          ? _LoadError(onRetry: notifier.retryLoad)
-          : Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: AppConstants.paddingLg,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const DrinkTodayCard(),
-                        AppConstants.gap12,
-                        if (hasLast && drink == null) ...[
-                          LastDrinkRow(onSave: () => _log(notifier.saveLast)),
+    // A drink or amount chosen is something to lose (a saved one is not).
+    return DiscardGuard(
+      dirty: !showSuccess && (drink != null || amount != null),
+      child: TrackerScreenScaffold(
+        trackerKey: DrinkTrackerScreen.trackerKey,
+        title: 'Was hast du getrunken?',
+        showSuccess: showSuccess,
+        successMessage: 'Getränk gespeichert!',
+        successIllustration: moment == null
+            ? null
+            : LogSuccessHero(moment: moment),
+        // Closes with true: the opener knows a drink was saved (the meal
+        // success screen then closes as well).
+        onSuccessDismissed: () => context.canPop()
+            ? context.pop(true)
+            : context.go(RoutePaths.dashboard),
+        body: !_ready || isLoading
+            ? const Center(
+                child: CircularProgressIndicator(color: AppTheme.primary),
+              )
+            : loadFailed
+            ? _LoadError(onRetry: notifier.retryLoad)
+            : Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: AppConstants.paddingLg,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const DrinkTodayCard(),
                           AppConstants.gap12,
+                          if (hasLast && drink == null) ...[
+                            LastDrinkRow(onSave: () => _log(notifier.saveLast)),
+                            AppConstants.gap12,
+                          ],
+                          const QuickDrinkGrid(),
+                          AppConstants.gap12,
+                          const DrinkSizeSelector(),
+                          AppConstants.gap12,
+                          const DrinkTimeLine(),
                         ],
-                        const QuickDrinkGrid(),
-                        AppConstants.gap12,
-                        const DrinkSizeSelector(),
-                        AppConstants.gap12,
-                        const DrinkTimeLine(),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                // Fixed bottom save button while a drink is chosen, set apart
-                // from the content scrolling above it (also with the
-                // keyboard open). selectedAmount is set only for a valid
-                // amount (1 to 3000 ml).
-                if (drink != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppConstants.spacingLg,
-                      AppConstants.spacingMd,
-                      AppConstants.spacingLg,
-                      AppConstants.spacingLg,
+                  // Fixed bottom save button while a drink is chosen, set apart
+                  // from the content scrolling above it (also with the
+                  // keyboard open). selectedAmount is set only for a valid
+                  // amount (1 to 3000 ml).
+                  if (drink != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppConstants.spacingLg,
+                        AppConstants.spacingMd,
+                        AppConstants.spacingLg,
+                        AppConstants.spacingLg,
+                      ),
+                      child: BbButton(
+                        tapKey: DrinkTrackerScreen.saveKey,
+                        label: DrinkHelpers.saveLabel(drink, amount),
+                        isLoading: isSaving,
+                        onPressed: amount == null
+                            ? null
+                            : () => _log(notifier.save),
+                      ),
                     ),
-                    child: BbButton(
-                      tapKey: DrinkTrackerScreen.saveKey,
-                      label: DrinkHelpers.saveLabel(drink, amount),
-                      isLoading: isSaving,
-                      onPressed: amount == null
-                          ? null
-                          : () => _log(notifier.save),
-                    ),
-                  ),
-              ],
-            ),
+                ],
+              ),
+      ),
     );
   }
 

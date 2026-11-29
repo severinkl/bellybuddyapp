@@ -112,6 +112,20 @@ void main() {
   group('CareLog.fromEntries', () {
     final day = DateTime(2026, 11, 23);
 
+    test('a meal at 23:00 while it is 12:00 does not fill the food meter', () {
+      final now = _t(12);
+      final log = CareLog.fromEntries(
+        EntriesState(
+          day: day,
+          meals: [testMealEntry(trackedAt: _t(23))],
+        ),
+        day,
+        now: now,
+      );
+      expect(log.lastMealAt, isNull);
+      expect(CareMeters.at(log, now).food, 0.15);
+    });
+
     test('the latest of today and the latest before today', () {
       final log = CareLog.fromEntries(
         EntriesState(
@@ -123,6 +137,7 @@ void main() {
           latestBefore: LatestEntries(meal: _t(19, 0, 22)),
         ),
         day,
+        now: DateTime(2026, 11, 24),
       );
       expect(log.lastMealAt, _t(8));
     });
@@ -138,6 +153,7 @@ void main() {
           ),
         ),
         day,
+        now: DateTime(2026, 11, 24),
       );
       expect(log.lastMealAt, _t(19, 0, 22));
       expect(log.lastDrinkAt, _t(21, 0, 22));
@@ -164,6 +180,7 @@ void main() {
           ),
         ),
         day,
+        now: DateTime(2026, 11, 24),
       );
       expect(log.lastDrinkAt, _t(7));
       expect(log.lastDrinkAt!.isUtc, isFalse);
@@ -179,10 +196,15 @@ void main() {
           latestBefore: LatestEntries(meal: _t(19, 0, 22)),
         ),
         day,
+        now: DateTime(2026, 11, 24),
       );
       expect(log.lastToiletAt, _t(6));
       expect(
-        CareLog.fromEntries(EntriesState(day: day), day).lastToiletAt,
+        CareLog.fromEntries(
+          EntriesState(day: day),
+          day,
+          now: DateTime(2026, 11, 24),
+        ).lastToiletAt,
         isNull,
       );
     });
@@ -198,6 +220,7 @@ void main() {
       final withToday = CareLog.fromEntries(
         EntriesState(day: day, gutFeelings: [worst]),
         day,
+        now: DateTime(2026, 11, 24),
       );
       expect(withToday.lastGutFeelingLevel, GutFeelingRatingLevel.schlecht);
       expect(withToday.lastGutFeelingAt, _t(9));
@@ -209,6 +232,7 @@ void main() {
           latestBefore: LatestEntries(gutFeeling: _t(20, 0, 22)),
         ),
         day,
+        now: DateTime(2026, 11, 24),
       );
       expect(yesterdayOnly.lastGutFeelingLevel, isNull);
       expect(yesterdayOnly.lastGutFeelingAt, _t(20, 0, 22));

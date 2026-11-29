@@ -329,4 +329,21 @@ void main() {
       );
     });
   });
+
+  group('futureTimeError', () {
+    final now = DateTime(2026, 11, 23, 12);
+
+    test('up to 5 minutes ahead is fine', () {
+      expect(futureTimeError(now.add(const Duration(minutes: 4)), now), isNull);
+      expect(futureTimeError(now.add(const Duration(minutes: 5)), now), isNull);
+      expect(futureTimeError(DateTime(2026, 11, 23, 8), now), isNull);
+    });
+
+    test('6 minutes ahead is refused', () {
+      expect(
+        futureTimeError(now.add(const Duration(minutes: 6)), now),
+        'Diese Uhrzeit liegt in der Zukunft. Wähl bitte eine Zeit bis jetzt.',
+      );
+    });
+  });
 }

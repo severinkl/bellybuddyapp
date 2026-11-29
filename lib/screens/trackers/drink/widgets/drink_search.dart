@@ -7,6 +7,7 @@ import '../../../../providers/drink_tracker_provider.dart';
 import '../../../../providers/core_providers.dart';
 import '../../../../services/haptic_service.dart';
 import '../../../../widgets/common/bb_labeled_field.dart';
+import '../../../../widgets/common/confirm_dialog.dart';
 
 /// Drink autocomplete. Suggestions render inline under the TextField in the
 /// normal widget tree — not in an OverlayPortal — so dragging inside the
@@ -90,27 +91,15 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
   Future<void> _removeDrink(Drink drink) async {
     final messenger = ScaffoldMessenger.of(context);
     final notifier = ref.read(drinkTrackerProvider.notifier);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${drink.name} aus deiner Liste entfernen?'),
-        content: Text(
-          'Deine bisherigen Einträge mit ${drink.name} bleiben im Tagebuch.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Abbrechen'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.destructive),
-            child: const Text('Entfernen'),
-          ),
-        ],
-      ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '${drink.name} aus deiner Liste entfernen?',
+      body: 'Deine bisherigen Einträge mit ${drink.name} bleiben im Tagebuch.',
+      cancelLabel: 'Abbrechen',
+      confirmLabel: 'Entfernen',
+      destructive: true,
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     try {
       await notifier.archiveDrink(drink);
       messenger.showSnackBar(

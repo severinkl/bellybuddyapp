@@ -7,6 +7,7 @@ import '../../models/ingredient_search_result.dart';
 import '../../utils/error_copy.dart';
 import 'bb_icon_tap.dart';
 import 'bb_labeled_field.dart';
+import 'confirm_dialog.dart';
 import 'bb_tap_area.dart';
 import 'tap_target.dart';
 
@@ -128,28 +129,17 @@ class _IngredientSearchState extends State<IngredientSearch> {
   }
 
   Future<void> _confirmDelete(IngredientSearchResult s) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${s.matchedName} löschen?'),
-        content: const Text(
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '${s.matchedName} löschen?',
+      body:
           'Die Zutat verschwindet aus deiner Liste. Mahlzeiten, in denen sie '
           'vorkommt, bleiben.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Abbrechen'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.destructive),
-            child: const Text('Löschen'),
-          ),
-        ],
-      ),
+      cancelLabel: 'Abbrechen',
+      confirmLabel: 'Löschen',
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     final ok = await widget.onDeleteIngredient(s.id);
     if (!ok && mounted) {
       showErrorSnack(context, ErrorCopy.actionFailed('Löschen'));

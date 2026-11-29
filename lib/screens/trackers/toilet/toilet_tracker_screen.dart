@@ -12,6 +12,7 @@ import '../../../widgets/buddy/log_success_hero.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_slider.dart';
 import '../../../widgets/common/date_time_chips.dart';
+import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
 
@@ -29,7 +30,10 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     with EntryLogger {
   int _stoolType = 3;
   late DateTime _trackedAt = buildTrackedAt(widget.initialDate);
+  late final DateTime _startedAt = _trackedAt;
   bool _isSaving = false;
+
+  bool get _dirty => !_saved && (_stoolType != 3 || _trackedAt != _startedAt);
 
   /// Set once the entry is saved; shows the success screen.
   bool _saved = false;
@@ -58,59 +62,62 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     final moment = _saved ? logMoment : null;
     // After a hard moment no celebration: calm, without the „!".
     final calm = moment?.sentiment == LogSentiment.bad;
-    return TrackerScreenScaffold(
-      title: 'Am Klo \u{1F4A9} gewesen?',
-      showSuccess: moment != null,
-      successMessage: calm
-          ? 'Klo-Eintrag gespeichert.'
-          : 'Klo-Eintrag gespeichert!',
-      successCalm: calm,
-      successIllustration: moment == null
-          ? null
-          : LogSuccessHero(moment: moment),
-      body: Padding(
-        padding: AppConstants.paddingLg,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Date & Time chips
-            DateTimeChips(
-              value: _trackedAt,
-              onChanged: (dt) => setState(() => _trackedAt = dt),
-            ),
-            AppConstants.gap32,
-
-            // Konsistenz label
-            const Text(
-              'Konsistenz?',
-              style: TextStyle(
-                fontSize: AppTheme.fontSizeTitle,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.foreground,
+    return DiscardGuard(
+      dirty: _dirty,
+      child: TrackerScreenScaffold(
+        title: 'Am Klo \u{1F4A9} gewesen?',
+        showSuccess: moment != null,
+        successMessage: calm
+            ? 'Klo-Eintrag gespeichert.'
+            : 'Klo-Eintrag gespeichert!',
+        successCalm: calm,
+        successIllustration: moment == null
+            ? null
+            : LogSuccessHero(moment: moment),
+        body: Padding(
+          padding: AppConstants.paddingLg,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Date & Time chips
+              DateTimeChips(
+                value: _trackedAt,
+                onChanged: (dt) => setState(() => _trackedAt = dt),
               ),
-            ),
-            AppConstants.gap24,
-            BbSlider(
-              value: _stoolType,
-              min: 1,
-              max: 5,
-              variant: SliderVariant.stool,
-              onChanged: (v) => setState(() => _stoolType = v),
-              leftLabel: 'sehr hart',
-              centerLabel: 'normal',
-              rightLabel: 'flüssig',
-              semanticLabel: 'Konsistenz',
-              semanticValue: (v) =>
-                  '${AppConstants.stoolTypeDescriptions[v]}, $v von 5',
-            ),
+              AppConstants.gap32,
 
-            const Spacer(),
-            BbButton(
-              label: 'Speichern',
-              isLoading: _isSaving,
-              onPressed: _save,
-            ),
-          ],
+              // Konsistenz label
+              const Text(
+                'Konsistenz?',
+                style: TextStyle(
+                  fontSize: AppTheme.fontSizeTitle,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.foreground,
+                ),
+              ),
+              AppConstants.gap24,
+              BbSlider(
+                value: _stoolType,
+                min: 1,
+                max: 5,
+                variant: SliderVariant.stool,
+                onChanged: (v) => setState(() => _stoolType = v),
+                leftLabel: 'sehr hart',
+                centerLabel: 'normal',
+                rightLabel: 'flüssig',
+                semanticLabel: 'Konsistenz',
+                semanticValue: (v) =>
+                    '${AppConstants.stoolTypeDescriptions[v]}, $v von 5',
+              ),
+
+              const Spacer(),
+              BbButton(
+                label: 'Speichern',
+                isLoading: _isSaving,
+                onPressed: _save,
+              ),
+            ],
+          ),
         ),
       ),
     );

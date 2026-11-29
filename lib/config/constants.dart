@@ -193,6 +193,10 @@ class AppConstants {
   static const Duration careDrinkDrain = Duration(hours: 3);
   static const Duration careGutFeelingDrain = Duration(hours: 24);
   static const double careMeterFloor = 0.15;
+
+  /// How far ahead of now an entry's time may be (clock drift, a picker
+  /// minute) before it counts as in the future.
+  static const Duration futureEntryTolerance = Duration(minutes: 5);
   static const double careMeterLow = 0.35;
   static const double careMeterHigh = 0.7;
 
