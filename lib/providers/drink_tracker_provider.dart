@@ -252,12 +252,16 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   }
 
   /// The ml queued in the outbox that the server's total of [day] (wall
-  /// clock) does not hold yet: new drinks of the day, and edits of
-  /// drinks: the new amount if the entry is now on the day, minus the old
-  /// one (from the edit's display snapshot, the entry as it was) if it was.
-  /// An edit without a snapshot counts nothing, and so does a drink in
-  /// [deleting] (hidden or queued for delete: left out of the server's
-  /// drinks instead). [pending] are the drinks in the outbox.
+  /// clock) does not hold yet: new drinks of the day, and edits of drinks:
+  /// the new amount if the entry is now on the day, minus what the server's
+  /// total of the day holds of it (its server amount, [_serverAmounts], when
+  /// it is among the server's drinks of [day]; else nothing). Not the edit's
+  /// display snapshot: after two edits the outbox keeps the newest, the
+  /// entry as the first edit left it, not as the server has it. A field the
+  /// edit leaves alone comes from the server copy, else the snapshot; an
+  /// edit without either counts nothing. A drink in [deleting] (hidden or
+  /// queued for delete: left out of the server's drinks instead) counts
+  /// nothing. [pending] are the drinks in the outbox.
   int _queuedMl(DateTime day, List<OutboxItem> pending, Set<String> deleting) {
     bool onDay(Object? trackedAt) {
       if (trackedAt is! String) return false;
@@ -268,6 +272,9 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       }
     }
 
+    final Map<String, int> serverOfDay = _serverDay == day
+        ? _serverAmounts
+        : const {};
     var total = 0;
     for (final item in pending) {
       if (deleting.contains(item.id)) continue;
@@ -276,17 +283,20 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
           final amount = item.row['amount_ml'];
           if (amount is int && onDay(item.row['tracked_at'])) total += amount;
         case OutboxOp.update:
+          final serverMl = serverOfDay[item.id];
           final was = item.display;
-          final oldAmount = was['amount_ml'];
+          final oldAmount = serverMl ?? was['amount_ml'];
           if (oldAmount is! int) continue;
           final newAmount = switch (item.row['amount_ml']) {
             final int ml => ml,
             _ => oldAmount,
           };
-          if (onDay(was['tracked_at'])) total -= oldAmount;
-          if (onDay(item.row['tracked_at'] ?? was['tracked_at'])) {
-            total += newAmount;
-          }
+          if (serverMl != null) total -= serverMl;
+          final movedTo = item.row['tracked_at'];
+          final nowOnDay = movedTo != null
+              ? onDay(movedTo)
+              : serverMl != null || onDay(was['tracked_at']);
+          if (nowOnDay) total += newAmount;
         case OutboxOp.delete:
           // In [deleting]: skipped above.
           break;

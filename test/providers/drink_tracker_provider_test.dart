@@ -617,10 +617,15 @@ void main() {
       queuedAt: DateTime.utc(2026, 11, 22),
     );
 
-    Future<int> totalWith(List<OutboxItem> pending) async {
+    /// The total of the 22nd with [server] as its server drinks (by
+    /// default e1 is not among them).
+    Future<int> totalWith(
+      List<OutboxItem> pending, {
+      Map<String, int> server = const {'s1': 750},
+    }) async {
       when(
         () => mockDrinkRepo.fetchDayAmounts(any(), any()),
-      ).thenAnswer((_) async => {'s1': 750});
+      ).thenAnswer((_) async => server);
       final container = pendingContainer(pending);
       container
           .read(drinkTrackerProvider.notifier)
@@ -629,12 +634,15 @@ void main() {
       return container.read(drinkTrackerProvider).dayTotal;
     }
 
+    /// The 22nd on the server with e1 (250) among its 750 ml.
+    const e1OnTheDay = {'s1': 500, 'e1': 250};
+
     test(
       'a queued edit of the amount changes the total by the difference',
       () async {
         final total = await totalWith([
           queuedEdit({'amount_ml': 500}, was: DateTime(2026, 11, 22, 9)),
-        ]);
+        ], server: e1OnTheDay);
         expect(total, 1000); // 750 - 250 + 500
       },
     );
@@ -645,7 +653,7 @@ void main() {
           'amount_ml': 250,
           'drink_id': 'tea-id',
         }, was: DateTime(2026, 11, 22, 9)),
-      ]);
+      ], server: e1OnTheDay);
       expect(total, 750);
     });
 
@@ -655,7 +663,7 @@ void main() {
           'amount_ml': 250,
           'tracked_at': '2026-11-21T09:00:00.000Z',
         }, was: DateTime(2026, 11, 22, 9)),
-      ]);
+      ], server: e1OnTheDay);
       expect(total, 500);
     });
 
@@ -678,6 +686,87 @@ void main() {
         ),
       ]);
       expect(total, 750);
+    });
+
+    /// The day total of [day] with [server] as the server's drinks of
+    /// every day asked for ([serverByDay] per day, when given).
+    Future<int> totalOn(
+      DateTime day,
+      List<OutboxItem> pending, {
+      required Map<DateTime, Map<String, int>> serverByDay,
+    }) async {
+      when(() => mockDrinkRepo.fetchDayAmounts(any(), any())).thenAnswer(
+        (inv) async =>
+            serverByDay[inv.positionalArguments[1] as DateTime] ?? const {},
+      );
+      final container = pendingContainer(pending);
+      container
+          .read(drinkTrackerProvider.notifier)
+          .setTrackedAt(day.add(const Duration(hours: 12)));
+      await pumpEventQueue();
+      return container.read(drinkTrackerProvider).dayTotal;
+    }
+
+    test('two offline edits of a drink on the server: the server amount is '
+        'the old one', () async {
+      // Server: e1 at 250. Edited offline to 300, then to 400: the outbox
+      // merges them (rows and display newest-wins), so the snapshot shows
+      // the first edit (300), not the server's 250.
+      final total = await totalOn(
+        DateTime(2026, 11, 22),
+        [
+          queuedEdit(
+            {'amount_ml': 400},
+            was: DateTime(2026, 11, 22, 9),
+            wasMl: 300,
+          ),
+        ],
+        serverByDay: {
+          DateTime(2026, 11, 22): {'s1': 750, 'e1': 250},
+        },
+      );
+      expect(total, 1150); // 750 + 400
+    });
+
+    test('a drink moved across days twice offline counts only on the day it '
+        'is now', () async {
+      // Server: e1 on the 21st at 250. Moved to the 22nd (300), then to the
+      // 23rd (400): the merged snapshot is the 22nd at 300.
+      final pending = [
+        queuedEdit(
+          {'amount_ml': 400, 'tracked_at': '2026-11-23T09:00:00.000Z'},
+          was: DateTime(2026, 11, 22, 9),
+          wasMl: 300,
+        ),
+      ];
+      final serverByDay = {
+        DateTime(2026, 11, 21): {'e1': 250},
+        DateTime(2026, 11, 22): {'s1': 750},
+      };
+      expect(
+        await totalOn(
+          DateTime(2026, 11, 21),
+          pending,
+          serverByDay: serverByDay,
+        ),
+        0,
+      );
+      expect(
+        await totalOn(
+          DateTime(2026, 11, 22),
+          pending,
+          serverByDay: serverByDay,
+        ),
+        750,
+      );
+      expect(
+        await totalOn(
+          DateTime(2026, 11, 23),
+          pending,
+          serverByDay: serverByDay,
+        ),
+        400,
+      );
     });
 
     test('offline: the last server total with the queued drinks', () async {
