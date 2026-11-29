@@ -9,6 +9,7 @@ import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/providers/drink_tracker_provider.dart';
 import 'package:belly_buddy/repositories/drink_repository.dart';
+import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/screens/trackers/drink/drink_tracker_screen.dart';
 import 'package:belly_buddy/screens/trackers/drink/widgets/quick_drink_grid.dart';
@@ -54,6 +55,36 @@ Future<void> _pump(
   );
   await tester.pumpAndSettle();
   router.push('/t');
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+/// [screen] as the only route (a notification's `go()` to the tracker),
+/// with Home at [RoutePaths.dashboard].
+Future<void> _pumpAlone(WidgetTester tester, Widget screen) async {
+  final router = GoRouter(
+    initialLocation: '/t',
+    routes: [
+      GoRoute(
+        path: RoutePaths.dashboard,
+        builder: (_, _) => const Scaffold(body: Text('home-sentinel')),
+      ),
+      GoRoute(path: '/t', builder: (_, _) => screen),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: ProviderContainer.test(
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),
+          buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
+          currentUserIdProvider.overrideWithValue('test-user'),
+        ],
+      ),
+      child: germanRouterApp(router),
+    ),
+  );
   await tester.pump(const Duration(milliseconds: 300));
   await tester.pump(const Duration(milliseconds: 300));
 }
@@ -139,6 +170,39 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text(futureTimeMessage), findsOneWidget);
       expect(entries.inserted, isEmpty);
+    });
+  });
+
+  group('opened as the only route (from a notification)', () {
+    Future<void> changeGutFeeling(WidgetTester tester) async {
+      final mascot = find.byWidgetPredicate(
+        (w) => w is MascotImage && w.assetPath == AppConstants.mascotCramp,
+      );
+      await tester.ensureVisible(mascot);
+      await tester.tap(mascot);
+      await tester.pump();
+    }
+
+    testWidgets('Bauchgefühl with changes: back asks, Verwerfen goes Home', (
+      tester,
+    ) async {
+      await _pumpAlone(tester, const GutFeelingTrackerScreen());
+      await changeGutFeeling(tester);
+      await _back(tester);
+      expect(find.text(_askTitle), findsOneWidget);
+      expect(find.text('home-sentinel'), findsNothing);
+
+      await tester.tap(find.text('Verwerfen'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('home-sentinel'), findsOneWidget);
+    });
+
+    testWidgets('Bauchgefühl without changes: back goes Home', (tester) async {
+      await _pumpAlone(tester, const GutFeelingTrackerScreen());
+      await _back(tester);
+      expect(find.text(_askTitle), findsNothing);
+      expect(find.text('home-sentinel'), findsOneWidget);
     });
   });
 
