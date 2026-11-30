@@ -39,7 +39,12 @@ class IngredientSearch extends StatefulWidget {
     required this.onRemove,
     required this.onDeleteIngredient,
     this.searchError = false,
+    this.onActiveChanged,
   });
+
+  /// Told when the search field opens (true) and closes (false), so the
+  /// screen can make room for it above the keyboard.
+  final ValueChanged<bool>? onActiveChanged;
 
   /// The row adding the typed name („Name hinzufügen").
   static const addTypedKey = Key('ingredient_search_add_typed');
@@ -175,6 +180,7 @@ class _IngredientSearchState extends State<IngredientSearch> {
       _isAdding = false;
       _showSubmitHint = false;
     });
+    widget.onActiveChanged?.call(false);
   }
 
   /// „Fertig": what is typed is not dropped. It adds the exact catalog
@@ -338,6 +344,7 @@ class _IngredientSearchState extends State<IngredientSearch> {
                     excludeChild: true,
                     onTap: () {
                       setState(() => _isAdding = true);
+                      widget.onActiveChanged?.call(true);
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         _focusNode.requestFocus();
                         // Delay to let the keyboard fully animate in before

@@ -121,6 +121,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// never opens it.
   bool _seeded = false;
 
+  /// The ingredient search is open (with the keyboard): the save bar drops
+  /// its hint line, so the field stays in view on a small phone.
+  bool _searchingIngredients = false;
+
   @override
   void initState() {
     super.initState();
@@ -569,6 +573,9 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
               onAdd: trackerNotifier.addIngredient,
               onRemove: trackerNotifier.removeIngredient,
               onDeleteIngredient: autocompleteNotifier.deleteUserIngredient,
+              onActiveChanged: (active) {
+                if (mounted) setState(() => _searchingIngredients = active);
+              },
             );
           },
         ),
@@ -601,6 +608,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     return PinnedSaveBar(
       hint: saveHintShown ? MealTrackerScreen.saveHint : null,
       hintKey: MealTrackerScreen.saveHintKey,
+      hintVisible: !_searchingIngredients,
       buttonKey: MealTrackerScreen.mealEditSaveKey,
       isLoading: state.isSaving,
       onPressed: _canSave(state) && _repeating == null ? _save : null,

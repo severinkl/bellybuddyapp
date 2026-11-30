@@ -410,6 +410,27 @@ void _explainTests() {
       semantics.dispose();
     });
 
+    testWidgets('while the ingredient search is open the hint goes (the '
+        'button keeps it), so the field stays in view', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, FakeMealMediaRepository());
+      expect(find.byKey(MealTrackerScreen.saveHintKey), findsOneWidget);
+
+      await tester.ensureVisible(find.text('+ Hinzufügen'));
+      await tester.tap(find.text('+ Hinzufügen'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(MealTrackerScreen.saveHintKey), findsNothing);
+      expect(
+        tester.getSemantics(find.byKey(MealTrackerScreen.mealEditSaveKey)).hint,
+        MealTrackerScreen.saveHint,
+      );
+
+      await tester.tap(find.text('Fertig'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(MealTrackerScreen.saveHintKey), findsOneWidget);
+      semantics.dispose();
+    });
+
     testWidgets('failed analysis: message, retry runs it again', (
       tester,
     ) async {
