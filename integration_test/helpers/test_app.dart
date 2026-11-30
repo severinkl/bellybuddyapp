@@ -10,8 +10,12 @@ import 'package:belly_buddy/providers/upgrade_gate_provider.dart';
 import 'package:belly_buddy/providers/user_recipes_provider.dart';
 import 'package:belly_buddy/repositories/knowledge_repository.dart';
 import 'package:belly_buddy/repositories/repositories.dart';
+import 'package:belly_buddy/utils/success_copy.dart';
+import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show User;
 
@@ -156,6 +160,28 @@ ProviderScope buildTestApp({
     ],
     child: const BellyBuddyApp(),
   );
+}
+
+/// Closes the success page after a new entry by tapping its headline
+/// ([SuccessCopy.headline], „Eingetragen!" or the calm „Eingetragen."): a tap
+/// in the middle would land on the Buddy, who is interactive and gets poked
+/// instead. The page may have closed itself already
+/// ([AppConstants.successAutoCloseDuration]); then there is nothing to tap.
+Future<void> dismissSuccess(WidgetTester tester) async {
+  final headline = find.descendant(
+    of: find.byType(BbSuccessOverlay),
+    matching: find.byWidgetPredicate(
+      (w) =>
+          w is Text &&
+          (w.data == SuccessCopy.headline(false) ||
+              w.data == SuccessCopy.headline(true)),
+    ),
+  );
+  if (headline.evaluate().isNotEmpty) {
+    await tester.tap(headline.first, warnIfMissed: false);
+  }
+  await tester.pumpAndSettle();
+  expect(find.byType(BbSuccessOverlay), findsNothing);
 }
 
 Future<void> setNotificationModalShown() async {

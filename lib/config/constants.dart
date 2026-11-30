@@ -106,11 +106,12 @@ class AppConstants {
   static const double borderWidthMd = 1.5;
   static const double borderWidthLg = 2.0;
 
-  // Dashed outlines; the meal photo picker's longer dashes
+  // Dashed outlines
   static const double dashLength = 6.0;
   static const double dashGap = 4.0;
-  static const double dashLengthLg = 8.0;
-  static const double dashGapLg = 5.0;
+
+  // Slider: the thumb's radius (BbSlider's knob and its hidden stand-in)
+  static const double sliderThumbRadius = 14.0;
 
   // Drag handle
   static const double dragHandleWidth = 40.0;
@@ -440,6 +441,11 @@ class AppConstants {
   static const String privacyPolicyUrl =
       'https://app.bellybuddy.at/datenschutz';
 
+  /// Public list of the service providers (Dienstleister) that process data
+  /// for Belly Buddy, the KI-Dienstleister among them.
+  static const String serviceProvidersUrl =
+      'https://app.bellybuddy.at/dienstleister';
+
   /// The text „Freund:innen einladen" shares: it describes the app, not the
   /// sender, so forwarding it reveals nothing about their health.
   static const String inviteShareText =
@@ -696,7 +702,9 @@ class AppConstants {
 
   // Durations
   static const Duration pressScaleDuration = Duration(milliseconds: 100);
-  static const Duration successOverlayDuration = Duration(milliseconds: 1500);
+
+  /// A success page closes itself after this long (a tap closes it at once).
+  static const Duration successAutoCloseDuration = Duration(milliseconds: 2500);
   static const Duration autoAdvanceDuration = Duration(seconds: 4);
   static const Duration debounceDuration = Duration(milliseconds: 800);
 
@@ -727,9 +735,6 @@ class AppConstants {
 
   /// A slider mascot's bounce when it becomes the active end.
   static const Duration mascotBounceDuration = Duration(milliseconds: 400);
-
-  /// A paged tab switch (the Bauchgefühl/Stimmung pages).
-  static const Duration pageSwitchDuration = Duration(milliseconds: 350);
 
   // Asset paths
   static const String appIconPath = 'assets/images/app-icon.png';
@@ -800,6 +805,11 @@ class AppConstants {
   static const double drinkRowIconSize = 26;
   static const double drinkGlyphStroke = 1.8;
   static const int drinkGlassMl = 250;
+
+  /// The longest note on an entry (a 501st character is refused); the
+  /// counter shows from [entryNoteCounterFrom] on.
+  static const int entryNoteMaxLength = 500;
+  static const int entryNoteCounterFrom = 450;
   static const int glassMeterMaxGlasses = 48;
   static const Size glassMeterGlassSize = Size(22, 28);
   static const int drinkTileCount = 5;

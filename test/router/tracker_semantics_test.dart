@@ -147,11 +147,16 @@ void main() {
       }
       expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
 
-      // To the Stimmung page and back: its sliders come and go.
-      await tester.tap(find.text('Stimmung'));
+      // The Stimmung row opens: its sliders come and go.
+      await tester.ensureVisible(find.text('Stimmung (optional)'));
+      await tester.tap(find.text('Stimmung (optional)'));
       for (var frame = 0; frame < 30; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
-        expect(_orphans(tester), isEmpty, reason: 'paging, frame $frame');
+        expect(
+          _orphans(tester),
+          isEmpty,
+          reason: 'opening Stimmung, frame $frame',
+        );
       }
 
       await tester.tap(find.byIcon(Icons.arrow_back));
@@ -214,9 +219,14 @@ void main() {
         await _expectNoOrphans(tester, 'editing');
         expect(find.byType(Slider), findsNWidgets(4));
 
-        await tester.tap(find.text('Stimmung').last);
+        // One screen since the tabs went: the closed „Stimmung (optional)"
+        // row opens the five mood sliders under the four symptoms.
+        final stimmung = find.bySemanticsLabel('Stimmung (optional)');
+        await tester.ensureVisible(stimmung);
+        await tester.pumpAndSettle();
+        await tester.tap(stimmung);
         await _expectNoOrphans(tester, 'Stimmung');
-        expect(find.byType(Slider), findsNWidgets(5));
+        expect(find.byType(Slider), findsNWidgets(9));
       }
 
       await openAndEditStimmung();
@@ -236,8 +246,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(sheet, findsNothing);
 
-      // Closed by dragging it down: the sliders slide out of view.
+      // Closed by dragging it down: the sliders slide out of view. Opening
+      // „Stimmung (optional)" scrolled the content; the first drag takes it
+      // back to the top, the second closes the sheet.
       await openAndEditStimmung();
+      await tester.drag(sheet, const Offset(0, 400));
+      await _expectNoOrphans(tester, 'back to the top');
       await tester.drag(sheet, const Offset(0, 500));
       await _expectNoOrphans(tester, 'closing by a drag', frames: 60);
       await tester.pumpAndSettle();

@@ -66,4 +66,41 @@ void main() {
       expect(r.ingredients, ['Tomate', 'Basilikum', 'Öl']);
     });
   });
+
+  group('suggestedMealTitle', () {
+    test('the first two names, in the order added', () {
+      expect(
+        suggestedMealTitle(const ['Reis', 'Hähnchen', 'Brokkoli']),
+        'Reis mit Hähnchen',
+      );
+    });
+
+    test('one ingredient is the name', () {
+      expect(suggestedMealTitle(const ['Banane']), 'Banane');
+    });
+
+    test('none (or only blanks) gives null', () {
+      expect(suggestedMealTitle(const []), isNull);
+      expect(suggestedMealTitle(const ['  ', '']), isNull);
+    });
+
+    test('trims and skips empty names', () {
+      expect(
+        suggestedMealTitle(const ['  ', ' Reis ', '', 'Ei', 'Salz']),
+        'Reis mit Ei',
+      );
+    });
+
+    test('upper-cases the first letter only', () {
+      expect(suggestedMealTitle(const ['haferflocken']), 'Haferflocken');
+      expect(
+        suggestedMealTitle(const ['reis', 'Hähnchen']),
+        'Reis mit Hähnchen',
+      );
+      expect(
+        suggestedMealTitle(const ['Reis', 'hähnchen']),
+        'Reis mit hähnchen',
+      );
+    });
+  });
 }

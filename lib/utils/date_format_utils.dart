@@ -175,6 +175,11 @@ String formatDateShort(DateTime dt) {
 bool isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
+/// Whether [a] and [b] fall in the same clock minute (seconds do not
+/// count: a time picked again, or „Jetzt" tapped, is no change).
+bool isSameMinute(DateTime a, DateTime b) =>
+    isSameDay(a, b) && a.hour == b.hour && a.minute == b.minute;
+
 /// The moment an entry for [initialDate] is logged at: [now] when null; on
 /// today the current clock time (h:m of [now]); on any other day 12:00.
 /// [now] defaults to [DateTime.now()]. Idempotent.
@@ -220,13 +225,33 @@ String formatDayMonthYear(DateTime d) =>
 /// „19. Nov., 09:12", by calendar days back from [now] (by date, so a
 /// 23-hour DST day is still one day).
 String formatRecentDayTime(DateTime at, DateTime now) {
-  final day = isSameDay(at, now)
-      ? 'heute'
-      : isSameDay(at, addDays(now, -1))
-      ? 'gestern'
-      : DateFormat('d. MMM', 'de_DE').format(at);
+  final day =
+      _relativeDayWord(at, now)?.toLowerCase() ??
+      DateFormat('d. MMM', 'de_DE').format(at);
   return '$day, ${formatTime(at)}';
 }
+
+/// „Heute" or „Gestern" for [date] by calendar days back from [today];
+/// null for any other day.
+String? _relativeDayWord(DateTime date, DateTime today) =>
+    isSameDay(date, today)
+    ? 'Heute'
+    : isSameDay(date, addDays(today, -1))
+    ? 'Gestern'
+    : null;
+
+/// The diary's day switcher label: „Heute", „Gestern" or „Mo., 23. Nov."
+/// (by calendar days back from [today]); a day of another year than
+/// [today]'s names the year instead of the weekday („24. Nov. 2025"), so
+/// the label stays short (a screen reader gets the full date elsewhere).
+String formatDiaryDayLabel(DateTime date, DateTime today) =>
+    _relativeDayWord(date, today) ??
+    (date.year == today.year ? _diaryDayFormat : _diaryDayYearFormat).format(
+      date,
+    );
+
+final _diaryDayFormat = DateFormat('E, d. MMM', 'de_DE');
+final _diaryDayYearFormat = DateFormat('d. MMM y', 'de_DE');
 
 /// Said when an entry's time is later than now.
 const futureTimeMessage =

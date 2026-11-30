@@ -219,16 +219,60 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(DrinkTrackerScreen.saveKey),
-          matching: find.text('400 ml Pfefferminztee eintragen'),
+          matching: find.text('Speichern'),
         ),
         findsOneWidget,
       );
+      expect(
+        tester.widget<Text>(find.byKey(DrinkTrackerScreen.summaryKey)).data,
+        '400 ml Pfefferminztee',
+      );
+      expect(find.byKey(DrinkTrackerScreen.saveHintKey), findsNothing);
       expect(
         tester
             .widget<ElevatedButton>(find.byKey(DrinkTrackerScreen.saveKey))
             .onPressed,
         isNotNull,
       );
+    });
+
+    testWidgets('the disabled Speichern says what is missing, by text and by '
+        'its semantics hint', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWithProviders(
+        const DrinkTrackerScreen(),
+        overrides: _overrides(drinkRepo: _teaRepo()),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byKey(QuickDrinkGrid.tileKey('tea-id')));
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(DrinkSizeSelector.customAmountKey),
+        '99999',
+      );
+      // Focused, the field's own error says it; the line is for when the
+      // keypad is gone.
+      expect(find.byKey(DrinkTrackerScreen.saveHintKey), findsNothing);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byKey(DrinkTrackerScreen.saveHintKey), findsOneWidget);
+      final node = tester.getSemantics(find.byKey(DrinkTrackerScreen.saveKey));
+      expect(node.hint, DrinkSizeSelector.pickAmountHint);
+      expect(node.label, 'Speichern');
+
+      await tester.enterText(
+        find.byKey(DrinkSizeSelector.customAmountKey),
+        '300',
+      );
+      await tester.pump();
+      expect(find.byKey(DrinkTrackerScreen.saveHintKey), findsNothing);
+      expect(
+        tester.getSemantics(find.byKey(DrinkTrackerScreen.saveKey)).hint,
+        isEmpty,
+      );
+      semantics.dispose();
     });
 
     testWidgets('with a drink but no valid amount the button reads '
@@ -241,8 +285,21 @@ void main() {
 
       await tester.tap(find.byKey(QuickDrinkGrid.tileKey('tea-id')));
       await tester.pump();
+      // The drink comes with an amount; one the form refuses disables Save.
+      await tester.enterText(
+        find.byKey(DrinkSizeSelector.customAmountKey),
+        '99999',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await tester.pump();
 
-      expect(find.text('Pfefferminztee eintragen'), findsOneWidget);
+      expect(find.text('Pfefferminztee'), findsWidgets);
+      expect(find.text(DrinkSizeSelector.pickAmountHint), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(DrinkTrackerScreen.summaryKey)).data,
+        'Pfefferminztee',
+      );
       expect(
         tester
             .widget<ElevatedButton>(find.byKey(DrinkTrackerScreen.saveKey))
@@ -323,7 +380,7 @@ void main() {
       final event = container.read(buddyEventsProvider);
       expect(event?.kind, EntryKind.drink);
       expect(event?.trackedAt, lastNight);
-      expect(find.text('Getränk gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       expect(
         tester.widget<BuddyReactionView>(find.byType(BuddyReactionView)).kind,
         EntryKind.drink,
@@ -464,7 +521,7 @@ void main() {
         ..openSearch();
       await tester.pumpAndSettle();
       expect(find.byKey(DrinkSearch.searchFieldKey), findsOneWidget);
-      expect(find.text('400 ml Pfefferminztee eintragen'), findsOneWidget);
+      expect(find.text('400 ml Pfefferminztee'), findsOneWidget);
       expect(find.text('+ 400 ml'), findsOneWidget);
 
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
@@ -634,7 +691,7 @@ void main() {
       expect(event?.kind, EntryKind.drink);
       expect(event?.sentiment, LogSentiment.good);
       expect(event?.trackedAt, lastNight);
-      expect(find.text('Getränk gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       final view = tester.widget<BuddyReactionView>(
         find.byType(BuddyReactionView),
       );
@@ -825,9 +882,83 @@ void main() {
       );
     }
 
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('on a phone at text scale $scale the focused empty amount '
+          'field says why Speichern is off (no typing needed); unfocused the '
+          'line under the button is back', (tester) async {
+        tester.view
+          ..physicalSize = const Size(393, 852)
+          ..devicePixelRatio = 1
+          ..padding = const FakeViewPadding(top: 59, bottom: 34);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final container = ProviderContainer.test(overrides: _overrides());
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: DrinkTrackerScreen()),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        await container
+            .read(drinkTrackerProvider.notifier)
+            .toggleDrink(testDrink());
+        // No amount chosen (as after clearing the field).
+        container.read(drinkTrackerProvider.notifier).setCustomAmount('');
+        await tester.pumpAndSettle();
+        final pinned = find.byKey(DrinkTrackerScreen.saveHintKey);
+        expect(pinned, findsOneWidget);
+
+        final field = find.byKey(DrinkSizeSelector.customAmountKey);
+        await tester.ensureVisible(field);
+        await tester.tap(field);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 309);
+        await tester.pumpAndSettle();
+
+        final helper = find.text(DrinkSizeSelector.emptyAmountHelper);
+        expect(helper, findsOneWidget);
+        expect(pinned, findsNothing);
+        final viewport = tester.getRect(
+          find.ancestor(of: field, matching: find.byType(Scrollable)).first,
+        );
+        final rect = tester.getRect(helper);
+        expect(rect.top, greaterThanOrEqualTo(viewport.top));
+        expect(
+          rect.bottom,
+          lessThanOrEqualTo(viewport.bottom - AppConstants.spacingMd),
+        );
+
+        // An invalid value: only the error.
+        const error = 'Bitte gib 1 bis 3000 ml ein.';
+        await tester.enterText(field, '99999');
+        await tester.pumpAndSettle();
+        expect(find.text(error), findsOneWidget);
+        expect(helper, findsNothing);
+
+        // A valid one: nothing.
+        await tester.enterText(field, '300');
+        await tester.pumpAndSettle();
+        expect(find.text(error), findsNothing);
+        expect(helper, findsNothing);
+
+        // Clear, then unfocus: the helper goes, the line under the button
+        // is back.
+        await tester.enterText(field, '');
+        await tester.pumpAndSettle();
+        expect(helper, findsOneWidget);
+        FocusManager.instance.primaryFocus?.unfocus();
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pumpAndSettle();
+        expect(helper, findsNothing);
+        expect(pinned, findsOneWidget);
+      });
+    }
+
     testWidgets('375×667 at 200 % text with a 41-character drink, 400 ml and '
-        'the search open: no overflow, the tile name ellipsised, the button '
-        'label wrapped', (tester) async {
+        'the search open: no overflow, the tile name ellipsised, the summary '
+        'wrapped', (tester) async {
       final handle = tester.ensureSemantics();
       tester.view
         ..physicalSize = const Size(375, 667)
@@ -871,15 +1002,13 @@ void main() {
       expect(tileName.didExceedMaxLines, isTrue);
       expect(tester.getSemantics(tile).label, name);
 
-      // The button's label wraps onto more than one line, inside it.
-      final saveLabel = DrinkHelpers.saveLabel(long, 400);
+      // The summary above the button wraps onto more than one line.
+      final summary = DrinkHelpers.summaryLine(long, 400);
       final button = find.byKey(DrinkTrackerScreen.saveKey);
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
-      final labelFinder = find.descendant(
-        of: button,
-        matching: find.text(saveLabel),
-      );
+      final labelFinder = find.byKey(DrinkTrackerScreen.summaryKey);
+      expect(tester.widget<Text>(labelFinder).data, summary);
       final label = tester.renderObject<RenderParagraph>(labelFinder);
       final oneLine = TextPainter(
         text: label.text,
@@ -890,8 +1019,9 @@ void main() {
       expect(label.didExceedMaxLines, isFalse);
       final buttonRect = tester.getRect(button);
       final labelRect = tester.getRect(labelFinder);
-      expect(labelRect.top, greaterThanOrEqualTo(buttonRect.top));
-      expect(labelRect.bottom, lessThanOrEqualTo(buttonRect.bottom));
+      // Above the button, inside the screen.
+      expect(labelRect.bottom, lessThanOrEqualTo(buttonRect.top));
+      expect(labelRect.top, greaterThanOrEqualTo(0));
       oneLine.dispose();
       handle.dispose();
     });
@@ -949,7 +1079,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
 
-      await tester.tap(find.text('Getränk gespeichert!'));
+      await tester.tap(find.text('Eingetragen!'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
@@ -967,7 +1097,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
 
-      await tester.tap(find.text('Getränk gespeichert!'));
+      await tester.tap(find.text('Eingetragen!'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
@@ -1128,7 +1258,7 @@ void main() {
         await tester.enterText(find.byKey(DrinkSearch.searchFieldKey), 'Mate');
         await tester.pump();
         expect(
-          tester.widget<Text>(find.text('„Mate" hinzufügen')).style?.color,
+          tester.widget<Text>(find.text('„Mate“ hinzufügen')).style?.color,
           AppTheme.primaryText,
         );
       });

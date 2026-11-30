@@ -15,10 +15,22 @@ import 'drink_tile_grid.dart';
 /// The „Wie viel?" section: four vessel tiles and „Andere Menge". The
 /// tiles are disabled (and say why) until a drink is chosen.
 class DrinkSizeSelector extends ConsumerStatefulWidget {
-  const DrinkSizeSelector({super.key});
+  const DrinkSizeSelector({super.key, required this.focusNode});
+
+  /// The „Andere Menge" field's focus, owned by the screen: while it has
+  /// focus (the keypad is up) the screen leaves its line under Speichern
+  /// out (no room) and the field says why Speichern is off itself.
+  final FocusNode focusNode;
 
   static const customAmountKey = Key('drink_custom_amount');
   static Key vesselKey(int ml) => Key('drink_vessel_$ml');
+
+  /// Why Speichern is off while no amount is chosen.
+  static const pickAmountHint =
+      'Wähl noch eine Menge, dann kannst du speichern.';
+
+  /// The short form under the empty field while the keypad is open.
+  static const emptyAmountHelper = 'Gib eine Menge ein.';
 
   static const _needDrinkHint = 'Wähle zuerst ein Getränk.';
 
@@ -28,9 +40,28 @@ class DrinkSizeSelector extends ConsumerStatefulWidget {
 
 class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
   final _customController = TextEditingController();
+  final _rowKey = GlobalKey();
+  bool _helperShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(DrinkSizeSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode == widget.focusNode) return;
+    oldWidget.focusNode.removeListener(_onFocus);
+    widget.focusNode.addListener(_onFocus);
+  }
+
+  void _onFocus() => setState(() {});
 
   @override
   void dispose() {
+    widget.focusNode.removeListener(_onFocus);
     _customController.dispose();
     super.dispose();
   }
@@ -58,6 +89,29 @@ class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
         _customController.text = next;
       }
     });
+
+    // While the field has focus the screen's line under Speichern is gone
+    // (no room): the reason shows under the empty field instead.
+    final focused = widget.focusNode.hasFocus;
+    final helperText =
+        hasDrink &&
+            focused &&
+            selectedAmount == null &&
+            customAmount.trim().isEmpty
+        ? DrinkSizeSelector.emptyAmountHelper
+        : null;
+    if (helperText != null && !_helperShown) {
+      // The line is new under the field: bring it into view with the field.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final row = _rowKey.currentContext;
+        if (row == null || !row.mounted) return;
+        Scrollable.ensureVisible(
+          row,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      });
+    }
+    _helperShown = helperText != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -106,10 +160,18 @@ class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
             ),
           )
         else
-          _CustomAmountRow(
-            controller: _customController,
-            customAmount: customAmount,
-            onChanged: notifier.setCustomAmount,
+          // Room below, so scrolled to the end the helper is not flush with
+          // the edge.
+          Padding(
+            key: _rowKey,
+            padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
+            child: _CustomAmountRow(
+              controller: _customController,
+              focusNode: widget.focusNode,
+              customAmount: customAmount,
+              helperText: helperText,
+              onChanged: notifier.setCustomAmount,
+            ),
           ),
       ],
     );
@@ -192,12 +254,16 @@ class _VesselTile extends StatelessWidget {
 class _CustomAmountRow extends StatelessWidget {
   const _CustomAmountRow({
     required this.controller,
+    required this.focusNode,
     required this.customAmount,
+    required this.helperText,
     required this.onChanged,
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final String customAmount;
+  final String? helperText;
   final ValueChanged<String> onChanged;
 
   @override
@@ -214,7 +280,7 @@ class _CustomAmountRow extends StatelessWidget {
     final stacked = AppConstants.isLargeText(context);
 
     const labelText = Text(
-      'Andere Menge',
+      'Andere Menge (ml)',
       style: TextStyle(
         fontSize: AppTheme.fontSizeBody,
         fontWeight: FontWeight.w500,
@@ -226,6 +292,7 @@ class _CustomAmountRow extends StatelessWidget {
       child: TextField(
         key: DrinkSizeSelector.customAmountKey,
         controller: controller,
+        focusNode: focusNode,
         keyboardType: TextInputType.number,
         textAlign: TextAlign.end,
         style: const TextStyle(
@@ -251,6 +318,12 @@ class _CustomAmountRow extends StatelessWidget {
             color: AppTheme.mutedForeground,
           ),
           errorText: error,
+          helperText: helperText,
+          helperMaxLines: AppConstants.customAmountHintMaxLines,
+          helperStyle: const TextStyle(
+            fontSize: AppTheme.fontSizeBody,
+            color: AppTheme.mutedForeground,
+          ),
           // Room to wrap in the narrow field instead of an ellipsis.
           errorMaxLines: AppConstants.customAmountHintMaxLines,
           filled: true,

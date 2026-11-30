@@ -37,14 +37,32 @@ Color getValueColor(int value) {
   return AppTheme.gutFeelingBad;
 }
 
+/// [entry]'s four gut symptoms in the order of
+/// [AppConstants.gutFeelingSymptoms]: Blähbauch, Blähungen, Krämpfe,
+/// Völlegefühl (1-5 each).
+List<int> gutSymptomValues(GutFeelingEntry entry) => [
+  entry.bloating,
+  entry.gas,
+  entry.cramps,
+  entry.fullness,
+];
+
+/// Whether [entry] has a mood value (stress, happiness, energy, focus,
+/// bodyFeel); all are optional.
+bool hasMood(GutFeelingEntry entry) =>
+    entry.stress != null ||
+    entry.happiness != null ||
+    entry.energy != null ||
+    entry.focus != null ||
+    entry.bodyFeel != null;
+
 /// Returns a comma-separated string of symptom/mood names where the value > 1.
 /// Uses the same labels as the tracker sliders (rightLabel).
 /// If everything is 1/5, returns 'Alles gut'.
 String gutFeelingSubtitle(GutFeelingEntry entry) {
   final active = <String>[
-    for (var i = 0; i < 4; i++)
-      if ([entry.bloating, entry.gas, entry.cramps, entry.fullness][i] > 1)
-        AppConstants.gutFeelingSymptoms[i],
+    for (final (i, value) in gutSymptomValues(entry).indexed)
+      if (value > 1) AppConstants.gutFeelingSymptoms[i],
     if (entry.stress != null && entry.stress! > 1)
       AppConstants.stimmungLabels[0],
     if (entry.happiness != null && entry.happiness! > 1)
@@ -64,10 +82,8 @@ String gutFeelingSubtitle(GutFeelingEntry entry) {
 /// The one source for how an entry's Bauchgefühl is rated (diary, detail,
 /// Buddy reaction, insights). The mood values (stress, happiness, energy,
 /// focus, bodyFeel) never count.
-int gutFeelingScore(GutFeelingEntry entry) => math.max(
-  math.max(entry.bloating, entry.gas),
-  math.max(entry.cramps, entry.fullness),
-);
+int gutFeelingScore(GutFeelingEntry entry) =>
+    gutSymptomValues(entry).reduce(math.max);
 
 /// Maps a gut-feeling value (1-5 scale) to its rating level: a whole score
 /// 1 → „Sehr gut", 2 → „Gut", 3 → „Mittel", 4-5 → „Schlecht";
@@ -92,3 +108,14 @@ GutFeelingRating calculateGutFeelingRating(GutFeelingEntry entry) {
 /// What [score] (a [gutFeelingScore]) says, next to the rating level.
 String gutFeelingScoreLabel(int score) =>
     score <= 1 ? 'Keine Beschwerden' : 'Stärkstes Symptom: $score von 5';
+
+/// One line for the diary card: how the worst gut symptom of [entry] was,
+/// „Mittel · Blähungen 3 von 5" (the rating level, the symptom, its value;
+/// the first of equals), or „Alles gut" when all four are 1.
+String gutFeelingCardLine(GutFeelingEntry entry) {
+  final score = gutFeelingScore(entry);
+  if (score <= 1) return 'Alles gut';
+  final symptom =
+      AppConstants.gutFeelingSymptoms[gutSymptomValues(entry).indexOf(score)];
+  return '${gutFeelingLevelFor(score).label} · $symptom $score von 5';
+}

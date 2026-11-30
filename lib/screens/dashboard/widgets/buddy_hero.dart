@@ -253,8 +253,9 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// The Buddy refresh of the latest log ([BuddyEventsNotifier.lastRefresh]).
   Future<void>? _logRefresh;
 
-  /// The need of the log the pending follow-up answers.
-  CareNeed? _loggedNeed;
+  /// The log the pending follow-up answers; undone meanwhile
+  /// ([BuddyEventsNotifier.isWithdrawn]), he thanks for nothing.
+  BuddyLogEvent? _loggedEvent;
 
   /// When a drink was last logged here (the entry's time may lie earlier).
   DateTime? _drinkLoggedAt;
@@ -539,6 +540,12 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   void _onStatus(AsyncValue<BuddyStatus?> next) {
     if (next.isLoading && !next.hasValue) return; // first load still running
     final status = next.value;
+    // Today no longer counts (its entry undone): the next one is thanked.
+    if (status != null &&
+        !status.todayCounted &&
+        _countedDay == startOfDay(_now())) {
+      _countedDay = null;
+    }
     _noteCountedIfIdle(status);
     _maybeGreet();
     if (status != null && status.announcements.isNotEmpty) {
@@ -697,7 +704,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       _setOverride(BuddyMood.empathetic);
     }
     _logRefresh = events.lastRefresh;
-    _loggedNeed = careNeedOf(event.kind);
+    _loggedEvent = event;
     if (event.kind == EntryKind.drink) _drinkLoggedAt = event.at;
     if (!_followUpPending) {
       _followUpPending = true;
@@ -745,13 +752,19 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     _followUpPending = false;
     final status = ref.read(buddyProvider).value;
     final today = startOfDay(_now());
-    if (status != null && status.todayCounted && _countedDay != today) {
+    final event = _loggedEvent;
+    final undone = ref.read(buddyEventsProvider.notifier).isWithdrawn(event);
+    if (!undone &&
+        status != null &&
+        status.todayCounted &&
+        _countedDay != today) {
       _countedDay = today;
       _say(BuddyCopy.streakThanks(status.streak));
     } else {
-      _say(_moodLine(_buddy.mood, justLogged: _loggedNeed));
+      final need = undone || event == null ? null : careNeedOf(event.kind);
+      _say(_moodLine(_buddy.mood, justLogged: need));
     }
-    _loggedNeed = null;
+    _loggedEvent = null;
   }
 
   // --- Cue queue --------------------------------------------------------------

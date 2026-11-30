@@ -309,7 +309,7 @@ void main() {
       );
     });
 
-    testWidgets('„„Zitronenwasser" hinzufügen" creates, selects and shows the '
+    testWidgets('„Zitronenwasser“ hinzufügen creates, selects and shows the '
         'new drink as a tile', (tester) async {
       await _pump(tester);
       await tester.tap(find.byKey(QuickDrinkGrid.searchTileKey));
@@ -319,7 +319,7 @@ void main() {
         'Zitronenwasser',
       );
       await tester.pump();
-      await tester.tap(find.text('„Zitronenwasser" hinzufügen'));
+      await tester.tap(find.text('„Zitronenwasser“ hinzufügen'));
       await tester.pump(AppConstants.animFast);
 
       expect(find.byKey(DrinkSearch.searchFieldKey), findsNothing);

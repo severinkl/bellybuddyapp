@@ -1,4 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:belly_buddy/models/drink.dart';
+import 'package:belly_buddy/providers/drink_tracker_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
@@ -47,6 +51,64 @@ void main() {
       find.descendant(of: list, matching: find.text('Kracherl')),
       findsNothing,
     );
+  });
+
+  group('pick mode: a new drink', () {
+    Future<List<Drink>> typeNewDrink(
+      WidgetTester tester, {
+      String? userId = 'test-user',
+      bool failing = false,
+    }) async {
+      final picked = <Drink>[];
+      await tester.pumpWithProviders(
+        Scaffold(body: DrinkSearch(autofocus: true, onPicked: picked.add)),
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),
+          drinkRepositoryProvider.overrideWithValue(
+            failing ? _FailingInsertRepository() : FakeDrinkRepository(),
+          ),
+          buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
+          currentUserIdProvider.overrideWithValue(userId),
+        ],
+      );
+      await tester.pump();
+      // A stale choice from an earlier session must never be picked.
+      ProviderScope.containerOf(
+        tester.element(find.byType(DrinkSearch)),
+      ).read(drinkTrackerProvider.notifier).state = DrinkTrackerState(
+        trackedAt: DateTime(2026, 11, 22),
+        selectedDrink: testDrink(id: 'stale', name: 'Stale'),
+        // Loaded: a name not among them can be created.
+        isLoading: false,
+      );
+      await tester.enterText(find.byKey(DrinkSearch.searchFieldKey), 'Mate');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.textContaining('hinzufügen'));
+      await tester.pump(const Duration(milliseconds: 500));
+      return picked;
+    }
+
+    testWidgets('is picked, with a typographic closing quote', (tester) async {
+      final picked = await typeNewDrink(tester);
+
+      expect(picked.map((d) => d.name), ['Mate']);
+      expect(find.text('„Mate“ hinzugefügt'), findsOneWidget);
+    });
+
+    testWidgets('a failed create picks nothing', (tester) async {
+      final picked = await typeNewDrink(tester, failing: true);
+
+      expect(picked, isEmpty);
+      expect(find.text(ErrorCopy.actionFailed('Anlegen')), findsOneWidget);
+    });
+
+    testWidgets('without a user picks nothing, not the stale choice', (
+      tester,
+    ) async {
+      final picked = await typeNewDrink(tester, userId: null);
+
+      expect(picked, isEmpty);
+    });
   });
 
   group('removing an own drink', () {
@@ -160,4 +222,10 @@ void main() {
       expect(repo.archivedDrinks, isEmpty);
     });
   });
+}
+
+class _FailingInsertRepository extends FakeDrinkRepository {
+  @override
+  Future<Drink> insertDrink(String name, {required String userId}) =>
+      throw Exception('down');
 }

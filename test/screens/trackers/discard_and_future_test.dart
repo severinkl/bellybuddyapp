@@ -163,7 +163,6 @@ void main() {
         GutFeelingTrackerScreen(initialDate: _tomorrow),
         entries: entries,
       );
-      await tester.tap(find.text('Weiter'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Speichern'));
       await tester.pump();

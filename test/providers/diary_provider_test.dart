@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +7,10 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/diary_provider.dart';
+import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
+import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/services/outbox/outbox_item.dart';
 
 import '../helpers/fixtures.dart';
@@ -301,6 +304,160 @@ void main() {
           ordered: any(named: 'ordered'),
         ),
       ).called(2);
+    });
+  });
+
+  group('diaryEntriesProvider after an entry write', () {
+    final day = DateTime(2026, 3, 25);
+    EntryQueryResult dayWith(List<String> toiletIds) => testEntryQueryResult(
+      meals: [],
+      gutFeelings: [],
+      drinks: [],
+      toiletEntries: [
+        for (final id in toiletIds)
+          testToiletEntry(id: id, trackedAt: DateTime(2026, 3, 25, 7)),
+      ],
+    );
+
+    /// The day's fetches answer in turn from [answers]; the last repeats.
+    ProviderContainer makeWriteContainer(
+      List<Future<EntryQueryResult> Function()> answers,
+    ) {
+      var call = 0;
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer((_) {
+        final answer =
+            answers[call < answers.length ? call : answers.length - 1];
+        call++;
+        return answer();
+      });
+      when(
+        () => mockRepo.insertEntry(any(), any(), userId: any(named: 'userId')),
+      ).thenAnswer((_) async {});
+      when(() => mockRepo.deleteByType(any(), any())).thenAnswer((_) async {});
+      return makeContainer();
+    }
+
+    int dayFetches() => verify(
+      () => mockRepo.fetchForDate(
+        userId: any(named: 'userId'),
+        date: day,
+        ordered: any(named: 'ordered'),
+      ),
+    ).callCount;
+
+    Future<ProviderContainer> loaded(
+      List<Future<EntryQueryResult> Function()> answers,
+    ) async {
+      final c = makeWriteContainer(answers);
+      c.listen(diaryEntriesProvider(day), (_, _) {});
+      await c.read(diaryEntriesProvider(day).future);
+      return c;
+    }
+
+    List<String> shownIds(ProviderContainer c) => c
+        .read(diaryEntriesProvider(day))
+        .requireValue
+        .map((e) => e.id)
+        .toList();
+
+    test('a log on another day does not fetch this day again', () async {
+      final c = await loaded([
+        () async => dayWith(['t-server']),
+      ]);
+
+      await c
+          .read(entriesProvider.notifier)
+          .addToiletEntry(
+            testToiletEntry(id: 't-other', trackedAt: DateTime(2026, 3, 20, 9)),
+          );
+      await pumpEventQueue();
+
+      expect(dayFetches(), 1);
+    });
+
+    test('a log on this day fetches it again', () async {
+      final c = await loaded([
+        () async => dayWith(['t-server']),
+        () async => dayWith(['t-new', 't-server']),
+      ]);
+
+      await c
+          .read(entriesProvider.notifier)
+          .addToiletEntry(
+            testToiletEntry(id: 't-new', trackedAt: DateTime(2026, 3, 25, 21)),
+          );
+      await pumpEventQueue();
+
+      expect(dayFetches(), 2);
+      expect(shownIds(c), containsAll(['t-new', 't-server']));
+    });
+
+    test('a delete of an entry the day shows fetches it again', () async {
+      final c = await loaded([
+        () async => dayWith(['t-server']),
+        () async => dayWith([]),
+      ]);
+
+      await c.read(entriesProvider.notifier).deleteToiletEntry('t-server');
+      await pumpEventQueue();
+
+      expect(dayFetches(), 2);
+      expect(shownIds(c), isEmpty);
+    });
+
+    test('a refetch that fails (offline) keeps the day as loaded', () async {
+      final c = await loaded([
+        () async => dayWith(['t-server']),
+        () async => throw const SocketException('Failed host lookup: core'),
+      ]);
+
+      await c
+          .read(entriesProvider.notifier)
+          .addToiletEntry(
+            testToiletEntry(id: 't-new', trackedAt: DateTime(2026, 3, 25, 21)),
+          );
+      await pumpEventQueue();
+
+      expect(dayFetches(), 2);
+      final state = c.read(diaryEntriesProvider(day));
+      expect(state.hasError, isFalse);
+      expect(shownIds(c), ['t-server']);
+      expect(c.read(diaryEntriesProvider(day).notifier).loadFailed, isFalse);
+    });
+
+    test('overlapping refetches: the later one wins, even when the earlier '
+        'one answers last', () async {
+      final slow = Completer<EntryQueryResult>();
+      final fast = Completer<EntryQueryResult>();
+      final c = await loaded([
+        () async => dayWith(['t-server']),
+        () => slow.future,
+        () => fast.future,
+      ]);
+      final notifier = c.read(entriesProvider.notifier);
+
+      await notifier.addToiletEntry(
+        testToiletEntry(id: 't-a', trackedAt: DateTime(2026, 3, 25, 20)),
+      );
+      await pumpEventQueue();
+      await notifier.addToiletEntry(
+        testToiletEntry(id: 't-b', trackedAt: DateTime(2026, 3, 25, 21)),
+      );
+      await pumpEventQueue();
+      expect(dayFetches(), 3);
+
+      fast.complete(dayWith(['t-b', 't-a', 't-server']));
+      await pumpEventQueue();
+      slow.complete(dayWith(['t-a', 't-server']));
+      await pumpEventQueue();
+
+      expect(shownIds(c), containsAll(['t-a', 't-b', 't-server']));
     });
   });
 

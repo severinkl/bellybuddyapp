@@ -96,40 +96,40 @@ void main() {
     });
   });
 
-  group('DrinkService.fetchDayTotal', () {
-    test('sums amount_ml values of the day', () async {
+  group('DrinkService.fetchDayAmounts', () {
+    test('the ml of each entry of the day', () async {
       final fb = mockSelectRows(
         client,
         table: 'drink_entries',
         rows: [
-          {'amount_ml': 250},
-          {'amount_ml': 500},
+          {'id': 'd1', 'amount_ml': 250},
+          {'id': 'd2', 'amount_ml': 500},
         ],
       );
       when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
       when(() => fb.gte(any(), any())).thenAnswer((_) => fb);
       when(() => fb.lt(any(), any())).thenAnswer((_) => fb);
 
-      final total = await service.fetchDayTotal(
+      final total = await service.fetchDayAmounts(
         testUserId,
         DateTime(2026, 11, 22, 15),
       );
 
-      expect(total, 750);
+      expect(total, {'d1': 250, 'd2': 500});
     });
 
-    test('returns 0 for empty results', () async {
+    test('none for an empty day', () async {
       final fb = mockSelectRows(client, table: 'drink_entries', rows: []);
       when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
       when(() => fb.gte(any(), any())).thenAnswer((_) => fb);
       when(() => fb.lt(any(), any())).thenAnswer((_) => fb);
 
-      final total = await service.fetchDayTotal(
+      final total = await service.fetchDayAmounts(
         testUserId,
         DateTime(2026, 11, 22, 15),
       );
 
-      expect(total, 0);
+      expect(total, isEmpty);
     });
 
     test('filters by user_id', () async {
@@ -138,7 +138,7 @@ void main() {
       when(() => fb.gte(any(), any())).thenAnswer((_) => fb);
       when(() => fb.lt(any(), any())).thenAnswer((_) => fb);
 
-      await service.fetchDayTotal(testUserId, DateTime(2026, 11, 22, 15));
+      await service.fetchDayAmounts(testUserId, DateTime(2026, 11, 22, 15));
 
       verify(() => fb.eq('user_id', testUserId)).called(1);
     });
@@ -149,7 +149,7 @@ void main() {
       when(() => fb.gte(any(), any())).thenAnswer((_) => fb);
       when(() => fb.lt(any(), any())).thenAnswer((_) => fb);
 
-      await service.fetchDayTotal(testUserId, DateTime(2026, 11, 22, 15));
+      await service.fetchDayAmounts(testUserId, DateTime(2026, 11, 22, 15));
 
       // Local midnights, sent as the wall clock in the UTC slot.
       verify(() => fb.gte('tracked_at', '2026-11-22T00:00:00.000Z')).called(1);
@@ -157,7 +157,7 @@ void main() {
     });
   });
 
-  group('DrinkService.fetchRecentDrinkIds', () {
+  group('DrinkService.fetchRecentDrinks', () {
     test('deduplicates drink_ids and limits to 10', () async {
       // Provide 12 rows: first 10 unique IDs + 2 duplicates of id-1 and id-2
       final rows = [
@@ -172,7 +172,7 @@ void main() {
       ).thenAnswer((_) => fb);
       when(() => fb.limit(any())).thenAnswer((_) => fb);
 
-      final result = await service.fetchRecentDrinkIds(testUserId);
+      final result = (await service.fetchRecentDrinks(testUserId)).ids;
 
       expect(result, hasLength(10));
       // duplicates removed — still only 10 unique IDs
@@ -198,11 +198,32 @@ void main() {
         ).thenAnswer((_) => fb);
         when(() => fb.limit(any())).thenAnswer((_) => fb);
 
-        final result = await service.fetchRecentDrinkIds(testUserId);
+        final result = (await service.fetchRecentDrinks(testUserId)).ids;
 
         expect(result, ['water-id', 'juice-id', 'tea-id']);
       },
     );
+
+    test('keeps each drink\'s newest amount', () async {
+      final fb = mockSelectRows(
+        client,
+        table: 'drink_entries',
+        rows: [
+          {'drink_id': 'water-id', 'amount_ml': 500},
+          {'drink_id': 'tea-id', 'amount_ml': 330},
+          {'drink_id': 'water-id', 'amount_ml': 250},
+        ],
+      );
+      when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
+      when(
+        () => fb.order(any(), ascending: any(named: 'ascending')),
+      ).thenAnswer((_) => fb);
+      when(() => fb.limit(any())).thenAnswer((_) => fb);
+
+      final result = await service.fetchRecentDrinks(testUserId);
+
+      expect(result.lastAmounts, {'water-id': 500, 'tea-id': 330});
+    });
 
     test('fetches with limit 20 before deduplication', () async {
       final fb = mockSelectRows(client, table: 'drink_entries', rows: []);
@@ -212,7 +233,7 @@ void main() {
       ).thenAnswer((_) => fb);
       when(() => fb.limit(any())).thenAnswer((_) => fb);
 
-      await service.fetchRecentDrinkIds(testUserId);
+      await service.fetchRecentDrinks(testUserId);
 
       verify(() => fb.limit(20)).called(1);
     });
@@ -272,6 +293,48 @@ void main() {
       stub(null);
 
       expect(await service.fetchLastEntry(testUserId), isNull);
+    });
+  });
+
+  group('DrinkService.fetchLastAmountFor', () {
+    MockPostgrestFilterBuilder stub(Map<String, dynamic>? result) {
+      final fb = mockSelect(client, table: 'drink_entries');
+      when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
+      when(
+        () => fb.order(any(), ascending: any(named: 'ascending')),
+      ).thenAnswer((_) => fb);
+      when(() => fb.limit(any())).thenAnswer((_) => fb);
+      when(() => fb.maybeSingle()).thenAnswer((_) => settleMaybeSingle(result));
+      return fb;
+    }
+
+    test('reads the newest entry of the drink, by tracked_at then '
+        'created_at', () async {
+      final fb = stub({'amount_ml': 330});
+
+      final ml = await service.fetchLastAmountFor(testUserId, 'tee-id');
+
+      expect(ml, 330);
+      verifyInOrder([
+        () => fb.eq('user_id', testUserId),
+        () => fb.eq('drink_id', 'tee-id'),
+        () => fb.order('tracked_at', ascending: false),
+        () => fb.order('created_at', ascending: false),
+        () => fb.limit(1),
+        () => fb.maybeSingle(),
+      ]);
+    });
+
+    test('returns null for a drink never entered', () async {
+      stub(null);
+
+      expect(await service.fetchLastAmountFor(testUserId, 'tee-id'), isNull);
+    });
+
+    test('reads a numeric amount that arrives as a double', () async {
+      stub({'amount_ml': 330.0});
+
+      expect(await service.fetchLastAmountFor(testUserId, 'tee-id'), 330);
     });
   });
 

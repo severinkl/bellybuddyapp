@@ -16,8 +16,11 @@ import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/drink_tracker_provider.dart';
 import 'package:belly_buddy/providers/meal_draft_provider.dart';
+import 'package:belly_buddy/widgets/common/note_field.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
+import 'package:belly_buddy/services/meals/recent_meals.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/services/outbox/outbox_item.dart';
 import 'package:belly_buddy/providers/feedback_context_provider.dart';
@@ -32,6 +35,8 @@ import 'package:belly_buddy/screens/shares/widgets/practice_code_scanner.dart';
 import 'package:belly_buddy/services/purchases/purchases_gateway.dart';
 import 'package:belly_buddy/services/relief/screen_awake.dart';
 import 'package:belly_buddy/services/share_service.dart';
+import 'package:belly_buddy/widgets/common/bb_bottom_nav.dart';
+import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
 
 import '../helpers/app_host.dart';
 import '../helpers/fakes.dart';
@@ -78,6 +83,7 @@ class A11yScreen {
     this.seed = _noSeed,
     this.pending = const {},
     this.reducedMotion = false,
+    this.afterOpen,
     this.cue = false,
     this.open,
   });
@@ -102,6 +108,11 @@ class A11yScreen {
   /// Never use it to hide an animated state that fails a check: it only
   /// reads a resting look; a failing frame stays a recorded concern.
   final bool reducedMotion;
+
+  /// Runs once the screen is open, before the checks: puts it in a state
+  /// the checks should also see (a row opened, a drink chosen).
+  final Future<void> Function(WidgetTester tester, ProviderContainer container)?
+  afterOpen;
 
   /// Waits [a11yCueWait] after the screen settled: the Buddy's cue (its
   /// wave, then its sheet) plays on timers, not frames.
@@ -427,6 +438,16 @@ Future<void> _openQuietHours(WidgetTester tester) async {
   expect(find.byType(QuietHoursSheet), findsOneWidget);
 }
 
+/// Opens „Eintragen" from the bottom bar's centre button: today, so the
+/// Bauchgefühl option carries its „Alles gut" chip (a button in a button).
+Future<void> _openLogSheet(WidgetTester tester) async {
+  await tester.tap(find.byKey(BbBottomNav.centerButtonKey));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  expect(find.byType(LogSheet), findsOneWidget);
+  expect(find.byKey(LogSheet.allGoodChipKey), findsOneWidget);
+}
+
 /// The connect screen; its camera scan finds nothing.
 List<Override> _connect() => [
   ..._oneShare(),
@@ -478,6 +499,86 @@ List<Override> _mealToEdit() => [
   entriesProviderSeededWith([testMealEntry()]),
 ];
 
+/// „Zuletzt gegessen" with two meals, one of them usual at this time.
+List<Override> _recentMeals() => [
+  recentMealsProvider.overrideWith(
+    (_) async => const [
+      RecentMeal(
+        title: 'Haferbrei mit Banane',
+        ingredients: ['Haferflocken', 'Banane', 'Hafermilch', 'Zimt'],
+        slotCount: 4,
+      ),
+      RecentMeal(title: 'Reis mit Gemüse', ingredients: ['Reis'], slotCount: 1),
+    ],
+  ),
+];
+
+/// Opens the ingredient field („+ Hinzufügen"): the search with „Fertig".
+Future<void> _openIngredientField(
+  WidgetTester tester,
+  ProviderContainer _,
+) async {
+  await tester.ensureVisible(find.text('+ Hinzufügen'));
+  await tester.tap(find.text('+ Hinzufügen'));
+  await tester.pump();
+  // Past the delayed scroll to the field (it waits for the keyboard).
+  await tester.pump(AppConstants.animSlow);
+  await tester.pumpAndSettle();
+  expect(find.text('Fertig'), findsOneWidget);
+  await Scrollable.ensureVisible(
+    tester.element(find.text('Fertig')),
+    alignment: 0.5,
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Opens the „Notiz (optional)" row and types a five-line note.
+Future<void> _openNote(WidgetTester tester, ProviderContainer _) async {
+  await tester.ensureVisible(find.text('Notiz (optional)'));
+  await tester.tap(find.text('Notiz (optional)'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(NoteField.fieldKey), 'a\nb\nc\nd\ne');
+}
+
+/// Opens the „Stimmung (optional)" row: its five sliders stay unset, so the
+/// checks read the hidden-knob look and its „nicht eingestellt" captions.
+Future<void> _openStimmung(WidgetTester tester, ProviderContainer _) async {
+  await tester.ensureVisible(find.text('Stimmung (optional)'));
+  await tester.tap(find.text('Stimmung (optional)'));
+  await tester.pumpAndSettle();
+  // The row just below the top of the viewport: what is above it is scrolled
+  // out whole, not left as a clipped sliver the tap-size checks would read.
+  await Scrollable.ensureVisible(
+    tester.element(find.text('Stimmung (optional)')),
+    alignment: 0.1,
+  );
+  await tester.pumpAndSettle();
+}
+
+/// The drink tracker with a drink and its amount chosen, then the note.
+Future<void> _chooseDrinkAndNote(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  container.read(drinkTrackerProvider.notifier)
+    ..toggleDrink(testDrink())
+    ..selectAmount(250);
+  await tester.pumpAndSettle();
+  await _openNote(tester, container);
+}
+
+/// The drink tracker with a drink but no valid amount: Speichern is off and
+/// the line under it says why.
+Future<void> _chooseDrinkWithoutAmount(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  container.read(drinkTrackerProvider.notifier)
+    ..toggleDrink(testDrink())
+    ..setCustomAmount('');
+  await tester.pumpAndSettle();
+}
+
 // -- The screens --------------------------------------------------------------
 
 /// Every [RoutePaths] route except loading (and the not-found page, which
@@ -526,10 +627,16 @@ const a11yScreens = <A11yScreen>[
     cue: true,
   ),
   A11yScreen(
+    'Eintragen (heute, mit „Alles gut“)',
+    RoutePaths.dashboard,
+    open: _openLogSheet,
+  ),
+  A11yScreen(
     'Home (offline: ein Eintrag wartet, ein Entwurf)',
     RoutePaths.dashboard,
     seed: _offlineSeed,
   ),
+  // On today: the day switcher with „Heute" and the next arrow disabled.
   A11yScreen('Tagebuch', RoutePaths.diary, base: _diaryBase),
   A11yScreen('Entdecken', RoutePaths.discover),
   A11yScreen(
@@ -544,14 +651,54 @@ const a11yScreens = <A11yScreen>[
 
   // Trackers.
   A11yScreen('Mahlzeit', RoutePaths.mealTracker),
+  A11yScreen(
+    'Mahlzeit (Zuletzt gegessen)',
+    RoutePaths.mealTracker,
+    seed: _recentMeals,
+  ),
+  A11yScreen(
+    'Mahlzeit (Zutat-Feld offen)',
+    RoutePaths.mealTracker,
+    afterOpen: _openIngredientField,
+  ),
   A11yScreen('Mahlzeit bearbeiten', '/meal-tracker/meal-1', seed: _mealToEdit),
+  A11yScreen(
+    'Mahlzeit nochmal eintragen',
+    '/meal-tracker/meal-1/repeat',
+    seed: _mealToEdit,
+  ),
   A11yScreen('Klo', RoutePaths.toiletTracker),
+  A11yScreen(
+    'Klo (Notiz offen)',
+    RoutePaths.toiletTracker,
+    afterOpen: _openNote,
+  ),
   A11yScreen('Bauchgefühl', RoutePaths.gutFeelingTracker),
+  A11yScreen(
+    'Bauchgefühl (Notiz offen)',
+    RoutePaths.gutFeelingTracker,
+    afterOpen: _openNote,
+  ),
+  A11yScreen(
+    'Bauchgefühl (Stimmung offen)',
+    RoutePaths.gutFeelingTracker,
+    afterOpen: _openStimmung,
+  ),
   A11yScreen('Getränk', RoutePaths.drinkTracker),
   A11yScreen(
     'Getränk (ohne Verlauf)',
     RoutePaths.drinkTracker,
     base: _drinkNoHistoryBase,
+  ),
+  A11yScreen(
+    'Getränk (Speichern aus, mit Hinweis)',
+    RoutePaths.drinkTracker,
+    afterOpen: _chooseDrinkWithoutAmount,
+  ),
+  A11yScreen(
+    'Getränk (Notiz offen)',
+    RoutePaths.drinkTracker,
+    afterOpen: _chooseDrinkAndNote,
   ),
 
   // Entdecken.
@@ -726,4 +873,9 @@ Future<void> pumpA11yScreen(
     Uri.parse(s.path),
     reason: '${s.name} opens on its own path',
   );
+  final afterOpen = s.afterOpen;
+  if (afterOpen != null) {
+    await afterOpen(tester, container);
+    await _settle(tester);
+  }
 }

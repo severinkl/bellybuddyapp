@@ -5,10 +5,36 @@ import '../../services/haptic_service.dart';
 
 enum SliderVariant { normal, danger, stool }
 
+/// The thumb of an unset slider: as big as the real one, so the track keeps
+/// its length when a value is set, but it draws nothing.
+class _HiddenThumbShape extends SliderComponentShape {
+  const _HiddenThumbShape();
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
+      const Size.fromRadius(AppConstants.sliderThumbRadius);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {}
+}
+
 class BbSlider extends StatelessWidget {
   /// The selected value; null while the user hasn't set one (an optional
-  /// rating): the thumb then rests at [min] in muted colors, and any touch,
-  /// even on [min], sets it.
+  /// rating): no knob shows and „nicht eingestellt" stands under the track,
+  /// and any touch, even on [min], sets it.
   final int? value;
   final int min;
   final int max;
@@ -38,10 +64,13 @@ class BbSlider extends StatelessWidget {
     this.semanticValue,
   });
 
-  /// The value as read aloud: „nicht angegeben" while unset.
+  /// What an unset slider says, seen and spoken.
+  static const unsetText = 'nicht eingestellt';
+
+  /// The value as read aloud: [unsetText] while unset.
   String _semanticValue(double v) {
     final n = v.round();
-    if (value == null && n == min) return 'nicht angegeben';
+    if (value == null && n == min) return unsetText;
     return semanticValue?.call(n) ?? '$n von $max';
   }
 
@@ -83,7 +112,11 @@ class BbSlider extends StatelessWidget {
               thumbColor: _getTrackColor(),
               overlayColor: _getTrackColor().withValues(alpha: 0.2),
               trackHeight: 8,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 14),
+              thumbShape: value == null
+                  ? const _HiddenThumbShape()
+                  : const RoundSliderThumbShape(
+                      enabledThumbRadius: AppConstants.sliderThumbRadius,
+                    ),
             ),
             child: Slider(
               value: (value ?? min).toDouble(),
@@ -113,6 +146,17 @@ class BbSlider extends StatelessWidget {
             ),
           ),
         ),
+        // The slider reads [unsetText] itself; the caption is for the eye.
+        if (value == null)
+          const ExcludeSemantics(
+            child: Text(
+              unsetText,
+              style: TextStyle(
+                fontSize: AppTheme.fontSizeCaption,
+                color: AppTheme.mutedForeground,
+              ),
+            ),
+          ),
         if (leftLabel != null || centerLabel != null || rightLabel != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

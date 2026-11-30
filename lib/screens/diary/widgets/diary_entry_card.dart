@@ -31,7 +31,18 @@ class DiaryEntryCard extends StatelessWidget {
     this.pending = false,
   });
 
+  static const severityKey = Key('diary_card_severity');
   static const pendingLabel = 'noch nicht gesendet';
+
+  /// A Bauchgefühl's worst symptom in words; null for the other kinds and
+  /// when the subtitle already says it („Alles gut").
+  String? get _severityLine {
+    if (entry.data case GutFeelingDiaryData(:final gutFeeling)) {
+      final line = gutFeelingCardLine(gutFeeling);
+      return line == entry.subtitle ? null : line;
+    }
+    return null;
+  }
 
   Color get _color => switch (entry.type) {
     DiaryEntryType.meal => AppTheme.primary,
@@ -111,6 +122,18 @@ class DiaryEntryCard extends StatelessWidget {
                       color: AppTheme.foreground,
                     ),
                   ),
+                  if (_severityLine case final line?)
+                    Text(
+                      line,
+                      key: severityKey,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: AppTheme.fontSizeCaptionLG,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.foreground,
+                      ),
+                    ),
                   Text(
                     entry.subtitle,
                     maxLines: 2,

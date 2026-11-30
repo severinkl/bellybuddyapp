@@ -5,12 +5,13 @@ import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
 import '../models/product.dart';
 import '../providers/outbox_provider.dart' show WriteResult;
+import '../repositories/entry_repository.dart';
 import '../repositories/meal_media_repository.dart';
+import '../services/meals/recent_meals.dart';
 import '../services/outbox/entry_writer.dart' show isNetworkFailure;
-import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/meal_helpers.dart';
-import 'diary_provider.dart';
+import 'auth_provider.dart';
 import 'entries_provider.dart';
 import 'ingredient_suggestion_provider.dart';
 import 'ingredient_autocomplete_provider.dart';
@@ -91,21 +92,25 @@ class MealTrackerState {
     return title != kDefaultMealTitle ||
         ingredients.isNotEmpty ||
         imageBytes != null ||
-        imageUrl != null;
+        imageUrl != null ||
+        notes != null;
   }
 
   /// This is [recipe] as it was put in, unchanged (title, ingredients and
-  /// photo).
+  /// photo, and no note: a prefill brings none).
   bool matchesRecipe(MealPrefill recipe) =>
       title == recipe.title &&
       _listEq(ingredients, recipe.ingredients) &&
       imageBytes == null &&
-      imageUrl == recipe.imageUrl;
+      imageUrl == recipe.imageUrl &&
+      notes == null;
 
   // Ingredient order is not user-meaningful (chips render in insertion order but
   // mean the same meal regardless), so dirty-tracking uses set equality.
   static bool _listEq(List<String> a, List<String> b) =>
       a.length == b.length && a.toSet().containsAll(b);
+
+  static const _unset = Object();
 
   MealTrackerState copyWith({
     MealEntry? seed,
@@ -117,7 +122,7 @@ class MealTrackerState {
     bool? isAnalyzing,
     bool? isSaving,
     bool? showSuccess,
-    String? notes,
+    Object? notes = _unset,
     DateTime? trackedAt,
     bool clearImageUrl =
         false, // explicit clear (since ?? can't distinguish null)
@@ -142,7 +147,7 @@ class MealTrackerState {
       isAnalyzing: isAnalyzing ?? this.isAnalyzing,
       isSaving: isSaving ?? this.isSaving,
       showSuccess: showSuccess ?? this.showSuccess,
-      notes: notes ?? this.notes,
+      notes: identical(notes, _unset) ? this.notes : notes as String?,
       trackedAt: trackedAt ?? this.trackedAt,
       savedImageUrl: clearSavedImageUrl
           ? null
@@ -226,18 +231,48 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// Pre-fills the tracker from a recipe (create-mode only).
   /// Clears any locally-picked image bytes/name so they don't leak into a
   /// subsequent save; sets the recipe's remote image URL instead.
-  void prefillFromRecipe(MealPrefill recipe) {
-    // Always clear the old imageUrl first so that a recipe with no image
-    // doesn't retain a previously loaded remote URL.
+  void prefillFromRecipe(MealPrefill recipe) => _prefill(recipe);
+
+  /// Fills the tracker with [meal] to edit before saving: its title and
+  /// ingredients, no photo; an analysis still running is dropped.
+  void prefillFromRecent(RecentMeal meal) =>
+      _prefill(meal.toPrefill(), cancelAnalysis: true);
+
+  /// Puts [prefill]'s title, ingredients and image in the form; a recipe
+  /// with no image clears a previously loaded remote URL, and a picked
+  /// photo is dropped. [cancelAnalysis] drops a running analysis.
+  void _prefill(MealPrefill prefill, {bool cancelAnalysis = false}) {
+    if (cancelAnalysis) _analysisGeneration++;
     _photoTitle = null;
     state = state.copyWith(
-      title: recipe.title,
-      ingredients: List.of(recipe.ingredients),
-      clearImageUrl: recipe.imageUrl == null,
-      imageUrl: recipe.imageUrl,
+      title: prefill.title,
+      ingredients: List.of(prefill.ingredients),
+      clearImageUrl: prefill.imageUrl == null,
+      imageUrl: prefill.imageUrl,
       clearImageBytes: true,
+      isAnalyzing: cancelAnalysis ? false : null,
       analysisOutcome: AnalysisOutcome.none,
     );
+  }
+
+  /// „Nochmal": logs [meal] again at [at] as a new entry (title and
+  /// ingredients, no photo), without touching the form or showing the
+  /// success screen. Returns the new entry's id (for „Rückgängig") and
+  /// whether it was sent or waits on the phone.
+  Future<({String id, WriteResult result})> saveRecent(
+    RecentMeal meal,
+    DateTime at,
+  ) async {
+    final entry = MealEntry(
+      id: const Uuid().v4(),
+      trackedAt: at,
+      title: meal.title,
+      ingredients: List.of(meal.ingredients),
+    );
+    final result = await ref.read(entriesProvider.notifier).addMeal(entry);
+    if (!ref.mounted) return (id: entry.id, result: result);
+    if (result == WriteResult.sent) refreshIngredientSuggestionsAfterMeal(ref);
+    return (id: entry.id, result: result);
   }
 
   void setTitle(String title) => state = state.copyWith(title: title);
@@ -420,16 +455,6 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       // A photo that waits in the outbox has no URL yet.
       if (result == WriteResult.queued && hasPhoto) resolvedImageUrl = null;
 
-      // Invalidate affected diary days (new date always; old date too if it moved).
-      final newDay = startOfDay(state.trackedAt);
-      ref.invalidate(diaryEntriesProvider(newDay));
-      if (existingSeed != null &&
-          !isSameDay(existingSeed.trackedAt, state.trackedAt)) {
-        ref.invalidate(
-          diaryEntriesProvider(startOfDay(existingSeed.trackedAt)),
-        );
-      }
-
       if (result == WriteResult.sent) {
         refreshIngredientSuggestionsAfterMeal(ref);
       }
@@ -453,6 +478,31 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     }
   }
 }
+
+/// How many of the user's latest meals of the [recentMealsWindow]
+/// „Zuletzt gegessen" reads.
+const _recentMealsFetchLimit = 100;
+
+/// „Zuletzt gegessen": up to three distinct meals of the last 14 days, the
+/// ones usual at this time of day first ([rankRecentMeals]). Empty when
+/// signed out; a failed fetch is an error the tracker simply hides.
+final recentMealsProvider = FutureProvider.autoDispose<List<RecentMeal>>((
+  ref,
+) async {
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) return const [];
+  final meals = await ref
+      .read(entryRepositoryProvider)
+      .fetchRecentMeals(
+        userId: userId,
+        limit: _recentMealsFetchLimit,
+        // Only what the ranking reads, and only its window (from before the
+        // fetch: it holds every meal ranked after it).
+        since: DateTime.now().subtract(recentMealsWindow),
+        columns: 'id, tracked_at, title, ingredients',
+      );
+  return rankRecentMeals(meals, DateTime.now());
+});
 
 final mealTrackerProvider =
     NotifierProvider<MealTrackerNotifier, MealTrackerState>(

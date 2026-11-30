@@ -13,7 +13,9 @@ class GutFeelingEditState {
   final int? energy;
   final int? focus;
   final int? bodyFeel;
+  final String? notes;
 
+  final ValueChanged<String?> onNotesChanged;
   final ValueChanged<int> onBloatingChanged;
   final ValueChanged<int> onGasChanged;
   final ValueChanged<int> onCrampsChanged;
@@ -34,6 +36,8 @@ class GutFeelingEditState {
     this.energy,
     this.focus,
     this.bodyFeel,
+    this.notes,
+    required this.onNotesChanged,
     required this.onBloatingChanged,
     required this.onGasChanged,
     required this.onCrampsChanged,
@@ -56,6 +60,7 @@ class GutFeelingEditState {
     required ValueChanged<int> onEnergyChanged,
     required ValueChanged<int> onFocusChanged,
     required ValueChanged<int> onBodyFeelChanged,
+    required ValueChanged<String?> onNotesChanged,
   }) {
     return GutFeelingEditState(
       bloating: entry.bloating,
@@ -67,6 +72,8 @@ class GutFeelingEditState {
       energy: entry.energy,
       focus: entry.focus,
       bodyFeel: entry.bodyFeel,
+      notes: entry.notes,
+      onNotesChanged: onNotesChanged,
       onBloatingChanged: onBloatingChanged,
       onGasChanged: onGasChanged,
       onCrampsChanged: onCrampsChanged,

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:belly_buddy/utils/date_format_utils.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
@@ -98,18 +98,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Waits out the undo SnackBar's five seconds and its exit.
+  Future<void> waitOut(WidgetTester tester) async {
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+  }
+
   group('VoiceOver', () {
     for (final type in DiaryEntryType.values.where(
       (t) => t != DiaryEntryType.meal,
     )) {
-      testWidgets('${type.name}: ✎ is read as „Bearbeiten"', (tester) async {
+      testWidgets('${type.name}: the button is labelled „Bearbeiten"', (
+        tester,
+      ) async {
         final semantics = tester.ensureSemantics();
         await openSheet(tester, _entryOf(type));
 
-        // VoiceOver reads an icon button's tooltip as its label.
+        // A text button: seen and read as its label.
+        expect(find.text('Bearbeiten'), findsOneWidget);
         expect(
-          tester.getSemantics(find.byIcon(Icons.edit)).tooltip,
-          'Bearbeiten',
+          tester.getSemantics(find.text('Bearbeiten')).label,
+          contains('Bearbeiten'),
         );
         semantics.dispose();
       });
@@ -118,70 +127,62 @@ void main() {
 
   group('Eintrag löschen', () {
     for (final type in DiaryEntryType.values) {
-      testWidgets('${type.name}: asks first; Abbrechen keeps the entry', (
-        tester,
-      ) async {
-        await openSheet(tester, _entryOf(type));
+      testWidgets('${type.name}: no question; deleted after „Rückgängig" '
+          'had its time', (tester) async {
+        final entry = _entryOf(type);
+        await openSheet(tester, entry);
 
         await tapDelete(tester);
-        expect(find.text('Eintrag löschen?'), findsOneWidget);
-
-        await tester.tap(find.text('Abbrechen'));
-        await tester.pumpAndSettle();
-
+        expect(find.text('Eintrag löschen'), findsNothing);
+        expect(find.text('Eintrag gelöscht.'), findsOneWidget);
         verifyNever(() => repo.deleteByType(any(), any()));
-        expect(find.text('Eintrag löschen'), findsOneWidget);
+
+        await waitOut(tester);
+        verify(() => repo.deleteByType(type.name, entry.id)).called(1);
       });
     }
 
-    testWidgets('Löschen deletes, then closes the sheet', (tester) async {
-      final entry = _entryOf(DiaryEntryType.toilet);
-      final delete = Completer<void>();
-      when(
-        () => repo.deleteByType(any(), any()),
-      ).thenAnswer((_) => delete.future);
-      await openSheet(tester, entry);
-
-      await tapDelete(tester);
-      await tester.tap(find.text('Löschen'));
-      await tester.pump();
-
-      // Still open, busy, while the delete runs.
-      verify(() => repo.deleteByType('toilet', entry.id)).called(1);
-      expect(find.text('Klo'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-
-      delete.complete();
-      await tester.pumpAndSettle();
-      expect(find.text('Klo'), findsNothing);
-    });
-
-    testWidgets('a failed delete says so and keeps the sheet open', (
-      tester,
-    ) async {
+    testWidgets('a failed delete says so', (tester) async {
       when(
         () => repo.deleteByType(any(), any()),
       ).thenThrow(Exception('offline'));
       await openSheet(tester, _entryOf(DiaryEntryType.drink));
 
       await tapDelete(tester);
-      await tester.tap(find.text('Löschen'));
-      await tester.pumpAndSettle();
+      await waitOut(tester);
 
       expect(
         find.text('Löschen hat nicht geklappt. Versuch es bitte nochmal.'),
         findsOneWidget,
       );
-      expect(find.text('Eintrag löschen'), findsOneWidget);
     });
+  });
+
+  group('Änderung speichern', () {
+    for (final type in DiaryEntryType.values.where(
+      (t) => t != DiaryEntryType.meal,
+    )) {
+      testWidgets('${type.name}: the sheet closes and the page says '
+          '„Änderung gespeichert."', (tester) async {
+        await openSheet(tester, _entryOf(type));
+        await tester.tap(find.byIcon(Icons.edit));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('Speichern'));
+        await tester.tap(find.text('Speichern'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Speichern'), findsNothing);
+        expect(find.text('Änderung gespeichert.'), findsOneWidget);
+        expect(find.text(ErrorCopy.savedOnPhone), findsNothing);
+      });
+    }
   });
 
   group('offline', () {
     final offline = [entryWriterProvider.overrideWithValue(_OfflineWriter())];
 
-    testWidgets('a queued delete closes the sheet and says it waits', (
-      tester,
-    ) async {
+    testWidgets('a queued delete says it waits', (tester) async {
       await openSheet(
         tester,
         _entryOf(DiaryEntryType.toilet),
@@ -189,8 +190,7 @@ void main() {
       );
 
       await tapDelete(tester);
-      await tester.tap(find.text('Löschen'));
-      await tester.pumpAndSettle();
+      await waitOut(tester);
 
       expect(find.text('Eintrag löschen'), findsNothing);
       // A plain note, not the offline error: it may be online and only
@@ -218,6 +218,7 @@ void main() {
 
       expect(find.text('Speichern'), findsNothing);
       expect(find.text(ErrorCopy.savedOnPhone), findsOneWidget);
+      expect(find.text('Änderung gespeichert.'), findsNothing);
       expect(find.text(ErrorCopy.offline), findsNothing);
       // The whole entry goes along to show it (a move to another day).
       expect(writer.display?['id'], entry.id);
@@ -228,8 +229,7 @@ void main() {
       await openSheet(tester, _entryOf(DiaryEntryType.toilet));
 
       await tapDelete(tester);
-      await tester.tap(find.text('Löschen'));
-      await tester.pumpAndSettle();
+      await waitOut(tester);
 
       expect(find.text(ErrorCopy.offline), findsNothing);
       expect(find.text(ErrorCopy.savedOnPhone), findsNothing);
@@ -256,7 +256,10 @@ void main() {
             .widget<DateTimeChips>(find.byType(DateTimeChips))
             .onChanged(moved);
         await tester.pump();
-        expect(find.text('22.03.2026'), findsOneWidget);
+        expect(
+          find.text(formatDiaryDayLabel(moved, DateTime.now())),
+          findsOneWidget,
+        );
         expect(find.text('08:15'), findsOneWidget);
 
         await tester.ensureVisible(find.text('Speichern'));
@@ -324,6 +327,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.edit));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Speichern'));
       await tester.tap(find.text('Speichern'));
       await tester.pumpAndSettle();
 
@@ -366,6 +370,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), '750');
       await tester.pump();
+      await tester.ensureVisible(find.text('Speichern'));
       await tester.tap(find.text('Speichern'));
       await tester.pumpAndSettle();
 

@@ -13,6 +13,8 @@ import '../providers/outbox_provider.dart';
 import '../repositories/entry_repository.dart';
 import '../services/entry_query_service.dart';
 import '../services/outbox/entry_writer.dart';
+import '../services/outbox/outbox.dart';
+import '../services/outbox/outbox_item.dart';
 import '../services/outbox/pending_merge.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
@@ -97,11 +99,21 @@ class EntriesNotifier extends Notifier<EntriesState> {
   EntryQueryResult? _server;
   DateTime? _serverDay;
 
+  /// The deletes waiting on their „Rückgängig" ([hideForDelete]), by entry
+  /// id, with the user who made them and that user's outbox (so they can
+  /// still be queued once this notifier, or the user's session, is gone).
+  final Map<String, _PendingDelete> _pendingDeletes = {};
+
   @override
   EntriesState build() {
     _load++;
     _forgetLatest();
     _forgetServer();
+    ref.onDispose(_queuePendingDeletes);
+    ref.listen(currentUserIdProvider, (previous, next) {
+      if (previous != next) _queuePendingDeletes();
+    });
+    ref.listen(hiddenEntryIdsProvider, (_, _) => _remerge());
     ref.listen(pendingOutboxProvider, (previous, next) {
       if ((previous?.isEmpty ?? true) && next.isEmpty) return;
       _remerge();
@@ -132,7 +144,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
       _server!,
       ref.read(pendingOutboxProvider),
       _serverDay!,
-    );
+    ).without(ref.read(hiddenEntryIdsProvider));
     return state.copyWith(
       meals: merged.meals,
       toiletEntries: merged.toiletEntries,
@@ -247,9 +259,13 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// log event already refreshes him. Such a write, or one that [movesLatest]
   /// (an insert dated before the loaded day), also fetches the latest
   /// entries before the day again.
+  ///
+  /// [touched]: the entry and the day it is dated on now, for
+  /// [EntriesRevision.touched].
   Future<WriteResult> _write(
     DiaryEntryType type,
     Future<WriteResult> Function(EntryWriter writer) write, {
+    required EntriesTouch touched,
     bool refreshesBuddy = false,
     bool movesLatest = false,
   }) async {
@@ -259,19 +275,23 @@ class EntriesNotifier extends Notifier<EntriesState> {
       refreshesBuddy: refreshesBuddy,
       movesLatest: movesLatest,
       meals: type == DiaryEntryType.meal,
+      touched: touched,
     );
     return result;
   }
 
   /// [meals]: the write may have changed a meal ([mealsRevisionProvider]).
+  /// [touched]: null when the write's entries are not known (the outbox's
+  /// replay): any day may have changed.
   void _announce({
     required bool refreshesBuddy,
     required bool movesLatest,
     required bool meals,
+    EntriesTouch? touched,
   }) {
     if (refreshesBuddy || movesLatest) _latestCurrent = false;
-    ref.read(entriesRevisionProvider.notifier)._bump();
-    if (meals) ref.read(mealsRevisionProvider.notifier)._bump();
+    ref.read(entriesRevisionProvider.notifier)._bump(touched);
+    if (meals) ref.read(mealsRevisionProvider.notifier)._bump(touched);
     if (refreshesBuddy && ref.read(buddyProvider.exists)) {
       unawaited(ref.read(buddyProvider.notifier).reload());
     }
@@ -298,6 +318,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     final trackedAt = data['tracked_at'];
     return _write(
       type,
+      touched: _touch(data['id'], data),
       (w) => w.upsert(
         type,
         data,
@@ -326,6 +347,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     Map<String, dynamic> display = const {},
   }) => _write(
     type,
+    touched: _touch(id, data),
     (w) => w.update(
       type,
       id,
@@ -338,8 +360,23 @@ class EntriesNotifier extends Notifier<EntriesState> {
     refreshesBuddy: true,
   );
 
-  Future<WriteResult> _delete(DiaryEntryType type, String id) =>
-      _write(type, (w) => w.delete(type, id), refreshesBuddy: true);
+  Future<WriteResult> _delete(DiaryEntryType type, String id) => _write(
+    type,
+    (w) => w.delete(type, id),
+    touched: (ids: {id}, days: const {}),
+    refreshesBuddy: true,
+  );
+
+  /// Entry [id] (none when not a String), on the local day of [data]'s
+  /// `tracked_at` (none when it has none).
+  static EntriesTouch _touch(Object? id, Map<String, dynamic> data) {
+    final trackedAt = data['tracked_at'];
+    final at = trackedAt is String ? wallClockFromWire(trackedAt) : null;
+    return (
+      ids: {if (id is String) id},
+      days: {if (at != null) DateTime(at.year, at.month, at.day)},
+    );
+  }
 
   // -- Meal CRUD --
 
@@ -438,6 +475,113 @@ class EntriesNotifier extends Notifier<EntriesState> {
   Future<WriteResult> deleteByType(String type, String id) =>
       _delete(DiaryEntryType.values.byName(type), id);
 
+  // -- Delete with „Rückgängig" (diary detail sheets) --
+
+  /// Takes entry [id] out of view at once: Home's day, the diary and
+  /// whatever derives from them leave it out ([hiddenEntryIdsProvider])
+  /// through reloads and day swipes, until [commitDelete] deletes it or
+  /// [restore] brings it back. Should the user change (sign out) or this
+  /// notifier go away first, the delete is queued in the user's outbox
+  /// ([_queuePendingDeletes]).
+  ///
+  /// [onQueued] runs when the delete is queued that way (its „Rückgängig"
+  /// can no longer bring it back: the caller takes it away).
+  void hideForDelete(
+    DiaryEntryType type,
+    String id, {
+    void Function()? onQueued,
+  }) {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    _pendingDeletes[id] = (
+      type: type,
+      userId: userId,
+      onQueued: onQueued,
+      // Resolved now, while the user is signed in; none: kept.
+      outbox: ref
+          .read(outboxProvider.future)
+          .then<Outbox?>((o) => o, onError: (Object _) => null),
+    );
+    ref.read(hiddenEntryIdsProvider.notifier)._hide(id);
+  }
+
+  /// Deletes the entry hidden by [hideForDelete], once: null when none is
+  /// pending for [id] (already deleted, restored, or never hidden). A
+  /// deleted entry stays hidden, as a copy loaded before may still hold
+  /// it. A failure brings it back and is rethrown.
+  ///
+  /// Another user signed in meanwhile (this notifier not rebuilt yet): it
+  /// is queued in its own user's outbox instead ([_queueDelete]), null.
+  Future<WriteResult?> commitDelete(String id) async {
+    final pending = _pendingDeletes.remove(id);
+    if (pending == null) return null;
+    if (!ref.mounted || ref.read(currentUserIdProvider) != pending.userId) {
+      unawaited(_queueDelete(id, pending));
+      return null;
+    }
+    try {
+      return await _delete(pending.type, id);
+    } catch (_) {
+      if (ref.mounted) ref.read(hiddenEntryIdsProvider.notifier)._show(id);
+      rethrow;
+    }
+  }
+
+  /// Brings back the entry hidden by [hideForDelete] without deleting it
+  /// („Rückgängig"). False when it is not pending any more (deleted, or
+  /// queued as the user changed or the app was left): nothing comes back.
+  bool restore(String id) {
+    if (_pendingDeletes.remove(id) == null) return false;
+    ref.read(hiddenEntryIdsProvider.notifier)._show(id);
+    return true;
+  }
+
+  /// Makes the deletes still waiting on their „Rückgängig" final, as the
+  /// app is left (paused or detached: it may not come back): queued in
+  /// their user's outbox like on sign-out ([_queuePendingDeletes]), each
+  /// once; a later [commitDelete] or [restore] of them does nothing.
+  void queuePendingDeletes() => _queuePendingDeletes();
+
+  /// Queues the deletes still waiting on their „Rückgängig" in their
+  /// user's outbox, as the user changes (signs out) or this notifier goes
+  /// away: the session, and so the writer, may be gone already, and no ref
+  /// may be used during a dispose. The outbox sends them with that user's
+  /// next flush (back online, or the next sign-in); a delete of an insert
+  /// that never left the phone cancels it ([Outbox.add]). This skips
+  /// [_announce] on purpose: the user's views are being dropped, and the
+  /// runner announces what it sends ([announceReplayed]). Without an
+  /// outbox (none on the device) the entry is kept; it shows again, as the
+  /// hidden ids reset with the user ([hiddenEntryIdsProvider]).
+  void _queuePendingDeletes() {
+    final pending = Map.of(_pendingDeletes);
+    _pendingDeletes.clear();
+    for (final MapEntry(key: id, value: p) in pending.entries) {
+      unawaited(_queueDelete(id, p));
+      p.onQueued?.call();
+    }
+  }
+
+  static Future<void> _queueDelete(String id, _PendingDelete p) async {
+    try {
+      final outbox = await p.outbox;
+      if (outbox == null || outbox.userId != p.userId) {
+        _log.warn('pending delete kept: no outbox');
+        return;
+      }
+      await outbox.add(
+        OutboxItem(
+          id: id,
+          type: p.type,
+          op: OutboxOp.delete,
+          row: const {},
+          queuedAt: DateTime.now().toUtc(),
+        ),
+      );
+    } catch (e, st) {
+      _log.error('pending delete of $id not queued', e, st);
+    }
+  }
+
   // -- Typed update by ID (used by diary detail sheets) --
   // A non-null [trackedAt] moves the entry to that date and time. [current]
   // is the entry as shown before the edit: a queued edit shows with it on
@@ -454,6 +598,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     int? energy,
     int? focus,
     int? bodyFeel,
+    String? notes,
     DateTime? trackedAt,
     GutFeelingEntry? current,
   }) => _update(DiaryEntryType.gutFeeling, id, {
@@ -466,30 +611,53 @@ class EntriesNotifier extends Notifier<EntriesState> {
     'energy': energy,
     'focus': focus,
     'body_feel': bodyFeel,
+    'notes': notes,
     ..._trackedAtJson(trackedAt),
   }, display: current?.toJson() ?? const {});
 
   Future<WriteResult> updateToiletById(
     String id, {
     required int stoolType,
+    String? notes,
     DateTime? trackedAt,
     ToiletEntry? current,
   }) => _update(DiaryEntryType.toilet, id, {
     'stool_type': stoolType,
+    'notes': notes,
     ..._trackedAtJson(trackedAt),
   }, display: current?.toJson() ?? const {});
 
+  /// A non-null [drinkId] changes the entry's drink; [drinkName] is that
+  /// drink's name, so a queued edit shows the new drink at once (the
+  /// display snapshot of [current] otherwise keeps the old name).
   Future<WriteResult> updateDrinkById(
     String id, {
     required int amountMl,
+    String? drinkId,
+    String? drinkName,
     String? notes,
     DateTime? trackedAt,
     DrinkEntry? current,
-  }) => _update(DiaryEntryType.drink, id, {
-    'amount_ml': amountMl,
-    'notes': notes,
-    ..._trackedAtJson(trackedAt),
-  }, display: current == null ? const {} : _drinkDisplay(current));
+  }) => _update(
+    DiaryEntryType.drink,
+    id,
+    {
+      'amount_ml': amountMl,
+      'drink_id': ?drinkId,
+      'notes': notes,
+      ..._trackedAtJson(trackedAt),
+    },
+    display: current == null
+        ? const {}
+        : _drinkDisplay(
+            drinkId == null || drinkId == current.drinkId
+                ? current
+                : current.copyWith(
+                    drinkId: drinkId,
+                    drinkName: drinkName ?? current.drinkName,
+                  ),
+          ),
+  );
 
   /// `tracked_at` as the entry models write it, or nothing for null.
   static Map<String, dynamic> _trackedAtJson(DateTime? trackedAt) => {
@@ -504,9 +672,43 @@ class EntriesNotifier extends Notifier<EntriesState> {
   }
 }
 
+typedef _PendingDelete = ({
+  DiaryEntryType type,
+  String userId,
+  Future<Outbox?> outbox,
+  void Function()? onQueued,
+});
+
 final entriesProvider = NotifierProvider<EntriesNotifier, EntriesState>(
   EntriesNotifier.new,
 );
+
+/// The ids of entries deleted from a diary sheet and not to be shown
+/// ([EntriesNotifier.hideForDelete]): those whose „Rückgängig" is still
+/// open, and those deleted since (a copy loaded before may still hold
+/// them). Home's day and the diary leave them out. Reset when the user
+/// changes, so nothing stays out of view across a sign-out and back in.
+///
+/// A delete queued in the outbox stays hidden for the session: should the
+/// outbox drop it (the server refuses it, the queue is cleared), the entry
+/// stays out of view until the next sign-in or launch.
+final hiddenEntryIdsProvider = NotifierProvider<HiddenEntryIds, Set<String>>(
+  HiddenEntryIds.new,
+);
+
+/// The set behind [hiddenEntryIdsProvider]; only [EntriesNotifier] changes
+/// it.
+class HiddenEntryIds extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    ref.watch(currentUserIdProvider);
+    return const {};
+  }
+
+  void _hide(String id) => state = {...state, id};
+
+  void _show(String id) => state = {...state}..remove(id);
+}
 
 /// The entry-write signal: rises by one after every entry write that went
 /// through [EntriesNotifier] (insert, update, delete of any kind: a
@@ -522,6 +724,8 @@ final entriesProvider = NotifierProvider<EntriesNotifier, EntriesState>(
 /// ```
 ///
 /// Only the value's change means something; it starts at 0 each session.
+/// What the write touched is [EntriesRevision.touched], for a view of one
+/// day that refetches only when the write concerns it.
 final entriesRevisionProvider = NotifierProvider<EntriesRevision, int>(
   EntriesRevision.new,
 );
@@ -529,10 +733,23 @@ final entriesRevisionProvider = NotifierProvider<EntriesRevision, int>(
 /// The count behind [entriesRevisionProvider]; only [EntriesNotifier]
 /// raises it.
 class EntriesRevision extends Notifier<int> {
-  @override
-  int build() => 0;
+  EntriesTouch? _touched;
 
-  void _bump() => state++;
+  @override
+  int build() {
+    _touched = null;
+    return 0;
+  }
+
+  /// What the latest write touched: its entries' ids and the local days
+  /// they are dated on now (a moved entry's old day is the one showing its
+  /// id). Null: not known (sent from the outbox), any day may have changed.
+  EntriesTouch? get touched => _touched;
+
+  void _bump(EntriesTouch? touched) {
+    _touched = touched;
+    state++;
+  }
 }
 
 /// [entriesRevisionProvider] for meal writes only (and the outbox's
@@ -542,3 +759,6 @@ class EntriesRevision extends Notifier<int> {
 final mealsRevisionProvider = NotifierProvider<EntriesRevision, int>(
   EntriesRevision.new,
 );
+
+/// What an entry write touched ([EntriesRevision.touched]).
+typedef EntriesTouch = ({Set<String> ids, Set<DateTime> days});

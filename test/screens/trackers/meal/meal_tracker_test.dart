@@ -164,7 +164,7 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 700));
 
-          expect(find.text('Mahlzeit gespeichert!'), findsOneWidget);
+          expect(find.text('Eingetragen!'), findsOneWidget);
           expect(
             find.text(ErrorCopy.savedOnPhone),
             queued ? findsOneWidget : findsNothing,
@@ -216,7 +216,7 @@ void main() {
         expect(event?.kind, EntryKind.meal);
         expect(event?.sentiment, LogSentiment.good);
         expect(event?.trackedAt, lastNight);
-        expect(find.text('Mahlzeit gespeichert!'), findsOneWidget);
+        expect(find.text('Eingetragen!'), findsOneWidget);
         final view = tester.widget<BuddyReactionView>(
           find.byType(BuddyReactionView),
         );

@@ -12,6 +12,11 @@ class BbButton extends StatelessWidget {
   final bool isDestructive;
   final bool isSecondary;
 
+  /// For a button on the lime success screen: the light secondary fill with
+  /// dark text (the lime default would vanish there), and the same look when
+  /// disabled, so a done state („gespeichert") stays readable.
+  final bool onSuccessScreen;
+
   /// A pill at least [AppConstants.minTapSize] instead of the theme's
   /// full-width minimum, to sit beside other content in a row.
   final bool compact;
@@ -25,6 +30,10 @@ class BbButton extends StatelessWidget {
   /// „Eintragen"); the visible text stays [label].
   final String? semanticLabel;
 
+  /// What assistive tech reads after the name (why the button is off: the
+  /// same words as the line shown under it).
+  final String? semanticHint;
+
   const BbButton({
     super.key,
     required this.label,
@@ -34,10 +43,12 @@ class BbButton extends StatelessWidget {
     this.isOutlined = false,
     this.isDestructive = false,
     this.isSecondary = false,
+    this.onSuccessScreen = false,
     this.compact = false,
     this.icon,
     this.leading,
     this.semanticLabel,
+    this.semanticHint,
   }) : assert(
          icon == null || leading == null,
          'An icon or a leading widget, not both',
@@ -96,10 +107,12 @@ class BbButton extends StatelessWidget {
           )
         : Text(label);
     // The spoken name merges into the button's node like the text would.
-    final named = spoken == null || isLoading
+    final hint = semanticHint;
+    final named = (spoken == null && hint == null) || isLoading
         ? child
         : Semantics(
-            label: spoken,
+            label: spoken ?? label,
+            hint: hint,
             child: ExcludeSemantics(child: child),
           );
 
@@ -118,7 +131,14 @@ class BbButton extends StatelessWidget {
       );
     }
 
-    final colors = isDestructive
+    final colors = onSuccessScreen
+        ? ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.secondary,
+            foregroundColor: AppTheme.secondaryForeground,
+            disabledBackgroundColor: AppTheme.secondary,
+            disabledForegroundColor: AppTheme.secondaryForeground,
+          )
+        : isDestructive
         ? ElevatedButton.styleFrom(
             backgroundColor: AppTheme.destructive,
             foregroundColor: Colors.white,

@@ -27,11 +27,12 @@ void main() {
             isAnalyzing: false,
             onImagePicked: (_, _) async {},
             onClearImage: () {},
+            onScanBarcode: () {},
           ),
         ),
       );
 
-      expect(find.text('Kamera'), findsOneWidget);
+      expect(find.text('Foto'), findsOneWidget);
       expect(find.text('Galerie'), findsOneWidget);
       expect(find.text('Rezept'), findsNothing);
     });
@@ -47,6 +48,7 @@ void main() {
               isAnalyzing: false,
               onImagePicked: (_, _) async {},
               onClearImage: () {},
+              onScanBarcode: () {},
               onPickRecipe: () => tapped++,
             ),
           ),
@@ -81,6 +83,7 @@ void main() {
               isAnalyzing: false,
               onImagePicked: (_, _) async => fail('nothing was picked'),
               onClearImage: () {},
+              onScanBarcode: () {},
               pickImage: (_) async => throw PlatformException(code: code),
               openUrl: recordOpen,
             ),
@@ -92,7 +95,7 @@ void main() {
     ) async {
       await pumpDenied(tester, 'camera_access_denied');
 
-      await tester.tap(find.text('Kamera'));
+      await tester.tap(find.text('Foto'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -112,7 +115,7 @@ void main() {
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await pumpDenied(tester, 'camera_access_denied');
-      await tester.tap(find.text('Kamera'));
+      await tester.tap(find.text('Foto'));
       await tester.pumpAndSettle();
 
       final dialog = tester.getRect(find.byType(AlertDialog));
@@ -143,7 +146,7 @@ void main() {
     testWidgets('another picker error shows a hint, no dialog', (tester) async {
       await pumpDenied(tester, 'no_available_camera');
 
-      await tester.tap(find.text('Kamera'));
+      await tester.tap(find.text('Foto'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -182,6 +185,7 @@ void main() {
             isAnalyzing: false,
             onImagePicked: (_, _) async {},
             onClearImage: onClear,
+            onScanBarcode: () {},
           ),
         ),
       ),
