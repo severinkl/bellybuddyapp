@@ -55,9 +55,6 @@ class LogSheet extends ConsumerStatefulWidget {
 }
 
 class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
-  DateTime get day => widget.day;
-  DateTime get now => widget.now;
-  CareNeed? get suggested => widget.suggested;
   bool _saving = false;
 
   /// „Alles gut" at the moment of the tap (the sheet may have been open a
@@ -76,7 +73,7 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
 
   @override
   Widget build(BuildContext context) {
-    final today = isSameDay(day, now);
+    final today = isSameDay(widget.day, widget.now);
     return SafeArea(
       child: SingleChildScrollView(
         padding: AppConstants.paddingLg,
@@ -98,8 +95,8 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
             AppConstants.gap4,
             Text(
               today
-                  ? 'Heute · ${formatTime(now)}'
-                  : 'Für ${formatLogTargetDay(day)}',
+                  ? 'Heute · ${formatTime(widget.now)}'
+                  : 'Für ${formatLogTargetDay(widget.day)}',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: AppTheme.fontSizeBody,
@@ -137,13 +134,13 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
       child: _LogOption(
         key: LogSheet.optionKey(need),
         need: need,
-        selected: need == suggested,
+        selected: need == widget.suggested,
         footer: need == CareNeed.gutFeeling && today
             ? _AllGoodChip(onTap: _allGood)
             : null,
         onTap: () {
           HapticService.selection();
-          final at = today ? null : buildTrackedAt(day, now: now);
+          final at = today ? null : buildTrackedAt(widget.day, now: widget.now);
           // Grab the root-level handles before the sheet's context is gone.
           final navigator = Navigator.of(context);
           navigator.pop();
