@@ -60,6 +60,7 @@ Progress _withLongest(Progress p, int longest) => Progress(
   elapsedDays: p.elapsedDays,
   longestStreak: longest,
   recent: p.recent,
+  countFrom: p.countFrom,
 );
 
 /// 34 good days: 5 in the week of 16 Nov, 3 in the week before, 26 from
@@ -277,8 +278,8 @@ void main() {
       size: const Size(400, 4000),
     );
 
-    expect(find.text('Seit deinem ersten Eintrag'), findsOneWidget);
-    expect(find.text('seit deinem ersten Eintrag'), findsOneWidget);
+    expect(find.text('Seit 10. Nov'), findsOneWidget);
+    expect(find.text('seit 10. Nov'), findsOneWidget);
     expect(find.text('Die letzten 12 Wochen'), findsNothing);
     for (final monday in [
       DateTime(2026, 11, 9),

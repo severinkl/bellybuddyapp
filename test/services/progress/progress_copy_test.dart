@@ -41,27 +41,28 @@ ProgressDay day(DayClass c, {bool active = true}) => ProgressDay(
   future: false,
 );
 
-/// A [Progress] of [weeks] weeks.
-Progress progressOf(int weeks) => Progress(
-  weeks: [for (var i = 0; i < weeks; i++) week()],
+/// A [Progress] counted from [countFrom] (null: the whole window).
+Progress progressFrom(DateTime? countFrom) => Progress(
+  weeks: [week()],
   good: 0,
   medium: 0,
   hard: 0,
   activeDays: 1,
-  elapsedDays: 7 * weeks,
+  elapsedDays: 7,
   longestStreak: 1,
   recent: const RecentSignals(klo: 0, kloHard: 0, kloLoose: 0),
+  countFrom: countFrom,
 );
 
 void main() {
   test('header and longest-streak span: the whole window, or since the '
-      'first entry', () {
-    final full = progressOf(12);
+      'first day counted', () {
+    final full = progressFrom(null);
     expect(ProgressCopy.header(full), 'Die letzten 12 Wochen');
     expect(ProgressCopy.longestSub(full), 'in den letzten 12 Wochen');
-    final since = progressOf(3);
-    expect(ProgressCopy.header(since), 'Seit deinem ersten Eintrag');
-    expect(ProgressCopy.longestSub(since), 'seit deinem ersten Eintrag');
+    final since = progressFrom(DateTime(2026, 10, 27));
+    expect(ProgressCopy.header(since), 'Seit 27. Okt');
+    expect(ProgressCopy.longestSub(since), 'seit 27. Okt');
   });
 
   test('fixed copy', () {

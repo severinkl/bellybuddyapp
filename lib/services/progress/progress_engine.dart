@@ -42,11 +42,14 @@ Progress computeProgress(
     for (final t in source.otherTimes) startOfDay(t),
   };
   final countedDays = {...activeDays, for (final d in savedDays) startOfDay(d)};
-  // The first day with an entry, in the window up to today.
-  final firstDay = activeDays
-      .where((d) => !d.isBefore(start) && !d.isAfter(today))
-      .fold<DateTime?>(null, (a, d) => a == null || d.isBefore(a) ? d : a);
-  final countFrom = firstDay ?? start;
+  // The first day counted: the first with an entry in the window up to
+  // today, else the window's first.
+  final inWindow = activeDays.where(
+    (d) => !d.isBefore(start) && !d.isAfter(today),
+  );
+  final countFrom = inWindow.isEmpty
+      ? start
+      : inWindow.reduce((a, b) => a.isBefore(b) ? a : b);
   final firstMonday = mondayOf(countFrom);
 
   final weeks = <ProgressWeek>[];
@@ -111,6 +114,7 @@ Progress computeProgress(
     elapsedDays: total((w) => w.elapsedDays),
     longestStreak: longestStreak,
     recent: _recent(source, entriesByDay, today),
+    countFrom: countFrom == start ? null : countFrom,
   );
 }
 

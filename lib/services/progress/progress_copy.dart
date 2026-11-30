@@ -16,11 +16,12 @@ abstract final class ProgressCopy {
   static const patternsLink =
       'Deinen Verlauf über ${ProgressRules.weeks} Wochen ansehen ›';
 
-  /// The summary's header: „Die letzten 12 Wochen", or „Seit deinem ersten
-  /// Eintrag" when the weeks start at it ([Progress.startsAtFirstEntry]).
-  static String header(Progress p) => p.startsAtFirstEntry
-      ? 'Seit deinem ersten Eintrag'
-      : 'Die letzten ${ProgressRules.weeks} Wochen';
+  /// The summary's header: „Die letzten 12 Wochen", or „Seit 27. Okt" when
+  /// counting starts later ([Progress.countFrom]).
+  static String header(Progress p) => switch (_since(p)) {
+    null => 'Die letzten ${ProgressRules.weeks} Wochen',
+    final day => 'Seit $day',
+  };
 
   /// A count tile: „34 gute Tage", „1 guter Tag", „12 mittlere",
   /// „1 mittlerer", „6 schwere", „1 schwerer".
@@ -51,10 +52,19 @@ abstract final class ProgressCopy {
   static const currentStreak = 'Aktueller Streak';
   static const longestStreak = 'Längster Streak';
 
-  /// Under the longest streak, the span it is from (as [header]).
-  static String longestSub(Progress p) => p.startsAtFirstEntry
-      ? 'seit deinem ersten Eintrag'
-      : 'in den letzten ${ProgressRules.weeks} Wochen';
+  /// Under the longest streak, the span it is from: „in den letzten 12
+  /// Wochen" or „seit 27. Okt" (as [header]).
+  static String longestSub(Progress p) => switch (_since(p)) {
+    null => 'in den letzten ${ProgressRules.weeks} Wochen',
+    final day => 'seit $day',
+  };
+
+  /// The first day counted as „27. Okt"; null when the whole window counts
+  /// (the app loads only the window: an older first entry is unknown).
+  static String? _since(Progress p) => switch (p.countFrom) {
+    null => null,
+    final day => '${day.day}. ${_month(day)}',
+  };
 
   /// Below the week rows while older weeks are hidden.
   static const moreWeeks = 'Weitere anzeigen';

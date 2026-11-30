@@ -217,6 +217,7 @@ class Progress {
     required this.elapsedDays,
     required this.longestStreak,
     required this.recent,
+    this.countFrom,
   });
 
   /// Oldest first; the last is the current week.
@@ -237,13 +238,12 @@ class Progress {
 
   final RecentSignals recent;
 
+  /// The first day counted when later than the window's first: the first
+  /// entry in the window. Null when the whole window counts.
+  final DateTime? countFrom;
+
   /// No entry at all in the window.
   bool get isEmpty => activeDays == 0;
-
-  /// The weeks start at the first entry's week, later than the window's
-  /// first: the user began logging less than [ProgressRules.weeks] weeks
-  /// ago.
-  bool get startsAtFirstEntry => weeks.length < ProgressRules.weeks;
 
   /// At least [ProgressRules.minTrendWeeks] weeks have symptom means.
   bool get showTrend =>
@@ -270,7 +270,8 @@ class Progress {
       other.activeDays == activeDays &&
       other.elapsedDays == elapsedDays &&
       other.longestStreak == longestStreak &&
-      other.recent == recent;
+      other.recent == recent &&
+      other.countFrom == countFrom;
 
   @override
   int get hashCode => Object.hash(
@@ -282,6 +283,7 @@ class Progress {
     elapsedDays,
     longestStreak,
     recent,
+    countFrom,
   );
 
   @override

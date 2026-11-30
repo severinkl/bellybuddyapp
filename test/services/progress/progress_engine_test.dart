@@ -386,7 +386,7 @@ void main() {
     // Counted from 11 Nov to today (26 Nov).
     expect(p.elapsedDays, 5 + 7 + 4);
     expect(p.activeDays, 2);
-    expect(p.startsAtFirstEntry, isTrue);
+    expect(p.countFrom, DateTime(2026, 11, 11));
   });
 
   test('a first entry in the window\'s first week keeps all 12 weeks; days '
@@ -395,7 +395,7 @@ void main() {
     expect(p.weeks, hasLength(ProgressRules.weeks));
     expect(p.weeks.first.elapsedDays, 5);
     expect(p.elapsedDays, 81 - 2);
-    expect(p.startsAtFirstEntry, isFalse);
+    expect(p.countFrom, DateTime(2026, 9, 9));
   });
 
   test('a first entry on a Thursday of this week: one week, 1 day', () {
