@@ -149,16 +149,17 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       if (widget.initialDate != null) {
         notifier.setTrackedAt(buildTrackedAt(widget.initialDate));
       }
-      if (widget.initialRecipe != null) {
-        notifier.prefillFromRecipe(widget.initialRecipe!);
-      }
+      final recipe = widget.initialRecipe;
+      if (recipe != null) notifier.prefillFromRecipe(recipe);
       if (widget.draft != null) notifier.restoreDraft(widget.draft!);
       final repeat = _repeatMeal;
+      MealPrefill? repeated;
       if (repeat != null) {
         final meal = RecentMeal.of(repeat);
         notifier.prefillFromRecent(meal);
-        _prefill = meal.toPrefill();
+        repeated = meal.toPrefill();
       }
+      _prefill = recipe ?? repeated;
       return;
     }
     // Prefer the meal handed to us via GoRouter `extra`; fall back to the
@@ -288,7 +289,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// a diary meal to log again) and left unchanged has nothing to lose; nor
   /// has one closing after „Nochmal".
   bool _isDirty(MealTrackerState state) {
-    final prefill = widget.initialRecipe ?? _prefill;
+    final prefill = _prefill;
     return !_closing &&
         state.hasUnsavedChanges &&
         !(prefill != null && state.matchesRecipe(prefill));
@@ -608,13 +609,16 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
 
   /// „Zuletzt gegessen", hidden while it loads, when empty or when it
   /// could not be loaded (it is a shortcut, the form works without it).
+  /// Its own Consumer: the meals arriving rebuild only this section.
   Widget _buildRecentMeals(MealTrackerState state) {
-    return RecentMealsSection(
-      meals: ref.watch(recentMealsProvider).value ?? const [],
-      saving: _repeating,
-      enabled: !state.isSaving && !state.isAnalyzing && !_closing,
-      onFill: ref.read(mealTrackerProvider.notifier).prefillFromRecent,
-      onRepeat: _repeat,
+    return Consumer(
+      builder: (context, ref, _) => RecentMealsSection(
+        meals: ref.watch(recentMealsProvider).value ?? const [],
+        saving: _repeating,
+        enabled: !state.isSaving && !state.isAnalyzing && !_closing,
+        onFill: ref.read(mealTrackerProvider.notifier).prefillFromRecent,
+        onRepeat: _repeat,
+      ),
     );
   }
 
