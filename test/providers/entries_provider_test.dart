@@ -774,6 +774,26 @@ void main() {
       expect(revisions, [1, 2, 3, 4, 5]);
     });
 
+    test('mealsRevisionProvider rises for meal writes only', () async {
+      final container = makeContainer();
+      final revisions = <int>[];
+      container.listen(mealsRevisionProvider, (_, next) => revisions.add(next));
+      final notifier = container.read(entriesProvider.notifier);
+
+      await notifier.addMeal(testMealEntry());
+      await notifier.updateGutFeelingById(
+        'gut-1',
+        bloating: 1,
+        gas: 1,
+        cramps: 1,
+        fullness: 1,
+      );
+      await notifier.deleteToiletEntry('toilet-1');
+      await notifier.deleteByType('meal', 'meal-1');
+
+      expect(revisions, [1, 2]);
+    });
+
     test('loads and failed writes leave it alone', () async {
       when(
         () => mockRepo.deleteByType(any(), any()),

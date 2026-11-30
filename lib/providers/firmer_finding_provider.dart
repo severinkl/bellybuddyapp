@@ -66,7 +66,8 @@ final firmerFindingDueProvider = FutureProvider<DueFirmerFinding?>((ref) async {
     final prefs = await SharedPreferences.getInstance();
     final snapshotKey = '${AppConstants.keyFirmerSnapshotPrefix}$userId';
     final shownKey = '${AppConstants.keyFirmerShownPrefix}$userId';
-    final lastSeen = _readCounts(prefs.getString(snapshotKey));
+    final rawSnapshot = prefs.getString(snapshotKey);
+    final lastSeen = _readCounts(rawSnapshot);
     final shown = _readDays(prefs.getString(shownKey));
 
     FirmerFinding? find() => firmerFinding(
@@ -106,7 +107,9 @@ final firmerFindingDueProvider = FutureProvider<DueFirmerFinding?>((ref) async {
       today: today,
       quiet: quiet,
     );
-    await prefs.setString(snapshotKey, jsonEncode(next));
+    // Unchanged (most rebuilds): no write.
+    final encoded = jsonEncode(next);
+    if (encoded != rawSnapshot) await prefs.setString(snapshotKey, encoded);
     if (finding == null) return null;
     return (finding: finding, suffix: firmerFindingSuffix(finding, shown));
   } catch (e, st) {

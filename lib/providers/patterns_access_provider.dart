@@ -8,9 +8,7 @@ import '../models/insights.dart';
 import '../services/journey_days_service.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/settled_value.dart';
-import 'app_foreground_provider.dart';
 import 'auth_provider.dart';
-import 'entries_provider.dart';
 import 'insights_provider.dart';
 import 'learned_record_provider.dart';
 import 'plus_provider.dart';
@@ -21,16 +19,15 @@ typedef ServerJourneyDays = ({String userId, int days});
 
 /// The signed-in user's journey day as core counts it, with whose it is;
 /// null while signed out or unknown (not deployed, offline, failed).
-/// Fetched again after every entry write ([entriesRevisionProvider]) and
-/// on every return to the foreground ([appForegroundProvider]), not on
-/// rebuilds of its readers.
+/// Fetched again on a new day ([todayProvider]), not after each entry write
+/// nor on rebuilds of its readers: within a day only today's first entry
+/// can add a day, and the insights' active days
+/// ([journeyDaysProvider]) count it already.
 final serverJourneyDaysProvider = FutureProvider<ServerJourneyDays?>((
   ref,
 ) async {
   final userId = ref.watch(currentUserIdProvider);
-  ref
-    ..watch(entriesRevisionProvider)
-    ..watch(appForegroundProvider);
+  ref.watch(todayProvider);
   if (userId == null) return null;
   final days = await ref.read(journeyDaysServiceProvider).fetch();
   return days == null ? null : (userId: userId, days: days);

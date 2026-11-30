@@ -22,13 +22,14 @@ import 'today_provider.dart';
 const _recentMealsLimit = 300;
 
 /// The signed-in user's latest meals (for a group test's chips): fetched
-/// again after an entry write and on a new day; empty while signed out.
+/// again after a meal write ([mealsRevisionProvider]) and on a new day;
+/// empty while signed out.
 final testDayMealsProvider = FutureProvider.autoDispose<List<MealEntry>>((
   ref,
 ) async {
   final userId = ref.watch(currentUserIdProvider);
   ref
-    ..watch(entriesRevisionProvider)
+    ..watch(mealsRevisionProvider)
     ..watch(todayProvider);
   if (userId == null) return const [];
   return ref

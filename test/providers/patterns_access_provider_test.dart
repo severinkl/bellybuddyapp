@@ -14,8 +14,10 @@ import 'package:belly_buddy/providers/insights_provider.dart';
 import 'package:belly_buddy/providers/learned_record_provider.dart';
 import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/recipe_collection_provider.dart';
+import 'package:belly_buddy/providers/today_provider.dart';
 import 'package:belly_buddy/services/journey_days_service.dart';
 import 'package:belly_buddy/services/learned/learned_foods.dart';
+import 'package:belly_buddy/utils/date_format_utils.dart';
 
 import '../helpers/app_lifecycle.dart';
 import '../helpers/fakes.dart';
@@ -32,6 +34,14 @@ class _LoadingInsights extends InsightsNotifier {
 /// Lets a test raise the entries' revision, as a write does.
 class _Revision extends EntriesRevision {
   void bump() => state++;
+}
+
+/// Lets a test move on to the next day.
+class _Today extends TodayNotifier {
+  @override
+  DateTime build() => DateTime(2026, 11, 29);
+
+  void next() => state = addDays(state, 1);
 }
 
 final _zwiebel = noticedItem('Zwiebel');
@@ -106,12 +116,16 @@ void main() {
       expect(server.calls, 0);
     });
 
-    test('fetched again after an entry write and on a return to the '
-        'foreground, not on rebuilds of its readers', () async {
+    test('fetched again on a new day, not after an entry write, a return '
+        'to the foreground or rebuilds of its readers', () async {
       final revision = _Revision();
+      final today = _Today();
       final c = make(
         serverDays: 10,
-        extra: [entriesRevisionProvider.overrideWith(() => revision)],
+        extra: [
+          entriesRevisionProvider.overrideWith(() => revision),
+          todayProvider.overrideWith(() => today),
+        ],
       );
       await settle(c);
       expect(server.calls, 1);
@@ -121,15 +135,17 @@ void main() {
       await pumpEventQueue();
       expect(server.calls, 1, reason: 'a reader rebuilt');
 
-      server.days = 14;
+      c.read(entriesRevisionProvider);
       revision.bump();
+      returnFromBackground();
+      await pumpEventQueue();
+      expect(server.calls, 1, reason: 'a write, the foreground');
+
+      server.days = 14;
+      today.next();
       await pumpEventQueue();
       expect(server.calls, 2);
       expect(c.read(journeyDaysProvider), 14);
-
-      returnFromBackground();
-      await pumpEventQueue();
-      expect(server.calls, 3);
     });
   });
 

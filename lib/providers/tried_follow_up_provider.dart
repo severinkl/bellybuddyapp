@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/alternative_choice.dart';
+import '../models/meal_entry.dart';
 import '../services/alternatives/alternative_ranking.dart';
 import '../services/ingredient_service.dart';
 import '../utils/date_format_utils.dart';
@@ -65,7 +67,8 @@ AlternativeChoice? firstEatenSince(
 ///
 /// Read again when today's meals change (a meal with the alternative
 /// eaten today counts today, also before it reached the server: today's
-/// entries join the stored meals) and once a played follow-up left the
+/// entries join the stored meals; compared by content, so a reload after
+/// another entry's write reads nothing again) and once a played follow-up left the
 /// Buddy's pending ones, so the next pair not asked about comes up.
 final triedFollowUpDueProvider = FutureProvider<AlternativeChoice?>((
   ref,
@@ -78,7 +81,9 @@ final triedFollowUpDueProvider = FutureProvider<AlternativeChoice?>((
     ref.watch(todayProvider),
   );
   if (candidates.isEmpty) return null;
-  final today = ref.watch(entriesProvider.select((s) => s.meals));
+  final today = ref
+      .watch(entriesProvider.select((s) => _SameMeals(s.meals)))
+      .meals;
   ref.watch(
     buddyProvider.select(
       (s) =>
@@ -113,6 +118,20 @@ final triedFollowUpDueProvider = FutureProvider<AlternativeChoice?>((
     return null;
   }
 }, retry: noRetry);
+
+/// [meals], equal for equal content ([MealEntry] compares by value).
+class _SameMeals {
+  const _SameMeals(this.meals);
+
+  final List<MealEntry> meals;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _SameMeals && listEquals(other.meals, meals);
+
+  @override
+  int get hashCode => Object.hashAll(meals);
+}
 
 /// Whether a pending follow-up with flag suffix [suffix] still applies as
 /// it plays: Plus open, and its pair is still „Probiere ich" (answered

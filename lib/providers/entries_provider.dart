@@ -248,19 +248,30 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// (an insert dated before the loaded day), also fetches the latest
   /// entries before the day again.
   Future<WriteResult> _write(
+    DiaryEntryType type,
     Future<WriteResult> Function(EntryWriter writer) write, {
     bool refreshesBuddy = false,
     bool movesLatest = false,
   }) async {
     final result = await write(ref.read(entryWriterProvider));
     if (!ref.mounted) return result;
-    _announce(refreshesBuddy: refreshesBuddy, movesLatest: movesLatest);
+    _announce(
+      refreshesBuddy: refreshesBuddy,
+      movesLatest: movesLatest,
+      meals: type == DiaryEntryType.meal,
+    );
     return result;
   }
 
-  void _announce({required bool refreshesBuddy, required bool movesLatest}) {
+  /// [meals]: the write may have changed a meal ([mealsRevisionProvider]).
+  void _announce({
+    required bool refreshesBuddy,
+    required bool movesLatest,
+    required bool meals,
+  }) {
     if (refreshesBuddy || movesLatest) _latestCurrent = false;
     ref.read(entriesRevisionProvider.notifier)._bump();
+    if (meals) ref.read(mealsRevisionProvider.notifier)._bump();
     if (refreshesBuddy && ref.read(buddyProvider.exists)) {
       unawaited(ref.read(buddyProvider.notifier).reload());
     }
@@ -270,9 +281,9 @@ class EntriesNotifier extends Notifier<EntriesState> {
   }
 
   /// The outbox sent queued writes: announced as an edit (any of them can
-  /// be one).
+  /// be one, of a meal too).
   void announceReplayed() =>
-      _announce(refreshesBuddy: true, movesLatest: false);
+      _announce(refreshesBuddy: true, movesLatest: false, meals: true);
 
   /// [display] as in [EntryWriter.upsert]: only shown while it waits.
   Future<WriteResult> _insert(
@@ -286,6 +297,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     final day = state.day;
     final trackedAt = data['tracked_at'];
     return _write(
+      type,
       (w) => w.upsert(
         type,
         data,
@@ -313,6 +325,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     void Function(String url)? onUploaded,
     Map<String, dynamic> display = const {},
   }) => _write(
+    type,
     (w) => w.update(
       type,
       id,
@@ -326,7 +339,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
   );
 
   Future<WriteResult> _delete(DiaryEntryType type, String id) =>
-      _write((w) => w.delete(type, id), refreshesBuddy: true);
+      _write(type, (w) => w.delete(type, id), refreshesBuddy: true);
 
   // -- Meal CRUD --
 
@@ -521,3 +534,11 @@ class EntriesRevision extends Notifier<int> {
 
   void _bump() => state++;
 }
+
+/// [entriesRevisionProvider] for meal writes only (and the outbox's
+/// replays, which may hold one): what reads the user's meals beyond the
+/// loaded day (a group test's chips) is fetched again after it, not after
+/// every Bauchgefühl, drink or toilet entry.
+final mealsRevisionProvider = NotifierProvider<EntriesRevision, int>(
+  EntriesRevision.new,
+);
