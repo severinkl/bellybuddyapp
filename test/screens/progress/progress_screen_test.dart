@@ -191,15 +191,24 @@ void main() {
     expect(router.canPop(), isTrue);
   });
 
-  testWidgets('12 week rows, newest first, labelled', (tester) async {
-    await pump(tester, progress: _full(), size: const Size(400, 4000));
+  testWidgets('12 week rows, newest first, labelled: 5 at first, 5 more '
+      'per Weitere anzeigen', (tester) async {
+    await pump(tester, progress: _full(), size: const Size(400, 6000));
 
     final mondays = [for (final w in _full().weeks.reversed) w.monday];
     expect(mondays, hasLength(12));
-    final tops = [
-      for (final m in mondays)
-        tester.getTopLeft(find.byKey(ProgressWeeks.weekKey(m))).dy,
-    ];
+    Finder row(DateTime monday) => find.byKey(ProgressWeeks.weekKey(monday));
+    final more = find.byKey(ProgressWeeks.moreKey);
+    for (final shown in [5, 10]) {
+      for (final (i, m) in mondays.indexed) {
+        expect(row(m), i < shown ? findsOneWidget : findsNothing);
+      }
+      expect(find.text('Weitere anzeigen'), findsOneWidget);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+    }
+    expect(more, findsNothing);
+    final tops = [for (final m in mondays) tester.getTopLeft(row(m)).dy];
     for (var i = 1; i < tops.length; i++) {
       expect(tops[i], greaterThan(tops[i - 1]));
     }
@@ -246,7 +255,6 @@ void main() {
     );
 
     expect(find.byKey(ProgressScreen.emptyKey), findsNothing);
-    expect(find.text('Die letzten 12 Wochen'), findsOneWidget);
     expect(
       find.text('Kein Bauchgefühl eingetragen · an 1 von 4 Tagen eingetragen'),
       findsOneWidget,
@@ -256,8 +264,39 @@ void main() {
       findsOneWidget,
     );
     expect(find.bySemanticsLabel('23. Nov: kein Eintrag'), findsOneWidget);
-    expect(find.text('Eingetragen an 2 von 81 Tagen'), findsOneWidget);
+    // Counted from the first entry (10 Nov) to today (26 Nov).
+    expect(find.text('Eingetragen an 2 von 17 Tagen'), findsOneWidget);
     handle.dispose();
+  });
+
+  testWidgets('the weeks start at the first entry\'s week; the summary '
+      'counts from that day', (tester) async {
+    await pump(
+      tester,
+      progress: _progress(other: [_day(11, 24), _day(11, 10)]),
+      size: const Size(400, 4000),
+    );
+
+    expect(find.text('Seit deinem ersten Eintrag'), findsOneWidget);
+    expect(find.text('seit deinem ersten Eintrag'), findsOneWidget);
+    expect(find.text('Die letzten 12 Wochen'), findsNothing);
+    for (final monday in [
+      DateTime(2026, 11, 9),
+      DateTime(2026, 11, 16),
+      DateTime(2026, 11, 23),
+    ]) {
+      expect(find.byKey(ProgressWeeks.weekKey(monday)), findsOneWidget);
+    }
+    expect(
+      find.byKey(ProgressWeeks.weekKey(DateTime(2026, 11, 2))),
+      findsNothing,
+    );
+    expect(find.byKey(ProgressWeeks.moreKey), findsNothing);
+    // The first week counts from 10 Nov: 6 days.
+    expect(
+      find.text('Kein Bauchgefühl eingetragen · an 1 von 6 Tagen eingetragen'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('totals, streaks and the positive line', (tester) async {

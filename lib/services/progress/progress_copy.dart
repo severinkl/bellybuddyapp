@@ -16,7 +16,11 @@ abstract final class ProgressCopy {
   static const patternsLink =
       'Deinen Verlauf über ${ProgressRules.weeks} Wochen ansehen ›';
 
-  static const header = 'Die letzten ${ProgressRules.weeks} Wochen';
+  /// The summary's header: „Die letzten 12 Wochen", or „Seit deinem ersten
+  /// Eintrag" when the weeks start at it ([Progress.startsAtFirstEntry]).
+  static String header(Progress p) => p.startsAtFirstEntry
+      ? 'Seit deinem ersten Eintrag'
+      : 'Die letzten ${ProgressRules.weeks} Wochen';
 
   /// A count tile: „34 gute Tage", „1 guter Tag", „12 mittlere",
   /// „1 mittlerer", „6 schwere", „1 schwerer".
@@ -46,7 +50,14 @@ abstract final class ProgressCopy {
 
   static const currentStreak = 'Aktueller Streak';
   static const longestStreak = 'Längster Streak';
-  static const longestSub = 'in den letzten ${ProgressRules.weeks} Wochen';
+
+  /// Under the longest streak, the span it is from (as [header]).
+  static String longestSub(Progress p) => p.startsAtFirstEntry
+      ? 'seit deinem ersten Eintrag'
+      : 'in den letzten ${ProgressRules.weeks} Wochen';
+
+  /// Below the week rows while older weeks are hidden.
+  static const moreWeeks = 'Weitere anzeigen';
 
   /// A streak tile's number: „Startet mit deinem nächsten Eintrag" (0),
   /// „1 Tag", „5 Tage".

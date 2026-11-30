@@ -11,6 +11,9 @@ import '../insights/day_class.dart';
 /// - The window is the Monday of [now]'s local week and the
 ///   [ProgressRules.weeks] − 1 weeks before it, to the end of today. Days
 ///   after today are `future` and never counted.
+/// - With an entry in the window, the weeks start at the week of the first
+///   one: older weeks are left out, and the days before it in its week are
+///   shown but not counted (`elapsedDays`). Without one, the whole window.
 /// - An entry's day is the wall-clock date of its `trackedAt` (never
 ///   converted to local time).
 /// - A day's class is the Muster's ([dayClassOf]); a day is active with an
@@ -39,12 +42,19 @@ Progress computeProgress(
     for (final t in source.otherTimes) startOfDay(t),
   };
   final countedDays = {...activeDays, for (final d in savedDays) startOfDay(d)};
+  // The first day with an entry, in the window up to today.
+  final firstDay = activeDays
+      .where((d) => !d.isBefore(start) && !d.isAfter(today))
+      .fold<DateTime?>(null, (a, d) => a == null || d.isBefore(a) ? d : a);
+  final countFrom = firstDay ?? start;
+  final firstMonday = mondayOf(countFrom);
 
   final weeks = <ProgressWeek>[];
   var longestStreak = 0;
   var streak = 0;
   for (var w = 0; w < ProgressRules.weeks; w++) {
     final monday = addDays(start, 7 * w);
+    if (monday.isBefore(firstMonday)) continue;
     final days = <ProgressDay>[];
     final weekEntries = <GutFeelingEntry>[];
     var daysWithEntries = 0;
@@ -78,7 +88,9 @@ Progress computeProgress(
         medium: count(DayClass.medium),
         hard: count(DayClass.hard),
         activeDays: days.where((d) => d.active).length,
-        elapsedDays: days.where((d) => !d.future).length,
+        elapsedDays: days
+            .where((d) => !d.future && !d.day.isBefore(countFrom))
+            .length,
         means:
             weekEntries.length >= ProgressRules.minEntriesForMeans &&
                 daysWithEntries >= ProgressRules.minDaysForMeans

@@ -41,7 +41,29 @@ ProgressDay day(DayClass c, {bool active = true}) => ProgressDay(
   future: false,
 );
 
+/// A [Progress] of [weeks] weeks.
+Progress progressOf(int weeks) => Progress(
+  weeks: [for (var i = 0; i < weeks; i++) week()],
+  good: 0,
+  medium: 0,
+  hard: 0,
+  activeDays: 1,
+  elapsedDays: 7 * weeks,
+  longestStreak: 1,
+  recent: const RecentSignals(klo: 0, kloHard: 0, kloLoose: 0),
+);
+
 void main() {
+  test('header and longest-streak span: the whole window, or since the '
+      'first entry', () {
+    final full = progressOf(12);
+    expect(ProgressCopy.header(full), 'Die letzten 12 Wochen');
+    expect(ProgressCopy.longestSub(full), 'in den letzten 12 Wochen');
+    final since = progressOf(3);
+    expect(ProgressCopy.header(since), 'Seit deinem ersten Eintrag');
+    expect(ProgressCopy.longestSub(since), 'seit deinem ersten Eintrag');
+  });
+
   test('fixed copy', () {
     expect(ProgressCopy.title, 'Dein Verlauf');
     expect(ProgressCopy.meSubtitle, 'Wie es dir über die Wochen geht');
@@ -49,14 +71,13 @@ void main() {
       ProgressCopy.patternsLink,
       'Deinen Verlauf über 12 Wochen ansehen ›',
     );
-    expect(ProgressCopy.header, 'Die letzten 12 Wochen');
     expect(
       ProgressCopy.moreGoodDays,
       'Letzte Woche hattest du mehr gute Tage als die Woche davor.',
     );
     expect(ProgressCopy.currentStreak, 'Aktueller Streak');
     expect(ProgressCopy.longestStreak, 'Längster Streak');
-    expect(ProgressCopy.longestSub, 'in den letzten 12 Wochen');
+    expect(ProgressCopy.moreWeeks, 'Weitere anzeigen');
     expect(ProgressCopy.noGutFeelingLegend, 'ohne Bauchgefühl');
     expect(ProgressCopy.emptyTitle, 'Dein Verlauf füllt sich bald');
     expect(

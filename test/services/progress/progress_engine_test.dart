@@ -132,7 +132,12 @@ void main() {
       var day = DateTime.parse(calendar['first_day'] as String);
       final lastDay = DateTime.parse(calendar['last_day'] as String);
       for (; !day.isAfter(lastDay); day = addDays(day, 1)) {
-        if (day.isBefore(first) || day.isAfter(nov(26))) continue;
+        // Weeks before the first entry's week are not shown.
+        if (day.isBefore(first) ||
+            day.isBefore(progress.weeks.first.monday) ||
+            day.isAfter(nov(26))) {
+          continue;
+        }
         expect(
           dayOf(progress, day).dayClass.name,
           classes[formatIsoDate(day)] ?? DayClass.none.name,
@@ -145,7 +150,11 @@ void main() {
   });
 
   test('wall-clock day and DST week', () {
-    final p = compute(guts: [gut(DateTime.utc(2026, 10, 25, 23, 30), 5)]);
+    // A first entry on the week's Monday: the whole week counts.
+    final p = compute(
+      guts: [gut(DateTime.utc(2026, 10, 25, 23, 30), 5)],
+      other: [oct(19)],
+    );
     expect(dayOf(p, oct(25)).dayClass, DayClass.hard);
     expect(dayOf(p, oct(25)).active, isTrue);
     expect(dayOf(p, oct(26)).active, isFalse);
@@ -262,7 +271,8 @@ void main() {
   });
 
   test('moreGoodDaysLastWeek only with 3 rated days in both weeks', () {
-    // weeks[9] = 9–15 Nov, weeks[10] = 16–22 Nov.
+    // The window starts at the first entry's week: weeks[0] = 9–15 Nov,
+    // weeks[1] = 16–22 Nov.
     final more = compute(
       guts: [
         gut(nov(9), 1),
@@ -273,8 +283,8 @@ void main() {
         gut(nov(18), 1),
       ],
     );
-    expect(more.weeks[9].rated, 3);
-    expect(more.weeks[10].rated, 3);
+    expect(more.weeks[0].rated, 3);
+    expect(more.weeks[1].rated, 3);
     expect(more.moreGoodDaysLastWeek, isTrue);
 
     final same = compute(
@@ -298,7 +308,7 @@ void main() {
         gut(nov(18), 1),
       ],
     );
-    expect(fewBefore.weeks[9].rated, 2);
+    expect(fewBefore.weeks[0].rated, 2);
     expect(fewBefore.moreGoodDaysLastWeek, isFalse);
 
     final fewLast = compute(
@@ -359,6 +369,41 @@ void main() {
       expect(two.recent.klo, 0);
     },
   );
+
+  test('the weeks start at the week of the first entry', () {
+    final p = compute(guts: [gut(nov(11), 1)], toilets: [klo(nov(24), 3)]);
+    expect(
+      [for (final w in p.weeks) w.monday],
+      [DateTime(2026, 11, 9), DateTime(2026, 11, 16), DateTime(2026, 11, 23)],
+    );
+    // In the first week the days before the entry stay, uncounted.
+    final first = p.weeks.first;
+    expect(first.days, hasLength(7));
+    expect(first.days.first.day, DateTime(2026, 11, 9));
+    expect(first.days.first.active, isFalse);
+    expect(first.elapsedDays, 5);
+    expect(first.activeDays, 1);
+    // Counted from 11 Nov to today (26 Nov).
+    expect(p.elapsedDays, 5 + 7 + 4);
+    expect(p.activeDays, 2);
+    expect(p.startsAtFirstEntry, isTrue);
+  });
+
+  test('a first entry in the window\'s first week keeps all 12 weeks; days '
+      'before it are not counted', () {
+    final p = compute(other: [sep(9)]);
+    expect(p.weeks, hasLength(ProgressRules.weeks));
+    expect(p.weeks.first.elapsedDays, 5);
+    expect(p.elapsedDays, 81 - 2);
+    expect(p.startsAtFirstEntry, isFalse);
+  });
+
+  test('a first entry on a Thursday of this week: one week, 1 day', () {
+    final p = compute(guts: [gut(nov(26), 2)]);
+    expect(p.weeks, hasLength(1));
+    expect(p.weeks.single.elapsedDays, 1);
+    expect(p.elapsedDays, 1);
+  });
 
   test('empty source', () {
     final p = compute();

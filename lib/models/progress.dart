@@ -118,7 +118,8 @@ class ProgressWeek {
   /// Days with any entry.
   final int activeDays;
 
-  /// 7, or for the current week the days up to today.
+  /// 7, or for the current week the days up to today; in the first entry's
+  /// week the days from it on.
   final int elapsedDays;
 
   /// The week's symptom means, only with
@@ -228,7 +229,7 @@ class Progress {
   /// Days with any entry in the window …
   final int activeDays;
 
-  /// … of this many days up to today.
+  /// … of this many days up to today, from the first entry on.
   final int elapsedDays;
 
   /// The longest run of days in the window that are active or saved.
@@ -238,6 +239,11 @@ class Progress {
 
   /// No entry at all in the window.
   bool get isEmpty => activeDays == 0;
+
+  /// The weeks start at the first entry's week, later than the window's
+  /// first: the user began logging less than [ProgressRules.weeks] weeks
+  /// ago.
+  bool get startsAtFirstEntry => weeks.length < ProgressRules.weeks;
 
   /// At least [ProgressRules.minTrendWeeks] weeks have symptom means.
   bool get showTrend =>

@@ -33,10 +33,7 @@ class ProgressSummary extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: const Text(
-            ProgressCopy.header,
-            style: AppTheme.bodyMutedStyle,
-          ),
+          child: Text(ProgressCopy.header(p), style: AppTheme.bodyMutedStyle),
         ),
         AppConstants.gap12,
         IntrinsicHeight(
@@ -85,7 +82,7 @@ class ProgressSummary extends StatelessWidget {
                   label: ProgressCopy.longestStreak,
                   // A run longer than the window shows as the current one.
                   days: math.max(p.longestStreak, currentStreak ?? 0),
-                  sub: ProgressCopy.longestSub,
+                  sub: ProgressCopy.longestSub(p),
                 ),
               ),
             ],
