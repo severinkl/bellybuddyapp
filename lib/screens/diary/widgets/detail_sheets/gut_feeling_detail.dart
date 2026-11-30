@@ -90,7 +90,7 @@ class _GutFeelingDetailState extends State<GutFeelingDetail> {
         _buildBauchgefuehlTab(),
         OptionalRow(
           label: 'Stimmung (optional)',
-          initiallyOpen: _hasMood,
+          initiallyOpen: hasMood(widget.gut),
           child: Padding(
             padding: const EdgeInsets.only(top: AppConstants.spacingSm),
             child: _buildStimmungTab(),
@@ -106,13 +106,6 @@ class _GutFeelingDetailState extends State<GutFeelingDetail> {
       ],
     );
   }
-
-  bool get _hasMood =>
-      widget.gut.stress != null ||
-      widget.gut.happiness != null ||
-      widget.gut.energy != null ||
-      widget.gut.focus != null ||
-      widget.gut.bodyFeel != null;
 
   Widget _buildBauchgefuehlTab() {
     if (widget.isEditing) {
@@ -185,13 +178,7 @@ class _GutFeelingDetailState extends State<GutFeelingDetail> {
         ],
       );
     }
-    final hasAny =
-        widget.gut.stress != null ||
-        widget.gut.happiness != null ||
-        widget.gut.energy != null ||
-        widget.gut.focus != null ||
-        widget.gut.bodyFeel != null;
-    if (!hasAny) {
+    if (!hasMood(widget.gut)) {
       return const Text(
         'Keine Stimmungsdaten eingetragen',
         style: TextStyle(color: AppTheme.mutedForeground),

@@ -47,6 +47,15 @@ List<int> gutSymptomValues(GutFeelingEntry entry) => [
   entry.fullness,
 ];
 
+/// Whether [entry] has a mood value (stress, happiness, energy, focus,
+/// bodyFeel); all are optional.
+bool hasMood(GutFeelingEntry entry) =>
+    entry.stress != null ||
+    entry.happiness != null ||
+    entry.energy != null ||
+    entry.focus != null ||
+    entry.bodyFeel != null;
+
 /// Returns a comma-separated string of symptom/mood names where the value > 1.
 /// Uses the same labels as the tracker sliders (rightLabel).
 /// If everything is 1/5, returns 'Alles gut'.
@@ -104,9 +113,9 @@ String gutFeelingScoreLabel(int score) =>
 /// „Mittel · Blähungen 3 von 5" (the rating level, the symptom, its value;
 /// the first of equals), or „Alles gut" when all four are 1.
 String gutFeelingCardLine(GutFeelingEntry entry) {
-  final values = gutSymptomValues(entry);
-  final score = values.reduce(math.max);
+  final score = gutFeelingScore(entry);
   if (score <= 1) return 'Alles gut';
-  final symptom = AppConstants.gutFeelingSymptoms[values.indexOf(score)];
+  final symptom =
+      AppConstants.gutFeelingSymptoms[gutSymptomValues(entry).indexOf(score)];
   return '${gutFeelingLevelFor(score).label} · $symptom $score von 5';
 }
