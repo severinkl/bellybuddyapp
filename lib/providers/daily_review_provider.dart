@@ -11,16 +11,15 @@ import '../services/daily_review/daily_review_rules.dart';
 import '../services/insights/test_copy.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
-import '../utils/settled_value.dart';
 import 'alternative_choices_provider.dart';
 import 'auth_provider.dart';
 import 'buddy_onboarding_gate_provider.dart';
+import 'current_test_provider.dart';
 import 'diary_provider.dart';
 import 'entries_provider.dart';
 import 'ingredient_suggestion_provider.dart';
 import 'learned_record_provider.dart';
 import 'minute_provider.dart';
-import 'patterns_access_provider.dart';
 import 'plus_provider.dart';
 import 'profile_provider.dart';
 
@@ -41,12 +40,11 @@ final dailyReviewUpsellRouteProvider = Provider<String?>(
 );
 
 /// Lines of other tracks on the card (Insights v2): one while a
-/// Verträglichkeits-Test runs and the Muster are open
-/// ([patternsLockedProvider]; [TestCopy.dailyReviewLine], to the test
-/// page); none otherwise, also while the stats load for another user or are
-/// locked.
+/// Verträglichkeits-Test runs ([currentTestProvider], as of today; also one
+/// started before the Muster locked; [TestCopy.dailyReviewLine], to the
+/// test page); none otherwise, also while it is unknown.
 final dailyReviewExtrasProvider = Provider<List<DailyReviewLine>>((ref) {
-  final test = ref.watch(shownPatternStatsProvider)?.currentValue?.test;
+  final test = ref.watch(currentTestProvider);
   if (test == null || !test.isActive) return const [];
   if (test.dayIndex < 1 || test.dayIndex > test.totalDays) return const [];
   final line = TestCopy.dailyReviewLine(test);

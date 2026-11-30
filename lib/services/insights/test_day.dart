@@ -26,8 +26,8 @@ class TestDay {
   /// The first leave-out day (wall-clock date, at midnight).
   final DateTime startsOn;
 
-  /// 1-based day of the test (the server's); once the test is over core
-  /// sends [totalDays] (leave-out + reintroduction days).
+  /// 1-based day of the test (as of today); once the test is over
+  /// [totalDays] (leave-out + reintroduction days).
   final int dayIndex;
   final int totalDays;
   final int leaveOutDays;
@@ -85,8 +85,10 @@ class TestDay {
 /// The most foods a group's chips show.
 const maxGroupChips = 4;
 
-/// Today in [t] as of [now] (the wall clock); null without a test, before
-/// its first day, once stopped, and for an over test after its result day.
+/// Today in [t] as of [now] (the wall clock; its phase and day
+/// [ToleranceTestView.asOf] today, never the fetched snapshot's); null
+/// without a test, before its first day, once stopped, and for an over test
+/// after its result day.
 ///
 /// A group's chips are the user's own foods of [last30Days] (meals of the
 /// last 30 wall-clock days) whose high groups ([groupsByKey], by
@@ -99,8 +101,9 @@ TestDay? testDayFor(
   required bool gutFeelingToday,
   Map<String, Set<String>> groupsByKey = const {},
 }) {
-  if (t == null || t.status == 'stopped' || t.dayIndex < 1) return null;
   final today = startOfDay(now);
+  t = t?.asOf(today);
+  if (t == null || t.status == 'stopped' || t.dayIndex < 1) return null;
   if (t.phase == TestPhase.done && !isSameDay(today, t.resultDay)) {
     return null;
   }

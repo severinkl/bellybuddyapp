@@ -10,6 +10,7 @@ import '../utils/retry_helper.dart';
 import '../utils/settled_value.dart';
 import 'auth_provider.dart';
 import 'buddy_provider.dart';
+import 'current_test_provider.dart';
 import 'entries_provider.dart';
 import 'learned_record_provider.dart';
 import 'minute_provider.dart';
@@ -36,9 +37,10 @@ final testDayMealsProvider = FutureProvider.autoDispose<List<MealEntry>>((
       .fetchRecentMeals(userId: userId, limit: _recentMealsLimit);
 }, retry: noRetry);
 
-/// Today in the running tolerance test ([testDayFor]) for Home's test card
-/// and the running test screen; null without one, while the Muster or the stats
-/// are locked, and while the stats load after a user change.
+/// Today in the running tolerance test ([testDayFor], of
+/// [currentTestProvider]: also a test started before the Muster locked)
+/// for Home's test card and the running test screen; null without one and
+/// while it is unknown (loading after a user change).
 ///
 /// A group's foods come from the user's latest meals
 /// ([testDayMealsProvider]; the catalogue examples while they load or
@@ -47,9 +49,9 @@ final testDayMealsProvider = FutureProvider.autoDispose<List<MealEntry>>((
 /// from Home's entries (unknown reads „yes": no nudge). Rebuilt at
 /// [AppConstants.testEveningNudgeHour] for the evening nudge.
 final testDayProvider = Provider.autoDispose<TestDay?>((ref) {
-  final value = ref.watch(shownPatternStatsProvider)?.currentValue;
-  final test = value?.test;
+  final test = ref.watch(currentTestProvider);
   if (test == null) return null;
+  final value = ref.watch(shownPatternStatsProvider)?.currentValue;
   final today = ref.watch(todayProvider);
   final now = ref.read(buddyClockProvider)();
 

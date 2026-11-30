@@ -72,6 +72,37 @@ class ToleranceTestRepository {
     }
   }
 
+  /// The user's own rows (RLS), newest first: the active one and those
+  /// ended within the last [days] days, at most [limit]. Throws on a
+  /// failure, [StateError] while signed out.
+  Future<List<Map<String, dynamic>>> fetchOwn({
+    int days = 180,
+    int limit = 20,
+  }) async {
+    final userId = _userId();
+    if (userId == null) throw StateError('not signed in');
+    final since = _now().toUtc().subtract(Duration(days: days));
+    try {
+      final rows = await _client
+          .from(_table)
+          .select(
+            'id, subject_kind, subject_key, subject_name, origin, status, '
+            'starts_on, leave_out_days, reintro_days',
+          )
+          .eq('user_id', userId)
+          .or('status.eq.active,ended_at.gte.${since.toIso8601String()}')
+          .order('starts_on', ascending: false)
+          .limit(limit);
+      return rows;
+    } on PostgrestException catch (e) {
+      _log.error('reading the tests failed (${e.code})');
+      rethrow;
+    } catch (e, st) {
+      _log.error('reading the tests failed', e, st);
+      rethrow;
+    }
+  }
+
   /// Stops the test. Throws [TestNotEnded] when no row changed (no longer
   /// active).
   Future<void> stop(String id) => _end(id, 'stopped');

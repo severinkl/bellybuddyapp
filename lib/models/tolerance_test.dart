@@ -223,6 +223,37 @@ class ToleranceTestView {
   /// Today's dot ([testTodayDot]).
   int get todayDot => testTodayDot(phase, dayIndex, totalDays);
 
+  /// This test as of [today] (a wall-clock day): an active test's
+  /// [dayIndex] and [phase] follow from [startsOn] and its lengths, as core
+  /// counts them (0 before [startsOn]; [totalDays] and [TestPhase.done]
+  /// from [resultDay] on), so a snapshot fetched yesterday never shows
+  /// yesterday's phase. An ended test stays as it is.
+  ToleranceTestView asOf(DateTime today) {
+    if (!isActive) return this;
+    final n = daysBetween(startsOn, startOfDay(today)) + 1;
+    final (index, p) = n < 1
+        ? (0, TestPhase.leaveOut)
+        : n <= leaveOutDays
+        ? (n, TestPhase.leaveOut)
+        : n <= totalDays
+        ? (n, TestPhase.reintro)
+        : (totalDays, TestPhase.done);
+    if (index == dayIndex && p == phase) return this;
+    return ToleranceTestView(
+      id: id,
+      subject: subject,
+      origin: origin,
+      status: status,
+      phase: p,
+      startsOn: startsOn,
+      leaveOutDays: leaveOutDays,
+      reintroDays: reintroDays,
+      dayIndex: index,
+      days: days,
+      result: result,
+    );
+  }
+
   /// Throws on a missing field or an unknown wire value.
   factory ToleranceTestView.fromJson(Map<String, dynamic> j) {
     final phase = TestPhase._require(j['phase']);
@@ -246,6 +277,54 @@ class ToleranceTestView {
           : TestResult.fromJson(result as Map<String, dynamic>),
     );
   }
+}
+
+/// A `tolerance_tests` row as the user reads it through PostgREST (RLS:
+/// own rows), for when the pattern stats can't carry the tests (the Muster
+/// locked: core answers 402). No days, no result: only core computes them.
+/// Throws on a missing field.
+ToleranceTestView toleranceTestFromRow(
+  Map<String, dynamic> row, {
+  required DateTime today,
+}) {
+  final status = row['status'] as String;
+  final leaveOut = row['leave_out_days'] as int;
+  final reintro = row['reintro_days'] as int;
+  return ToleranceTestView(
+    id: row['id'] as String,
+    subject: TestSubject(
+      row['subject_kind'] as String,
+      row['subject_key'] as String,
+      row['subject_name'] as String,
+    ),
+    origin: row['origin'] as String,
+    status: status,
+    phase: status == 'active' ? TestPhase.leaveOut : TestPhase.done,
+    startsOn: _day(row['starts_on']),
+    leaveOutDays: leaveOut,
+    reintroDays: reintro,
+    dayIndex: status == 'active' ? 0 : leaveOut + reintro,
+    days: const [],
+  ).asOf(today);
+}
+
+/// A finished test for „Deine Tests": its [outcome] only when core computed
+/// it (the pattern stats); null from the user's own rows.
+class TestHistoryItem {
+  const TestHistoryItem({
+    required this.subject,
+    required this.endedOn,
+    this.outcome,
+  });
+
+  TestHistoryItem.of(TestedItem t)
+    : this(subject: t.subject, endedOn: t.endedOn, outcome: t.outcome);
+
+  final TestSubject subject;
+
+  /// The local day it ended (the day after its last test day).
+  final DateTime endedOn;
+  final TestOutcome? outcome;
 }
 
 /// A completed test of the last 180 days.

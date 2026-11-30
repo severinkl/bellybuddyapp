@@ -12,12 +12,14 @@ import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/avoided_foods_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/current_test_provider.dart';
 import 'package:belly_buddy/providers/learned_record_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/patterns/widgets/finding_next_steps.dart';
 import 'package:belly_buddy/screens/patterns/widgets/first_overview_card.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_taste.dart';
+import 'package:belly_buddy/services/insights/test_copy.dart';
 import 'package:belly_buddy/services/learned/learned_foods.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 
@@ -99,6 +101,22 @@ Future<void> _pump(
         insightsProviderSeededWith(insights),
         learnedFoodsProvider.overrideWithValue(LearnedFoods.none),
         patternStatsProvider.overrideWith(() => _Stats(_stats)),
+        // Locked: core answers 402, the tests come from the user's rows.
+        ownTestsProvider.overrideWith(
+          (_) async => [
+            toleranceTestFromRow(const {
+              'id': 't0',
+              'subject_kind': 'group',
+              'subject_key': 'lactose',
+              'subject_name': 'Laktose',
+              'origin': 'picked',
+              'status': 'completed',
+              'starts_on': '2026-11-01',
+              'leave_out_days': 5,
+              'reintro_days': 3,
+            }, today: DateTime(2026, 11, 29)),
+          ],
+        ),
         avoidListAvailableProvider.overrideWithValue(true),
         avoidedFoodsProvider.overrideWith(_Avoided.new),
         ...patternsLockedOverrides,
@@ -146,7 +164,9 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _three);
+    // Locked: the user's own finished test, name and days, no result badge.
     expect(find.text('Laktose'), findsWidgets);
+    expect(find.text(TestCopy.badge(TestOutcome.worse)), findsNothing);
     expect(find.textContaining('Kaffee'), findsWidgets);
   });
 

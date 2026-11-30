@@ -7,6 +7,7 @@ import '../../config/constants.dart';
 import '../../models/insights.dart';
 import '../../models/pattern_stats.dart';
 import '../../models/tolerance_test.dart';
+import '../../providers/current_test_provider.dart';
 import '../../providers/pattern_stats_provider.dart';
 import '../../providers/patterns_access_provider.dart';
 import '../../providers/test_day_provider.dart';
@@ -97,9 +98,15 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
     final state = ref.watch(patternStatsProvider);
     // Null while reloading after a user change (maybe another user's).
     final stats = state.currentValue;
+    final current = ref.watch(currentTestProvider);
     final Widget body;
     if (plusLocked || state.isLocked) {
-      body = _list([const PatternsPlusLocked()]);
+      // A test started before the lock may finish; nothing new starts.
+      body = _list(
+        current != null && _shows(current, widget.extra)
+            ? _testView(current, canOffer: false, locked: true)
+            : [const PatternsPlusLocked()],
+      );
     } else if (stats != null) {
       body = _list(_content(stats, canOffer: ref.watch(canOfferTestProvider)));
     } else if (state is AsyncData<PatternStats?> && !state.isLoading) {
@@ -146,21 +153,25 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
       ToleranceTestProposed(:final subject) => (subject, 'proposed'),
       _ => (stats.proposal, 'proposed'),
     };
-    final hasSubject = extra is TestSubject || extra is ToleranceTestProposed;
-    final test = stats.test;
-    final shownTest =
-        test != null &&
-        (test.isActive ||
-            (test.status == 'completed' &&
-                !hasSubject &&
-                extra is! ToleranceTestPick));
-    if (shownTest) return _testView(test, canOffer: canOffer);
+    final test = ref.watch(currentTestProvider);
+    if (test != null && _shows(test, extra)) {
+      return _testView(test, canOffer: canOffer);
+    }
     if (stats.restrictive) return const [_Restrictive()];
     if (subject != null) {
       return _intro(stats, subject, origin: origin, canOffer: canOffer);
     }
     return _picker();
   }
+
+  /// Whether the page shows [test] for [extra]: an active test always, a
+  /// completed one unless a subject or the picker was asked for.
+  static bool _shows(ToleranceTestView test, Object? extra) =>
+      test.isActive ||
+      (test.status == 'completed' &&
+          extra is! TestSubject &&
+          extra is! ToleranceTestProposed &&
+          extra is! ToleranceTestPick);
 
   // -- Intro ----------------------------------------------------------------
 
@@ -217,14 +228,23 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
 
   // -- Running test or result -------------------------------------------------
 
-  List<Widget> _testView(ToleranceTestView t, {required bool canOffer}) {
+  /// [locked]: the Muster are locked, the test comes from the user's own
+  /// rows (no days, no result: core computes those only for open Muster).
+  List<Widget> _testView(
+    ToleranceTestView t, {
+    required bool canOffer,
+    bool locked = false,
+  }) {
     final s = t.subject;
     final result = t.result;
     // Over without its result yet: never „Tag 9 von 8".
     if (t.phase == TestPhase.done && result == null) {
       return [
         _Title(TestCopy.title(s)),
-        const BbLoadingState(message: TestCopy.evaluating),
+        if (locked)
+          const Text(TestCopy.resultUnavailable, style: AppTheme.bodyStyle)
+        else
+          const BbLoadingState(message: TestCopy.evaluating),
       ];
     }
     final header = [

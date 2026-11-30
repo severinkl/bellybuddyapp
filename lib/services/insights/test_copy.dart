@@ -45,6 +45,12 @@ class TestCopy {
   /// An active test past its end whose result has not come yet.
   static const evaluating = 'Ich werte deinen Test gerade aus.';
 
+  /// An over test whose result the app can't show (the Muster are locked:
+  /// only the pattern stats carry results).
+  static const resultUnavailable =
+      'Dein Test ist geschafft – danke fürs Durchhalten! Das Ergebnis zeig '
+      'ich dir hier, sobald es da ist.';
+
   static const doctor =
       'Hast du starke oder anhaltende Beschwerden, sprich bitte mit deiner '
       'Ärztin, deinem Arzt oder einer Ernährungsfachkraft.';
@@ -300,8 +306,8 @@ class TestCopy {
   static String testUntil(DateTime last) => 'bis ${day(last)}';
 
   /// A finished test's row to a screen reader.
-  static String testedSemantics(String name, String range, TestOutcome o) =>
-      '$name, $range, ${badge(o)}';
+  static String testedSemantics(String name, String range, TestOutcome? o) =>
+      o == null ? '$name, $range' : '$name, $range, ${badge(o)}';
 
   /// The Muster card's proposal.
   static String proposal(TestSubject s) => 'Magst du ${s.name} testen?';

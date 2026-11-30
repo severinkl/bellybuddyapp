@@ -15,11 +15,10 @@ import '../utils/logger.dart';
 import 'app_foreground_provider.dart';
 import 'auth_provider.dart';
 import 'buddy_provider.dart';
+import 'current_test_provider.dart';
 import 'daily_review_provider.dart';
 import 'entries_provider.dart';
 import 'insights_provider.dart';
-import 'pattern_stats_provider.dart';
-import 'patterns_access_provider.dart';
 import 'profile_provider.dart';
 import 'today_provider.dart';
 
@@ -157,15 +156,11 @@ final notificationSyncProvider = Provider<void>((ref) {
   // ones later) re-plans too, whether or not the merged lists changed.
   ref.watch(entriesRevisionProvider);
   final closed = ref.watch(dailyReviewClosedProvider);
-  // Known locked (an unknown status reads open), or no test reminders
-  // wanted: no test, no stats load.
+  // No test reminders wanted: no test, no load. The running test (also
+  // one started before the Muster locked: it may finish) as of today.
   final wantsTest =
       profile != null && profile.notificationsEnabled && profile.testReminders;
-  final test = !wantsTest || ref.watch(patternsLockedProvider)
-      ? null
-      : ref.watch(
-          patternStatsProvider.select((s) => s.isLocked ? null : s.value?.test),
-        );
+  final test = wantsTest ? ref.watch(currentTestProvider) : null;
   if (profile == null || buddy.firstLoad || todays == null) return;
   if (permission == null) return;
   if (closed.isLoading) return;

@@ -4,23 +4,23 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
-import '../../../models/pattern_stats.dart';
 import '../../../models/tolerance_test.dart';
-import '../../../providers/pattern_stats_provider.dart';
+import '../../../providers/current_test_provider.dart';
 import '../../../router/route_names.dart';
 import '../../../services/insights/test_copy.dart';
 import '../../../utils/date_format_utils.dart';
-import '../../../utils/settled_value.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/bb_tap_area.dart';
 import '../../registration/widgets/step_field_label.dart';
 import 'tolerance_test_card.dart';
 
 /// „Deine Tests" on the Muster page: the finished tests of the last 180
-/// days (pattern-stats `tested`, newest first), each with its name, its
-/// days and the result badge. The one whose result the test page can show
-/// ([PatternStats.test], done with a result) opens it; the others do not
-/// tap. Nothing while there are none or the stats are locked/loading.
+/// days ([testHistoryProvider], newest first), each with its name, its days
+/// and the result badge when known (the pattern stats carry results; while
+/// the Muster are locked the user's own rows list name and days only). The
+/// one whose result the test page can show ([currentTestProvider], done
+/// with a result) opens it; the others do not tap. Nothing while there are
+/// none or they load.
 class YourTestsSection extends ConsumerWidget {
   const YourTestsSection({super.key});
 
@@ -28,9 +28,10 @@ class YourTestsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stats = ref.watch(patternStatsProvider).currentValue;
-    if (stats == null || stats.tested.isEmpty) return const SizedBox.shrink();
-    final open = _openable(stats);
+    final tested = ref.watch(testHistoryProvider);
+    if (tested == null || tested.isEmpty) return const SizedBox.shrink();
+    final current = ref.watch(currentTestProvider);
+    final open = _openable(tested, current);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -45,11 +46,11 @@ class YourTestsSection extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (i, t) in stats.tested.indexed)
+              for (final (i, t) in tested.indexed)
                 _TestedRow(
                   key: rowKey(i),
                   item: t,
-                  range: _range(t, stats.test),
+                  range: _range(t, current),
                   onTap: i == open
                       ? () => context.push(RoutePaths.toleranceTest)
                       : null,
@@ -61,22 +62,21 @@ class YourTestsSection extends ConsumerWidget {
     );
   }
 
-  /// The index in [PatternStats.tested] of the test [PatternStats.test]
-  /// shows as a result (the newest of its subject), else -1.
-  static int _openable(PatternStats stats) {
-    final shown = stats.test;
+  /// The index in [tested] of the test [shown] is with its result (the
+  /// newest of its subject), else -1.
+  static int _openable(List<TestHistoryItem> tested, ToleranceTestView? shown) {
     if (shown == null ||
         shown.phase != TestPhase.done ||
         shown.result == null) {
       return -1;
     }
-    return stats.tested.indexWhere((t) => t.subject.sameAs(shown.subject));
+    return tested.indexWhere((t) => t.subject.sameAs(shown.subject));
   }
 
   /// Its first and last day when [shown] is this test; else only its last
   /// day (`tested` carries just `ended_on`, the day after the last test
   /// day).
-  static String _range(TestedItem t, ToleranceTestView? shown) {
+  static String _range(TestHistoryItem t, ToleranceTestView? shown) {
     final same =
         shown != null &&
         shown.subject.sameAs(t.subject) &&
@@ -99,7 +99,7 @@ class _TestedRow extends StatelessWidget {
     required this.onTap,
   });
 
-  final TestedItem item;
+  final TestHistoryItem item;
   final String range;
   final VoidCallback? onTap;
 
@@ -116,13 +116,15 @@ class _TestedRow extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: AppConstants.spacingSm),
-        Flexible(
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: TestedBadge(item.outcome),
+        if (item.outcome case final o?) ...[
+          const SizedBox(width: AppConstants.spacingSm),
+          Flexible(
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TestedBadge(o),
+            ),
           ),
-        ),
+        ],
         if (onTap != null)
           const Icon(Icons.chevron_right, color: AppTheme.mutedForeground),
       ],

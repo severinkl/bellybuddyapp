@@ -55,10 +55,46 @@ TestDay? _day(
 );
 
 void main() {
+  group('the phase follows today, not the fetched snapshot', () {
+    test('a snapshot of leave-out day 5 on the first reintroduction day: '
+        'reintroduction, day 6', () {
+      final stale = _test(dayIndex: 5);
+      final day = _day(stale, now: DateTime(2026, 11, 30, 8))!;
+      expect(day.phase, TestPhase.reintro);
+      expect(day.dayIndex, 6);
+      expect(day.avoidChips, isEmpty);
+    });
+
+    test('a snapshot from before the start on the first day: leave-out, '
+        'day 1', () {
+      final stale = _test(dayIndex: 0);
+      final day = _day(stale, now: DateTime(2026, 11, 25, 8))!;
+      expect(day.phase, TestPhase.leaveOut);
+      expect(day.dayIndex, 1);
+    });
+
+    test('a reintroduction snapshot on the result day: done', () {
+      final stale = _test(phase: TestPhase.reintro, dayIndex: 8);
+      final day = _day(stale, now: DateTime(2026, 12, 3, 8))!;
+      expect(day.phase, TestPhase.done);
+      expect(day.dayIndex, 8);
+      expect(day.eveningNudge, isFalse);
+    });
+
+    test('asOf keeps a finished test as it is', () {
+      final done = _test(
+        status: 'completed',
+        phase: TestPhase.done,
+        dayIndex: 8,
+      );
+      expect(done.asOf(DateTime(2026, 11, 26)).phase, TestPhase.done);
+    });
+  });
+
   group('when there is a test day', () {
     test('none without a test, before the first day, or once stopped', () {
       expect(_day(null), isNull);
-      expect(_day(_test(dayIndex: 0)), isNull);
+      expect(_day(_test(dayIndex: 0), now: DateTime(2026, 11, 24, 12)), isNull);
       expect(_day(_test(status: 'stopped')), isNull);
     });
 
@@ -91,7 +127,10 @@ void main() {
     });
 
     test('day 6 is the first reintroduction day; the test\'s own lengths', () {
-      final day = _day(_test(phase: TestPhase.reintro, dayIndex: 6))!;
+      final day = _day(
+        _test(phase: TestPhase.reintro, dayIndex: 6),
+        now: DateTime(2026, 11, 30, 12),
+      )!;
       expect(day.todayDot, 5);
       final long = _day(
         _test(
@@ -100,7 +139,9 @@ void main() {
           leaveOutDays: 7,
           reintroDays: 4,
         ),
+        now: DateTime(2026, 12, 3, 12),
       )!;
+      expect(long.phase, TestPhase.reintro);
       expect(long.totalDays, 11);
       expect(long.reintroDays, 4);
     });

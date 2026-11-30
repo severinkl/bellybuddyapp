@@ -29,7 +29,12 @@ ToleranceTestView _view({
   origin: 'picked',
   status: status,
   phase: phase,
-  startsOn: DateTime(2026, 12, 1),
+  // As of today (30 Nov): starting tomorrow, on day 7, or over.
+  startsOn: switch (phase) {
+    TestPhase.leaveOut => DateTime(2026, 12, 1),
+    TestPhase.reintro => DateTime(2026, 11, 24),
+    TestPhase.done => DateTime(2026, 11, 20),
+  },
   leaveOutDays: 5,
   reintroDays: 3,
   dayIndex: 0,
@@ -79,6 +84,15 @@ class _FakeRepo implements ToleranceTestRepository {
 
   @override
   Future<void> stop(String id) async => stops.add(id);
+
+  /// The user's own rows (read while the Muster are locked).
+  List<Map<String, dynamic>> own = const [];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchOwn({
+    int days = 180,
+    int limit = 20,
+  }) async => own;
 
   @override
   Future<void> complete(String id) async {
@@ -244,10 +258,12 @@ void main() {
     expect(service.calls, 2);
   });
 
-  test('stop does nothing while Plus is locked', () async {
-    final c = await loaded(plusLocked: true);
+  test('stop works while Plus is locked (a test from the free days may '
+      'finish), without a stats load', () async {
+    final c = make(plusLocked: true);
     await c.read(toleranceTestActionsProvider).stop('t1');
-    expect(repo.stops, isEmpty);
+    expect(repo.stops, ['t1']);
+    expect(service.calls, 0);
   });
 
   test(
@@ -285,14 +301,54 @@ void main() {
     expect(repo.completes, isEmpty);
   });
 
-  test('the completer does nothing while Plus is locked', () async {
-    service.answer = (_) => _stats(test: _view(phase: TestPhase.done));
+  test('while Plus is locked the completer completes a test from the free '
+      'days past its end, from the user\'s own rows (no stats load)', () async {
+    service.answer = (_) => _stats(
+      test: _view(id: 'x', phase: TestPhase.done),
+    );
+    repo.own = [
+      {
+        'id': 'own',
+        'subject_kind': 'ingredient',
+        'subject_key': 'zwiebel',
+        'subject_name': 'Zwiebel',
+        'origin': 'picked',
+        'status': 'active',
+        'starts_on': '2026-11-20',
+        'leave_out_days': 5,
+        'reintro_days': 3,
+      },
+    ];
     final c = make(plusLocked: true);
     c.listen(toleranceTestCompleterProvider, (_, _) {});
     await settle();
 
-    expect(repo.completes, isEmpty);
+    expect(repo.completes, ['own']);
     expect(service.calls, 0);
+  });
+
+  test('the completer completes a test the stale stats still show running '
+      'once today is past its end', () async {
+    // Fetched on its last day; today is after it.
+    service.answer = (_) => _stats(
+      test: ToleranceTestView(
+        id: 'stale',
+        subject: _zwiebel,
+        origin: 'picked',
+        status: 'active',
+        phase: TestPhase.reintro,
+        startsOn: DateTime(2026, 11, 22),
+        leaveOutDays: 5,
+        reintroDays: 3,
+        dayIndex: 8,
+        days: const [],
+      ),
+    );
+    final c = make();
+    c.listen(toleranceTestCompleterProvider, (_, _) {});
+    await settle();
+
+    expect(repo.completes, ['stale']);
   });
 
   test('the completer does nothing while the stats are locked', () async {
