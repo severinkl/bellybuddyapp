@@ -106,11 +106,9 @@ class AppConstants {
   static const double borderWidthMd = 1.5;
   static const double borderWidthLg = 2.0;
 
-  // Dashed outlines; the meal photo picker's longer dashes
+  // Dashed outlines
   static const double dashLength = 6.0;
   static const double dashGap = 4.0;
-  static const double dashLengthLg = 8.0;
-  static const double dashGapLg = 5.0;
 
   // Slider: the thumb's radius (BbSlider's knob and its hidden stand-in)
   static const double sliderThumbRadius = 14.0;
@@ -692,9 +690,6 @@ class AppConstants {
 
   /// A slider mascot's bounce when it becomes the active end.
   static const Duration mascotBounceDuration = Duration(milliseconds: 400);
-
-  /// A paged tab switch (the Bauchgefühl/Stimmung pages).
-  static const Duration pageSwitchDuration = Duration(milliseconds: 350);
 
   // Asset paths
   static const String appIconPath = 'assets/images/app-icon.png';
