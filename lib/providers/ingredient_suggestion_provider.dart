@@ -61,6 +61,11 @@ class IngredientSuggestionNotifier
     return _fetches.run(key: userId, () => _fetch(userId));
   }
 
+  /// Whether the last load ([fetchSuggestions]) succeeded; after awaiting
+  /// it, whether the list shows what the server has.
+  bool get lastFetchOk => _lastFetchOk;
+  bool _lastFetchOk = false;
+
   Future<void> _fetch(String? userId) async {
     if (!state.hasValue) state = const AsyncValue.loading();
     if (userId == null) {
@@ -73,7 +78,9 @@ class IngredientSuggestionNotifier
       if (ref.isCurrentUser(userId)) {
         state = AsyncValue.data(_keepSeen(_ranked(groups)));
       }
+      _lastFetchOk = true;
     } catch (e, st) {
+      _lastFetchOk = false;
       _log.error('fetchSuggestions failed', e, st);
       if (ref.isCurrentUser(userId) && !state.hasValue) {
         state = AsyncValue.error(e, st);
@@ -215,8 +222,10 @@ class AlternativesGenerationNotifier extends Notifier<AlternativesGeneration> {
       await ref.read(mealMediaRepositoryProvider).refreshSuggestions();
       // Read after the (long) wait: the user may have changed meanwhile.
       if (!ref.mounted || !ref.isCurrentUser(userId)) return;
-      await ref.read(ingredientSuggestionProvider.notifier).fetchSuggestions();
-      ok = true;
+      final suggestions = ref.read(ingredientSuggestionProvider.notifier);
+      await suggestions.fetchSuggestions();
+      // The reload failed: what shows may not be what there is.
+      ok = suggestions.lastFetchOk;
     } catch (e, st) {
       _log.error('refreshSuggestions failed', e, st);
     } finally {

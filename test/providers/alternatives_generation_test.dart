@@ -64,6 +64,20 @@ void main() {
       verify(() => mockRepo.fetchSuggestionGroups(testUserId)).called(1);
     });
 
+    test('the look done but the reload failed: failed, not done (what '
+        'shows may not be what there is)', () async {
+      when(() => media.refreshSuggestions()).thenAnswer((_) async => 1);
+      when(
+        () => mockRepo.fetchSuggestionGroups(any()),
+      ).thenThrow(Exception('offline'));
+      final c = container();
+      await c.read(alternativesGenerationProvider.notifier).run();
+      expect(
+        c.read(alternativesGenerationProvider),
+        AlternativesGeneration.failed,
+      );
+    });
+
     test('a failed look: failed, no load', () async {
       when(() => media.refreshSuggestions()).thenThrow(Exception('offline'));
       final c = container();
