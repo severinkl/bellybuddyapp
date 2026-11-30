@@ -1,4 +1,5 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
@@ -99,9 +100,38 @@ void main() {
         tester.getRect(find.text(_policyUpdated)).bottom,
         lessThanOrEqualTo(tester.getRect(heading).top),
       );
-      for (final line in HealthConsentScreen.policyNews) {
+      for (final line in HealthConsentScreen.policyNews['2027-01-01']!) {
         expect(find.text(line), findsOneWidget, reason: line);
       }
+      for (final line in HealthConsentScreen.policyNews['2026-12-15']!) {
+        expect(find.text(line), findsNothing, reason: line);
+      }
+    });
+
+    testWidgets('a re-consent from an older version lists every version '
+        'since, newest first', (tester) async {
+      profiles = FakeProfileRepository()
+        ..seedProfile(testUserProfile(privacyPolicyVersion: '2026-12-01'));
+      await pumpScreen(tester);
+
+      final lines = [
+        ...HealthConsentScreen.policyNews['2027-01-01']!,
+        ...HealthConsentScreen.policyNews['2026-12-15']!,
+      ];
+      for (final line in lines) {
+        expect(find.text(line), findsOneWidget, reason: line);
+      }
+      expect(
+        tester.getRect(find.text(lines.first)).top,
+        lessThan(tester.getRect(find.text(lines.last)).top),
+      );
+    });
+
+    test('the current policy version has its news', () {
+      expect(
+        HealthConsentScreen.policyNews[AppConstants.privacyPolicyVersion],
+        isNotEmpty,
+      );
     });
 
     testWidgets('the copy says the patterns need no AI and are not a '
