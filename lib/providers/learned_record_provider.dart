@@ -16,15 +16,16 @@ import 'patterns_access_provider.dart';
 import 'recipe_collection_provider.dart';
 import 'today_provider.dart';
 
-/// What the user learned: finished tests ([shownPatternStatsProvider];
-/// empty while the Muster or the stats are locked, loading or failed), the avoid list ([avoidedFoodsProvider];
+/// What the user learned: finished tests ([shownPatternStatsProvider]'s
+/// current value: empty while the Muster or the stats are locked, loading,
+/// failed, or reloading for another user — never a previous user's), the avoid list ([avoidedFoodsProvider];
 /// empty while unavailable) and the profile's intolerances (mapped to FODMAP groups by the loaded intolerance rules; none
 /// while those are unknown). Never loading
 /// or failing itself: a missing source just contributes nothing.
 final learnedRecordProvider = Provider<LearnedRecord>((ref) {
   return buildLearnedRecord(
     tested:
-        ref.watch(shownPatternStatsProvider)?.value?.tested ??
+        ref.watch(shownPatternStatsProvider)?.currentValue?.tested ??
         const <TestedItem>[],
     avoided: ref.watch(avoidedFoodsProvider).value ?? const [],
     // Equal intolerances notify nobody: a profile write that keeps them
@@ -79,7 +80,7 @@ final learnedFoodsProvider = Provider<LearnedFoods>((ref) {
   final names = ref.watch(learnedFoodNamesProvider);
   return LearnedFoods.of(
     ref.watch(learnedRecordProvider),
-    stats: ref.watch(shownPatternStatsProvider)?.value,
+    stats: ref.watch(shownPatternStatsProvider)?.currentValue,
     today: ref.watch(todayProvider),
     catalogGroups: ref.watch(catalogGroupsProvider(names)).value ?? const {},
   );

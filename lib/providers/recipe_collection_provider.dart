@@ -167,7 +167,7 @@ final recipeLearnedProvider = Provider<RecipeLearned>((ref) {
   return RecipeLearned.of(
     ref.watch(learnedFoodsProvider),
     insights: ref.watch(shownInsightsProvider),
-    stats: ref.watch(shownPatternStatsProvider)?.value,
+    stats: ref.watch(shownPatternStatsProvider)?.currentValue,
   );
 });
 

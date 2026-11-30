@@ -5,6 +5,7 @@ import '../models/pattern_stats.dart';
 import '../services/learned/why_line.dart';
 import '../services/recipes/recipe_fit.dart';
 import '../utils/food_words.dart';
+import '../utils/settled_value.dart';
 import 'alternative_choices_provider.dart';
 import 'learned_record_provider.dart';
 import 'patterns_access_provider.dart';
@@ -27,7 +28,7 @@ final fitAlternativeNamesProvider = Provider<List<String>>((ref) {
 /// none a tolerated test quiets. The same sources as [recipeLearnedProvider].
 final _standingOutProvider = Provider<List<FoodName>>((ref) {
   final insights = ref.watch(shownInsightsProvider);
-  final stats = ref.watch(shownPatternStatsProvider)?.value;
+  final stats = ref.watch(shownPatternStatsProvider)?.currentValue;
   final learned = ref.watch(learnedFoodsProvider);
   final names = [
     if (insights != null && insights.unlocked && insights.showNoticed)

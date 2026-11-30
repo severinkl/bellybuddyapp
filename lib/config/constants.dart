@@ -505,7 +505,8 @@ class AppConstants {
   static const String keyPatternsLockedSincePrefix = 'patterns_locked_since_';
 
   /// A tolerated test keeps its subject quiet („Fällt mir auf") this many
-  /// days, counted from the test's end day inclusive (60 → quiet, 61 → not).
+  /// days, its end day as day 0 (ages 0–59 quiet, 60 not), as core's
+  /// `NO_RETEST_DAYS` counts a test as recent.
   static const int toleratedQuietDays = 60;
 
   /// From this hour on (local wall clock) a running tolerance test's day

@@ -53,30 +53,33 @@ class LearnedRecord {
   /// The avoid list („Meide ich gerade"), one entry per subject.
   Iterable<AvoidedFood> get avoidList => _avoided.values;
 
-  bool _toleratedRecently(String kind, String key, DateTime today) {
-    final t = _tested[(kind, key)];
-    if (t == null) return false;
-    if (t.outcome != TestOutcome.better &&
-        t.outcome != TestOutcome.noDifference) {
-      return false;
-    }
-    final age = daysBetween(t.endedOn, startOfDay(today));
-    return age >= 0 && age <= AppConstants.toleratedQuietDays;
+  static bool _tolerated(TestOutcome o) =>
+      o == TestOutcome.better || o == TestOutcome.noDifference;
+
+  bool _toleratedRecently(TestedItem? t, DateTime today) {
+    if (t == null || !_tolerated(t.outcome)) return false;
+    return toleratedWithin(t.endedOn, today);
   }
 
   /// Whether the ingredient stays quiet: a tolerated test of it, or of its
-  /// only high FODMAP group ([highGroups], FODMAP keys), ended at most
-  /// [AppConstants.toleratedQuietDays] days before [today] (the end day
-  /// counts as day 0; a test ending in the future is not quiet). With two or more high groups a group test alone does
-  /// not quiet it.
+  /// only high FODMAP group ([highGroups], FODMAP keys), ended
+  /// [toleratedWithin] [today] (a test ending in the future is not quiet).
+  /// With two or more high groups a group test alone does not quiet it, nor
+  /// when the ingredient's own test that was not tolerated ended on or
+  /// after the group's (its own, newer result wins).
   bool quiet(
     String ingredientKey, {
     required Set<String> highGroups,
     required DateTime today,
   }) {
-    if (_toleratedRecently('ingredient', ingredientKey, today)) return true;
-    return highGroups.length == 1 &&
-        _toleratedRecently('group', highGroups.single, today);
+    final own = _tested[('ingredient', ingredientKey)];
+    if (_toleratedRecently(own, today)) return true;
+    if (highGroups.length != 1) return false;
+    final group = _tested[('group', highGroups.single)];
+    if (!_toleratedRecently(group, today)) return false;
+    return own == null ||
+        _tolerated(own.outcome) ||
+        own.endedOn.isBefore(group!.endedOn);
   }
 
   /// Whether the avoid list („Meide ich gerade") has the ingredient or one
@@ -96,6 +99,14 @@ class LearnedRecord {
             _avoided.containsKey(('group', g)) ||
             _intoleranceGroups.contains(g),
       );
+}
+
+/// Whether a test that ended on [endedOn] is within the quiet days as of
+/// [today]: ages 0 to [AppConstants.toleratedQuietDays] − 1 (the end day
+/// is day 0), core's bound for „recently tested" (`NO_RETEST_DAYS`).
+bool toleratedWithin(DateTime endedOn, DateTime today) {
+  final age = daysBetween(startOfDay(endedOn), startOfDay(today));
+  return age >= 0 && age < AppConstants.toleratedQuietDays;
 }
 
 /// Builds the record. [intoleranceGroups] are the FODMAP keys the user's

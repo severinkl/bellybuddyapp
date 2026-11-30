@@ -19,8 +19,9 @@ import '../learned/learned_foods.dart';
 /// Flagged: the line is the food of a shown „Fällt mir auf" item (also a
 /// „noch unsicher" one) or of a strong/noticed pattern-stats ingredient, or
 /// carries (not low at its amount) a strong/noticed stats group; never
-/// while what was learned quiets it (a tolerated test,
-/// [LearnedFoods.quiet]). „Zwiebelöl" is no „Zwiebel" by name (an oil is no
+/// while what was learned quiets it (a tolerated test of it or of its only
+/// high group, [LearnedRecord.quiet]: a tolerated Fruktane test clears
+/// Zwiebel, not Knoblauch with Fruktose too). „Zwiebelöl" is no „Zwiebel" by name (an oil is no
 /// processing end) and its catalog row has no FODMAP flag, so a Zwiebel
 /// finding leaves its ✓.
 class RecipeLearned {
@@ -69,9 +70,11 @@ class RecipeLearned {
         for (final name in flaggedNames)
           if (!learned.quiet(name)) FoodName(name),
       ],
+      // Not cleared by a tolerated group test here: per line ([flagged])
+      // it quiets only lines with that group as their only high one.
       flaggedGroups: {
         for (final g in stats?.groups ?? const <StatItem>[])
-          if (finding(g) && !learned.groupQuiet(g.key)) g.key,
+          if (finding(g)) g.key,
       },
     );
   }

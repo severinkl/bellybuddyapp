@@ -1,3 +1,4 @@
+import '../config/constants.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/json_values.dart';
 import 'tolerance_test.dart';
@@ -110,15 +111,17 @@ class PatternStats {
   /// response without it reads as restrictive (safety).
   final bool restrictive;
 
-  /// The latest completed test of [kind]/[key] that ended fewer than 60
-  /// days before [today] (core's bound: ages 0–59) (the device's today when omitted); null otherwise.
+  /// The latest completed test of [kind]/[key] that ended fewer than
+  /// [AppConstants.toleratedQuietDays] days before [today] (core's bound:
+  /// ages 0–59, as the learned record's quiet days) (the device's today
+  /// when omitted); null otherwise.
   TestedItem? testedFor(String kind, String key, {DateTime? today}) {
     final day = startOfDay(today ?? DateTime.now());
     TestedItem? latest;
     for (final t in tested) {
       if (t.subject.kind != kind || t.subject.key != key) continue;
       final age = daysBetween(t.endedOn, day);
-      if (age < 0 || age >= 60) continue;
+      if (age < 0 || age >= AppConstants.toleratedQuietDays) continue;
       if (latest == null || t.endedOn.isAfter(latest.endedOn)) latest = t;
     }
     return latest;

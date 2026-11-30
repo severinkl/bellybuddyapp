@@ -699,6 +699,36 @@ void main() {
       });
     });
 
+    test('Review Focus 1: a tolerated Fruktane test clears Zwiebel '
+        '(Fruktane only), not Knoblauch (Fruktane + Fruktose)', () {
+      final knoblauch = testLine(
+        'Knoblauch',
+        fodmaps: const FodmapFlags(fructans: true, fructose: true),
+      );
+      final learned = RecipeLearned.of(
+        learnedFoods(
+          tested: [learnedTest(learnedFructans, TestOutcome.better)],
+        ),
+        stats: PatternStats(
+          windowDays: 90,
+          ratedDays: 10,
+          hardDays: 3,
+          ready: true,
+          groups: [item('group', 'fructans', 'Fruktane', StatLevel.strong)],
+        ),
+      );
+      final marks = _marks(
+        UserIntolerances(
+          _rules,
+          const [],
+        ).fit(testRecipe(ingredients: [zwiebel, knoblauch]), learned: learned),
+      );
+      expect(marks, {
+        'rote Zwiebel': LineMark.fits,
+        'Knoblauch': LineMark.neutral,
+      });
+    });
+
     test('W13: findings on a locked Muster page (no insights) flag none', () {
       final learned = RecipeLearned.of(learnedFoods());
       expect(_marks(fitWith(learned)).values.toSet(), {LineMark.fits});
