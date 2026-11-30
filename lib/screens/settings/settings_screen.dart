@@ -6,6 +6,7 @@ import '../../config/constants.dart';
 import '../../router/route_names.dart';
 import '../../utils/url_utils.dart';
 import '../../widgets/common/bb_settings_item.dart';
+import 'widgets/rename_buddy_item.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, this.openUrl = launchUrl});
@@ -35,6 +36,8 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: 'Persönliche Daten, Ernährung & Symptome',
                 onTap: () => context.push(RoutePaths.settingsProfile),
               ),
+              // Its own gap above: none while it is hidden.
+              const RenameBuddyItem(),
               AppConstants.gap12,
               BbSettingsItem(
                 icon: Icons.notifications_outlined,

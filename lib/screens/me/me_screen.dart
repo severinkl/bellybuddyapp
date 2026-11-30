@@ -20,21 +20,18 @@ import '../../services/app_version_service.dart';
 import '../../services/plus/plus_copy.dart';
 import '../../services/progress/progress_copy.dart';
 import '../../services/purchases/purchases_gateway.dart';
-import '../../utils/buddy_name.dart';
 import '../../utils/error_copy.dart';
 import '../../utils/logger.dart';
 import '../../utils/share_origin.dart';
 import '../../widgets/buddy/buddy.dart';
-import '../../widgets/buddy/streak_chip.dart';
 import '../../widgets/common/bb_settings_item.dart';
 import '../dashboard/widgets/reminders_ask_sheet.dart';
 import '../dashboard/widgets/reminders_turn_on_button.dart';
 import '../dashboard/widgets/streak_sheet.dart';
-import 'widgets/rename_buddy_dialog.dart';
 
 /// The Ich tab, without an app bar (its body sits in a [SafeArea], as
 /// Home's does; the Buddy's name is the screen's heading): the Buddy with
-/// his name („Umbenennen") and streak chip, then „Erinnerungen sind aus"
+/// his name (renaming him is in Einstellungen), then „Erinnerungen sind aus"
 /// while notifications are off ([remindersOffProvider]; „Einschalten":
 /// the notification centre when switched off in the app, else the OS),
 /// Streak & Ziel („Dein Streak"), Dein Verlauf (always), Mit Berater:in
@@ -43,11 +40,10 @@ import 'widgets/rename_buddy_dialog.dart';
 /// share sheet with a fixed text) as the last row, and the app version in small print.
 ///
 /// Without a Buddy status (loading, error) the Buddy shows as 'Buddy',
-/// without the chip, „Umbenennen" and the Streak row.
+/// without the Streak row.
 class MeScreen extends ConsumerStatefulWidget {
   const MeScreen({super.key});
 
-  static const renameKey = Key('me_rename');
   static const remindersKey = Key('me_reminders');
   static const streakKey = Key('me_streak');
   static const progressKey = Key('me_progress');
@@ -68,8 +64,8 @@ class _MeScreenState extends ConsumerState<MeScreen> {
 
   final _buddy = BuddyController(mood: BuddyMood.happy);
 
-  /// „Dein Streak" or the rename dialog is open, or what was chosen there
-  /// still saves ([_oneSheet]).
+  /// „Dein Streak" is open, or the goal chosen there still saves
+  /// ([_oneSheet]).
   bool _sheetOpen = false;
 
   /// „Belly Buddy bewerten" is opening the store: further taps wait.
@@ -93,30 +89,6 @@ class _MeScreenState extends ConsumerState<MeScreen> {
       _sheetOpen = false;
     }
   }
-
-  /// „Umbenennen": saves a new, different name; a failing save says so and
-  /// the old name stays.
-  Future<void> _rename() => _oneSheet(() async {
-    final current = ref.read(buddyProvider).value?.state.name;
-    if (current == null) return;
-    final name = await showRenameBuddyDialog(context, current: current);
-    if (name == null || name == current || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref.read(buddyProvider.notifier).setName(name);
-    } catch (e, st) {
-      _log.error('Renaming the Buddy failed', e, st);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            BuddyNameRules.refusedAsTooLong(e)
-                ? BuddyNameRules.tooManySymbols
-                : ErrorCopy.actionFailed('Umbenennen'),
-          ),
-        ),
-      );
-    }
-  });
 
   /// „Dein Streak", saving a goal chosen there.
   Future<void> _openStreak() => _oneSheet(() async {
@@ -358,12 +330,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Header(
-                controller: _buddy,
-                status: status,
-                onRename: () => unawaited(_rename()),
-                onStreak: () => unawaited(_openStreak()),
-              ),
+              _Header(controller: _buddy, status: status),
               AppConstants.gap24,
               for (final (i, row) in rows.indexed) ...[
                 if (i > 0) AppConstants.gap12,
@@ -396,26 +363,18 @@ class _MeScreenState extends ConsumerState<MeScreen> {
   }
 }
 
-/// The Buddy, his name with „Umbenennen", and the streak chip (both only
-/// with a [status]).
+/// The Buddy and, centred beside him, his name.
 class _Header extends StatelessWidget {
-  const _Header({
-    required this.controller,
-    required this.status,
-    required this.onRename,
-    required this.onStreak,
-  });
+  const _Header({required this.controller, required this.status});
 
   final BuddyController controller;
   final BuddyStatus? status;
-  final VoidCallback onRename;
-  final VoidCallback onStreak;
 
   @override
   Widget build(BuildContext context) {
-    final status = this.status;
     final name = status?.state.name ?? 'Buddy';
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         SizedBox.square(
           dimension: AppConstants.meBuddySize,
@@ -423,35 +382,16 @@ class _Header extends StatelessWidget {
         ),
         const SizedBox(width: AppConstants.spacingMd),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeHeading,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.foreground,
-                  ),
-                ),
+          child: Semantics(
+            header: true,
+            child: Text(
+              name,
+              style: const TextStyle(
+                fontSize: AppTheme.fontSizeHeading,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.foreground,
               ),
-              if (status != null) ...[
-                TextButton(
-                  key: MeScreen.renameKey,
-                  onPressed: onRename,
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  child: const Text('Umbenennen'),
-                ),
-                StreakChip(
-                  streak: status.streak,
-                  todayCounted: status.todayCounted,
-                  onTap: onStreak,
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ],
