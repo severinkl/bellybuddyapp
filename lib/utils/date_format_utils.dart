@@ -220,26 +220,30 @@ String formatDayMonthYear(DateTime d) =>
 /// „19. Nov., 09:12", by calendar days back from [now] (by date, so a
 /// 23-hour DST day is still one day).
 String formatRecentDayTime(DateTime at, DateTime now) {
-  final day = isSameDay(at, now)
-      ? 'heute'
-      : isSameDay(at, addDays(now, -1))
-      ? 'gestern'
-      : DateFormat('d. MMM', 'de_DE').format(at);
+  final day =
+      _relativeDayWord(at, now)?.toLowerCase() ??
+      DateFormat('d. MMM', 'de_DE').format(at);
   return '$day, ${formatTime(at)}';
 }
+
+/// „Heute" or „Gestern" for [date] by calendar days back from [today];
+/// null for any other day.
+String? _relativeDayWord(DateTime date, DateTime today) =>
+    isSameDay(date, today)
+    ? 'Heute'
+    : isSameDay(date, addDays(today, -1))
+    ? 'Gestern'
+    : null;
 
 /// The diary's day switcher label: „Heute", „Gestern" or „Mo., 23. Nov."
 /// (by calendar days back from [today]); a day of another year than
 /// [today]'s names the year instead of the weekday („24. Nov. 2025"), so
 /// the label stays short (a screen reader gets the full date elsewhere).
 String formatDiaryDayLabel(DateTime date, DateTime today) =>
-    isSameDay(date, today)
-    ? 'Heute'
-    : isSameDay(date, addDays(today, -1))
-    ? 'Gestern'
-    : date.year == today.year
-    ? _diaryDayFormat.format(date)
-    : _diaryDayYearFormat.format(date);
+    _relativeDayWord(date, today) ??
+    (date.year == today.year ? _diaryDayFormat : _diaryDayYearFormat).format(
+      date,
+    );
 
 final _diaryDayFormat = DateFormat('E, d. MMM', 'de_DE');
 final _diaryDayYearFormat = DateFormat('d. MMM y', 'de_DE');

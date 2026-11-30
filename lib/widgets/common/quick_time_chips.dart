@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
+import '../../utils/date_format_utils.dart' show addDays;
 import 'bb_pill_chip.dart';
 
 /// The one-tap times above the date and time chips: [hours] or [days]
@@ -37,7 +38,7 @@ bool _sameMinute(DateTime a, DateTime b) =>
 
 /// Whether [v] may be offered: not before 00:00 of yesterday, not after [now].
 bool isQuickTimeAllowed(DateTime v, DateTime now) =>
-    !v.isAfter(now) && !v.isBefore(DateTime(now.year, now.month, now.day - 1));
+    !v.isAfter(now) && !v.isBefore(addDays(now, -1));
 
 typedef QuickTimeEntry = ({QuickTime q, DateTime value});
 
