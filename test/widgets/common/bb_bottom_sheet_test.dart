@@ -93,6 +93,40 @@ void main() {
     });
   });
 
+  testWidgets('the Histamin sheet on a 360×780 phone: Fertig fully shown, '
+      'above the navigation bar, no overflow', (tester) async {
+    tester.view
+      ..physicalSize = const Size(360, 780)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      _phone(
+        tester,
+        (context) => TextButton(
+          onPressed: () => showIntoleranceTriggerModal(
+            context: context,
+            intolerance: 'Histamin',
+            currentTriggers: const [],
+            onChanged: (_) {},
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final fertig = tester.getRect(
+      find.widgetWithText(ElevatedButton, 'Fertig'),
+    );
+    expect(fertig.bottom, lessThanOrEqualTo(780 - _navBar));
+    await tester.tap(find.text('Fertig'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fertig'), findsNothing);
+  });
+
   test('every modal bottom sheet in lib/ opens through showBbModalSheet', () {
     final offenders = [
       for (final file in Directory('lib').listSync(recursive: true))

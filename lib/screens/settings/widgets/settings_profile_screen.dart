@@ -203,8 +203,8 @@ class _SettingsProfileScreenState extends ConsumerState<SettingsProfileScreen> {
           return BottomInsetPadding(
             padding: AppConstants.paddingLg,
             builder: (context, padding) => SingleChildScrollView(
-              padding:
-                  padding, // The number keypad has no „Fertig": dragging the page or
+              padding: padding,
+              // The number keypad has no „Fertig": dragging the page or
               // tapping outside a field closes it.
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               child: Column(

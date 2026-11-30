@@ -150,6 +150,20 @@ void main() {
         expect(_pageTaps, 0);
       });
 
+      testWidgets('just outside the plus circle, above the curve, the tap '
+          'goes to the page', (tester) async {
+        // No bottom inset: the bar is taller and the plus sits lower.
+        await _pumpNav(tester);
+        final plus = tester.getRect(find.byKey(TutorialKeys.plus));
+        final wave = tester.getRect(find.byKey(BbBottomNav.waveKey));
+        expect(plus.top, greaterThanOrEqualTo(wave.top));
+        // 38 from the circle's centre (radius 36), inside the wave strip.
+        await tester.tapAt(Offset(plus.center.dx + 15, plus.top + 1));
+        await tester.pumpAndSettle();
+        expect(_pageTaps, 1);
+        expect(find.byType(LogSheet), findsNothing);
+      });
+
       testWidgets('the top of the plus, risen into the wave, opens the sheet', (
         tester,
       ) async {

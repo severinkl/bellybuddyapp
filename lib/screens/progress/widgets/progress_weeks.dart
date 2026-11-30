@@ -108,7 +108,7 @@ class _WeekRow extends StatelessWidget {
         ),
         _days([for (final day in week.days) _DayCell(day)]),
         Text(
-          '${ProgressCopy.weekCounts(week)}${ProgressCopy.weekLogged(week)}',
+          '${ProgressCopy.weekCounts(week)}${ProgressCopy.weekLogged(week, today)}',
           style: const TextStyle(
             fontSize: AppTheme.fontSizeCaption,
             height: AppTheme.lineHeightSnug,

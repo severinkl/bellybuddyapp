@@ -11,9 +11,13 @@ import '../insights/day_class.dart';
 /// - The window is the Monday of [now]'s local week and the
 ///   [ProgressRules.weeks] − 1 weeks before it, to the end of today. Days
 ///   after today are `future` and never counted.
-/// - With an entry in the window, the weeks start at the week of the first
-///   one: older weeks are left out, and the days before it in its week are
-///   shown but not counted (`elapsedDays`). Without one, the whole window.
+/// - Counting starts at the user's start: with [registeredAt] before the
+///   window the whole window counts (a returning user's empty weeks are
+///   real); with it inside the window, the earlier of that day and the
+///   first entry; with it unknown, the first entry. The weeks start at the
+///   week of that day: older weeks are left out, and the days before it in
+///   its week are shown but not counted (`elapsedDays`). Without either,
+///   the whole window.
 /// - An entry's day is the wall-clock date of its `trackedAt` (never
 ///   converted to local time).
 /// - A day's class is the Muster's ([dayClassOf]); a day is active with an
@@ -28,6 +32,7 @@ Progress computeProgress(
   ProgressSource source, {
   required DateTime now,
   Set<DateTime> savedDays = const {},
+  DateTime? registeredAt,
 }) {
   final today = startOfDay(now.toLocal());
   final start = ProgressRules.windowStart(today);
@@ -42,14 +47,14 @@ Progress computeProgress(
     for (final t in source.otherTimes) startOfDay(t),
   };
   final countedDays = {...activeDays, for (final d in savedDays) startOfDay(d)};
-  // The first day counted: the first with an entry in the window up to
-  // today, else the window's first.
-  final inWindow = activeDays.where(
-    (d) => !d.isBefore(start) && !d.isAfter(today),
+  final countFrom = _countFrom(
+    activeDays,
+    start: start,
+    today: today,
+    registered: registeredAt == null
+        ? null
+        : startOfDay(registeredAt.toLocal()),
   );
-  final countFrom = inWindow.isEmpty
-      ? start
-      : inWindow.reduce((a, b) => a.isBefore(b) ? a : b);
   final firstMonday = mondayOf(countFrom);
 
   final weeks = <ProgressWeek>[];
@@ -116,6 +121,27 @@ Progress computeProgress(
     recent: _recent(source, entriesByDay, today),
     countFrom: countFrom == start ? null : countFrom,
   );
+}
+
+/// The first day counted (see [computeProgress]): never before [start] or
+/// after [today].
+DateTime _countFrom(
+  Set<DateTime> activeDays, {
+  required DateTime start,
+  required DateTime today,
+  required DateTime? registered,
+}) {
+  if (registered != null && !registered.isAfter(start)) return start;
+  final inWindow = activeDays.where(
+    (d) => !d.isBefore(start) && !d.isAfter(today),
+  );
+  final candidates = [
+    ...inWindow,
+    if (registered != null && !registered.isAfter(today)) registered,
+  ];
+  return candidates.isEmpty
+      ? start
+      : candidates.reduce((a, b) => a.isBefore(b) ? a : b);
 }
 
 RecentSignals _recent(

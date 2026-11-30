@@ -206,7 +206,8 @@ class RecentSignals {
       'hard: $kloHard, loose: $kloLoose)';
 }
 
-/// „Dein Verlauf": the last [ProgressRules.weeks] Monday weeks.
+/// „Dein Verlauf": the last [ProgressRules.weeks] Monday weeks, from the
+/// week [countFrom] falls in when counting starts later.
 class Progress {
   const Progress({
     required this.weeks,

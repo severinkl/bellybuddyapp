@@ -54,6 +54,9 @@ class BbBottomNav extends ConsumerWidget {
   /// The wave's height above the bar.
   static const _waveHeight = 20.0;
 
+  /// What the bar adds to its slots' height when nothing lies below it.
+  static const _barExtra = 12.0;
+
   // The shell's branch indices.
   static const _homeBranch = 0;
   static const _diaryBranch = 1;
@@ -67,6 +70,21 @@ class BbBottomNav extends ConsumerWidget {
     final currentIndex = navigationShell.currentIndex;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
     final waveSize = Size(MediaQuery.sizeOf(context).width, _waveHeight);
+    // Taller without a home indicator / navigation bar below it.
+    final barHeight =
+        _CenterButton.slotHeight + (bottomPadding > 0 ? 0 : _barExtra);
+    final wave = _WavePainter(
+      waveSize,
+      // The plus is centred in its slot, the slot in the bar, below the
+      // wave; it rises [_CenterButton.rise] above its slot.
+      plusCentre: Offset(
+        waveSize.width / 2,
+        _waveHeight +
+            (barHeight - _CenterButton.slotHeight) / 2 -
+            _CenterButton.rise +
+            _CenterButton.diameter / 2,
+      ),
+    );
 
     void goBranch(int index) {
       HapticService.light();
@@ -88,15 +106,11 @@ class BbBottomNav extends ConsumerWidget {
           // A touch shortcut: to assistive tech the plus is the one button.
           excludeFromSemantics: true,
           onTapUp: (details) {
-            if (!_WavePainter.inPlus(details.localPosition, waveSize)) return;
+            if (!wave.inPlus(details.localPosition)) return;
             HapticService.light();
             _openLogSheet(context, ref);
           },
-          child: CustomPaint(
-            key: waveKey,
-            size: waveSize,
-            painter: _WavePainter(waveSize),
-          ),
+          child: CustomPaint(key: waveKey, size: waveSize, painter: wave),
         ),
         // Nav bar
         Container(
@@ -114,7 +128,7 @@ class BbBottomNav extends ConsumerWidget {
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: AppConstants.bottomNavMaxTextScale,
               child: SizedBox(
-                height: 64 + (bottomPadding > 0 ? 0 : 12),
+                height: barHeight,
                 child: Row(
                   children: [
                     Expanded(
@@ -218,7 +232,7 @@ class BbBottomNav extends ConsumerWidget {
 /// middle (under the plus). Nothing is drawn above the curve, and a tap
 /// there goes through to the page.
 class _WavePainter extends CustomPainter {
-  _WavePainter(this.size) : _path = _wave(size);
+  _WavePainter(this.size, {required this.plusCentre}) : _path = _wave(size);
 
   /// The size it paints at; [hitTest] is not given it.
   final Size size;
@@ -226,16 +240,13 @@ class _WavePainter extends CustomPainter {
   /// The wave at [size].
   final Path _path;
 
-  /// Whether [p] (in the wave's coordinates) is on the plus circle
-  /// ([_CenterButton]), which rises from the bar into the wave.
-  static bool inPlus(Offset p, Size size) {
-    const radius = _CenterButton.diameter / 2;
-    final centre = Offset(
-      size.width / 2,
-      size.height - _CenterButton.rise + radius,
-    );
-    return (p - centre).distance <= radius;
-  }
+  /// The centre of the plus circle ([_CenterButton]), which rises from the
+  /// bar into the wave, in the wave's coordinates.
+  final Offset plusCentre;
+
+  /// Whether [p] (in the wave's coordinates) is on the plus circle.
+  bool inPlus(Offset p) =>
+      (p - plusCentre).distance <= _CenterButton.diameter / 2;
 
   // Wave: M0,0 C80,0 120,40 200,40 C280,40 320,0 400,0 L400,40 L0,40 Z,
   // scaled to the actual size.
@@ -252,8 +263,7 @@ class _WavePainter extends CustomPainter {
   }
 
   @override
-  bool hitTest(Offset position) =>
-      _path.contains(position) || inPlus(position, size);
+  bool hitTest(Offset position) => _path.contains(position) || inPlus(position);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -375,6 +385,9 @@ class _CenterButton extends StatelessWidget {
 
   const _CenterButton({required this.onTap, required this.tapKey});
 
+  /// The slot's height: the bar's, less its extra without a bottom inset.
+  static const slotHeight = 64.0;
+
   /// The plus circle's size …
   static const diameter = 72.0;
 
@@ -398,7 +411,7 @@ class _CenterButton extends StatelessWidget {
   /// The plus circle rising above the bar, „Eintragen" at the bottom.
   Widget _content() {
     return SizedBox(
-      height: 64,
+      height: slotHeight,
       child: Stack(
         clipBehavior: Clip.none,
         alignment: Alignment.bottomCenter,

@@ -352,7 +352,7 @@ void main() {
   });
 
   group('the „Dein Verlauf" link', () {
-    const link = 'Deinen Verlauf über 12 Wochen ansehen ›';
+    const link = 'Deinen Verlauf ansehen ›';
 
     Future<void> tapLink(WidgetTester tester) async {
       await tester.scrollUntilVisible(find.text(link), 200);

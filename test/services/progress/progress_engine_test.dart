@@ -57,10 +57,12 @@ Progress compute({
   List<({DateTime trackedAt, int stoolType})> toilets = const [],
   List<DateTime> other = const [],
   Set<DateTime> savedDays = const {},
+  DateTime? registeredAt,
 }) => computeProgress(
   ProgressSource(gutFeelings: guts, toilets: toilets, otherTimes: other),
   now: now,
   savedDays: savedDays,
+  registeredAt: registeredAt,
 );
 
 ProgressDay dayOf(Progress p, DateTime day) =>
@@ -403,6 +405,45 @@ void main() {
     expect(p.weeks, hasLength(1));
     expect(p.weeks.single.elapsedDays, 1);
     expect(p.elapsedDays, 1);
+  });
+
+  group('a known registration day', () {
+    test('before the window: the whole window counts, the empty weeks of a '
+        'returning user too', () {
+      final p = compute(
+        guts: [gut(nov(11), 1)],
+        registeredAt: DateTime(2026, 5, 3),
+      );
+      expect(p.weeks, hasLength(ProgressRules.weeks));
+      expect(p.countFrom, isNull);
+      expect(p.elapsedDays, 81);
+    });
+
+    test('inside the window and before the first entry: counted from it', () {
+      final p = compute(
+        guts: [gut(nov(11), 1)],
+        registeredAt: DateTime.utc(2026, 10, 21, 9),
+      );
+      expect(p.countFrom, DateTime(2026, 10, 21));
+      expect(p.weeks.first.monday, DateTime(2026, 10, 19));
+      expect(p.weeks.first.elapsedDays, 5);
+    });
+
+    test('after the first entry (logged before registering): counted from '
+        'the entry', () {
+      final p = compute(
+        guts: [gut(nov(2), 1)],
+        registeredAt: DateTime(2026, 11, 10),
+      );
+      expect(p.countFrom, DateTime(2026, 11, 2));
+    });
+
+    test('no entry yet: counted from it', () {
+      final p = compute(registeredAt: DateTime(2026, 11, 24));
+      expect(p.countFrom, DateTime(2026, 11, 24));
+      expect(p.elapsedDays, 3);
+      expect(p.isEmpty, isTrue);
+    });
   });
 
   test('empty source', () {

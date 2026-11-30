@@ -30,6 +30,9 @@ void showIntoleranceTriggerModal({
 
   showBbModalSheet(
     context: context,
+    // As tall as its options, up to the whole screen: Histamin's four
+    // and „Fertig" don't fit the default half-height sheet on a phone.
+    isScrollControlled: true,
     builder: (context) => _IntoleranceTriggerModal(
       intolerance: intolerance,
       triggers: currentTriggers,
@@ -68,7 +71,7 @@ class _IntoleranceTriggerModalState extends State<_IntoleranceTriggerModal> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return SingleChildScrollView(
       padding: AppConstants.paddingLg,
       child: Column(
         mainAxisSize: MainAxisSize.min,

@@ -108,8 +108,8 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       child: BottomInsetPadding(
         padding: AppConstants.paddingMd,
         builder: (context, padding) => ListView(
-          physics:
-              const AlwaysScrollableScrollPhysics(), // Scrolling the results puts the search's keyboard away.
+          physics: const AlwaysScrollableScrollPhysics(),
+          // Scrolling the results puts the search's keyboard away.
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: padding,
           children: [

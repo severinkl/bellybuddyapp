@@ -8,12 +8,14 @@ import '../services/progress/progress_engine.dart';
 import '../utils/logger.dart';
 import '../utils/retry_helper.dart';
 import 'buddy_provider.dart';
+import 'profile_provider.dart';
 import 'entry_window_notifier.dart';
 
-/// The signed-in user's „Dein Verlauf" ([Progress], the last
+/// The signed-in user's „Dein Verlauf" ([Progress], up to the last
 /// [ProgressRules.weeks] Monday weeks) as of the app's clock
 /// ([buddyClockProvider]); null while signed out. The Buddy's saved days
-/// count for the longest streak (none without a Buddy or when it fails).
+/// count for the longest streak (none without a Buddy or when it fails);
+/// the profile's registration day bounds where counting starts.
 ///
 /// Computed again after every entry write, on a new day, when the Buddy's
 /// saved days change (e.g. its new-day sync spends a saver) and on
@@ -38,6 +40,16 @@ class ProgressNotifier extends EntryWindowNotifier<Progress?> {
   @override
   void listenForRefetch(void Function() refetch) {
     _usedSavedDays = null;
+    _usedRegisteredAt = null;
+    // The profile arriving after the first computation: count from the
+    // user's real start.
+    ref.listen(profileProvider.select((p) => p.value?.registeredAt), (_, next) {
+      if (next == null || next == _usedRegisteredAt) return;
+      final opRef = ref;
+      scheduleMicrotask(() {
+        if (opRef.mounted) refetch();
+      });
+    });
     ref.listen(buddyProvider.select((b) => b.value?.state.savedDays), (
       _,
       next,
@@ -64,8 +76,21 @@ class ProgressNotifier extends EntryWindowNotifier<Progress?> {
     final source = await ref
         .read(entryRepositoryProvider)
         .fetchProgressSource(userId: userId, now: now);
-    return computeProgress(source, now: now, savedDays: await savedDays);
+    return computeProgress(
+      source,
+      now: now,
+      savedDays: await savedDays,
+      registeredAt: _registeredAt(),
+    );
   }
+
+  /// When the user registered, from the loaded profile (null while it
+  /// loads, failed or has none: counting then starts at the first entry).
+  DateTime? _registeredAt() =>
+      _usedRegisteredAt = ref.read(profileProvider).value?.registeredAt;
+
+  /// The registration date the last computation used.
+  DateTime? _usedRegisteredAt;
 
   /// The Buddy's saved days; none without a Buddy or when it fails (its
   /// provider logs that).

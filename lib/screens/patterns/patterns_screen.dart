@@ -27,7 +27,7 @@ import 'widgets/patterns_unlocked.dart';
 class PatternsScreen extends ConsumerWidget {
   const PatternsScreen({super.key});
 
-  /// „Deinen Verlauf über 12 Wochen ansehen ›", under the footer.
+  /// „Deinen Verlauf ansehen ›", under the footer.
   static const progressLinkKey = Key('patterns_progress_link');
 
   static const _footerStyle = TextStyle(

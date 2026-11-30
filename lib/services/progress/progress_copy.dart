@@ -13,8 +13,7 @@ abstract final class ProgressCopy {
   static const meSubtitle = 'Wie es dir über die Wochen geht';
 
   /// The Muster page's link, under its footer.
-  static const patternsLink =
-      'Deinen Verlauf über ${ProgressRules.weeks} Wochen ansehen ›';
+  static const patternsLink = 'Deinen Verlauf ansehen ›';
 
   /// The summary's header: „Die letzten 12 Wochen", or „Seit 27. Okt" when
   /// counting starts later ([Progress.countFrom]).
@@ -115,16 +114,19 @@ abstract final class ProgressCopy {
     ].join(', ');
   }
 
-  /// After [weekCounts]: „ · an 6 von 7 Tagen eingetragen"; the current
-  /// week on its first day „ · heute eingetragen" or „ · heute noch nichts
-  /// eingetragen".
-  static String weekLogged(ProgressWeek w) {
-    if (w.elapsedDays == 1) {
+  /// After [weekCounts]: „ · an 6 von 7 Tagen eingetragen"; [today]'s week
+  /// with only today counted „ · heute eingetragen" or „ · heute noch
+  /// nichts eingetragen". (A past week counted from its Sunday has one day
+  /// too: „ · an 1 von 1 Tag eingetragen".)
+  static String weekLogged(ProgressWeek w, DateTime today) {
+    final thisWeek = startOfDay(w.monday) == mondayOf(startOfDay(today));
+    if (thisWeek && w.elapsedDays == 1) {
       return w.activeDays > 0
           ? ' · heute eingetragen'
           : ' · heute noch nichts eingetragen';
     }
-    return ' · an ${w.activeDays} von ${w.elapsedDays} Tagen eingetragen';
+    final days = w.elapsedDays == 1 ? 'Tag' : 'Tagen';
+    return ' · an ${w.activeDays} von ${w.elapsedDays} $days eingetragen';
   }
 
   /// A day cell, to a screen reader: „18. Nov: gut", „18. Nov:

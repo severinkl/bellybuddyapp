@@ -113,7 +113,9 @@ class _DashboardTutorialOverlayState extends State<DashboardTutorialOverlay>
     _measure();
   }
 
-  /// Whether [target] lies completely inside [scrollable]'s viewport.
+  /// Whether [target] lies completely inside [scrollable]'s viewport, less
+  /// its bottom padding: the tab pages run on under the bottom bar, and a
+  /// target under it is not visible.
   static bool _fullyVisible(BuildContext target, ScrollableState scrollable) {
     final box = target.findRenderObject();
     final viewport = scrollable.context.findRenderObject();
@@ -127,7 +129,13 @@ class _DashboardTutorialOverlayState extends State<DashboardTutorialOverlay>
       box.getTransformTo(viewport),
       Offset.zero & box.size,
     );
-    final bounds = Offset.zero & viewport.size;
+    final bottom = MediaQuery.paddingOf(scrollable.context).bottom;
+    final bounds = Rect.fromLTRB(
+      0,
+      0,
+      viewport.size.width,
+      viewport.size.height - bottom,
+    );
     return rect.left >= bounds.left &&
         rect.top >= bounds.top &&
         rect.right <= bounds.right &&
