@@ -22,6 +22,34 @@ void main() {
     expect(c.createdAt, DateTime.utc(2026, 11, 27, 10));
   });
 
+  test('fromRow reads chosen_at (when the verdict was given or changed)', () {
+    final c = AlternativeChoice.fromRow({
+      'id': 'c1',
+      'ingredient_id': 'i1',
+      'replacement_ingredient_id': 'r1',
+      'choice': 'try',
+      'created_at': '2026-11-01T10:00:00+00:00',
+      'chosen_at': '2026-11-27T10:00:00+00:00',
+      'ingredient': {'name': 'Zwiebel'},
+      'replacement': {'name': 'Lauch'},
+    });
+    expect(c.createdAt, DateTime.utc(2026, 11, 1, 10));
+    expect(c.chosenAt, DateTime.utc(2026, 11, 27, 10));
+  });
+
+  test('fromRow without chosen_at (a core before 0036): created_at', () {
+    final c = AlternativeChoice.fromRow({
+      'id': 'c1',
+      'ingredient_id': 'i1',
+      'replacement_ingredient_id': 'r1',
+      'choice': 'try',
+      'created_at': '2026-11-01T10:00:00+00:00',
+      'ingredient': {'name': 'Zwiebel'},
+      'replacement': {'name': 'Lauch'},
+    });
+    expect(c.chosenAt, DateTime.utc(2026, 11, 1, 10));
+  });
+
   test('fromRow reads try', () {
     final c = AlternativeChoice.fromRow({
       'id': 'c1',

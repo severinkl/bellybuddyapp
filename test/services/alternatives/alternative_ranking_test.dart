@@ -26,6 +26,7 @@ AlternativeChoice _choice(
   replacementName: replacementName,
   kind: kind,
   createdAt: DateTime.utc(2026, 11, 1),
+  chosenAt: DateTime.utc(2026, 11, 1),
 );
 
 List<String> _ids(List<RankedReplacement> ranked) => [

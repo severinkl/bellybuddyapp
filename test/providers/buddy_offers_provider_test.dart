@@ -231,6 +231,7 @@ void main() {
       replacementName: 'Kiwi',
       kind: AlternativeChoiceKind.tryIt,
       createdAt: DateTime.utc(2026, 11, 19),
+      chosenAt: DateTime.utc(2026, 11, 19),
     );
     final c = await loaded(
       weeklyTips: true,

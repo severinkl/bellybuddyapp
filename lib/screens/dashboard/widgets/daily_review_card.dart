@@ -139,15 +139,17 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
             action: SnackBarAction(
               label: DailyReviewCopy.undo,
               onPressed: () async {
-                // Only the skip it created: chosen otherwise meanwhile (or
-                // gone), there is nothing to undo.
+                // Only the skip it created: chosen otherwise meanwhile (also
+                // skipped again since: a later chosen_at) or gone, there is
+                // nothing to undo.
                 final now = container.read(
                   alternativeChoiceForPairProvider(pair),
                 );
                 if (stored == null ||
                     now == null ||
                     now.id != stored.id ||
-                    now.kind != AlternativeChoiceKind.skip) {
+                    now.kind != AlternativeChoiceKind.skip ||
+                    now.chosenAt != stored.chosenAt) {
                   return;
                 }
                 final removed = await container

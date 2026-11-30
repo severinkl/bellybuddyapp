@@ -4956,6 +4956,7 @@ void main() {
       replacementName: 'Kiwi',
       kind: AlternativeChoiceKind.tryIt,
       createdAt: DateTime.utc(2026, 11, 18, 9),
+      chosenAt: DateTime.utc(2026, 11, 18, 9),
     );
 
     String key(BuddyAnnouncement kind, String suffix) =>
@@ -5101,6 +5102,7 @@ void main() {
           replacementName: 'Kiwi',
           kind: AlternativeChoiceKind.fits,
           createdAt: DateTime.utc(2026, 11, 18, 9),
+          chosenAt: DateTime.utc(2026, 11, 18, 9),
         ),
       ]);
       await pumpHero(

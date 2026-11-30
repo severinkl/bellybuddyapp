@@ -88,17 +88,30 @@ class _Service implements AlternativeChoiceService {
     calls.add((ingredientId, replacementId, kind));
     await gate?.future;
     if (fail) throw Exception('offline');
+    // One row per pair (the upsert keeps it), each verdict its own time.
+    final id = _ids.putIfAbsent((
+      ingredientId,
+      replacementId,
+    ), () => 'c-${calls.length}');
     return {
-      'id': 'c-${calls.length}',
+      'id': id,
       'ingredient_id': ingredientId,
       'replacement_ingredient_id': replacementId,
       'choice': kind.db,
       'created_at': '2026-11-27T20:00:00Z',
+      'chosen_at': DateTime.utc(
+        2026,
+        11,
+        27,
+        20,
+        calls.length,
+      ).toIso8601String(),
       'ingredient': {'name': 'Zwiebel'},
       'replacement': {'name': 'Lauchgrün'},
     };
   }
 
+  final _ids = <(String, String), String>{};
   final deleted = <String>[];
   bool deleteFails = false;
 
@@ -567,6 +580,43 @@ void main() {
       await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();
       expect(find.text(DailyReviewCopy.failed), findsNothing);
+    });
+
+    testWidgets('Rückgängig after the pair was chosen otherwise and skipped '
+        'again meanwhile: nothing is deleted (not the skip it made)', (
+      tester,
+    ) async {
+      final h = _Harness();
+      await h.pump(tester);
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DailyReviewCard)),
+      );
+      final notifier = container.read(alternativeChoicesProvider.notifier);
+      for (final kind in [
+        AlternativeChoiceKind.fits,
+        AlternativeChoiceKind.skip,
+      ]) {
+        await notifier.choose(
+          ingredientId: 'i-zwiebel',
+          ingredientName: 'Zwiebel',
+          replacement: const ReplacementIngredient(
+            id: 'r-lauch',
+            name: 'Lauchgrün',
+          ),
+          kind: kind,
+        );
+      }
+      await tester.pump();
+
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pump();
+      await tester.pump();
+      expect(h.service.deleted, isEmpty);
     });
 
     testWidgets('Rückgängig cannot remove: the failure SnackBar shows', (

@@ -380,6 +380,7 @@ void main() {
           replacementName: 'Tofu',
           kind: AlternativeChoiceKind.skip,
           createdAt: DateTime.utc(2026, 11, 1),
+          chosenAt: DateTime.utc(2026, 11, 1),
         ),
       ];
       final a = _group(

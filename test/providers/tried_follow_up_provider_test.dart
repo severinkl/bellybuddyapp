@@ -25,9 +25,12 @@ import '../helpers/riverpod_helpers.dart';
 /// Today: Sunday 6 Dec 2026, afternoon.
 final _now = DateTime(2026, 12, 6, 15);
 
+/// [chosenAt]: „Probiere ich" given later than the row was created (a
+/// changed verdict); [createdAt] when omitted.
 AlternativeChoice _choice(
   String id, {
   required DateTime createdAt,
+  DateTime? chosenAt,
   AlternativeChoiceKind kind = AlternativeChoiceKind.tryIt,
   String replacement = 'Kiwi',
   String ingredient = 'Banane',
@@ -39,6 +42,7 @@ AlternativeChoice _choice(
   replacementName: replacement,
   kind: kind,
   createdAt: createdAt,
+  chosenAt: chosenAt ?? createdAt,
 );
 
 /// Chosen [days] local days before today, at 10:00 local.
@@ -79,6 +83,30 @@ void main() {
       ], _now);
       expect([for (final c in list) c.id], ['five', 'three']);
     });
+
+    test('a verdict changed to „Probiere ich" counts from then, not from '
+        'the row\'s first verdict', () {
+      final list = triedFollowUpCandidates([
+        // First „Passt nicht" 40 days ago, „Probiere ich" 2 days ago: not
+        // yet, and not stale.
+        _choice('recent', createdAt: _daysAgo(40), chosenAt: _daysAgo(2)),
+        // Changed 4 days ago: due, though the row is 40 days old.
+        _choice(
+          'due',
+          createdAt: _daysAgo(40),
+          chosenAt: _daysAgo(4),
+          replacement: 'Lauch',
+        ),
+        _choice(
+          'older',
+          createdAt: _daysAgo(10),
+          chosenAt: _daysAgo(6),
+          replacement: 'Reis',
+        ),
+      ], _now);
+      // Oldest verdict first.
+      expect([for (final c in list) c.id], ['older', 'due']);
+    });
   });
 
   group('firstEatenSince', () {
@@ -100,6 +128,19 @@ void main() {
         expect(firstEatenSince([kiwi], meals), isNull);
       },
     );
+
+    test('eaten after the row was created but before „Probiere ich": '
+        'not since', () {
+      final changed = _choice(
+        'c',
+        createdAt: _daysAgo(20),
+        chosenAt: _daysAgo(3),
+      );
+      final meals = KeyedMeals([
+        (trackedAt: DateTime(2026, 12, 1, 12), ingredients: ['Kiwi']),
+      ]);
+      expect(firstEatenSince([changed], meals), isNull);
+    });
 
     test('not eaten since: none', () {
       final meals = KeyedMeals([
@@ -145,6 +186,20 @@ void main() {
     test('3 days after „Probiere ich", eaten since: due (meals read from the '
         'choice\'s day)', () async {
       final kiwi = _choice('k', createdAt: _daysAgo(3));
+      DateTime? since;
+      when(() => service.fetchMealsSince(any(), any())).thenAnswer((i) async {
+        since = i.positionalArguments[1] as DateTime;
+        return [
+          _meal(DateTime(2026, 12, 5, 12), ['Kiwi']),
+        ];
+      });
+      expect(await due(container([kiwi])), kiwi);
+      expect(since, DateTime(2026, 12, 3));
+    });
+
+    test('a changed verdict: meals read from the day of „Probiere ich", '
+        'not from the row\'s first verdict', () async {
+      final kiwi = _choice('k', createdAt: _daysAgo(25), chosenAt: _daysAgo(3));
       DateTime? since;
       when(() => service.fetchMealsSince(any(), any())).thenAnswer((i) async {
         since = i.positionalArguments[1] as DateTime;

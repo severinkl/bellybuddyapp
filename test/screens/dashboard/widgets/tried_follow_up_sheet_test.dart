@@ -18,6 +18,7 @@ final _kiwi = AlternativeChoice(
   replacementName: 'Kiwi',
   kind: AlternativeChoiceKind.tryIt,
   createdAt: DateTime.utc(2026, 11, 18),
+  chosenAt: DateTime.utc(2026, 11, 18),
 );
 
 class _Choices extends AlternativeChoicesNotifier {

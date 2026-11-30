@@ -73,6 +73,7 @@ AlternativeChoice _choice(String replacementId) => AlternativeChoice(
   replacementName: replacementId,
   kind: AlternativeChoiceKind.skip,
   createdAt: DateTime.utc(2026, 11, 20),
+  chosenAt: DateTime.utc(2026, 11, 20),
 );
 
 class _Minute extends MinuteNotifier {

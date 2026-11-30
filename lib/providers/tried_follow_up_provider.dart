@@ -29,7 +29,8 @@ String triedFollowUpSuffix(AlternativeChoice c) =>
 
 /// The „Probiere ich" choices the Buddy may ask about by [today]: stored,
 /// chosen at least [triedFollowUpDays] and at most [triedFollowUpMaxDays]
-/// local days before (`created_at` is a real instant: its local date),
+/// local days before ([AlternativeChoice.chosenAt]: when „Probiere ich" was
+/// given, also as a changed verdict; a real instant: its local date),
 /// oldest first.
 List<AlternativeChoice> triedFollowUpCandidates(
   List<AlternativeChoice> tried,
@@ -39,21 +40,21 @@ List<AlternativeChoice> triedFollowUpCandidates(
   return [
     for (final c in tried)
       if (!c.isPending && c.kind == AlternativeChoiceKind.tryIt)
-        if (daysBetween(startOfDay(c.createdAt.toLocal()), day) case final age
+        if (daysBetween(startOfDay(c.chosenAt.toLocal()), day) case final age
             when age >= triedFollowUpDays && age <= triedFollowUpMaxDays)
           c,
-  ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  ]..sort((a, b) => a.chosenAt.compareTo(b.chosenAt));
 }
 
 /// The first of [candidates] whose replacement was eaten since (a meal on a
-/// later local day than the choice lists it, by base name:
+/// later local day than „Probiere ich" was chosen lists it, by base name:
 /// [KeyedMeals.eatenAfter]); null without one.
 AlternativeChoice? firstEatenSince(
   List<AlternativeChoice> candidates,
   KeyedMeals meals,
 ) {
   for (final c in candidates) {
-    if (meals.eatenAfter(c.replacementName, c.createdAt) > 0) return c;
+    if (meals.eatenAfter(c.replacementName, c.chosenAt) > 0) return c;
   }
   return null;
 }
@@ -104,7 +105,7 @@ final triedFollowUpDueProvider = FutureProvider<AlternativeChoice?>((
   try {
     final rows = await ref
         .read(ingredientServiceProvider)
-        .fetchMealsSince(userId, startOfDay(open.first.createdAt.toLocal()));
+        .fetchMealsSince(userId, startOfDay(open.first.chosenAt.toLocal()));
     final stored = {for (final row in rows) row['id']};
     final meals = KeyedMeals([
       for (final m in today)
