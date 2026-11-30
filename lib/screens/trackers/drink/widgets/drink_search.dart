@@ -27,6 +27,9 @@ class DrinkSearch extends ConsumerStatefulWidget {
   final bool autofocus;
 
   static const searchFieldKey = Key('drink_search_field');
+
+  /// Shown under a typed search while the drinks are still loading.
+  static const loadingLabel = 'Getränke werden geladen …';
   static const suggestionsKey = Key('drink_search_suggestions');
 
   @override
@@ -162,13 +165,28 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
 
   @override
   Widget build(BuildContext context) {
+    // Drinks that arrive after the user typed (the diary's pick, opened
+    // before they loaded): the search runs again over them.
+    ref.listen(drinkTrackerProvider.select((s) => s.allDrinks), (_, _) {
+      final query = _controller.text;
+      if (query.trim().isNotEmpty) {
+        ref.read(drinkTrackerProvider.notifier).searchDrinks(query);
+      }
+    });
+    final loading = ref.watch(
+      drinkTrackerProvider.select((s) => s.isLoading && s.allDrinks.isEmpty),
+    );
     final suggestions = ref.watch(
       drinkTrackerProvider.select((s) => s.suggestions),
     );
     final currentUserId = ref.watch(currentUserIdProvider);
-    final showCreate = _shouldShowCreateOption(suggestions);
-    final showSuggestions =
-        _focusNode.hasFocus && (suggestions.isNotEmpty || showCreate);
+    // Only for what is typed now: an emptied or reopened field shows no
+    // list from an earlier search.
+    final typing = _focusNode.hasFocus && _controller.text.trim().isNotEmpty;
+    // While loading no drink is known yet: nothing to create.
+    final showCreate = !loading && _shouldShowCreateOption(suggestions);
+    final showLoading = typing && loading;
+    final showSuggestions = typing && (suggestions.isNotEmpty || showCreate);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -214,6 +232,33 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
             onChanged: ref.read(drinkTrackerProvider.notifier).searchDrinks,
           ),
         ),
+        if (showLoading)
+          Padding(
+            padding: const EdgeInsets.all(AppConstants.spacingSm),
+            child: Semantics(
+              liveRegion: true,
+              child: const Row(
+                children: [
+                  SizedBox.square(
+                    dimension: AppConstants.iconSizeSm,
+                    child: CircularProgressIndicator(
+                      strokeWidth: AppConstants.borderWidthLg,
+                    ),
+                  ),
+                  SizedBox(width: AppConstants.spacingSm),
+                  Expanded(
+                    child: Text(
+                      DrinkSearch.loadingLabel,
+                      style: TextStyle(
+                        fontSize: AppTheme.fontSizeBody,
+                        color: AppTheme.mutedForeground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (showSuggestions)
           Container(
             key: DrinkSearch.suggestionsKey,

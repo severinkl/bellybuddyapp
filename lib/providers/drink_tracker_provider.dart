@@ -118,8 +118,17 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   Map<String, int> _serverAmounts = const {};
   DateTime? _serverDay;
 
+  /// Starts afresh for each user: another account (signed in after a
+  /// sign-out) never sees the last one's own drinks or amounts.
   @override
-  DrinkTrackerState build() => DrinkTrackerState(trackedAt: DateTime.now());
+  DrinkTrackerState build() {
+    ref.watch(currentUserIdProvider);
+    _lastAmounts = const {};
+    _serverAmounts = const {};
+    _serverDay = null;
+    _amountIsPreselected = false;
+    return DrinkTrackerState(trackedAt: DateTime.now());
+  }
 
   /// Reset to fresh state at [trackedAt] (default: now) — call when
   /// opening the tracker screen. The search is closed, without suggestions.
@@ -150,6 +159,8 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         _fetchRecent(drinkRepo, userId),
         _fetchLastEntry(drinkRepo, userId),
       ).wait;
+      // Signed out meanwhile: not for the next user.
+      if (!ref.mounted || ref.read(currentUserIdProvider) != userId) return;
       _lastAmounts = recent.lastAmounts;
       state = state.copyWith(
         allDrinks: drinks,

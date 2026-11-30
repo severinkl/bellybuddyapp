@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:belly_buddy/models/diary_entry.dart';
+import 'package:belly_buddy/models/drink.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/drink_repository.dart';
@@ -184,6 +186,70 @@ void main() {
     expect(data['amount_ml'], 400);
   });
 
+  testWidgets('a search typed before the drinks are in shows them once '
+      'they arrive', (tester) async {
+    final drinks = Completer<List<Drink>>();
+    await tester.pumpWithProviders(
+      Scaffold(
+        body: Consumer(
+          builder: (context, ref, _) => TextButton(
+            onPressed: () => showDiaryDetailSheet(context, ref, entry),
+            child: const Text('öffnen'),
+          ),
+        ),
+      ),
+      overrides: [
+        entryRepositoryProvider.overrideWithValue(repo),
+        drinkRepositoryProvider.overrideWithValue(
+          _SlowDrinkRepository(drinks.future),
+        ),
+        currentUserIdProvider.overrideWithValue(testUserId),
+      ],
+    );
+    await tester.tap(find.text('öffnen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bearbeiten'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(DrinkDetail.drinkRowKey));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.enterText(find.byKey(DrinkSearch.searchFieldKey), 'Pfeff');
+    await tester.pump();
+
+    // Still loading: it says so, and offers no new drink of that name.
+    expect(find.text(DrinkSearch.loadingLabel), findsOneWidget);
+    expect(find.textContaining('hinzufügen'), findsNothing);
+
+    drinks.complete([water, tea]);
+    await tester.pumpAndSettle();
+
+    expect(find.text(DrinkSearch.loadingLabel), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(DrinkSearch.suggestionsKey),
+        matching: find.text('Pfefferminztee'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the drink search reopened shows no old suggestions', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.byKey(DrinkDetail.drinkRowKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(DrinkSearch.searchFieldKey), 'Pfeff');
+    await tester.pumpAndSettle();
+    expect(find.byKey(DrinkSearch.suggestionsKey), findsOneWidget);
+
+    // Closed and opened again: an empty field, no list.
+    await tester.tap(find.byKey(DrinkDetail.drinkRowKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(DrinkDetail.drinkRowKey));
+    await tester.pumpAndSettle();
+    expect(find.byKey(DrinkSearch.suggestionsKey), findsNothing);
+  });
+
   testWidgets('without a change the drink is left alone', (tester) async {
     await open(tester);
 
@@ -225,4 +291,13 @@ void main() {
     expect(merged.drinks.single.drinkId, 'tea-id');
     expect(merged.drinks.single.amountMl, 400);
   });
+}
+
+/// Answers [fetchAll] with [drinks] (when it completes).
+class _SlowDrinkRepository extends FakeDrinkRepository {
+  _SlowDrinkRepository(this.drinks);
+  final Future<List<Drink>> drinks;
+
+  @override
+  Future<List<Drink>> fetchAll() => drinks;
 }

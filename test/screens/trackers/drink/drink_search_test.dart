@@ -78,6 +78,8 @@ void main() {
       ).read(drinkTrackerProvider.notifier).state = DrinkTrackerState(
         trackedAt: DateTime(2026, 11, 22),
         selectedDrink: testDrink(id: 'stale', name: 'Stale'),
+        // Loaded: a name not among them can be created.
+        isLoading: false,
       );
       await tester.enterText(find.byKey(DrinkSearch.searchFieldKey), 'Mate');
       await tester.pump(const Duration(milliseconds: 500));

@@ -62,6 +62,31 @@ void main() {
     ).thenAnswer((_) async => lastEntry);
   }
 
+  test(
+    'another user signing in starts with none of the last user\'s drinks',
+    () async {
+      stubLoad([testDrink(id: 'own', name: 'Mein Tee')]);
+      final user = SwitchableUserId();
+      final c = createContainer(
+        overrides: [
+          drinkRepositoryProvider.overrideWithValue(mockDrinkRepo),
+          entryRepositoryProvider.overrideWithValue(mockEntryRepo),
+          user.override,
+        ],
+      );
+      c.listen(drinkTrackerProvider, (_, _) {});
+      await c.read(drinkTrackerProvider.notifier).loadDrinks();
+      expect(c.read(drinkTrackerProvider).allDrinks, isNotEmpty);
+
+      user.set(c, null);
+      user.set(c, 'other-user');
+
+      final state = c.read(drinkTrackerProvider);
+      expect(state.allDrinks, isEmpty);
+      expect(state.isLoading, isTrue);
+    },
+  );
+
   group('DrinkTrackerNotifier.loadDrinks', () {
     test('populates allDrinks and quickDrinks', () async {
       final drinks = [testDrink(id: 'd-1', name: 'Wasser')];
