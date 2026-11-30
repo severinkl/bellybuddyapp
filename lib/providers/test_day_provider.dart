@@ -60,8 +60,8 @@ final testDayProvider = Provider.autoDispose<TestDay?>((ref) {
   if (test.subject.kind == 'group') {
     meals = ref.watch(testDayMealsProvider).value ?? const [];
     final names = catalogNamesKey([for (final m in meals) ...m.ingredients]);
-    final catalog = ref.watch(catalogGroupsProvider(names)).value;
-    groups = learnedGroupsByKey(value, catalog ?? const {});
+    final catalog = keptCatalogGroups(ref, names, tag: 'test_day');
+    groups = learnedGroupsByKey(value, catalog);
   }
 
   final gutFeelingToday = ref.watch(

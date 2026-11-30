@@ -8,6 +8,7 @@ import '../services/learned/learned_record.dart';
 import '../utils/ingredient_key.dart';
 import '../utils/retry_helper.dart';
 import '../utils/settled_value.dart';
+import 'app_foreground_provider.dart';
 import 'auth_provider.dart';
 import 'avoided_foods_provider.dart';
 import 'ingredient_suggestion_provider.dart';
@@ -55,25 +56,80 @@ String catalogNamesKey(Iterable<String> names) {
 }
 
 /// The catalogue's high FODMAP groups of [names] (one per line,
-/// [learnedFoodNamesProvider]) by [ingredientKey]; empty without names or a
-/// user. Read from the catalogue itself, so it holds also while the pattern
-/// stats are locked or have no row for a name.
+/// [learnedFoodNamesProvider]) by [ingredientKey], with whose they are;
+/// empty without names or a user. Read from the catalogue itself, so it
+/// holds also while the pattern stats are locked or have no row for a name.
+/// A failed read is tried again on the next return to the foreground (and
+/// with the next names).
 final catalogGroupsProvider = FutureProvider.autoDispose
-    .family<Map<String, Set<String>>, String>((ref, names) async {
+    .family<CatalogGroups, String>((ref, names) async {
       final userId = ref.watch(currentUserIdProvider);
-      if (names.isEmpty || userId == null) return const {};
-      final flags = await ref
-          .read(ingredientServiceProvider)
-          .fetchFodmapFlags(names.split('\n'), userId: userId);
-      return {
-        for (final MapEntry(:key, :value) in flags.entries)
-          ingredientKey(key): highGroupsOf(value),
-      };
+      if (names.isEmpty || userId == null) {
+        return (userId: userId, groups: const <String, Set<String>>{});
+      }
+      var failed = false;
+      ref.listen(appForegroundProvider, (_, _) {
+        if (failed) ref.invalidateSelf();
+      });
+      try {
+        final flags = await ref
+            .read(ingredientServiceProvider)
+            .fetchFodmapFlags(names.split('\n'), userId: userId);
+        return (
+          userId: userId,
+          groups: {
+            for (final MapEntry(:key, :value) in flags.entries)
+              ingredientKey(key): highGroupsOf(value),
+          },
+        );
+      } catch (_) {
+        failed = true;
+        rethrow;
+      }
     }, retry: noRetry);
 
+/// High FODMAP groups by [ingredientKey], read for [userId].
+typedef CatalogGroups = ({String? userId, Map<String, Set<String>> groups});
+
+/// The last groups a [keptCatalogGroups] reader got.
+class _CatalogGroupsMemo {
+  CatalogGroups? last;
+}
+
+final _catalogGroupsMemoProvider = Provider.family<_CatalogGroupsMemo, String>(
+  (_, _) => _CatalogGroupsMemo(),
+);
+
+/// [catalogGroupsProvider] of [names] for a reader ([tag]): while a new set
+/// of names loads (or failed) the groups the reader last got stay, so they
+/// never vanish on a names change; not after the same names reload for
+/// another user (the entry says whose it is). The catalogue's flags are
+/// shared data, keyed by the names asked for, so a kept entry only fills
+/// names the reader asks for again.
+Map<String, Set<String>> keptCatalogGroups(
+  Ref ref,
+  String names, {
+  required String tag,
+}) {
+  final memo = ref.read(_catalogGroupsMemoProvider(tag));
+  final now = ref.watch(catalogGroupsProvider(names));
+  if (now case AsyncData(:final value, isLoading: false)) {
+    memo.last = value;
+    return value.groups;
+  }
+  // Only while the same user's names load: a loading family entry of a
+  // user change carries no value of the new user yet.
+  final previous = memo.last;
+  final loadingFor = now.value?.userId;
+  if (previous == null) return const {};
+  if (loadingFor != null && loadingFor != previous.userId) return const {};
+  if (now.isReloading) return const {};
+  return previous.groups;
+}
+
 /// [learnedRecordProvider] read for food names ([LearnedFoods.of]): high
-/// groups from the catalogue ([catalogGroupsProvider]; none while it loads
-/// or failed) and the pattern stats ([shownPatternStatsProvider]; none
+/// groups from the catalogue ([keptCatalogGroups]: the last ones while new
+/// names load or failed) and the pattern stats ([shownPatternStatsProvider]; none
 /// while locked, loading or failed), the running test from the stats, the quiet days counted to
 /// [todayProvider]. Equal content notifies nobody.
 final learnedFoodsProvider = Provider<LearnedFoods>((ref) {
@@ -82,7 +138,7 @@ final learnedFoodsProvider = Provider<LearnedFoods>((ref) {
     ref.watch(learnedRecordProvider),
     stats: ref.watch(shownPatternStatsProvider)?.currentValue,
     today: ref.watch(todayProvider),
-    catalogGroups: ref.watch(catalogGroupsProvider(names)).value ?? const {},
+    catalogGroups: keptCatalogGroups(ref, names, tag: 'learned'),
   );
 });
 
