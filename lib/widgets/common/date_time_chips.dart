@@ -4,6 +4,7 @@ import '../../config/constants.dart';
 import '../../utils/date_format_utils.dart';
 import 'bb_tap_area.dart';
 import 'quick_time_chips.dart';
+import 'time_picker_24h.dart';
 
 class DateTimeChips extends StatelessWidget {
   const DateTimeChips({
@@ -53,7 +54,7 @@ class DateTimeChips extends StatelessWidget {
     final current = _now;
     // Side by side when they fit; on a narrow sheet or with larger text the
     // time moves below the date instead of overflowing.
-    final chips = Column(
+    return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (showQuickTimes) ...[
@@ -62,6 +63,7 @@ class DateTimeChips extends StatelessWidget {
             clock: clock,
             onChanged: _change,
             chipColor: chipColor,
+            enabled: enabled,
           ),
           AppConstants.gap8,
         ],
@@ -71,29 +73,34 @@ class DateTimeChips extends StatelessWidget {
             spacing: AppConstants.spacingSm,
             runSpacing: AppConstants.spacingSm,
             children: [
-              _DateTimeChip(
-                // „Heute" / „Gestern" / „Mo., 23. Nov.", as in the diary.
-                label: formatDiaryDayLabel(value, current),
-                semanticLabel: 'Datum',
-                semanticValue: formatDateWeekdayLong(value),
-                icon: Icons.calendar_today_outlined,
-                color: chipColor,
-                onTap: () => _pickDate(context),
+              BbTapArea(
+                label: 'Datum',
+                value: formatDateWeekdayLong(value),
+                onTap: enabled ? () => _pickDate(context) : null,
+                excludeChild: true,
+                child: _PillFace(
+                  // „Heute" / „Gestern" / „Mo., 23. Nov.", as in the diary.
+                  label: formatDiaryDayLabel(value, current),
+                  icon: Icons.calendar_today_outlined,
+                  color: chipColor,
+                ),
               ),
-              _DateTimeChip(
-                label: formatTime(value),
-                semanticLabel: 'Uhrzeit',
-                semanticValue: formatTime(value),
-                icon: Icons.access_time_outlined,
-                color: chipColor,
-                onTap: () => _pickTime(context),
+              BbTapArea(
+                label: 'Uhrzeit',
+                value: formatTime(value),
+                onTap: enabled ? () => _pickTime(context) : null,
+                excludeChild: true,
+                child: _PillFace(
+                  label: formatTime(value),
+                  icon: Icons.access_time_outlined,
+                  color: chipColor,
+                ),
               ),
             ],
           ),
         ),
       ],
     );
-    return IgnorePointer(ignoring: !enabled, child: chips);
   }
 }
 
@@ -115,36 +122,35 @@ Future<DateTime?> _pickDay(
   return DateTime(date.year, date.month, date.day, value.hour, value.minute);
 }
 
-/// [value]'s day at the time the time picker gives; null when it is
+/// [value]'s day at the time the 24 h time picker gives; null when it is
 /// dismissed.
 Future<DateTime?> _pickClockTime(BuildContext context, DateTime value) async {
-  final time = await showTimePicker(
+  final time = await showTimePicker24h(
     context: context,
     initialTime: TimeOfDay.fromDateTime(value),
+    helpText: 'Uhrzeit',
+    confirmText: 'OK',
   );
   if (time == null) return null;
   return DateTime(value.year, value.month, value.day, time.hour, time.minute);
 }
 
-/// Date and time as one pill („Heute, 23:26", [formatPillDayTime]); a tap
-/// opens the date picker, then the time picker, with the rules of
-/// [DateTimeChips] (from 2020, stopped at now). Dismissing the date picker
-/// changes nothing; dismissing the time picker keeps the picked day.
+/// Date and time as one pill („Heute, 23:26", the trackers' usual
+/// day-and-time label); a tap opens the date picker, then the time picker,
+/// with the rules of [DateTimeChips] (from 2020, stopped at now).
+/// Dismissing the date picker changes nothing; dismissing the time picker
+/// keeps the picked day.
 class DateTimePill extends StatelessWidget {
   const DateTimePill({
     super.key,
     required this.value,
     required this.onChanged,
-    this.color = AppTheme.background,
     this.clock,
     this.enabled = true,
   });
 
   final DateTime value;
   final ValueChanged<DateTime> onChanged;
-
-  /// The pill's fill.
-  final Color color;
 
   /// The current wall clock; defaults to [DateTime.now] (tests pass one).
   final DateTime Function()? clock;
@@ -174,103 +180,63 @@ class DateTimePill extends StatelessWidget {
         value: '${formatDateWeekdayLong(value)}, ${formatTime(value)} Uhr',
         onTap: enabled ? () => _pick(context) : null,
         excludeChild: true,
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppConstants.spacingMd,
-            vertical: AppConstants.spacing10,
-          ),
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(AppConstants.radiusXl),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.access_time_outlined,
-                size: AppConstants.iconSizeSm,
-                color: AppTheme.mutedForeground,
-              ),
-              const SizedBox(width: AppConstants.spacingSm),
-              // Flexible: at large text the label wraps instead of pushing
-              // the pill past the screen edge.
-              Flexible(
-                child: Text(
-                  formatPillDayTime(value, _now),
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeSubtitle,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.foreground,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        child: _PillFace(
+          label: '${formatDiaryDayLabel(value, _now)}, ${formatTime(value)}',
+          icon: Icons.access_time_outlined,
+          iconFirst: true,
         ),
       ),
     );
   }
 }
 
-class _DateTimeChip extends StatelessWidget {
-  final String label;
-
-  /// What the chip is („Datum"), read before [semanticValue], the spelled-out
-  /// date or time, instead of the short digits shown.
-  final String semanticLabel;
-  final String semanticValue;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _DateTimeChip({
+/// What a date or time pill shows: [label] and its [icon] (after it, or
+/// before with [iconFirst]) on [color].
+class _PillFace extends StatelessWidget {
+  const _PillFace({
     required this.label,
-    required this.semanticLabel,
-    required this.semanticValue,
     required this.icon,
-    required this.color,
-    required this.onTap,
+    this.iconFirst = false,
+    this.color = AppTheme.background,
   });
+
+  final String label;
+  final IconData icon;
+  final bool iconFirst;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return BbTapArea(
-      label: semanticLabel,
-      value: semanticValue,
-      onTap: onTap,
-      excludeChild: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.spacingMd,
-          vertical: AppConstants.spacing10,
+    const gap = SizedBox(width: AppConstants.spacingSm);
+    final iconWidget = Icon(
+      icon,
+      size: AppConstants.iconSizeSm,
+      color: AppTheme.mutedForeground,
+    );
+    // Flexible: at large text the label wraps instead of pushing the pill
+    // past the screen edge.
+    final text = Flexible(
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: AppTheme.fontSizeSubtitle,
+          fontWeight: FontWeight.w500,
+          color: AppTheme.foreground,
         ),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(AppConstants.radiusXl),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Flexible: at large text the label wraps instead of pushing the
-            // chip past the screen edge.
-            Flexible(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: AppTheme.fontSizeSubtitle,
-                  fontWeight: FontWeight.w500,
-                  color: AppTheme.foreground,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppConstants.spacingSm),
-            Icon(
-              icon,
-              size: AppConstants.iconSizeSm,
-              color: AppTheme.mutedForeground,
-            ),
-          ],
-        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppConstants.spacingMd,
+        vertical: AppConstants.spacing10,
+      ),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(AppConstants.radiusXl),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: iconFirst ? [iconWidget, gap, text] : [text, gap, iconWidget],
       ),
     );
   }

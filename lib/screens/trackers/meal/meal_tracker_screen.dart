@@ -89,7 +89,7 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
 
   static const appBarTitle = 'Was hast du gegessen?';
   static const mealTrackerTitleKey = Key('meal_tracker_title');
-  static const productButtonKey = Key('meal_tracker_product_button');
+  static const barcodeKey = Key('meal_tracker_barcode_option');
   static const mealEditSaveKey = Key('meal_tracker_save_button');
   static const saveHintKey = Key('meal_tracker_save_hint');
   static const analysisNoteKey = Key('meal_tracker_analysis_note');
@@ -134,7 +134,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   bool _searchingIngredients = false;
 
   /// „Speichern" was tapped while the photo is analysed: the meal is saved
-  /// once the analysis has filled its ingredients ([_onAnalysisDone]).
+  /// once the analysis has filled its ingredients ([_onSavePressed]).
   bool _saveAfterAnalysis = false;
 
   @override
@@ -297,9 +297,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   bool _offersDraft(MealTrackerState state) =>
       widget.mealId == null &&
       ref.watch(mealDraftStoreProvider).currentValue != null &&
-      (state.imageBytes != null ||
-          state.imageUrl != null ||
-          state.ingredients.isNotEmpty);
+      (state.hasPhoto || state.ingredients.isNotEmpty);
 
   /// Leaving would lose what was entered. A meal started from a recipe (or
   /// a diary meal to log again) and left unchanged has nothing to lose; nor
@@ -311,45 +309,47 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         !(prefill != null && state.matchesRecipe(prefill));
   }
 
-  /// A meal with ingredients can be saved; so can one whose photo is still
-  /// analysed: it is saved once the analysis has filled the ingredients
-  /// ([_onSavePressed]). There is no analysis after saving, so a photo
-  /// whose analysis brought nothing (failed, empty, offline) still needs
-  /// an ingredient ([MealTrackerScreen.savePhotoHint]).
+  /// Something is being saved (the meal, a save waiting for the analysis,
+  /// or „Nochmal"): the time, the ways in and „Speichern" rest.
+  bool _formLocked(MealTrackerState state) =>
+      state.isSaving || _saveAfterAnalysis || _repeating != null;
+
+  /// A meal with ingredients can be saved; so can one whose newly picked
+  /// photo is still analysed: it is saved once the analysis has filled the
+  /// ingredients ([_onSavePressed]). There is no analysis after saving, so
+  /// a photo whose analysis brought nothing (failed, empty, offline) still
+  /// needs an ingredient ([MealTrackerScreen.savePhotoHint]).
   bool _canSave(MealTrackerState state) {
-    if (state.isSaving || _saveAfterAnalysis) return false;
-    if (state.isAnalyzing) return state.imageBytes != null;
+    if (_formLocked(state)) return false;
+    // Only a newly picked photo is analysed.
+    if (state.isAnalyzing) return true;
     return state.ingredients.isNotEmpty;
   }
 
-  /// „Speichern": saves now, or, while the photo is analysed, once the
-  /// analysis is done (the button shows it is busy meanwhile).
-  void _onSavePressed() {
-    if (ref.read(mealTrackerProvider).isAnalyzing) {
-      setState(() => _saveAfterAnalysis = true);
-      return;
-    }
-    _save();
-  }
-
-  /// The analysis the pending save waits for is over: saved when it filled
-  /// the ingredients of the photo still there; otherwise (it failed, found
+  /// „Speichern": saves now, or, while the photo is analysed, waits for the
+  /// analysis (the button shows it is busy) and saves when it filled the
+  /// ingredients of the photo still there; otherwise (it failed, found
   /// nothing, or the photo was removed) the form stays and says why.
-  void _onAnalysisDone(MealTrackerState state) {
-    if (!_saveAfterAnalysis) return;
+  Future<void> _onSavePressed() async {
+    final notifier = ref.read(mealTrackerProvider.notifier);
+    if (notifier.analysisSettled == null) return _save();
+    setState(() => _saveAfterAnalysis = true);
+    // A photo replaced meanwhile is analysed anew: wait for that one.
+    for (Future<void>? running; (running = notifier.analysisSettled) != null;) {
+      await running;
+      if (!mounted) return;
+    }
     setState(() => _saveAfterAnalysis = false);
-    if (state.imageBytes != null &&
-        state.analysisOutcome == AnalysisOutcome.none &&
-        state.ingredients.isNotEmpty) {
-      _save();
+    final state = ref.read(mealTrackerProvider);
+    if (state.imageBytes != null && state.analysisFilledIngredients) {
+      await _save();
     }
   }
 
   /// The save hint under a disabled „Speichern", or null.
   String? _saveHint(MealTrackerState state) {
-    if (_canSave(state) || state.isAnalyzing || state.isSaving) return null;
-    final hasPhoto = state.imageBytes != null || state.imageUrl != null;
-    return hasPhoto
+    if (_canSave(state) || _formLocked(state)) return null;
+    return state.hasPhoto
         ? MealTrackerScreen.savePhotoHint
         : MealTrackerScreen.saveHint;
   }
@@ -357,11 +357,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// „Zuletzt gegessen" is the shortcut for an empty new meal: once another
   /// way is taken (a photo, a product, a recipe, an ingredient) it goes.
   bool _showsRecentMeals(MealTrackerState state) =>
-      widget.mealId == null &&
-      state.imageBytes == null &&
-      state.imageUrl == null &&
-      state.ingredients.isEmpty &&
-      !state.isAnalyzing;
+      widget.mealId == null && !state.hasPhoto && state.ingredients.isEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -375,14 +371,9 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         context,
       ).showSnackBar(SnackBar(content: Text(notice)));
     });
-    ref.listen(mealTrackerProvider.select((s) => s.isAnalyzing), (
-      was,
-      analyzing,
-    ) {
-      if (was == true && !analyzing) {
-        _onAnalysisDone(ref.read(mealTrackerProvider));
-      }
-    });
+    // Kept while the screen is open: „Zuletzt gegessen" hiding and showing
+    // again does not fetch the meals anew.
+    ref.listen(recentMealsProvider, (_, _) {});
     if (_mealNotFound) {
       return Scaffold(
         appBar: AppBar(
@@ -585,7 +576,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
           value: state.trackedAt,
           onChanged: notifier.setTrackedAt,
           // The time is being saved („Nochmal" uses it too).
-          enabled: !state.isSaving && !_saveAfterAnalysis && _repeating == null,
+          enabled: !_formLocked(state),
         ),
         AppConstants.gap16,
         Consumer(
@@ -600,9 +591,8 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
               imageBytes: state.imageBytes,
               initialImageUrl: state.imageUrl,
               isAnalyzing: state.isAnalyzing,
-              enabled:
-                  !state.isSaving && !_saveAfterAnalysis && _repeating == null,
-              barcodeKey: MealTrackerScreen.productButtonKey,
+              enabled: !_formLocked(state),
+              barcodeKey: MealTrackerScreen.barcodeKey,
               onScanBarcode: _openProductFinder,
               onImagePicked: (bytes, name) async {
                 notifier.setImage(bytes, name);
@@ -667,7 +657,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       hintVisible: !_searchingIngredients,
       buttonKey: MealTrackerScreen.mealEditSaveKey,
       isLoading: state.isSaving || _saveAfterAnalysis,
-      onPressed: _canSave(state) && _repeating == null ? _onSavePressed : null,
+      onPressed: _canSave(state) ? _onSavePressed : null,
     );
   }
 
@@ -679,7 +669,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       builder: (context, ref, _) => RecentMealsSection(
         meals: ref.watch(recentMealsProvider).value ?? const [],
         saving: _repeating,
-        enabled: !state.isSaving && !state.isAnalyzing && !_closing,
+        enabled: !state.isSaving && !_closing,
         onFill: (meal) =>
             _replaceForm((notifier) => notifier.prefillFromRecent(meal)),
         onRepeat: (meal) => _repeat(meal),

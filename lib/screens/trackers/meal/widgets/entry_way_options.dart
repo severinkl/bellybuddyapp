@@ -10,8 +10,8 @@ import '../../../../widgets/common/bb_tap_area.dart';
 /// user has saved recipes); the others share the neutral fill. A hidden
 /// option leaves the rest spread evenly. While not [enabled] (a photo
 /// analysed, a meal saved) none of them reacts.
-class EntryWayTiles extends StatelessWidget {
-  const EntryWayTiles({
+class EntryWayOptions extends StatelessWidget {
+  const EntryWayOptions({
     super.key,
     required this.onPhoto,
     required this.onGallery,
@@ -74,7 +74,7 @@ class EntryWayTiles extends StatelessWidget {
   }
 }
 
-/// One option of [EntryWayTiles]: an icon in a round fill over its
+/// One option of [EntryWayOptions]: an icon in a round fill over its
 /// [label]; one button named [semanticLabel] to assistive tech.
 class _EntryWayOption extends StatelessWidget {
   const _EntryWayOption({

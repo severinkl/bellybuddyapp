@@ -75,10 +75,14 @@ class QuickTimeChips extends StatelessWidget {
     required this.onChanged,
     this.clock,
     this.chipColor = AppTheme.background,
+    this.enabled = true,
   });
 
   final DateTime value;
   final ValueChanged<DateTime> onChanged;
+
+  /// False: no chip takes a tap.
+  final bool enabled;
 
   /// The current wall clock; defaults to [DateTime.now] (tests pass one).
   final DateTime Function()? clock;
@@ -100,7 +104,7 @@ class QuickTimeChips extends StatelessWidget {
         color: selected ? AppTheme.primary : chipColor,
         bold: selected,
         // The time of the tap: the screen may have stood a while since.
-        onTap: () => onChanged(q.value(_now())),
+        onTap: enabled ? () => onChanged(q.value(_now())) : null,
       );
     }
 

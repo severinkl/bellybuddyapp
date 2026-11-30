@@ -193,8 +193,8 @@ List<Override> _productOverrides({
 ];
 
 Future<void> _scanAndTake(WidgetTester tester) async {
-  await tester.ensureVisible(find.byKey(MealTrackerScreen.productButtonKey));
-  await tester.tap(find.byKey(MealTrackerScreen.productButtonKey));
+  await tester.ensureVisible(find.byKey(MealTrackerScreen.barcodeKey));
+  await tester.tap(find.byKey(MealTrackerScreen.barcodeKey));
   await tester.pumpAndSettle();
   await tester.tap(find.text('emit'));
   await tester.pumpAndSettle();
@@ -206,7 +206,7 @@ void _productTests() {
   group('MealTrackerScreen product button', () {
     for (final edit in [false, true]) {
       testWidgets(
-        'is the „Barcode" tile of the photo area, above the ingredients '
+        'is the „Barcode" option of the photo area, above the ingredients '
         '(${edit ? 'edit' : 'create'})',
         (tester) async {
           await _pumpEditScreen(
@@ -214,7 +214,7 @@ void _productTests() {
             mealId: edit ? 'meal-42' : null,
             overrides: _productOverrides(meals: [_seededMeal()]),
           );
-          final button = find.byKey(MealTrackerScreen.productButtonKey);
+          final button = find.byKey(MealTrackerScreen.barcodeKey);
           expect(button, findsOneWidget);
           expect(
             find.descendant(
@@ -268,7 +268,7 @@ void _productTests() {
         mealId: null,
         overrides: _productOverrides(),
       );
-      await tester.tap(find.byKey(MealTrackerScreen.productButtonKey));
+      await tester.tap(find.byKey(MealTrackerScreen.barcodeKey));
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
@@ -297,7 +297,7 @@ void _productTests() {
           .analyzeImage(Uint8List(1), 'a.jpg');
       await tester.pump();
       final button = tester.widget<GestureDetector>(
-        find.byKey(MealTrackerScreen.productButtonKey),
+        find.byKey(MealTrackerScreen.barcodeKey),
       );
       expect(button.onTap, isNull);
       media.answer.complete({'title': 'X', 'ingredients': <String>[]});
@@ -317,7 +317,7 @@ void _productTests() {
         listen: false,
       );
       GestureDetector button() => tester.widget<GestureDetector>(
-        find.byKey(MealTrackerScreen.productButtonKey),
+        find.byKey(MealTrackerScreen.barcodeKey),
       );
       expect(button().onTap, isNotNull);
 
@@ -589,10 +589,7 @@ void _pillTests() {
       final start = DateTime(2026, 11, 20, 12);
       notifier.setTrackedAt(start);
       await tester.pump();
-      expect(
-        find.text(formatPillDayTime(start, DateTime.now())),
-        findsOneWidget,
-      );
+      expect(find.text(_pillLabel(start)), findsOneWidget);
 
       await tester.tap(find.byKey(DateTimePill.tapKey));
       await tester.pumpAndSettle();
@@ -607,10 +604,7 @@ void _pillTests() {
 
       final picked = DateTime(2026, 11, 18, 12);
       expect(container.read(mealTrackerProvider).trackedAt, picked);
-      expect(
-        find.text(formatPillDayTime(picked, DateTime.now())),
-        findsOneWidget,
-      );
+      expect(find.text(_pillLabel(picked)), findsOneWidget);
     });
 
     testWidgets('dismissing the date picker changes nothing and opens no '
@@ -626,26 +620,47 @@ void _pillTests() {
     });
   });
 
-  test('formatPillDayTime: Heute, Gestern, weekday and date, other year', () {
-    final now = DateTime(2026, 12, 1, 9);
-    expect(
-      formatPillDayTime(DateTime(2026, 12, 1, 23, 26), now),
-      'Heute, 23:26',
-    );
-    expect(
-      formatPillDayTime(DateTime(2026, 11, 30, 8, 10), now),
-      'Gestern, 08:10',
-    );
-    expect(
-      formatPillDayTime(DateTime(2026, 11, 28, 19, 30), now),
-      'Sa, 28.11., 19:30',
-    );
-    expect(
-      formatPillDayTime(DateTime(2025, 11, 24, 9), now),
-      '24.11.2025, 09:00',
-    );
+  testWidgets('the pill reads like the other trackers: Heute, Gestern, an '
+      'older day, another year', (tester) async {
+    final now = DateTime(2026, 12, 1, 23, 30);
+    for (final (at, label) in [
+      (DateTime(2026, 12, 1, 23, 26), 'Heute, 23:26'),
+      (DateTime(2026, 11, 30, 8, 10), 'Gestern, 08:10'),
+      (
+        DateTime(2026, 11, 28, 19, 30),
+        '${formatDiaryDayLabel(DateTime(2026, 11, 28), now)}, 19:30',
+      ),
+      (
+        DateTime(2025, 11, 24, 9),
+        '${formatDiaryDayLabel(DateTime(2025, 11, 24), now)}, 09:00',
+      ),
+    ]) {
+      await tester.pumpWidget(
+        germanRouterApp(
+          GoRouter(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) => Scaffold(
+                  body: DateTimePill(
+                    value: at,
+                    clock: () => now,
+                    onChanged: (_) {},
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
   });
 }
+
+/// The pill's label for [at], as of now.
+String _pillLabel(DateTime at) =>
+    '${formatDiaryDayLabel(at, DateTime.now())}, ${formatTime(at)}';
 
 void _photoOnlySaveTests() {
   group('MealTrackerScreen saves with a photo alone', () {
@@ -748,6 +763,34 @@ void _photoOnlySaveTests() {
 
       expect(entries.addedMeals, isEmpty);
       expect(find.text(MealTrackerScreen.savePhotoHint), findsOneWidget);
+    });
+
+    testWidgets('a photo replaced while the save waits: it saves with the new '
+        'photo\'s ingredients', (tester) async {
+      final media = _QueuedMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pump();
+
+      await pickPhoto(tester, container);
+      // The first photo's late answer is dropped and saves nothing.
+      media.answers[0].complete({
+        'title': 'Alt',
+        'ingredients': ['Brot'],
+      });
+      await tester.pump();
+      expect(entries.addedMeals, isEmpty);
+      expect(save(tester).isLoading, isTrue);
+
+      media.answers[1].complete({
+        'title': 'Neu',
+        'ingredients': ['Reis'],
+      });
+      await tester.pumpAndSettle();
+      expect(entries.addedMeals.single.title, 'Neu');
+      expect(entries.addedMeals.single.ingredients, ['Reis']);
     });
 
     testWidgets('a photo removed while the save waits saves nothing', (
@@ -1813,7 +1856,7 @@ void _recentTests() {
       final chosen = DateTime.now().subtract(const Duration(hours: 1));
       container.read(mealTrackerProvider.notifier).setTrackedAt(chosen);
       await tester.pumpAndSettle();
-      expect(find.text(formatPillDayTime(chosen, DateTime.now())), findsOne);
+      expect(find.text(_pillLabel(chosen)), findsOne);
 
       await tapRepeat(tester);
 

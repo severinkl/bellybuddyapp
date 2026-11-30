@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:belly_buddy/config/app_theme.dart';
-import 'package:belly_buddy/screens/trackers/meal/widgets/entry_way_tiles.dart';
+import 'package:belly_buddy/screens/trackers/meal/widgets/entry_way_options.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
   home: Scaffold(body: SizedBox(width: 360, child: child)),
@@ -10,7 +10,7 @@ Widget _wrap(Widget child) => MaterialApp(
 
 /// The options: each fills one [Expanded] slot of the row.
 final _options = find.descendant(
-  of: find.byType(EntryWayTiles),
+  of: find.byType(EntryWayOptions),
   matching: find.byType(Expanded),
 );
 
@@ -36,7 +36,7 @@ void main() {
     final tapped = <String>[];
     await tester.pumpWidget(
       _wrap(
-        EntryWayTiles(
+        EntryWayOptions(
           onPhoto: () => tapped.add('kamera'),
           onGallery: () => tapped.add('galerie'),
           onRecipe: () => tapped.add('rezept'),
@@ -68,7 +68,7 @@ void main() {
       'fill', (tester) async {
     await tester.pumpWidget(
       _wrap(
-        EntryWayTiles(
+        EntryWayOptions(
           onPhoto: () {},
           onGallery: () {},
           onRecipe: () {},
@@ -86,7 +86,9 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _wrap(EntryWayTiles(onPhoto: () {}, onGallery: () {}, onBarcode: () {})),
+      _wrap(
+        EntryWayOptions(onPhoto: () {}, onGallery: () {}, onBarcode: () {}),
+      ),
     );
     expect(find.text('Rezept'), findsNothing);
     expect(_options, findsNWidgets(3));
@@ -98,7 +100,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(
       _wrap(
-        EntryWayTiles(
+        EntryWayOptions(
           onPhoto: () {},
           onGallery: () {},
           onRecipe: () {},
