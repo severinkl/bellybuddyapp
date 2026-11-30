@@ -28,7 +28,7 @@ import '../../widgets/common/bb_settings_item.dart';
 import '../dashboard/widgets/reminders_ask_sheet.dart';
 import '../dashboard/widgets/reminders_turn_on_button.dart';
 import '../dashboard/widgets/streak_sheet.dart';
-import '../../widgets/common/bb_bottom_nav.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 /// The Ich tab, without an app bar (its body sits in a [SafeArea], as
 /// Home's does; the Buddy's name is the screen's heading): the Buddy with
@@ -65,9 +65,8 @@ class _MeScreenState extends ConsumerState<MeScreen> {
 
   final _buddy = BuddyController(mood: BuddyMood.happy);
 
-  /// „Dein Streak" is open, or the goal chosen there still saves
-  /// ([_oneSheet]).
-  bool _sheetOpen = false;
+  /// „Dein Streak" is open, or the goal chosen there still saves.
+  bool _streakOpen = false;
 
   /// „Belly Buddy bewerten" is opening the store: further taps wait.
   bool _rating = false;
@@ -78,30 +77,24 @@ class _MeScreenState extends ConsumerState<MeScreen> {
     super.dispose();
   }
 
-  /// Runs [sheet] (a sheet or dialog and the save of what was chosen in it)
-  /// unless one already runs: a second one (a tap while the first closes,
-  /// chip and row) would start from the old status and race its write.
-  Future<void> _oneSheet(Future<void> Function() sheet) async {
-    if (_sheetOpen) return;
-    _sheetOpen = true;
+  /// „Dein Streak", saving a goal chosen there. Not while it is open or
+  /// its goal still saves: a second one (a tap while the first closes)
+  /// would start from the old status and race its write.
+  Future<void> _openStreak() async {
+    final status = ref.read(buddyProvider).value;
+    if (_streakOpen || status == null) return;
+    _streakOpen = true;
     try {
-      await sheet();
+      await openStreakSheetAndSaveGoal(
+        context,
+        ref,
+        status: status,
+        today: ref.read(buddyClockProvider)(),
+      );
     } finally {
-      _sheetOpen = false;
+      _streakOpen = false;
     }
   }
-
-  /// „Dein Streak", saving a goal chosen there.
-  Future<void> _openStreak() => _oneSheet(() async {
-    final status = ref.read(buddyProvider).value;
-    if (status == null) return;
-    await openStreakSheetAndSaveGoal(
-      context,
-      ref,
-      status: status,
-      today: ref.read(buddyClockProvider)(),
-    );
-  });
 
   /// „Belly Buddy bewerten": the store page for a review, else the plain
   /// store page, else a message. Never counts as the Buddy's rating ask.
@@ -320,40 +313,42 @@ class _MeScreenState extends ConsumerState<MeScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      // Under the bottom bar the page runs on, padded to scroll clear of it.
       body: SafeArea(
         bottom: false,
-        child: SingleChildScrollView(
-          padding: BbTabScaffold.scrollPadding(
-            context,
-            const EdgeInsets.fromLTRB(
-              AppConstants.spacingMd,
-              AppConstants.spacingSm,
-              AppConstants.spacingMd,
-              AppConstants.spacingLg,
-            ),
+        child: BottomInsetPadding(
+          padding: const EdgeInsets.fromLTRB(
+            AppConstants.spacingMd,
+            AppConstants.spacingSm,
+            AppConstants.spacingMd,
+            AppConstants.spacingLg,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Header(controller: _buddy, status: status),
-              AppConstants.gap24,
-              for (final (i, row) in rows.indexed) ...[
-                if (i > 0) AppConstants.gap12,
-                row,
-              ],
-              if (version != null) ...[
-                AppConstants.gap24,
-                Text(
-                  'Version $version',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeCaption,
-                    color: AppTheme.mutedForeground,
-                  ),
+          builder: (context, padding) => SingleChildScrollView(
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Header(
+                  controller: _buddy,
+                  name: status?.state.name ?? 'Buddy',
                 ),
+                AppConstants.gap24,
+                for (final (i, row) in rows.indexed) ...[
+                  if (i > 0) AppConstants.gap12,
+                  row,
+                ],
+                if (version != null) ...[
+                  AppConstants.gap24,
+                  Text(
+                    'Version $version',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: AppTheme.fontSizeCaption,
+                      color: AppTheme.mutedForeground,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -371,16 +366,14 @@ class _MeScreenState extends ConsumerState<MeScreen> {
 
 /// The Buddy and, centred beside him, his name.
 class _Header extends StatelessWidget {
-  const _Header({required this.controller, required this.status});
+  const _Header({required this.controller, required this.name});
 
   final BuddyController controller;
-  final BuddyStatus? status;
+  final String name;
 
   @override
   Widget build(BuildContext context) {
-    final name = status?.state.name ?? 'Buddy';
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         SizedBox.square(
           dimension: AppConstants.meBuddySize,

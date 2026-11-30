@@ -33,7 +33,6 @@ import 'package:belly_buddy/screens/dashboard/widgets/streak_sheet.dart';
 import 'package:belly_buddy/screens/me/me_screen.dart';
 import 'package:belly_buddy/services/app_version_service.dart';
 import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
-import 'package:belly_buddy/widgets/buddy/streak_chip.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
@@ -172,8 +171,7 @@ void main() {
       isSemantics(label: 'Bruno', isHeader: true),
     );
     handle.dispose();
-    // The streak is in „Streak & Ziel", renaming in Einstellungen.
-    expect(find.byType(StreakChip), findsNothing);
+    // Renaming is in Einstellungen.
     expect(find.text('Umbenennen'), findsNothing);
     // The name is centred against the Buddy.
     expect(

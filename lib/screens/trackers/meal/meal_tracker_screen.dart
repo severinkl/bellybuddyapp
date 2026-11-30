@@ -583,8 +583,8 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             );
           },
         ),
-        AppConstants.gap8,
         if (_seeded) ...[
+          AppConstants.gap8,
           NoteRow(initial: state.notes, onChanged: notifier.setNotes),
         ],
       ],

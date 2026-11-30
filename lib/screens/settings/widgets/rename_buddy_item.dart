@@ -7,7 +7,7 @@ import '../../../utils/buddy_name.dart';
 import '../../../utils/error_copy.dart';
 import '../../../utils/logger.dart';
 import '../../../widgets/common/bb_settings_item.dart';
-import '../../me/widgets/rename_buddy_dialog.dart';
+import 'rename_buddy_dialog.dart';
 
 /// „Belly Buddy umbenennen" in Einstellungen, with the Buddy's current name;
 /// above it a gap to the row before. Hidden (no gap either) while the Buddy
@@ -32,34 +32,26 @@ class _RenameBuddyItemState extends ConsumerState<RenameBuddyItem> {
   bool _busy = false;
 
   Future<void> _rename() async {
-    if (_busy) return;
+    final current = ref.read(buddyProvider).value?.state.name;
+    if (_busy || current == null) return;
     _busy = true;
     try {
-      await _renameOnce();
+      final name = await showRenameBuddyDialog(context, current: current);
+      if (name == null || name == current || !mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        await ref.read(buddyProvider.notifier).setName(name);
+      } catch (e, st) {
+        _log.error('Renaming the Buddy failed', e, st);
+        showErrorSnackOn(
+          messenger,
+          BuddyNameRules.refusedAsTooLong(e)
+              ? BuddyNameRules.tooManySymbols
+              : ErrorCopy.actionFailed('Umbenennen'),
+        );
+      }
     } finally {
       _busy = false;
-    }
-  }
-
-  Future<void> _renameOnce() async {
-    final current = ref.read(buddyProvider).value?.state.name;
-    if (current == null) return;
-    final name = await showRenameBuddyDialog(context, current: current);
-    if (name == null || name == current || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref.read(buddyProvider.notifier).setName(name);
-    } catch (e, st) {
-      _log.error('Renaming the Buddy failed', e, st);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            BuddyNameRules.refusedAsTooLong(e)
-                ? BuddyNameRules.tooManySymbols
-                : ErrorCopy.actionFailed('Umbenennen'),
-          ),
-        ),
-      );
     }
   }
 
