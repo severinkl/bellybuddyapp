@@ -66,6 +66,14 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     setState(() => _saved = true);
   }
 
+  /// Keeps the typed note; rebuilds only when it starts or stops being
+  /// empty (all that [_dirty] reads), not on every keystroke.
+  void _setNotes(String? notes) {
+    final emptinessFlips = (notes == null) != (_notes == null);
+    _notes = notes;
+    if (emptinessFlips) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     return DiscardGuard(
@@ -109,10 +117,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
             ),
 
             AppConstants.gap16,
-            NoteRow(
-              initial: _notes,
-              onChanged: (v) => setState(() => _notes = v),
-            ),
+            NoteRow(initial: _notes, onChanged: _setNotes),
           ],
         ),
         saveBar: PinnedSaveBar(isLoading: _isSaving, onPressed: _save),

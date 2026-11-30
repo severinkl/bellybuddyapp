@@ -85,7 +85,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
       :isSaving,
       :showSuccess,
       :trackedAt,
-      :notes,
+      :hasNotes,
     ) = ref.watch(
       drinkTrackerProvider.select(
         (s) => (
@@ -97,7 +97,8 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
           isSaving: s.isSaving,
           showSuccess: s.showSuccess,
           trackedAt: s.trackedAt,
-          notes: s.notes,
+          // Whether there is a note, not its text: typing does not rebuild.
+          hasNotes: s.notes != null,
         ),
       ),
     );
@@ -111,7 +112,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
           !showSuccess &&
           (drink != null ||
               amount != null ||
-              notes != null ||
+              hasNotes ||
               trackedAt != _startedAt),
       child: TrackerScreenScaffold(
         trackerKey: DrinkTrackerScreen.trackerKey,
@@ -150,7 +151,10 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                   // saves without one.
                   if (drink != null) ...[
                     AppConstants.gap12,
-                    NoteRow(initial: notes, onChanged: notifier.setNotes),
+                    NoteRow(
+                      initial: ref.read(drinkTrackerProvider).notes,
+                      onChanged: notifier.setNotes,
+                    ),
                   ],
                 ],
               ),
