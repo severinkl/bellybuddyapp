@@ -268,7 +268,8 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   }
 
   /// The ml queued in the outbox that the server's total of [day] (wall
-  /// clock) does not hold yet: new drinks of the day, and edits of drinks:
+  /// clock) does not hold yet: new drinks of the day (minus the server's
+  /// copy of one whose insert was tried and reached it), and edits of drinks:
   /// the new amount if the entry is now on the day, minus what the server's
   /// total of the day holds of it (its server amount, [_serverAmounts], when
   /// it is among the server's drinks of [day]; else nothing). Not the edit's
@@ -296,6 +297,10 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       if (deleting.contains(item.id)) continue;
       switch (item.op) {
         case OutboxOp.upsert:
+          // A tried insert may be on the server already: its server copy
+          // is replaced, not added to.
+          final serverMl = serverOfDay[item.id];
+          if (serverMl != null) total -= serverMl;
           final amount = item.row['amount_ml'];
           if (amount is int && onDay(item.row['tracked_at'])) total += amount;
         case OutboxOp.update:
@@ -424,7 +429,10 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       }
     }
     if (!canSet()) return;
-    _setAmount(_preselectionOf(last), preselected: true);
+    final ml = _preselectionOf(last);
+    // An amount no vessel holds shows in the „Andere Menge" field.
+    final isVessel = DrinkVessel.values.any((v) => v.ml == ml);
+    _setAmount(ml, preselected: true, customAmount: isVessel ? '' : '$ml');
   }
 
   void clearSelection() => _setAmount(

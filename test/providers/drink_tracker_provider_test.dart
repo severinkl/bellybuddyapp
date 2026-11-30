@@ -281,6 +281,30 @@ void main() {
       verifyNever(() => mockDrinkRepo.fetchLastAmountFor(any(), any()));
     });
 
+    test('a last amount that is no vessel size shows in the field', () async {
+      when(
+        () => mockDrinkRepo.fetchLastAmountFor(any(), 'tee-id'),
+      ).thenAnswer((_) async => 400);
+      final container = makeContainer();
+
+      await container.read(drinkTrackerProvider.notifier).toggleDrink(tee);
+
+      final state = container.read(drinkTrackerProvider);
+      expect(state.selectedAmount, 400);
+      expect(state.customAmount, '400');
+    });
+
+    test('a last amount of a vessel size leaves the field empty', () async {
+      when(
+        () => mockDrinkRepo.fetchLastAmountFor(any(), 'tee-id'),
+      ).thenAnswer((_) async => 330);
+      final container = makeContainer();
+
+      await container.read(drinkTrackerProvider.notifier).toggleDrink(tee);
+
+      expect(container.read(drinkTrackerProvider).customAmount, isEmpty);
+    });
+
     test('a drink never entered gets 250 ml', () async {
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
@@ -573,6 +597,22 @@ void main() {
       ]);
       final notifier = container.read(drinkTrackerProvider.notifier);
       notifier.setTrackedAt(DateTime(2026, 11, 22, 12));
+      await pumpEventQueue();
+
+      expect(container.read(drinkTrackerProvider).dayTotal, 1050);
+    });
+
+    test('a queued drink the server already has (a tried insert) counts '
+        'once', () async {
+      when(
+        () => mockDrinkRepo.fetchDayAmounts(any(), any()),
+      ).thenAnswer((_) async => {'s1': 750, 'q1': 300});
+      final container = pendingContainer([
+        queuedDrink('q1', DateTime(2026, 11, 22, 23, 30), 300),
+      ]);
+      container
+          .read(drinkTrackerProvider.notifier)
+          .setTrackedAt(DateTime(2026, 11, 22, 12));
       await pumpEventQueue();
 
       expect(container.read(drinkTrackerProvider).dayTotal, 1050);
