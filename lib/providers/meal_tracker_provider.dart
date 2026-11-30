@@ -9,11 +9,9 @@ import '../repositories/entry_repository.dart';
 import '../repositories/meal_media_repository.dart';
 import '../services/meals/recent_meals.dart';
 import '../services/outbox/entry_writer.dart' show isNetworkFailure;
-import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/meal_helpers.dart';
 import 'auth_provider.dart';
-import 'diary_provider.dart';
 import 'entries_provider.dart';
 import 'ingredient_suggestion_provider.dart';
 import 'ingredient_autocomplete_provider.dart';
@@ -273,7 +271,6 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     );
     final result = await ref.read(entriesProvider.notifier).addMeal(entry);
     if (!ref.mounted) return (id: entry.id, result: result);
-    ref.invalidate(diaryEntriesProvider(startOfDay(at)));
     if (result == WriteResult.sent) refreshIngredientSuggestionsAfterMeal(ref);
     return (id: entry.id, result: result);
   }
@@ -457,16 +454,6 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
             );
       // A photo that waits in the outbox has no URL yet.
       if (result == WriteResult.queued && hasPhoto) resolvedImageUrl = null;
-
-      // Invalidate affected diary days (new date always; old date too if it moved).
-      final newDay = startOfDay(state.trackedAt);
-      ref.invalidate(diaryEntriesProvider(newDay));
-      if (existingSeed != null &&
-          !isSameDay(existingSeed.trackedAt, state.trackedAt)) {
-        ref.invalidate(
-          diaryEntriesProvider(startOfDay(existingSeed.trackedAt)),
-        );
-      }
 
       if (result == WriteResult.sent) {
         refreshIngredientSuggestionsAfterMeal(ref);

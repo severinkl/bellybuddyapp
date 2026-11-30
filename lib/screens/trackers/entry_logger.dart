@@ -7,7 +7,6 @@ import 'package:uuid/uuid.dart';
 
 import '../../providers/buddy_events_provider.dart';
 import '../../providers/buddy_provider.dart';
-import '../../providers/diary_provider.dart';
 import '../../providers/entries_provider.dart';
 import '../../providers/log_moment.dart';
 import '../../providers/outbox_provider.dart' show WriteResult;
@@ -100,20 +99,17 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// the entry back. Its Buddy event is withdrawn first
   /// ([BuddyEventsNotifier.withdraw]: Home does not thank for it), then
   /// [delete] removes it (a delete reloads the Buddy: today may no longer
-  /// count) and [trackedAt]'s diary day reloads; a failure shows an error
+  /// count, and the diary day); a failure shows an error
   /// SnackBar. [what] names the entry in the log. Everything is kept now:
   /// the tracker or sheet is gone by then, the messenger (the app's) is not.
   void offerUndo({
     required String message,
-    required DateTime trackedAt,
     required Future<void> Function() delete,
     required String what,
   }) {
-    final container = ProviderScope.containerOf(context);
     final events = ref.read(buddyEventsProvider.notifier);
     final event = loggedEvent;
     final messenger = pageMessenger();
-    final day = startOfDay(trackedAt);
     showUndoSnackOn(
       messenger,
       message: savedOnPhoneNote ?? message,
@@ -122,7 +118,6 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         if (event != null) events.withdraw(event);
         try {
           await delete();
-          container.invalidate(diaryEntriesProvider(day));
         } catch (e, st) {
           _log.error('undo of $what failed', e, st);
           showErrorSnackOn(
@@ -179,13 +174,10 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       fullness: 1,
     );
     final notifier = ref.read(entriesProvider.notifier);
-    final container = ProviderScope.containerOf(context);
     final logged = await logGutFeeling(entry, onRetry: onRetry);
     if (!logged || !mounted) return false;
-    container.invalidate(diaryEntriesProvider(startOfDay(trackedAt)));
     offerUndo(
       message: 'Bauchgefühl eingetragen.',
-      trackedAt: trackedAt,
       delete: () => notifier.deleteGutFeeling(entry.id),
       what: '„Alles gut"',
     );

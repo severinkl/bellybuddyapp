@@ -670,7 +670,6 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     if (!mounted) return;
     offerUndo(
       message: '${meal.title} eingetragen.',
-      trackedAt: at,
       delete: () => entries.deleteMeal(savedId),
       what: '„Nochmal"',
     );

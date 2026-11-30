@@ -2,7 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/diary_entry.dart';
 import '../providers/core_providers.dart';
 import 'drink_tracker_provider.dart';
-import 'entries_provider.dart' show hiddenEntryIdsProvider;
+import 'entries_provider.dart'
+    show entriesRevisionProvider, hiddenEntryIdsProvider;
 import 'outbox_provider.dart';
 import '../repositories/entry_repository.dart';
 import '../services/entry_query_service.dart';
@@ -41,7 +42,9 @@ final diaryDateProvider = NotifierProvider<_DiaryDateNotifier, DateTime>(
 /// in view until the next fetch brings it from the server. When the fetch
 /// fails, the outbox's writes for the day still show, on their own, with
 /// [loadFailed] set (the diary says the day could not be loaded); with none
-/// the load fails.
+/// the load fails. Every entry write ([entriesRevisionProvider]: a
+/// tracker's log, an undo, a diary edit) fetches the day again, so no
+/// writer has to invalidate it by hand.
 class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
   DiaryEntriesNotifier(this.date);
 
@@ -61,6 +64,7 @@ class DiaryEntriesNotifier extends AsyncNotifier<List<DiaryEntry>> {
   Future<List<DiaryEntry>> build() async {
     _server = null;
     _failure = null;
+    ref.listen(entriesRevisionProvider, (_, _) => ref.invalidateSelf());
     ref.listen(pendingOutboxProvider, (previous, next) {
       if ((previous?.isEmpty ?? true) && next.isEmpty) return;
       final server = _server;

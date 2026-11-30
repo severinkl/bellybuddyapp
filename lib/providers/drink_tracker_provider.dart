@@ -537,14 +537,6 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
           .addDrinkEntry(entry);
       await loadDayTotal();
 
-      // Invalidate diary cache so it refetches with the new entry
-      final date = DateTime(
-        state.trackedAt.year,
-        state.trackedAt.month,
-        state.trackedAt.day,
-      );
-      ref.invalidate(diaryEntriesProvider(date));
-
       state = state.copyWith(isSaving: false, showSuccess: true);
       return result;
     } catch (e) {

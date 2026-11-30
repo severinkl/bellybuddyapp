@@ -4,7 +4,6 @@ import 'package:uuid/uuid.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/toilet_entry.dart';
-import '../../../providers/diary_provider.dart';
 import '../../../providers/entries_provider.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../utils/date_format_utils.dart';
@@ -64,7 +63,6 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     );
     if (!mounted) return;
     if (!logged) return setState(() => _isSaving = false);
-    ref.invalidate(diaryEntriesProvider(startOfDay(_trackedAt)));
     setState(() => _saved = true);
   }
 

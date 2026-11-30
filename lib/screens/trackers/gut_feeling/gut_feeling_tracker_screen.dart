@@ -5,7 +5,6 @@ import 'package:uuid/uuid.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/gut_feeling_entry.dart';
-import '../../../providers/diary_provider.dart';
 import '../../../providers/relief_provider.dart';
 import '../../../router/navigation_extensions.dart';
 import '../../../router/route_names.dart';
@@ -158,7 +157,6 @@ class _GutFeelingTrackerScreenState
     final logged = await logGutFeeling(entry, onRetry: _save);
     if (!mounted) return;
     if (!logged) return setState(() => _isSaving = false);
-    ref.invalidate(diaryEntriesProvider(startOfDay(_trackedAt)));
     final offerRelief =
         ref.read(reliefEnabledProvider) &&
         offersRelief(entry, now: DateTime.now());
