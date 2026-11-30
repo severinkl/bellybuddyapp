@@ -201,6 +201,11 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// The cue on stage; its announcement is marked shown when it ends.
   _Cue? _playing;
 
+  /// The flag [_playing]'s announcement started under: a newer offer of
+  /// the same kind may take the pending place meanwhile (another „Probiere
+  /// ich" pair), and only this one was played.
+  String? _playingKey;
+
   /// Announcements queued or playing, not yet marked shown; they stay
   /// pending in [buddyProvider] meanwhile and must not be queued twice.
   final Set<BuddyAnnouncement> _taken = {};
@@ -805,9 +810,13 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     }
     _cueRunning = true;
     final cue = _playing = _cues.removeFirst();
+    _playingKey = switch (cue.announcement) {
+      final a? => ref.read(buddyProvider).value?.announcementKeys[a],
+      null => null,
+    };
     // Withdrawn meanwhile (the set opened, the weekly tips switched on): it
     // ends unplayed.
-    if (!_stillApplies(cue)) return _nextCue();
+    if (!_stillApplies(cue)) return _endWithdrawn();
     // Never a second sheet after another's this run or visit (one sheet
     // per Home visit, spec §6): it comes on a later visit.
     if (cue == _Cue.remindersAsk && (_sheetCuePlayed || _visitSheetCuePlayed)) {
@@ -948,12 +957,38 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       _setOverride(null);
     }
     final played = _playing?.announcement;
+    final key = _playingKey;
     _playing = null;
+    _playingKey = null;
     if (played == null) return;
     _taken.remove(played);
     unawaited(
-      ref.read(buddyProvider.notifier).markAnnouncementsShown([played]),
+      ref
+          .read(buddyProvider.notifier)
+          .markAnnouncementsShown([played], keys: {played: ?key}),
     );
+  }
+
+  /// The cue on stage was withdrawn (no longer applies). One counted only
+  /// once shown that was never shown (the firmer finding's note, the
+  /// „Probiere ich" follow-up) leaves the pending list without its flag:
+  /// it may come again once it applies again. The others (the test offer
+  /// among them: its withdrawal counts as shown) end as played.
+  void _endWithdrawn() {
+    final cue = _playing;
+    final a = cue?.announcement;
+    if (cue == _Cue.findingFirmed || cue == _Cue.triedFollowUp) {
+      final key = _playingKey;
+      _playing = null;
+      _playingKey = null;
+      if (a != null) {
+        _taken.remove(a);
+        ref
+            .read(buddyProvider.notifier)
+            .dropAnnouncements([a], keys: {a: ?key});
+      }
+    }
+    _nextCue();
   }
 
   /// Whether [cue]'s announcement still applies ([offerStillAppliesProvider]).
@@ -968,7 +1003,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     final sheet = _deferredSheet;
     if (sheet == null || !mounted) return;
     _deferredSheet = null;
-    if (!_stillApplies(_playing)) return _nextCue();
+    if (!_stillApplies(_playing)) return _endWithdrawn();
     unawaited(sheet());
   }
 
@@ -1126,7 +1161,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     }
     if (!mounted) return;
     if (_deferSheet(_noteFirmerFinding)) return;
-    if (!_stillApplies(_playing)) return _nextCue();
+    if (!_stillApplies(_playing)) return _endWithdrawn();
     final finding = ref.read(pendingFirmerFindingProvider);
     if (finding == null) return _endUnshown();
     _noteSheetCue(_Cue.findingFirmed);
@@ -1152,7 +1187,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// now (the choices loading): it ends unshown and comes again.
   Future<void> _askTriedFollowUp() async {
     if (_deferSheet(_askTriedFollowUp)) return;
-    if (!_stillApplies(_playing)) return _nextCue();
+    if (!_stillApplies(_playing)) return _endWithdrawn();
     final choice = ref.read(pendingTriedFollowUpProvider);
     if (choice == null) return _endUnshown();
     _noteSheetCue(_Cue.triedFollowUp);
@@ -1294,6 +1329,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       _taken.remove(announcement);
     }
     _playing = null;
+    _playingKey = null;
     _nextCue();
   }
 

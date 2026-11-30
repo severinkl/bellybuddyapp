@@ -107,6 +107,10 @@ class _FakeBuddy extends FakeBuddyNotifier {
 
   /// Every announcement the hero marked as shown, in order.
   final List<BuddyAnnouncement> shown = [];
+
+  /// The flags the hero named for them (the cue's own, captured as it
+  /// started).
+  final Map<BuddyAnnouncement, String> shownKeys = {};
   int refreshCalls = 0;
 
   /// How long [refresh] takes, then it publishes [afterRefresh] (if set):
@@ -123,9 +127,13 @@ class _FakeBuddy extends FakeBuddyNotifier {
   }
 
   @override
-  Future<void> markAnnouncementsShown(List<BuddyAnnouncement> announcements) {
+  Future<void> markAnnouncementsShown(
+    List<BuddyAnnouncement> announcements, {
+    Map<BuddyAnnouncement, String> keys = const {},
+  }) {
     shown.addAll(announcements);
-    return super.markAnnouncementsShown(announcements);
+    shownKeys.addAll(keys);
+    return super.markAnnouncementsShown(announcements, keys: keys);
   }
 
   /// Whether [setStreakGoal] publishes the new goal, as the real one does
@@ -4999,6 +5007,41 @@ void main() {
       expect(buddy.shown, [BuddyAnnouncement.triedFollowUp]);
     });
 
+    testWidgets('a newer pair offered while the sheet is open: answering '
+        'marks this pair\'s flag, the newer one stays pending', (tester) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFollowUp(tester);
+      await afterWave(tester);
+      expect(find.byType(TriedFollowUpSheet), findsOneWidget);
+
+      final s = buddy.state.value!;
+      final newer = key(BuddyAnnouncement.triedFollowUp, 'i-apfel_r-birne');
+      buddy.push(
+        BuddyStatus(
+          state: s.state,
+          hasRow: true,
+          streak: s.streak,
+          todayCounted: s.todayCounted,
+          weekDays: s.weekDays,
+          announcements: const [BuddyAnnouncement.triedFollowUp],
+          announcementKeys: {BuddyAnnouncement.triedFollowUp: newer},
+        ),
+      );
+      await tester.pump();
+
+      await closeOffer(tester, TriedFollowUpSheet.notYetKey);
+      expect(buddy.shownKeys, {
+        BuddyAnnouncement.triedFollowUp: key(
+          BuddyAnnouncement.triedFollowUp,
+          'i-banane_r-kiwi',
+        ),
+      });
+      expect(
+        buddy.state.value!.announcementKeys[BuddyAnnouncement.triedFollowUp],
+        newer,
+      );
+    });
+
     testWidgets('„Weiß noch nicht" stores nothing and counts as asked', (
       tester,
     ) async {
@@ -5194,6 +5237,8 @@ void main() {
       await tick(tester);
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(FirmerFindingSheet), findsNothing);
+      // Never shown: not marked (it may come again once it applies).
+      expect(buddy.shown, isEmpty);
     });
   });
 }

@@ -129,9 +129,12 @@ class _RecordingBuddy extends FakeBuddyNotifier {
   Future<void> refresh() async {}
 
   @override
-  Future<void> markAnnouncementsShown(List<BuddyAnnouncement> announcements) {
+  Future<void> markAnnouncementsShown(
+    List<BuddyAnnouncement> announcements, {
+    Map<BuddyAnnouncement, String> keys = const {},
+  }) {
     shown.addAll(announcements);
-    return super.markAnnouncementsShown(announcements);
+    return super.markAnnouncementsShown(announcements, keys: keys);
   }
 }
 
