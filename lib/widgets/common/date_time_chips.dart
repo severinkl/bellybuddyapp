@@ -119,7 +119,14 @@ Future<DateTime?> _pickDay(
     locale: const Locale('de'),
   );
   if (date == null) return null;
-  return DateTime(date.year, date.month, date.day, value.hour, value.minute);
+  return DateTime(
+    date.year,
+    date.month,
+    date.day,
+    value.hour,
+    value.minute,
+    value.second,
+  );
 }
 
 /// [value]'s day at the time the 24 h time picker gives; null when it is
@@ -132,7 +139,14 @@ Future<DateTime?> _pickClockTime(BuildContext context, DateTime value) async {
     confirmText: 'OK',
   );
   if (time == null) return null;
-  return DateTime(value.year, value.month, value.day, time.hour, time.minute);
+  return DateTime(
+    value.year,
+    value.month,
+    value.day,
+    time.hour,
+    time.minute,
+    value.second,
+  );
 }
 
 /// Date and time as one pill („Heute, 23:26", the trackers' usual
@@ -168,7 +182,11 @@ class DateTimePill extends StatelessWidget {
     if (day == null || !context.mounted) return;
     final time = await _pickClockTime(context, day);
     if (!context.mounted) return;
-    onChanged(clampToNow(time ?? day, _now));
+    final picked = clampToNow(time ?? day, _now);
+    // The same minute picked again is no change (it would mark the form
+    // edited and drop the seconds).
+    if (isSameMinute(picked, value)) return;
+    onChanged(picked);
   }
 
   @override

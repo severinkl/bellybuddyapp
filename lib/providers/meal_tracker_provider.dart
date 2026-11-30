@@ -176,6 +176,10 @@ class MealTrackerState {
 class MealTrackerNotifier extends Notifier<MealTrackerState> {
   static const _log = AppLogger('MealTracker');
 
+  /// How long a photo analysis may take before it counts as failed for
+  /// want of a network ([AnalysisOutcome.offline]).
+  static const analysisTimeout = Duration(seconds: 30);
+
   /// Counts photo changes and analyses; an analysis whose number is no longer
   /// current (photo removed, replaced or analysed again) is dropped.
   int _analysisGeneration = 0;
@@ -350,7 +354,10 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     try {
       final result = await ref
           .read(mealMediaRepositoryProvider)
-          .analyzeMealImage(bytes, filename);
+          .analyzeMealImage(bytes, filename)
+          // A hanging request must not keep the form (and a waiting save)
+          // busy for ever: it ends as offline (a TimeoutException).
+          .timeout(analysisTimeout);
       if (!ref.mounted || generation != _analysisGeneration) return;
 
       final rawIngredients = result['ingredients'] as List?;

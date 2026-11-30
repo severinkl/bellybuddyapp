@@ -618,6 +618,29 @@ void _pillTests() {
       expect(find.byType(TimePickerDialog), findsNothing);
       expect(container.read(mealTrackerProvider).trackedAt, before);
     });
+
+    testWidgets('the same day and time confirmed again change nothing (the '
+        'seconds stay, the meal is not edited)', (tester) async {
+      final container = await pump(tester);
+      final start = DateTime(2026, 11, 20, 12, 0, 42);
+      container.read(mealTrackerProvider.notifier).setTrackedAt(start);
+      await tester.pump();
+      final changes = <DateTime>[];
+      container.listen(
+        mealTrackerProvider.select((s) => s.trackedAt),
+        (_, at) => changes.add(at),
+      );
+
+      await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(changes, isEmpty);
+      expect(container.read(mealTrackerProvider).trackedAt, start);
+    });
   });
 
   testWidgets('the pill reads like the other trackers: Heute, Gestern, an '
@@ -791,6 +814,146 @@ void _photoOnlySaveTests() {
       await tester.pumpAndSettle();
       expect(entries.addedMeals.single.title, 'Neu');
       expect(entries.addedMeals.single.ingredients, ['Reis']);
+    });
+
+    testWidgets('typed ingredients and a failed analysis: the waiting save '
+        'still saves them', (tester) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+      container.read(mealTrackerProvider.notifier)
+        ..setTitle('Mittag')
+        ..addIngredient('Reis');
+      await tester.pump();
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pump();
+      expect(entries.addedMeals, isEmpty);
+
+      media.answer.completeError(Exception('analysis down'));
+      await tester.pumpAndSettle();
+
+      expect(entries.addedMeals.single.ingredients, ['Reis']);
+      expect(entries.addedMeals.single.title, 'Mittag');
+    });
+
+    testWidgets('typed ingredients and the photo removed while the save '
+        'waits: it saves them, without the photo', (tester) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+      container.read(mealTrackerProvider.notifier)
+        ..setTitle('Mittag')
+        ..addIngredient('Reis');
+      await tester.pump();
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pump();
+
+      container.read(mealTrackerProvider.notifier).clearImage();
+      await tester.pumpAndSettle();
+
+      expect(entries.addedMeals.single.ingredients, ['Reis']);
+      expect(entries.addedMeals.single.imageUrl, isNull);
+      media.answer.complete({'title': 'X', 'ingredients': <String>[]});
+    });
+
+    testWidgets('while the save waits, title, ingredients and note rest', (
+      tester,
+    ) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pump();
+
+      for (final finder in [
+        find.byKey(MealTrackerScreen.mealTrackerTitleKey),
+        find.byType(IngredientSearch),
+        find.byType(NoteRow),
+      ]) {
+        final ignoring = tester
+            .widgetList<IgnorePointer>(
+              find.ancestor(of: finder, matching: find.byType(IgnorePointer)),
+            )
+            .any((p) => p.ignoring);
+        expect(ignoring, isTrue, reason: '$finder');
+      }
+      await tester.tap(find.text('+ Hinzufügen'), warnIfMissed: false);
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byType(IngredientSearch),
+          matching: find.byType(TextField),
+        ),
+        findsNothing,
+      );
+
+      media.answer.complete({
+        'title': 'Reisbowl',
+        'ingredients': ['Reis'],
+      });
+      await tester.pumpAndSettle();
+      expect(entries.addedMeals.single.ingredients, ['Reis']);
+      expect(container.read(mealTrackerProvider).showSuccess, isTrue);
+    });
+
+    testWidgets('a tap racing a failed analysis saves no meal without '
+        'ingredients', (tester) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+      // The button as built while the photo was still analysed.
+      final onPressed = save(tester).onPressed!;
+      media.answer.completeError(Exception('analysis down'));
+      await tester.pump();
+      expect(container.read(mealTrackerProvider).isAnalyzing, isFalse);
+
+      onPressed();
+      await tester.pumpAndSettle();
+      expect(entries.addedMeals, isEmpty);
+      expect(find.text('Gib deiner Mahlzeit einen Namen'), findsNothing);
+      expect(find.byType(MealTrackerScreen), findsOneWidget);
+    });
+
+    testWidgets('a saved photo without ingredients gets the neutral hint, '
+        'not the analysis one', (tester) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      container
+          .read(mealTrackerProvider.notifier)
+          .prefillFromRecipe(
+            const MealPrefill(
+              title: 'Bowl',
+              ingredients: [],
+              imageUrl: 'user/bowl.jpg',
+            ),
+          );
+      await tester.pump();
+      expect(find.text(MealTrackerScreen.saveHint), findsOneWidget);
+      expect(find.text(MealTrackerScreen.savePhotoHint), findsNothing);
+    });
+
+    testWidgets('an analysis that never answers ends after 30 s as offline, '
+        'and the waiting save ends with it', (tester) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pump();
+      expect(save(tester).isLoading, isTrue);
+
+      await tester.pump(MealTrackerNotifier.analysisTimeout);
+      await tester.pump();
+      final state = container.read(mealTrackerProvider);
+      expect(state.isAnalyzing, isFalse);
+      expect(state.analysisOutcome, AnalysisOutcome.offline);
+      expect(save(tester).isLoading, isFalse);
+      expect(entries.addedMeals, isEmpty);
     });
 
     testWidgets('a photo removed while the save waits saves nothing', (
@@ -1714,6 +1877,32 @@ void _recentTests() {
         await expectGone(tester);
       });
 
+      testWidgets('the first ingredient added through the search: the '
+          'search stays open and focused for the next one', (tester) async {
+        final container = await pump(tester, FakeEntryRepository());
+        expect(find.text('Zuletzt gegessen'), findsOneWidget);
+        await tester.ensureVisible(find.text('+ Hinzufügen'));
+        await tester.tap(find.text('+ Hinzufügen'));
+        await tester.pumpAndSettle();
+        final field = find.descendant(
+          of: find.byType(IngredientSearch),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(field, 'Apfel');
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+        // Return adds the catalog's exact match (the fake catalog has it).
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+
+        expect(container.read(mealTrackerProvider).ingredients, ['Apfel']);
+        expect(find.text('Zuletzt gegessen'), findsNothing);
+        expect(field, findsOneWidget);
+        expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+        // Still searching: the save hint keeps out of the way.
+        expect(find.byKey(MealTrackerScreen.saveHintKey), findsNothing);
+      });
+
       testWidgets('a typed title alone keeps it', (tester) async {
         final container = await pump(tester, FakeEntryRepository());
         container.read(mealTrackerProvider.notifier).setTitle('Pizza');
@@ -1768,8 +1957,8 @@ void _recentTests() {
       expect(find.byKey(RecentMealsSection.repeatKey(0)), findsNothing);
     });
 
-    testWidgets('not in edit mode', (tester) async {
-      await pump(
+    testWidgets('not in edit mode (and not even fetched)', (tester) async {
+      final container = await pump(
         tester,
         FakeEntryRepository(),
         // Without the photo: its shimmer never settles.
@@ -1779,6 +1968,7 @@ void _recentTests() {
         ),
       );
       expect(find.text('Zuletzt gegessen'), findsNothing);
+      expect(container.read(recentMealsProvider.exists), isFalse);
     });
 
     testWidgets(
