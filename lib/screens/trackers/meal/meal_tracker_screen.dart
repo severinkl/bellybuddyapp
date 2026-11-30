@@ -116,9 +116,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// discard.
   bool _closing = false;
 
-  /// Renews the note row once the meal is seeded, repeated or restored with
-  /// another note: it arrives after the first frame.
-  int _noteGen = 0;
+  /// Set once the meal is seeded, repeated or restored (after the first
+  /// frame): the note row waits for it, so a note left from another visit
+  /// never opens it.
+  bool _seeded = false;
 
   @override
   void initState() {
@@ -135,11 +136,8 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     // ("Neue Mahlzeit" + empty ingredients) before the seeded data paints.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final notesBefore = ref.read(mealTrackerProvider).notes;
       _init();
-      if (ref.read(mealTrackerProvider).notes != notesBefore) {
-        setState(() => _noteGen++);
-      }
+      setState(() => _seeded = true);
     });
   }
 
@@ -574,14 +572,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
           },
         ),
         AppConstants.gap8,
-        // Keyed by [_noteGen]: a seeded or restored meal brings its note
-        // after the first frame.
-        NoteRow(
-          key: ValueKey(_noteGen),
-          initial: state.notes,
-          onChanged: notifier.setNotes,
-        ),
-        AppConstants.gap8,
+        if (_seeded) ...[
+          NoteRow(initial: state.notes, onChanged: notifier.setNotes),
+          AppConstants.gap8,
+        ],
         // "Trinken eintragen" button
         OutlinedButton.icon(
           key: MealTrackerScreen.drinkTrackerButtonKey,

@@ -7,7 +7,8 @@ import 'bb_tap_area.dart';
 
 /// A collapsible block for something optional („Stimmung (optional)",
 /// „Notiz (optional)"): closed it is one 48-high row, tapped it shows
-/// [child] below.
+/// [child] below. It starts open with [initiallyOpen], and opens when that
+/// turns true later.
 class OptionalRow extends StatefulWidget {
   const OptionalRow({
     super.key,
@@ -26,6 +27,14 @@ class OptionalRow extends StatefulWidget {
 
 class _OptionalRowState extends State<OptionalRow> {
   late bool _open = widget.initiallyOpen;
+
+  @override
+  void didUpdateWidget(OptionalRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // What it holds arrived later (an entry seeded after the first frame):
+    // it opens. It never closes by itself: the user may be emptying it.
+    if (widget.initiallyOpen && !oldWidget.initiallyOpen) _open = true;
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -28,4 +28,16 @@ void main() {
     await tester.pumpWidget(_app(initiallyOpen: true));
     expect(find.text('inhalt'), findsOneWidget);
   });
+
+  testWidgets('opens when initiallyOpen turns true later, and stays open '
+      'when it turns false', (tester) async {
+    await tester.pumpWidget(_app());
+    expect(find.text('inhalt'), findsNothing);
+    await tester.pumpWidget(_app(initiallyOpen: true));
+    await tester.pumpAndSettle();
+    expect(find.text('inhalt'), findsOneWidget);
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    expect(find.text('inhalt'), findsOneWidget);
+  });
 }
