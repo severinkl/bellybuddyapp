@@ -23,6 +23,7 @@ import '../../widgets/common/weekly_tips_switch.dart';
 import 'widgets/recommendation_card.dart';
 import 'widgets/recommendation_feedback_view.dart';
 import 'widgets/recommendation_summary_card.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 class RecommendationsScreen extends ConsumerStatefulWidget {
   const RecommendationsScreen({super.key});
@@ -178,31 +179,28 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
           SizedBox(width: AppConstants.spacingXs),
         ],
       ),
-      body: SafeArea(
-        top: false,
-        child: state.when(
-          loading: () =>
-              const BbLoadingState(message: 'Analysiere deine Daten...'),
-          error: (e, _) => ListView(
-            children: [
-              SizedBox(height: MediaQuery.of(context).size.height * 0.2),
-              BbErrorState(
-                message: ErrorCopy.loadFailed('Deine Tipps', plural: true),
-                onRetry: () => ref
-                    .read(recommendationProvider.notifier)
-                    .fetchRecommendations(),
-              ),
-            ],
-          ),
-          data: (recommendations) {
-            if (recommendations.isEmpty) return _buildEmptyState();
-            _maybeAnchor(recommendations);
-            return _SwipeLayout(
-              recommendations: recommendations,
-              controller: _controller,
-            );
-          },
+      body: state.when(
+        loading: () =>
+            const BbLoadingState(message: 'Analysiere deine Daten...'),
+        error: (e, _) => ListView(
+          children: [
+            SizedBox(height: MediaQuery.sizeOf(context).height * 0.2),
+            BbErrorState(
+              message: ErrorCopy.loadFailed('Deine Tipps', plural: true),
+              onRetry: () => ref
+                  .read(recommendationProvider.notifier)
+                  .fetchRecommendations(),
+            ),
+          ],
         ),
+        data: (recommendations) {
+          if (recommendations.isEmpty) return _buildEmptyState();
+          _maybeAnchor(recommendations);
+          return _SwipeLayout(
+            recommendations: recommendations,
+            controller: _controller,
+          );
+        },
       ),
     );
   }
@@ -212,7 +210,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
     final locked = ref.watch(plusLockedProvider);
     return ListView(
       children: [
-        SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+        SizedBox(height: MediaQuery.sizeOf(context).height * 0.2),
         Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -442,38 +440,41 @@ class _RecommendationPage extends ConsumerWidget {
         if (ref.read(recipeCollectionProvider).hasError)
           ref.read(recipeCollectionProvider.notifier).refresh(),
       ]),
-      child: ListView(
+      child: BottomInsetPadding(
         padding: AppConstants.paddingMd,
-        children: [
-          RecommendationSummaryCard(recommendation: recommendation),
-          AppConstants.gap20,
-          const Text(
-            'Tipps',
-            style: TextStyle(
-              fontSize: AppTheme.fontSizeTitle,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.foreground,
+        builder: (context, padding) => ListView(
+          padding: padding,
+          children: [
+            RecommendationSummaryCard(recommendation: recommendation),
+            AppConstants.gap20,
+            const Text(
+              'Tipps',
+              style: TextStyle(
+                fontSize: AppTheme.fontSizeTitle,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.foreground,
+              ),
             ),
-          ),
-          AppConstants.gap12,
-          // A letter's focus comes first, with its label.
-          for (final (i, item) in recommendation.itemsFocusFirst.indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppConstants.spacing10),
-              child: RecommendationCard(item: item, focus: letter && i == 0),
-            ),
-          AppConstants.gap16,
-          RecommendationFeedbackView(recommendation: recommendation),
-          AppConstants.gap24,
-          // Received sets stay readable; new ones need Plus.
-          if (plusLocked) ...[
-            const PlusLockedCard(
-              title: PlusCopy.tipsTitle,
-              line: PlusCopy.tipsLine,
-            ),
+            AppConstants.gap12,
+            // A letter's focus comes first, with its label.
+            for (final (i, item) in recommendation.itemsFocusFirst.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppConstants.spacing10),
+                child: RecommendationCard(item: item, focus: letter && i == 0),
+              ),
+            AppConstants.gap16,
+            RecommendationFeedbackView(recommendation: recommendation),
             AppConstants.gap24,
+            // Received sets stay readable; new ones need Plus.
+            if (plusLocked) ...[
+              const PlusLockedCard(
+                title: PlusCopy.tipsTitle,
+                line: PlusCopy.tipsLine,
+              ),
+              AppConstants.gap24,
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

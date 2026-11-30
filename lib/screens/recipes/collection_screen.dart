@@ -18,7 +18,7 @@ import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_labeled_field.dart';
 import '../../widgets/common/bb_chip_selector.dart';
 import 'widgets/recipe_list_tile.dart';
-import '../../widgets/common/bb_bottom_nav.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 /// Rezepte: the whole collection, ranked for the user, with a meal filter,
 /// „Passt zu dir" and a search.
@@ -105,106 +105,110 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
     );
     return RefreshIndicator(
       onRefresh: _refresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        // Scrolling the results puts the search's keyboard away.
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        // Clear of the bottom bar in Entdecken, of the system bar over it.
-        padding: BbTabScaffold.scrollPadding(context, AppConstants.paddingMd),
-        children: [
-          BbLabeledField(
-            label: 'Rezept oder Zutat suchen',
-            child: TextField(
-              key: CollectionScreen.searchKey,
-              controller: _search,
-              decoration: InputDecoration(
-                hintText: 'z. B. Porridge oder Banane',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: AppTheme.card,
-                border: _pillBorder,
-                enabledBorder: _pillBorder,
-                focusedBorder: _pillBorder,
-                isDense: true,
+      child: BottomInsetPadding(
+        padding: AppConstants.paddingMd,
+        builder: (context, padding) => ListView(
+          physics:
+              const AlwaysScrollableScrollPhysics(), // Scrolling the results puts the search's keyboard away.
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: padding,
+          children: [
+            BbLabeledField(
+              label: 'Rezept oder Zutat suchen',
+              child: TextField(
+                key: CollectionScreen.searchKey,
+                controller: _search,
+                decoration: InputDecoration(
+                  hintText: 'z. B. Porridge oder Banane',
+                  prefixIcon: const Icon(Icons.search),
+                  filled: true,
+                  fillColor: AppTheme.card,
+                  border: _pillBorder,
+                  enabledBorder: _pillBorder,
+                  focusedBorder: _pillBorder,
+                  isDense: true,
+                ),
+                onChanged: (v) => setState(() => _query = v),
               ),
-              onChanged: (v) => setState(() => _query = v),
             ),
-          ),
-          AppConstants.gap12,
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final t in MealType.values) ...[
-                  BbFilterChip(
-                    key: CollectionScreen.chipKey(t),
-                    label: t.label,
-                    selected: t == _mealType,
-                    onSelected: (on) =>
-                        setState(() => _mealType = on ? t : null),
-                  ),
-                  const SizedBox(width: AppConstants.spacingSm),
+            AppConstants.gap12,
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final t in MealType.values) ...[
+                    BbFilterChip(
+                      key: CollectionScreen.chipKey(t),
+                      label: t.label,
+                      selected: t == _mealType,
+                      onSelected: (on) =>
+                          setState(() => _mealType = on ? t : null),
+                    ),
+                    const SizedBox(width: AppConstants.spacingSm),
+                  ],
                 ],
-              ],
-            ),
-          ),
-          if (_without case final w?) ...[
-            AppConstants.gap8,
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Chip(
-                key: CollectionScreen.withoutChipKey,
-                label: Text(RecipeCopy.without(w.name)),
-                deleteButtonTooltipMessage: RecipeCopy.clearWithout(w.name),
-                onDeleted: () => setState(() => _without = null),
               ),
             ),
-          ],
-          if (ranked.checked) ...[
-            SwitchListTile(
-              key: CollectionScreen.fitToggleKey,
-              title: const Text('Passt zu dir'),
-              subtitle: const Text('Nur Rezepte ohne Zutaten, die du meidest'),
-              value: fitsOnly,
-              activeThumbColor: AppTheme.primary,
-              contentPadding: EdgeInsets.zero,
-              onChanged: (v) => setState(() => _fitsOnly = v),
-            ),
-            if (ranked.selfCheck.isNotEmpty)
-              Text(
-                RecipeCopy.selfCheckFilter(ranked.selfCheck),
-                style: AppTheme.captionMutedStyle,
-              ),
-          ],
-          AppConstants.gap8,
-          Text(
-            _countLine(fits.length, ranked),
-            style: AppTheme.captionMutedStyle,
-          ),
-          AppConstants.gap8,
-          if (fits.isEmpty)
-            const Padding(
-              padding: AppConstants.paddingLg,
-              child: Text(
-                CollectionScreen.empty,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: AppTheme.fontSizeBodyLG,
-                  color: AppTheme.mutedForeground,
+            if (_without case final w?) ...[
+              AppConstants.gap8,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Chip(
+                  key: CollectionScreen.withoutChipKey,
+                  label: Text(RecipeCopy.without(w.name)),
+                  deleteButtonTooltipMessage: RecipeCopy.clearWithout(w.name),
+                  onDeleted: () => setState(() => _without = null),
                 ),
               ),
-            ),
-          for (final fit in fits)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppConstants.spacingSm),
-              child: RecipeListTile(
-                recipe: fit.recipe,
-                badge: fit.badge,
-                why: whyOf(fit),
-                onTap: () => unawaited(context.openRecipe(fit.recipe.id)),
+            ],
+            if (ranked.checked) ...[
+              SwitchListTile(
+                key: CollectionScreen.fitToggleKey,
+                title: const Text('Passt zu dir'),
+                subtitle: const Text(
+                  'Nur Rezepte ohne Zutaten, die du meidest',
+                ),
+                value: fitsOnly,
+                activeThumbColor: AppTheme.primary,
+                contentPadding: EdgeInsets.zero,
+                onChanged: (v) => setState(() => _fitsOnly = v),
               ),
+              if (ranked.selfCheck.isNotEmpty)
+                Text(
+                  RecipeCopy.selfCheckFilter(ranked.selfCheck),
+                  style: AppTheme.captionMutedStyle,
+                ),
+            ],
+            AppConstants.gap8,
+            Text(
+              _countLine(fits.length, ranked),
+              style: AppTheme.captionMutedStyle,
             ),
-        ],
+            AppConstants.gap8,
+            if (fits.isEmpty)
+              const Padding(
+                padding: AppConstants.paddingLg,
+                child: Text(
+                  CollectionScreen.empty,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: AppTheme.fontSizeBodyLG,
+                    color: AppTheme.mutedForeground,
+                  ),
+                ),
+              ),
+            for (final fit in fits)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppConstants.spacingSm),
+                child: RecipeListTile(
+                  recipe: fit.recipe,
+                  badge: fit.badge,
+                  why: whyOf(fit),
+                  onTap: () => unawaited(context.openRecipe(fit.recipe.id)),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

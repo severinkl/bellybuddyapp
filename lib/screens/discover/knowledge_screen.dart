@@ -15,7 +15,7 @@ import '../../utils/url_utils.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_chip_selector.dart';
 import 'widgets/knowledge_article_tile.dart';
-import '../../widgets/common/bb_bottom_nav.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 /// Wissen: the myfodmap blog's articles, filtered by category. Under
 /// „Alle", the articles „Für dich" (with their reasons) come first, above
@@ -86,75 +86,81 @@ class _KnowledgeScreenState extends ConsumerState<KnowledgeScreen> {
     ];
     return RefreshIndicator(
       onRefresh: _refresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: BbTabScaffold.scrollPadding(context, AppConstants.paddingMd),
-        children: [
-          const Text(
-            'Artikel aus dem myfodmap-Blog',
-            style: AppTheme.captionMutedStyle,
-          ),
-          if (feed.offline) ...[
-            AppConstants.gap4,
+      child: BottomInsetPadding(
+        padding: AppConstants.paddingMd,
+        builder: (context, padding) => ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: padding,
+          children: [
             const Text(
-              'Gerade offline – du siehst den zuletzt geladenen Stand.',
+              'Artikel aus dem myfodmap-Blog',
               style: AppTheme.captionMutedStyle,
             ),
-          ],
-          AppConstants.gap12,
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final c in [null, ...categories]) ...[
-                  BbFilterChip(
-                    key: KnowledgeScreen.chipKey(c),
-                    label: c ?? 'Alle',
-                    selected: c == category,
-                    onSelected: (_) => setState(() => _category = c),
-                  ),
-                  const SizedBox(width: AppConstants.spacingSm),
-                ],
-              ],
-            ),
-          ),
-          AppConstants.gap12,
-          if (picks.isNotEmpty) ...[
-            const _Label(KnowledgeScreen.forYouTitle),
-            AppConstants.gap4,
-            const Text(
-              KnowledgeScreen.forYouCaption,
-              style: AppTheme.captionMutedStyle,
-            ),
-            AppConstants.gap8,
-            for (final p in picks)
-              KnowledgeArticleTile(
-                article: p.article,
-                reason: p.reason,
-                onTap: () => unawaited(_open(p.article)),
+            if (feed.offline) ...[
+              AppConstants.gap4,
+              const Text(
+                'Gerade offline – du siehst den zuletzt geladenen Stand.',
+                style: AppTheme.captionMutedStyle,
               ),
-            // Every article a pick: nothing more below them.
-            if (articles.isNotEmpty) ...[
-              AppConstants.gap16,
-              const _Label(KnowledgeScreen.allArticlesTitle),
-              AppConstants.gap8,
             ],
-          ],
-          if (articles.isEmpty && picks.isEmpty)
-            const Padding(
-              padding: AppConstants.paddingLg,
-              child: Text(
-                'Gerade keine Artikel.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: AppTheme.fontSizeBodyLG,
-                  color: AppTheme.mutedForeground,
+            AppConstants.gap12,
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final c in [null, ...categories]) ...[
+                    BbFilterChip(
+                      key: KnowledgeScreen.chipKey(c),
+                      label: c ?? 'Alle',
+                      selected: c == category,
+                      onSelected: (_) => setState(() => _category = c),
+                    ),
+                    const SizedBox(width: AppConstants.spacingSm),
+                  ],
+                ],
+              ),
+            ),
+            AppConstants.gap12,
+            if (picks.isNotEmpty) ...[
+              const _Label(KnowledgeScreen.forYouTitle),
+              AppConstants.gap4,
+              const Text(
+                KnowledgeScreen.forYouCaption,
+                style: AppTheme.captionMutedStyle,
+              ),
+              AppConstants.gap8,
+              for (final p in picks)
+                KnowledgeArticleTile(
+                  article: p.article,
+                  reason: p.reason,
+                  onTap: () => unawaited(_open(p.article)),
+                ),
+              // Every article a pick: nothing more below them.
+              if (articles.isNotEmpty) ...[
+                AppConstants.gap16,
+                const _Label(KnowledgeScreen.allArticlesTitle),
+                AppConstants.gap8,
+              ],
+            ],
+            if (articles.isEmpty && picks.isEmpty)
+              const Padding(
+                padding: AppConstants.paddingLg,
+                child: Text(
+                  'Gerade keine Artikel.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: AppTheme.fontSizeBodyLG,
+                    color: AppTheme.mutedForeground,
+                  ),
                 ),
               ),
-            ),
-          for (final a in articles)
-            KnowledgeArticleTile(article: a, onTap: () => unawaited(_open(a))),
-        ],
+            for (final a in articles)
+              KnowledgeArticleTile(
+                article: a,
+                onTap: () => unawaited(_open(a)),
+              ),
+          ],
+        ),
       ),
     );
   }

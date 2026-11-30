@@ -21,6 +21,7 @@ import '../../dashboard/widgets/reminders_turn_on_button.dart';
 import '../../../widgets/common/time_picker_24h.dart';
 import 'quiet_hours_sheet.dart';
 import 'reminder_time_picker.dart';
+import '../../../widgets/common/bottom_inset_padding.dart';
 
 /// The notification centre (spec §10a). The rows show the user's wishes
 /// (the profile), never rewritten for the OS permission; the master off
@@ -139,21 +140,18 @@ class _SettingsNotificationsScreenState
         backgroundColor: AppTheme.screenBackground,
         title: const Text('Benachrichtigungen'),
       ),
-      body: SafeArea(
-        top: false,
-        child: profileState.when(
-          loading: () => const BbLoadingState(),
-          error: (e, _) => BbErrorState(
-            message: ErrorCopy.loadFailed('Deine Einstellungen', plural: true),
-            onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
-          ),
-          data: (profile) {
-            if (profile == null) {
-              return const Center(child: Text('Kein Profil.'));
-            }
-            return _list(profile);
-          },
+      body: profileState.when(
+        loading: () => const BbLoadingState(),
+        error: (e, _) => BbErrorState(
+          message: ErrorCopy.loadFailed('Deine Einstellungen', plural: true),
+          onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
         ),
+        data: (profile) {
+          if (profile == null) {
+            return const Center(child: Text('Kein Profil.'));
+          }
+          return _list(profile);
+        },
       ),
     );
   }
@@ -194,163 +192,167 @@ class _SettingsNotificationsScreenState
     Widget greyed(Widget child) => _Greyed(enabled: master, child: child);
     final eveningTime = formatMinutes(reviewMinutesOf(profile.dailyReviewTime));
 
-    return SingleChildScrollView(
+    return BottomInsetPadding(
       padding: AppConstants.paddingLg,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          BbCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SwitchListTile(
-                  title: const Text('Benachrichtigungen'),
-                  value: master,
-                  activeThumbColor: AppTheme.primary,
-                  contentPadding: EdgeInsets.zero,
-                  onChanged: _setMaster,
-                ),
-                if (permission != null)
-                  _DeviceStatus(
-                    allowed: permission == NotificationPermission.granted,
-                  ),
-              ],
-            ),
-          ),
-          AppConstants.gap16,
-          BbCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                greyed(
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      typeSwitch(
-                        'Mahlzeiten',
-                        profile.remindersEnabled,
-                        (p, v) => p.copyWith(remindersEnabled: v),
-                      ),
-                      ReminderTimePicker(
-                        selectedTimes: profile.mealReminderTimes,
-                        refuse: _refuse,
-                        onChanged: (times) =>
-                            _save((p) => p.copyWith(mealReminderTimes: times)),
-                      ),
-                      for (final time in profile.mealReminderTimes)
-                        if (insideQuietHours(profile, time))
-                          _Hint(
-                            SettingsNotificationsScreen.quietHoursHint(time),
-                          ),
-                      for (final time in profile.mealReminderTimes.skip(
-                        maxMealSlots,
-                      ))
-                        _Hint(
-                          SettingsNotificationsScreen.pastMaxMealTimesHint(
-                            time,
-                          ),
-                        ),
-                      AppConstants.gap8,
-                      divider,
-                      typeSwitch(
-                        'Am Abend',
-                        profile.dailySummaryEnabled,
-                        (p, v) => p.copyWith(dailySummaryEnabled: v),
-                      ),
-                    ],
-                  ),
-                ),
-                // Also while the master is off: it sets when Home shows the
-                // daily review, too.
-                TimeChip(
-                  tapKey: SettingsNotificationsScreen.eveningTimeKey,
-                  text: eveningTime,
-                  label: 'Uhrzeit am Abend ändern',
-                  onTap: () => _pickEveningTime(profile),
-                ),
-                greyed(
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (insideQuietHours(profile, eveningTime))
-                        _Hint(
-                          SettingsNotificationsScreen.quietHoursHint(
-                            eveningTime,
-                          ),
-                        ),
-                      AppConstants.gap8,
-                      divider,
-                      typeSwitch(
-                        'Verträglichkeits-Test',
-                        profile.testReminders,
-                        (p, v) => p.copyWith(testReminders: v),
-                        subtitle: '09:00 an Test-Tagen',
-                      ),
-                      divider,
-                      typeSwitch(
-                        'Neue Tipps',
-                        profile.pushEnabled,
-                        (p, v) => p.copyWith(pushEnabled: v),
-                        onSwitched: _pushSwitched,
-                      ),
-                      if (hadDietitian) ...[
-                        divider,
-                        typeSwitch(
-                          'Tipps von deiner Berater:in',
-                          profile.dietitianTipPush,
-                          (p, v) => p.copyWith(dietitianTipPush: v),
-                        ),
-                      ],
-                      divider,
-                      typeSwitch(
-                        'Wochenrückblick',
-                        profile.weeklyRecapReminder,
-                        (p, v) => p.copyWith(weeklyRecapReminder: v),
-                        subtitle: 'Montag 09:00',
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          AppConstants.gap16,
-          _Greyed(
-            enabled: master,
-            child: BbCard(
+      builder: (context, padding) => SingleChildScrollView(
+        padding: padding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            BbCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  typeSwitch(
-                    'Ruhezeiten',
-                    profile.quietHoursEnabled,
-                    (p, v) => p.copyWith(quietHoursEnabled: v),
+                  SwitchListTile(
+                    title: const Text('Benachrichtigungen'),
+                    value: master,
+                    activeThumbColor: AppTheme.primary,
+                    contentPadding: EdgeInsets.zero,
+                    onChanged: _setMaster,
                   ),
-                  TimeChip(
-                    tapKey: SettingsNotificationsScreen.quietHoursKey,
-                    text: '${profile.quietStart} – ${profile.quietEnd}',
-                    label: 'Ruhezeiten ändern',
-                    onTap: () => _editQuietHours(profile),
-                  ),
-                  AppConstants.gap8,
+                  if (permission != null)
+                    _DeviceStatus(
+                      allowed: permission == NotificationPermission.granted,
+                    ),
                 ],
               ),
             ),
-          ),
-          AppConstants.gap12,
-          const Text(
-            SettingsNotificationsScreen.footer,
-            style: AppTheme.captionMutedStyle,
-          ),
-          AppConstants.gap24,
-          // Generation, not delivery: its own section, never greyed.
-          const SettingsSectionCard(
-            icon: Icons.lightbulb_outline,
-            title: 'Tipps',
-            child: WeeklyTipsSwitch(),
-          ),
-          AppConstants.gap32,
-        ],
+            AppConstants.gap16,
+            BbCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  greyed(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        typeSwitch(
+                          'Mahlzeiten',
+                          profile.remindersEnabled,
+                          (p, v) => p.copyWith(remindersEnabled: v),
+                        ),
+                        ReminderTimePicker(
+                          selectedTimes: profile.mealReminderTimes,
+                          refuse: _refuse,
+                          onChanged: (times) => _save(
+                            (p) => p.copyWith(mealReminderTimes: times),
+                          ),
+                        ),
+                        for (final time in profile.mealReminderTimes)
+                          if (insideQuietHours(profile, time))
+                            _Hint(
+                              SettingsNotificationsScreen.quietHoursHint(time),
+                            ),
+                        for (final time in profile.mealReminderTimes.skip(
+                          maxMealSlots,
+                        ))
+                          _Hint(
+                            SettingsNotificationsScreen.pastMaxMealTimesHint(
+                              time,
+                            ),
+                          ),
+                        AppConstants.gap8,
+                        divider,
+                        typeSwitch(
+                          'Am Abend',
+                          profile.dailySummaryEnabled,
+                          (p, v) => p.copyWith(dailySummaryEnabled: v),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Also while the master is off: it sets when Home shows the
+                  // daily review, too.
+                  TimeChip(
+                    tapKey: SettingsNotificationsScreen.eveningTimeKey,
+                    text: eveningTime,
+                    label: 'Uhrzeit am Abend ändern',
+                    onTap: () => _pickEveningTime(profile),
+                  ),
+                  greyed(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (insideQuietHours(profile, eveningTime))
+                          _Hint(
+                            SettingsNotificationsScreen.quietHoursHint(
+                              eveningTime,
+                            ),
+                          ),
+                        AppConstants.gap8,
+                        divider,
+                        typeSwitch(
+                          'Verträglichkeits-Test',
+                          profile.testReminders,
+                          (p, v) => p.copyWith(testReminders: v),
+                          subtitle: '09:00 an Test-Tagen',
+                        ),
+                        divider,
+                        typeSwitch(
+                          'Neue Tipps',
+                          profile.pushEnabled,
+                          (p, v) => p.copyWith(pushEnabled: v),
+                          onSwitched: _pushSwitched,
+                        ),
+                        if (hadDietitian) ...[
+                          divider,
+                          typeSwitch(
+                            'Tipps von deiner Berater:in',
+                            profile.dietitianTipPush,
+                            (p, v) => p.copyWith(dietitianTipPush: v),
+                          ),
+                        ],
+                        divider,
+                        typeSwitch(
+                          'Wochenrückblick',
+                          profile.weeklyRecapReminder,
+                          (p, v) => p.copyWith(weeklyRecapReminder: v),
+                          subtitle: 'Montag 09:00',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            AppConstants.gap16,
+            _Greyed(
+              enabled: master,
+              child: BbCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    typeSwitch(
+                      'Ruhezeiten',
+                      profile.quietHoursEnabled,
+                      (p, v) => p.copyWith(quietHoursEnabled: v),
+                    ),
+                    TimeChip(
+                      tapKey: SettingsNotificationsScreen.quietHoursKey,
+                      text: '${profile.quietStart} – ${profile.quietEnd}',
+                      label: 'Ruhezeiten ändern',
+                      onTap: () => _editQuietHours(profile),
+                    ),
+                    AppConstants.gap8,
+                  ],
+                ),
+              ),
+            ),
+            AppConstants.gap12,
+            const Text(
+              SettingsNotificationsScreen.footer,
+              style: AppTheme.captionMutedStyle,
+            ),
+            AppConstants.gap24,
+            // Generation, not delivery: its own section, never greyed.
+            const SettingsSectionCard(
+              icon: Icons.lightbulb_outline,
+              title: 'Tipps',
+              child: WeeklyTipsSwitch(),
+            ),
+            AppConstants.gap32,
+          ],
+        ),
       ),
     );
   }

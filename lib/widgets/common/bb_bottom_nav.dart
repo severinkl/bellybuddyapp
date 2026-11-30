@@ -21,19 +21,11 @@ import 'bb_tap_area.dart';
 /// runs on under the bar ([Scaffold.extendBody]), so the page shows through
 /// above the wave; its MediaQuery bottom padding is then the bar's height,
 /// which the tabs' scroll views add to their bottom padding
-/// ([scrollPadding]) to scroll clear of it.
+/// (`BottomInsetPadding`) to scroll clear of it.
 class BbTabScaffold extends StatelessWidget {
   const BbTabScaffold({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
-
-  /// [padding] for a scroll view that runs under the bottom bar (or the
-  /// system navigation bar): its bottom plus the MediaQuery bottom padding,
-  /// so the last item scrolls fully above the bar and the plus.
-  static EdgeInsets scrollPadding(BuildContext context, EdgeInsets padding) =>
-      padding.copyWith(
-        bottom: padding.bottom + MediaQuery.paddingOf(context).bottom,
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -226,10 +218,13 @@ class BbBottomNav extends ConsumerWidget {
 /// middle (under the plus). Nothing is drawn above the curve, and a tap
 /// there goes through to the page.
 class _WavePainter extends CustomPainter {
-  const _WavePainter(this.size);
+  _WavePainter(this.size) : _path = _wave(size);
 
   /// The size it paints at; [hitTest] is not given it.
   final Size size;
+
+  /// The wave at [size].
+  final Path _path;
 
   /// Whether [p] (in the wave's coordinates) is on the plus circle
   /// ([_CenterButton]), which rises from the bar into the wave.
@@ -258,7 +253,7 @@ class _WavePainter extends CustomPainter {
 
   @override
   bool hitTest(Offset position) =>
-      _wave(size).contains(position) || inPlus(position, size);
+      _path.contains(position) || inPlus(position, size);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -268,7 +263,7 @@ class _WavePainter extends CustomPainter {
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
       ).createShader(Offset.zero & size);
-    canvas.drawPath(_wave(size), wavePaint);
+    canvas.drawPath(_path, wavePaint);
   }
 
   @override

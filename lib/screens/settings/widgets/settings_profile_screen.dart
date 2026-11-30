@@ -17,6 +17,7 @@ import '../../../widgets/common/settings_section_card.dart';
 import 'avoid_list_settings_card.dart';
 import 'diet_selector.dart';
 import 'intolerance_section.dart';
+import '../../../widgets/common/bottom_inset_padding.dart';
 
 class SettingsProfileScreen extends ConsumerStatefulWidget {
   const SettingsProfileScreen({super.key});
@@ -187,23 +188,23 @@ class _SettingsProfileScreenState extends ConsumerState<SettingsProfileScreen> {
             ),
         ],
       ),
-      body: SafeArea(
-        top: false,
-        child: profileState.when(
-          loading: () => const BbLoadingState(message: 'Profil laden...'),
-          error: (e, _) => BbErrorState(
-            message: ErrorCopy.loadFailed('Dein Profil'),
-            onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
-          ),
-          data: (profile) {
-            if (profile == null) {
-              return const Center(child: Text('Kein Profil gefunden.'));
-            }
-            _initControllers(profile);
-            _latest = profile;
-            return SingleChildScrollView(
-              padding: AppConstants.paddingLg,
-              // The number keypad has no „Fertig": dragging the page or
+      body: profileState.when(
+        loading: () => const BbLoadingState(message: 'Profil laden...'),
+        error: (e, _) => BbErrorState(
+          message: ErrorCopy.loadFailed('Dein Profil'),
+          onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
+        ),
+        data: (profile) {
+          if (profile == null) {
+            return const Center(child: Text('Kein Profil gefunden.'));
+          }
+          _initControllers(profile);
+          _latest = profile;
+          return BottomInsetPadding(
+            padding: AppConstants.paddingLg,
+            builder: (context, padding) => SingleChildScrollView(
+              padding:
+                  padding, // The number keypad has no „Fertig": dragging the page or
               // tapping outside a field closes it.
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               child: Column(
@@ -349,9 +350,9 @@ class _SettingsProfileScreenState extends ConsumerState<SettingsProfileScreen> {
                   AppConstants.gap32,
                 ],
               ),
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }

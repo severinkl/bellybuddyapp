@@ -28,7 +28,7 @@ import 'widgets/discover_tips_card.dart';
 import 'widgets/discover_tips_section.dart';
 import 'widgets/dietitian_tips_section.dart';
 import 'widgets/knowledge_article_tile.dart';
-import '../../widgets/common/bb_bottom_nav.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 /// The Entdecken tab: the hub over the app's content. Top to bottom:
 /// „Ruhe für den Bauch" (the card while [reliefEnabledProvider], else its
@@ -119,71 +119,71 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       body: RefreshIndicator(
         onRefresh: () => _load(refresh: true),
         color: AppTheme.primary,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: BbTabScaffold.scrollPadding(
-            context,
-            const EdgeInsets.fromLTRB(
-              AppConstants.spacingMd,
-              AppConstants.spacingSm,
-              AppConstants.spacingMd,
-              AppConstants.spacingLg,
-            ),
+        child: BottomInsetPadding(
+          padding: const EdgeInsets.fromLTRB(
+            AppConstants.spacingMd,
+            AppConstants.spacingSm,
+            AppConstants.spacingMd,
+            AppConstants.spacingLg,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (relief)
-                DiscoverReliefCard(
-                  onOpen: () => context.push(RoutePaths.relief),
-                )
-              else
-                const DiscoverReliefCard.teaser(),
-              AppConstants.gap24,
-              // Absent without a tip; brings its own gap below.
-              const DietitianTipsSection(),
-              if (tipSet != null) ...[
-                DiscoverSection(
-                  title: 'Tipps',
-                  child: DiscoverTipsSection(
-                    set: tipSet,
-                    weeklyTips: weeklyTips,
-                    onOpen: () => context.push(RoutePaths.recommendations),
+          builder: (context, padding) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (relief)
+                  DiscoverReliefCard(
+                    onOpen: () => context.push(RoutePaths.relief),
+                  )
+                else
+                  const DiscoverReliefCard.teaser(),
+                AppConstants.gap24,
+                // Absent without a tip; brings its own gap below.
+                const DietitianTipsSection(),
+                if (tipSet != null) ...[
+                  DiscoverSection(
+                    title: 'Tipps',
+                    child: DiscoverTipsSection(
+                      set: tipSet,
+                      weeklyTips: weeklyTips,
+                      onOpen: () => context.push(RoutePaths.recommendations),
+                    ),
                   ),
+                  AppConstants.gap24,
+                ],
+                DiscoverAlternativesSection(
+                  groups: groups,
+                  newCount: newGroups,
+                  onOpen: () => context.push(RoutePaths.ingredientSuggestions),
                 ),
                 AppConstants.gap24,
-              ],
-              DiscoverAlternativesSection(
-                groups: groups,
-                newCount: newGroups,
-                onOpen: () => context.push(RoutePaths.ingredientSuggestions),
-              ),
-              AppConstants.gap24,
-              DiscoverRecipesSection(
-                forYou: forYou,
-                mine: mine,
-                onOpenAll: () => context.push(RoutePaths.discoverRecipes),
-                onOpenMine: () => context.push(RoutePaths.recipes),
-                onOpenRecipe: (id) => unawaited(context.openRecipe(id)),
-                onOpenOwn: (recipe) =>
-                    context.push(RoutePaths.recipeDetailFor(recipe.id)),
-                onRetrySaved: savedFailed
-                    ? () => unawaited(refreshSavedRecipes(ref))
-                    : null,
-              ),
-              AppConstants.gap24,
-              DiscoverKnowledgeSection(
-                onOpenAll: () => context.push(RoutePaths.knowledge),
-                onOpen: (article) => unawaited(
-                  markOpenedAndOpen(
-                    context,
-                    ref,
-                    article,
-                    open: widget.openUrl,
+                DiscoverRecipesSection(
+                  forYou: forYou,
+                  mine: mine,
+                  onOpenAll: () => context.push(RoutePaths.discoverRecipes),
+                  onOpenMine: () => context.push(RoutePaths.recipes),
+                  onOpenRecipe: (id) => unawaited(context.openRecipe(id)),
+                  onOpenOwn: (recipe) =>
+                      context.push(RoutePaths.recipeDetailFor(recipe.id)),
+                  onRetrySaved: savedFailed
+                      ? () => unawaited(refreshSavedRecipes(ref))
+                      : null,
+                ),
+                AppConstants.gap24,
+                DiscoverKnowledgeSection(
+                  onOpenAll: () => context.push(RoutePaths.knowledge),
+                  onOpen: (article) => unawaited(
+                    markOpenedAndOpen(
+                      context,
+                      ref,
+                      article,
+                      open: widget.openUrl,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -16,6 +16,7 @@ import '../../../widgets/common/unsent_sign_out_dialog.dart';
 import 'delete_account_dialog.dart';
 import 'password_change_section.dart';
 import '../../../config/constants.dart';
+import '../../../widgets/common/bottom_inset_padding.dart';
 
 class SettingsAccountScreen extends ConsumerStatefulWidget {
   const SettingsAccountScreen({super.key});
@@ -120,10 +121,10 @@ class _SettingsAccountScreenState extends ConsumerState<SettingsAccountScreen> {
         backgroundColor: AppTheme.screenBackground,
         title: const Text('Konto & Sicherheit'),
       ),
-      body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: AppConstants.paddingLg,
+      body: BottomInsetPadding(
+        padding: AppConstants.paddingLg,
+        builder: (context, padding) => SingleChildScrollView(
+          padding: padding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

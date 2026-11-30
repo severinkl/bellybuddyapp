@@ -21,6 +21,7 @@ import 'widgets/tried_alternatives_section.dart';
 import 'widgets/suggestion_detail_modal.dart';
 import '../../config/constants.dart';
 import '../../widgets/common/bb_bottom_sheet.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 class IngredientSuggestionsScreen extends ConsumerStatefulWidget {
   const IngredientSuggestionsScreen({super.key, this.initialQuery});
@@ -115,142 +116,140 @@ class _IngredientSuggestionsScreenState
 
     return Scaffold(
       appBar: AppBar(title: const Text('Alternativen')),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            const TriedAlternativesSection(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppConstants.spacingMd,
-                AppConstants.spacingSm,
-                AppConstants.spacingMd,
-                AppConstants.spacingSm,
-              ),
-              child: BbLabeledField(
-                label: 'Alternativen suchen',
-                child: TextField(
-                  controller: _search,
-                  decoration: const InputDecoration(
-                    hintText: 'z. B. Zwiebel',
-                    prefixIcon: Icon(Icons.search),
-                  ),
-                  onChanged: (v) => setState(() {
-                    _searchQuery = v;
-                    _exactQuery = false;
-                  }),
+      body: Column(
+        children: [
+          const TriedAlternativesSection(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppConstants.spacingMd,
+              AppConstants.spacingSm,
+              AppConstants.spacingMd,
+              AppConstants.spacingSm,
+            ),
+            child: BbLabeledField(
+              label: 'Alternativen suchen',
+              child: TextField(
+                controller: _search,
+                decoration: const InputDecoration(
+                  hintText: 'z. B. Zwiebel',
+                  prefixIcon: Icon(Icons.search),
                 ),
+                onChanged: (v) => setState(() {
+                  _searchQuery = v;
+                  _exactQuery = false;
+                }),
               ),
             ),
-            Expanded(
-              child: state.when(
-                loading: () => const BbLoadingState(
-                  message: 'Alternativen werden geladen …',
+          ),
+          Expanded(
+            child: state.when(
+              loading: () => const BbLoadingState(
+                message: 'Alternativen werden geladen …',
+              ),
+              error: (e, _) => BbErrorState(
+                message: ErrorCopy.loadFailed(
+                  'Deine Alternativen',
+                  plural: true,
                 ),
-                error: (e, _) => BbErrorState(
-                  message: ErrorCopy.loadFailed(
-                    'Deine Alternativen',
-                    plural: true,
-                  ),
-                  onRetry: () => ref
-                      .read(ingredientSuggestionProvider.notifier)
-                      .fetchSuggestions(),
-                ),
-                data: (groups) {
-                  _precacheImages(groups);
-                  final filtered = avoidedFirst(
-                    [
-                      for (final g in filterSuggestionGroups(
-                        groups,
-                        _searchQuery,
-                        exact: _exactQuery,
-                      ))
-                        _newOnOpening.contains(g.ingredientId)
-                            ? g.copyWith(isNew: true)
-                            : g,
-                    ]..sort(IngredientSuggestionGroup.compareNewFirst),
-                    learned,
-                  );
+                onRetry: () => ref
+                    .read(ingredientSuggestionProvider.notifier)
+                    .fetchSuggestions(),
+              ),
+              data: (groups) {
+                _precacheImages(groups);
+                final filtered = avoidedFirst(
+                  [
+                    for (final g in filterSuggestionGroups(
+                      groups,
+                      _searchQuery,
+                      exact: _exactQuery,
+                    ))
+                      _newOnOpening.contains(g.ingredientId)
+                          ? g.copyWith(isNew: true)
+                          : g,
+                  ]..sort(IngredientSuggestionGroup.compareNewFirst),
+                  learned,
+                );
 
-                  // None received while Plus is locked: where they come from.
-                  if (groups.isEmpty && plusLocked) {
-                    return const Center(
-                      child: Padding(
-                        padding: AppConstants.paddingLg,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              PlusCopy.alternativesNote,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: AppTheme.mutedForeground),
-                            ),
-                            AppConstants.gap8,
-                            PlusLink(),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
-
-                  // None at all: where the server's work stands (W7), never
-                  // „none" over the „Probiere ich" rows above.
-                  if (groups.isEmpty) {
-                    return Center(
-                      child: Padding(
-                        padding: AppConstants.paddingLg,
-                        child: AlternativesEmptyNote(
-                          more: tried.isNotEmpty,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    );
-                  }
-
-                  if (filtered.isEmpty) {
-                    return Center(
-                      child: Padding(
-                        padding: AppConstants.paddingLg,
-                        child: Text(
-                          // A look under way may still bring it: no „none".
-                          lookRunning
-                              ? AlternativesEmptyCopy.preparingMore
-                              : AlternativesEmptyCopy.noMatch(_searchQuery),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: AppTheme.mutedForeground,
+                // None received while Plus is locked: where they come from.
+                if (groups.isEmpty && plusLocked) {
+                  return const Center(
+                    child: Padding(
+                      padding: AppConstants.paddingLg,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            PlusCopy.alternativesNote,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: AppTheme.mutedForeground),
                           ),
+                          AppConstants.gap8,
+                          PlusLink(),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                // None at all: where the server's work stands (W7), never
+                // „none" over the „Probiere ich" rows above.
+                if (groups.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: AppConstants.paddingLg,
+                      child: AlternativesEmptyNote(
+                        more: tried.isNotEmpty,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                }
+
+                if (filtered.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: AppConstants.paddingLg,
+                      child: Text(
+                        // A look under way may still bring it: no „none".
+                        lookRunning
+                            ? AlternativesEmptyCopy.preparingMore
+                            : AlternativesEmptyCopy.noMatch(_searchQuery),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppTheme.mutedForeground),
+                      ),
+                    ),
+                  );
+                }
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppConstants.spacingMd,
+                        AppConstants.spacingXs,
+                        AppConstants.spacingMd,
+                        AppConstants.spacingSm,
+                      ),
+                      child: Text(
+                        '${filtered.length} ${filtered.length == 1 ? 'Alternative' : 'Alternativen'}',
+                        style: const TextStyle(
+                          fontSize: AppTheme.fontSizeCaptionLG,
+                          color: AppTheme.mutedForeground,
                         ),
                       ),
-                    );
-                  }
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
+                    ),
+                    Expanded(
+                      child: BottomInsetPadding(
                         padding: const EdgeInsets.fromLTRB(
                           AppConstants.spacingMd,
-                          AppConstants.spacingXs,
+                          0,
                           AppConstants.spacingMd,
-                          AppConstants.spacingSm,
+                          AppConstants.spacingMd,
                         ),
-                        child: Text(
-                          '${filtered.length} ${filtered.length == 1 ? 'Alternative' : 'Alternativen'}',
-                          style: const TextStyle(
-                            fontSize: AppTheme.fontSizeCaptionLG,
-                            color: AppTheme.mutedForeground,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppConstants.spacingMd,
-                            0,
-                            AppConstants.spacingMd,
-                            AppConstants.spacingMd,
-                          ),
+                        builder: (context, padding) => ListView.builder(
+                          padding: padding,
                           itemCount: filtered.length,
                           itemBuilder: (context, index) {
                             final group = filtered[index];
@@ -274,13 +273,13 @@ class _IngredientSuggestionsScreenState
                           },
                         ),
                       ),
-                    ],
-                  );
-                },
-              ),
+                    ),
+                  ],
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

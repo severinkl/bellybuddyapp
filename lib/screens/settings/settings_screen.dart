@@ -7,6 +7,7 @@ import '../../router/route_names.dart';
 import '../../utils/url_utils.dart';
 import '../../widgets/common/bb_settings_item.dart';
 import 'widgets/rename_buddy_item.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, this.openUrl = launchUrl});
@@ -24,10 +25,10 @@ class SettingsScreen extends StatelessWidget {
         backgroundColor: AppTheme.screenBackground,
         title: const Text('Einstellungen'),
       ),
-      body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: AppConstants.paddingLg,
+      body: BottomInsetPadding(
+        padding: AppConstants.paddingLg,
+        builder: (context, padding) => SingleChildScrollView(
+          padding: padding,
           child: Column(
             children: [
               BbSettingsItem(
