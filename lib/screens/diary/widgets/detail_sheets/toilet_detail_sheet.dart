@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../widgets/common/bb_sheet_messenger.dart';
 import '../../../../providers/diary_provider.dart';
 import '../../../../providers/entries_provider.dart';
-import '../../../../services/outbox/entry_writer.dart' show WriteResult;
 import '../../../../utils/save_helper.dart';
 import 'detail_sheet_scaffold.dart';
 import 'toilet_detail.dart';
@@ -51,9 +50,8 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
         ? null
         : _trackedAt;
     final messenger = BbSheetMessenger.pageOf(context);
-    WriteResult? result;
-    final ok = await saveWithFeedback(context, () async {
-      result = await widget.parentRef
+    final ok = await saveEditWithFeedback(context, messenger, () async {
+      final result = await widget.parentRef
           .read(entriesProvider.notifier)
           .updateToiletById(
             widget.entry.id,
@@ -63,8 +61,8 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
             current: widget.data.toilet,
           );
       refreshDiaryDays(widget.parentRef, movedTo: movedTo);
+      return result;
     });
-    if (ok) showEditSaved(messenger, result!);
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);

@@ -39,6 +39,23 @@ Future<bool> saveWithFeedback(
   }
 }
 
+/// Saves an edit through [save] ([saveWithFeedback]: a failure shows the
+/// error SnackBar, with „Nochmal" running [onRetry] when given) and, once
+/// saved, says so on [messenger] ([showEditSaved]). True when it saved.
+Future<bool> saveEditWithFeedback(
+  BuildContext context,
+  ScaffoldMessengerState messenger,
+  Future<WriteResult> Function() save, {
+  VoidCallback? onRetry,
+}) async {
+  late WriteResult result;
+  final ok = await saveWithFeedback(context, () async {
+    result = await save();
+  }, onRetry: onRetry);
+  if (ok) showEditSaved(messenger, result);
+  return ok;
+}
+
 /// Says that an edit or delete waits on the phone ([ErrorCopy.savedOnPhone],
 /// a plain note, not an error: it may be online and only follow a write
 /// still queued) when it does. [messenger] is the page's (a sheet's:

@@ -7,7 +7,6 @@ import '../../../../providers/diary_provider.dart';
 import '../../../../models/drink.dart';
 import '../../../../providers/drink_tracker_provider.dart';
 import '../../../../providers/entries_provider.dart';
-import '../../../../services/outbox/entry_writer.dart' show WriteResult;
 import '../../../../utils/drink_helpers.dart';
 import '../../../../utils/save_helper.dart';
 import 'detail_sheet_scaffold.dart';
@@ -73,9 +72,8 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
     setState(() => _saving = true);
     final movedTo = _trackedAt == drink.trackedAt ? null : _trackedAt;
     final messenger = BbSheetMessenger.pageOf(context);
-    WriteResult? result;
-    final ok = await saveWithFeedback(context, () async {
-      result = await widget.parentRef
+    final ok = await saveEditWithFeedback(context, messenger, () async {
+      final result = await widget.parentRef
           .read(entriesProvider.notifier)
           .updateDrinkById(
             widget.entry.id,
@@ -87,8 +85,8 @@ class _DrinkDetailSheetState extends State<DrinkDetailSheet> {
             current: drink,
           );
       refreshDiaryDays(widget.parentRef, movedTo: movedTo);
+      return result;
     });
-    if (ok) showEditSaved(messenger, result!);
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);

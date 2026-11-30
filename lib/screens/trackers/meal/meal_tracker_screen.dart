@@ -21,7 +21,6 @@ import '../../../utils/date_format_utils.dart';
 import '../../../utils/error_copy.dart';
 import '../../../utils/logger.dart';
 import '../../../utils/meal_helpers.dart';
-import '../../../services/outbox/entry_writer.dart' show WriteResult;
 import '../../../utils/save_helper.dart';
 import '../../../widgets/common/bb_success_overlay.dart' show BbPillAction;
 import '../../../widgets/common/bb_button.dart';
@@ -250,13 +249,13 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     if (futureError != null) return showErrorSnack(context, futureError);
     // The screen below shows the note: this one is closing.
     final messenger = ScaffoldMessenger.of(context);
-    WriteResult? result;
-    final ok = await saveWithFeedback(context, () async {
-      result = await notifier.save();
-    }, onRetry: _save);
-    if (!ok) return;
-    showEditSaved(messenger, result!);
-    if (mounted) context.popOrGoDashboard();
+    final ok = await saveEditWithFeedback(
+      context,
+      messenger,
+      notifier.save,
+      onRetry: _save,
+    );
+    if (ok && mounted) context.popOrGoDashboard();
   }
 
   /// Keeps the new meal as the draft (replacing the one before); a failure
