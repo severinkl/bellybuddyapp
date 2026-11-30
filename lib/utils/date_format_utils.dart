@@ -175,6 +175,11 @@ String formatDateShort(DateTime dt) {
 bool isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
+/// Whether [a] and [b] fall in the same clock minute (seconds do not
+/// count: a time picked again, or „Jetzt" tapped, is no change).
+bool isSameMinute(DateTime a, DateTime b) =>
+    isSameDay(a, b) && a.hour == b.hour && a.minute == b.minute;
+
 /// The moment an entry for [initialDate] is logged at: [now] when null; on
 /// today the current clock time (h:m of [now]); on any other day 12:00.
 /// [now] defaults to [DateTime.now()]. Idempotent.

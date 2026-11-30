@@ -33,6 +33,7 @@ import 'package:belly_buddy/widgets/common/mascot_image.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/utils/error_copy.dart';
+import 'package:belly_buddy/utils/wall_clock.dart';
 
 import '../../../helpers/app_host.dart';
 import '../../../helpers/fakes.dart';
@@ -723,6 +724,29 @@ void main() {
         expect(find.text('Änderungen verwerfen?'), findsNothing);
         await tester.pump(const Duration(milliseconds: 700));
         expect(entries.inserted, hasLength(1));
+      });
+
+      testWidgets('another time picked is no change to drop: it saves at '
+          'that time, no question', (tester) async {
+        final entries = FakeEntryRepository();
+        await pumpRouted(tester, entries);
+        final now = DateTime.now();
+        await tester.tap(find.text('vor 1 Std'));
+        await tester.pump();
+
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        expect(find.text('Änderungen verwerfen?'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 700));
+
+        final saved = wallClockFromWire(
+          entries.inserted.single['tracked_at'] as String,
+        );
+        expect(
+          saved.difference(now.subtract(const Duration(hours: 1))).abs(),
+          lessThan(const Duration(minutes: 2)),
+        );
+        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
       });
 
       testWidgets('a failed save: „Nochmal" saves it once and closes', (

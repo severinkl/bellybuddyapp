@@ -39,7 +39,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
   bool get _dirty =>
       !_saved &&
       (_stoolType != _defaultStoolType ||
-          _trackedAt != _startedAt ||
+          !isSameMinute(_trackedAt, _startedAt) ||
           _notes != null);
 
   /// Set once the entry is saved; shows the success screen.

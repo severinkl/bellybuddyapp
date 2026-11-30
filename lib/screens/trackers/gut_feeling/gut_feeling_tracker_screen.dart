@@ -68,21 +68,25 @@ class _GutFeelingTrackerScreenState
   String? _notes;
 
   /// Whether anything differs from the start: a Bauchgefühl or mood value,
-  /// or the time.
+  /// the note, or the time (to the minute).
   bool get _dirty =>
       !_saved &&
       !_closing &&
-      (_bloating != _defaultLevel ||
-          _gas != _defaultLevel ||
-          _cramps != _defaultLevel ||
-          _fullness != _defaultLevel ||
-          _stress != null ||
-          _happiness != null ||
-          _energy != null ||
-          _focus != null ||
-          _bodyFeel != null ||
-          _notes != null ||
-          _trackedAt != _startedAt);
+      (_valuesChanged || !isSameMinute(_trackedAt, _startedAt));
+
+  /// A Bauchgefühl or mood value, or the note, differs from the start: what
+  /// „Alles gut" would drop (it keeps the chosen time).
+  bool get _valuesChanged =>
+      _bloating != _defaultLevel ||
+      _gas != _defaultLevel ||
+      _cramps != _defaultLevel ||
+      _fullness != _defaultLevel ||
+      _stress != null ||
+      _happiness != null ||
+      _energy != null ||
+      _focus != null ||
+      _bodyFeel != null ||
+      _notes != null;
 
   // Entry animation
   late final AnimationController _entryController;
@@ -167,13 +171,13 @@ class _GutFeelingTrackerScreenState
 
   /// „Alles gut": saves at the chosen time with every symptom at 1 and no
   /// mood, then closes; the undo SnackBar shows on the screen below. With
-  /// changes made it first asks whether to drop them ([confirmDiscard]); a
+  /// values or a note set (the chosen time is kept, no change) it first asks whether to drop them ([confirmDiscard]); a
   /// retry after that ([confirmed]) does not ask again, one after a clean
   /// first tap asks if something was changed since.
   Future<void> _saveAllGood({bool confirmed = false}) => logOneTapAndClose(
     confirmed: confirmed,
     busy: () => _isSaving || _isSavingAllGood,
-    dirty: () => _dirty,
+    dirty: () => !_saved && !_closing && _valuesChanged,
     setSaving: (saving) => setState(() => _isSavingAllGood = saving),
     log: (discarding) => logAllGood(
       _trackedAt,

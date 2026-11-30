@@ -236,6 +236,24 @@ void main() {
     });
   });
 
+  group('isSameMinute', () {
+    test('seconds do not count', () {
+      expect(
+        isSameMinute(
+          DateTime(2026, 3, 13, 9, 5, 1),
+          DateTime(2026, 3, 13, 9, 5, 59),
+        ),
+        isTrue,
+      );
+    });
+    test('another minute, hour or day does', () {
+      final t = DateTime(2026, 3, 13, 9, 5);
+      expect(isSameMinute(t, DateTime(2026, 3, 13, 9, 6)), isFalse);
+      expect(isSameMinute(t, DateTime(2026, 3, 13, 10, 5)), isFalse);
+      expect(isSameMinute(t, DateTime(2026, 3, 14, 9, 5)), isFalse);
+    });
+  });
+
   group('isSameDay', () {
     test('same day returns true', () {
       expect(isSameDay(DateTime(2026, 3, 13), DateTime(2026, 3, 13)), true);

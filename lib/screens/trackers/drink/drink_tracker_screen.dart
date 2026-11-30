@@ -7,6 +7,7 @@ import '../../../providers/drink_tracker_provider.dart';
 import '../../../providers/outbox_provider.dart' show WriteResult;
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
+import '../../../utils/date_format_utils.dart';
 import '../../../utils/drink_helpers.dart';
 import '../../../utils/error_copy.dart';
 import '../../../widgets/common/pinned_save_bar.dart';
@@ -45,6 +46,12 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
 
   /// The time the screen started with; another one is a change to lose.
   DateTime? _startedAt;
+
+  /// Whether [trackedAt] is the start's time, to the minute.
+  bool _sameMinuteAsStart(DateTime trackedAt) {
+    final started = _startedAt;
+    return started != null && isSameMinute(trackedAt, started);
+  }
 
   /// The „Andere Menge" field's focus ([DrinkSizeSelector.focusNode]).
   final _amountFocus = FocusNode();
@@ -113,7 +120,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
           (drink != null ||
               amount != null ||
               hasNotes ||
-              trackedAt != _startedAt),
+              !_sameMinuteAsStart(trackedAt)),
       child: TrackerScreenScaffold(
         trackerKey: DrinkTrackerScreen.trackerKey,
         title: 'Was hast du getrunken?',
