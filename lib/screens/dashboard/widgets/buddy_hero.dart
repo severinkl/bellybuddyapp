@@ -17,6 +17,7 @@ import '../../../providers/buddy_welcome_provider.dart';
 import '../../../providers/care_log_provider.dart';
 import '../../../providers/daily_review_provider.dart';
 import '../../../providers/entries_provider.dart';
+import '../../../providers/firmer_finding_provider.dart';
 import '../../../providers/home_cover_provider.dart';
 import '../../../providers/journey_provider.dart';
 import '../../../providers/journey_rewards_provider.dart';
@@ -51,6 +52,7 @@ import 'journey_reward_actions.dart';
 import 'journey_day_sheet.dart';
 import 'reminders_ask_sheet.dart';
 import 'streak_sheet.dart';
+import 'firmer_finding_sheet.dart';
 import 'test_offer_sheet.dart';
 import 'tried_follow_up_sheet.dart';
 import 'tutorial/tutorial_keys.dart';
@@ -77,6 +79,7 @@ enum _Cue {
   firstTipFailed(BuddyAnnouncement.firstTipFailed),
   testReintro(BuddyAnnouncement.testReintro),
   testDone(BuddyAnnouncement.testDone),
+  findingFirmed(BuddyAnnouncement.findingFirmed, endsInSheet: true),
   remindersAsk(null, endsInSheet: true),
   testOffer(BuddyAnnouncement.testOffer, endsInSheet: true),
   triedFollowUp(BuddyAnnouncement.triedFollowUp, endsInSheet: true),
@@ -108,6 +111,7 @@ _Cue _cueFor(BuddyAnnouncement a) => switch (a) {
   BuddyAnnouncement.testOffer => _Cue.testOffer,
   BuddyAnnouncement.testReintro => _Cue.testReintro,
   BuddyAnnouncement.testDone => _Cue.testDone,
+  BuddyAnnouncement.findingFirmed => _Cue.findingFirmed,
   BuddyAnnouncement.triedFollowUp => _Cue.triedFollowUp,
 };
 
@@ -242,6 +246,9 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// The „Probiere ich" follow-up likewise ([_testOfferHeldBack]).
   bool _triedFollowUpHeldBack = false;
 
+  /// The firmer finding's note likewise ([_testOfferHeldBack]).
+  bool _findingFirmedHeldBack = false;
+
   /// The Buddy refresh of the latest log ([BuddyEventsNotifier.lastRefresh]).
   Future<void>? _logRefresh;
 
@@ -352,6 +359,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       _visitSheetCuePlayed = false;
       _testOfferHeldBack = false;
       _triedFollowUpHeldBack = false;
+      _findingFirmedHeldBack = false;
       _dailyReviewVisitDay = null;
       _afterFrame(() {
         _consumeEvent();
@@ -559,7 +567,8 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       for (final a in status.announcements)
         if (!_taken.contains(a) &&
             !(a == BuddyAnnouncement.testOffer && _testOfferHeldBack) &&
-            !(a == BuddyAnnouncement.triedFollowUp && _triedFollowUpHeldBack))
+            !(a == BuddyAnnouncement.triedFollowUp && _triedFollowUpHeldBack) &&
+            !(a == BuddyAnnouncement.findingFirmed && _findingFirmedHeldBack))
           a,
     ];
     if (fresh.isEmpty) return;
@@ -825,6 +834,11 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       _triedFollowUpHeldBack = true;
       return _endUnshown();
     }
+    if (cue == _Cue.findingFirmed &&
+        (_sheetCuePlayed || _visitSheetCuePlayed)) {
+      _findingFirmedHeldBack = true;
+      return _endUnshown();
+    }
     // Counts as played only once said ([_playDailyReview]).
     if (cue == _Cue.dailyReview) return unawaited(_playDailyReview());
     // The test offer counts as a sheet only once its sheet opens
@@ -870,6 +884,9 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         _sayTestLine(cue);
       case _Cue.testOffer:
         _playThen(BuddyAction.wave, _offerTest);
+      case _Cue.findingFirmed:
+        // Calm: no celebration, just his note.
+        unawaited(_noteFirmerFinding());
       case _Cue.triedFollowUp:
         _playThen(BuddyAction.wave, _askTriedFollowUp);
       case _Cue.remindersAsk:
@@ -882,9 +899,12 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   }
 
   /// The sheet cues that count as a sheet and as played only once their
-  /// sheet opens: the test offer and the „Probiere ich" follow-up.
+  /// sheet opens: the test offer, the firmer finding's note and the
+  /// „Probiere ich" follow-up.
   static bool _countsWhenShown(_Cue cue) =>
-      cue == _Cue.testOffer || cue == _Cue.triedFollowUp;
+      cue == _Cue.testOffer ||
+      cue == _Cue.findingFirmed ||
+      cue == _Cue.triedFollowUp;
 
   static bool _isTestCue(_Cue cue) =>
       cue == _Cue.testOffer || cue == _Cue.testReintro || cue == _Cue.testDone;
@@ -1105,6 +1125,41 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
           extra: ToleranceTestProposed(subject),
         ),
       );
+    }
+    _nextCue();
+  }
+
+  /// His calm note that a finding firmed up ([FirmerFindingSheet], spec
+  /// §9), then continues; waits like every cue's sheet ([_deferSheet]).
+  /// „Ansehen" opens the Muster, „Testen" the test's intro for the subject
+  /// (as the findings' next steps); either answer (or a dismissal) counts
+  /// as shown. Withdrawn by now: none; not known by now (being read
+  /// again): it ends unshown and comes again.
+  Future<void> _noteFirmerFinding() async {
+    // It is read again as it becomes pending: wait for that read.
+    try {
+      await ref.read(firmerFindingDueProvider.future);
+    } catch (_) {
+      // Logged by the provider; withdrawn below.
+    }
+    if (!mounted) return;
+    if (_deferSheet(_noteFirmerFinding)) return;
+    if (!_stillApplies(_playing)) return _nextCue();
+    final finding = ref.read(pendingFirmerFindingProvider);
+    if (finding == null) return _endUnshown();
+    _noteSheetCue(_Cue.findingFirmed);
+    _cuePlayed = true;
+    final choice = await showFirmerFindingSheet(context, finding: finding);
+    if (!mounted) return;
+    switch (choice) {
+      case FirmerFindingChoice.open:
+        unawaited(context.push(RoutePaths.patterns));
+      case FirmerFindingChoice.test:
+        unawaited(
+          context.push(RoutePaths.toleranceTest, extra: finding.subject),
+        );
+      case null:
+        break;
     }
     _nextCue();
   }

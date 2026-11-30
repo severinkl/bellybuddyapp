@@ -57,6 +57,10 @@ import 'package:belly_buddy/models/alternative_choice.dart';
 import 'package:belly_buddy/models/replacement_ingredient.dart';
 import 'package:belly_buddy/providers/alternative_choices_provider.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/tried_follow_up_sheet.dart';
+import 'package:belly_buddy/providers/firmer_finding_provider.dart';
+import 'package:belly_buddy/providers/tolerance_test_provider.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/firmer_finding_sheet.dart';
+import 'package:belly_buddy/services/insights/firmer_finding.dart';
 import 'package:belly_buddy/services/app_version_service.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
 import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
@@ -5066,6 +5070,130 @@ void main() {
       await tick(tester);
       await afterWave(tester);
       expect(find.byType(TriedFollowUpSheet), findsNothing);
+    });
+  });
+
+  group('a finding that firmed up', () {
+    const zwiebel = FirmerFinding(
+      subject: TestSubject('ingredient', 'zwiebel', 'Zwiebel'),
+      hard: 3,
+      hardDays: 5,
+    );
+    const suffix = 'ingredient_zwiebel_new';
+    const line =
+        'Bei Zwiebel bin ich mir jetzt sicherer: Es war an 3 von 5 schweren '
+        'Tagen dabei.';
+
+    String key(BuddyAnnouncement kind, String suffix) =>
+        '${AppConstants.keyBuddyAnnouncedPrefix}u1_${kind.name}_$suffix';
+
+    BuddyStatus pending({List<BuddyAnnouncement> before = const []}) => _status(
+      announcements: [...before, BuddyAnnouncement.findingFirmed],
+      announcementKeys: {
+        for (final a in before) a: key(a, 'x'),
+        BuddyAnnouncement.findingFirmed: key(
+          BuddyAnnouncement.findingFirmed,
+          suffix,
+        ),
+      },
+    );
+
+    Future<void> pumpFirmed(WidgetTester tester, {bool canTest = true}) async {
+      await pumpHero(
+        tester,
+        extra: [
+          firmerFindingDueProvider.overrideWith(
+            (ref) async => (finding: zwiebel, suffix: suffix),
+          ),
+          canOfferTestProvider.overrideWithValue(canTest),
+        ],
+      );
+      await tick(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    testWidgets('a calm sheet (no celebration): „Ansehen" opens the Muster', (
+      tester,
+    ) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFirmed(tester);
+
+      // The hero's Buddy (the sheet has its own): no celebration.
+      expect(
+        tester
+            .widget<AnimatedBuddy>(find.byType(AnimatedBuddy).first)
+            .controller
+            .currentAction,
+        isNot(BuddyAction.celebrate),
+      );
+      expect(find.byType(FirmerFindingSheet), findsOneWidget);
+      expect(find.text(line), findsWidgets);
+      expect(find.byKey(FirmerFindingSheet.testKey), findsOneWidget);
+
+      await closeOffer(tester, FirmerFindingSheet.openKey);
+      expect(find.byType(FirmerFindingSheet), findsNothing);
+      expect(location(), RoutePaths.patterns);
+      expect(buddy.shown, [BuddyAnnouncement.findingFirmed]);
+    });
+
+    testWidgets('„Testen" opens the test\'s intro for the subject', (
+      tester,
+    ) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFirmed(tester);
+
+      await closeOffer(tester, FirmerFindingSheet.testKey);
+      expect(location(), RoutePaths.toleranceTest);
+      expect(testPageExtra, zwiebel.subject);
+      expect(buddy.shown, [BuddyAnnouncement.findingFirmed]);
+    });
+
+    testWidgets('no „Testen" while a test may not be offered', (tester) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFirmed(tester, canTest: false);
+
+      expect(find.byType(FirmerFindingSheet), findsOneWidget);
+      expect(find.byKey(FirmerFindingSheet.testKey), findsNothing);
+    });
+
+    testWidgets('after another sheet this visit it waits for the next visit', (
+      tester,
+    ) async {
+      journey = true;
+      rewards = const JourneyRewards(
+        earnedDay: 1,
+        picks: {1: RecipePick(id: 'r1', title: 'Apfel-Reis')},
+      );
+      buddy = _FakeBuddy(
+        () => pending(before: const [BuddyAnnouncement.journeyReward]),
+      );
+      await pumpFirmed(tester);
+
+      await afterCelebration(tester);
+      expect(find.byType(JourneyDaySheet), findsOneWidget);
+      await closeOffer(tester, JourneyDaySheet.laterKey);
+      await advance(tester, const Duration(seconds: 6));
+      expect(find.byType(FirmerFindingSheet), findsNothing);
+      expect(buddy.shown, [BuddyAnnouncement.journeyReward]);
+
+      visible.value = false;
+      await tester.pump();
+      visible.value = true;
+      await tester.pump();
+      await tick(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(FirmerFindingSheet), findsOneWidget);
+    });
+
+    testWidgets('no longer due: withdrawn, no sheet', (tester) async {
+      buddy = _FakeBuddy(pending);
+      await pumpHero(
+        tester,
+        extra: [firmerFindingDueProvider.overrideWith((ref) async => null)],
+      );
+      await tick(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(FirmerFindingSheet), findsNothing);
     });
   });
 }

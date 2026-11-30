@@ -171,6 +171,8 @@ class BuddyCopy {
     BuddyAnnouncement.testOffer ||
     BuddyAnnouncement.testReintro ||
     BuddyAnnouncement.testDone ||
+    // In its own sheet, naming the finding.
+    BuddyAnnouncement.findingFirmed ||
     // In its own sheet, naming the pair.
     BuddyAnnouncement.triedFollowUp => null,
   };

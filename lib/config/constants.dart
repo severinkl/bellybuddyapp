@@ -626,6 +626,15 @@ class AppConstants {
   /// announcement was shown, so each one shows only once.
   static const String keyBuddyAnnouncedPrefix = 'buddy_announced_';
 
+  /// Prefix of the findings as last seen, per user and device
+  /// (`firmer_snapshot_<userId>`, JSON of snapshot entry to count): what a
+  /// finding firming up is compared with.
+  static const String keyFirmerSnapshotPrefix = 'firmer_snapshot_';
+
+  /// Prefix of when each firmer finding's cue was last shown, per user and
+  /// device (`firmer_shown_<userId>`, JSON of subject to `yyyy-MM-dd`).
+  static const String keyFirmerShownPrefix = 'firmer_shown_';
+
   /// Maximum length of the Buddy's name, in characters as a person sees
   /// them (grapheme clusters: an emoji is one).
   static const int buddyNameMaxLength = 20;

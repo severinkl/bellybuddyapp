@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/alternative_choice.dart';
+import '../services/insights/firmer_finding.dart';
 import '../services/journey/journey_rules.dart';
 import '../utils/settled_value.dart';
 import 'buddy_provider.dart';
+import 'firmer_finding_provider.dart';
 import 'insights_provider.dart';
 import 'journey_provider.dart';
 import 'journey_rewards_provider.dart';
@@ -63,6 +65,9 @@ final firstTipOfferDueProvider = Provider<bool>((ref) {
 /// - `testReintro` on a test's first reintroduction day
 ///   ([testReintroDueProvider]) and `testDone` while its result is shown
 ///   ([testDoneDueProvider]), once per test;
+/// - `findingFirmed` while a finding firmed up
+///   ([firmerFindingDueProvider]), once per subject and rest
+///   ([firmerFindingSuffix]);
 /// - `triedFollowUp` while a „Probiere ich" pair is due
 ///   ([triedFollowUpDueProvider]), once per pair ([triedFollowUpSuffix]).
 final buddyOffersProvider = Provider<Map<BuddyAnnouncement, String>>((ref) {
@@ -71,6 +76,7 @@ final buddyOffersProvider = Provider<Map<BuddyAnnouncement, String>>((ref) {
   final testOffer = ref.watch(toleranceTestOfferDueProvider);
   final reintro = ref.watch(testReintroDueProvider);
   final done = ref.watch(testDoneDueProvider);
+  final firmed = ref.watch(firmerFindingDueProvider).value;
   final tried = ref.watch(triedFollowUpDueProvider).value;
   return {
     if (set != null) BuddyAnnouncement.tipsArrived: set.id,
@@ -89,6 +95,7 @@ final buddyOffersProvider = Provider<Map<BuddyAnnouncement, String>>((ref) {
     if (reintro != null)
       BuddyAnnouncement.testReintro: testReintroSuffix(reintro),
     if (done != null) BuddyAnnouncement.testDone: testDoneSuffix(done),
+    if (firmed != null) BuddyAnnouncement.findingFirmed: firmed.suffix,
     if (tried != null)
       BuddyAnnouncement.triedFollowUp: triedFollowUpSuffix(tried),
   };
@@ -112,8 +119,10 @@ final buddyOffersProvider = Provider<Map<BuddyAnnouncement, String>>((ref) {
 /// for it, the rewards gone), it doesn't celebrate for nothing. A test
 /// offer applies while its subject is still the one to offer, its stats
 /// loading included ([testOfferStillApplies]); a test line while its
-/// condition holds for its test ([testLineStillApplies]); a follow-up
-/// while its pair is still „Probiere ich" ([triedFollowUpStillApplies]).
+/// condition holds for its test ([testLineStillApplies]); a firmer
+/// finding while it is still the due one ([firmerFindingStillApplies]); a
+/// follow-up while its pair is still „Probiere ich"
+/// ([triedFollowUpStillApplies]).
 /// The others always apply.
 final offerStillAppliesProvider = Provider.family<bool, BuddyAnnouncement>(
   (ref, announcement) => switch (announcement) {
@@ -139,6 +148,10 @@ final offerStillAppliesProvider = Provider.family<bool, BuddyAnnouncement>(
       done: true,
       suffix: _pendingSuffix(ref, announcement),
     ),
+    BuddyAnnouncement.findingFirmed => firmerFindingStillApplies(
+      ref,
+      suffix: _pendingSuffix(ref, announcement),
+    ),
     BuddyAnnouncement.triedFollowUp => triedFollowUpStillApplies(
       ref,
       suffix: _pendingSuffix(ref, announcement),
@@ -157,6 +170,15 @@ final offerStillAppliesProvider = Provider.family<bool, BuddyAnnouncement>(
 final pendingTriedFollowUpProvider = Provider<AlternativeChoice?>((ref) {
   final suffix = _pendingSuffix(ref, BuddyAnnouncement.triedFollowUp);
   return suffix == null ? null : triedChoiceOf(ref, suffix);
+});
+
+/// The finding of the pending firmer-finding cue
+/// ([BuddyAnnouncement.findingFirmed]); null while none is pending or it is
+/// no longer the due one.
+final pendingFirmerFindingProvider = Provider<FirmerFinding?>((ref) {
+  final suffix = _pendingSuffix(ref, BuddyAnnouncement.findingFirmed);
+  final due = ref.watch(firmerFindingDueProvider).value;
+  return suffix != null && due?.suffix == suffix ? due!.finding : null;
 });
 
 /// The flag suffix of the pending [kind] (its flag is

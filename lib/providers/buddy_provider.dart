@@ -55,6 +55,9 @@ final buddyClockProvider = Provider<DateTime Function()>(
 ///   reintroduction day;
 /// - `testDone` once per test (`<id>_done`): his line once the result is
 ///   there;
+/// - `findingFirmed` once per subject and rest
+///   (`<kind>_<key>_<yyyy-MM-dd | new>`, the day it was last shown): his
+///   calm note that a finding firmed up, in a sheet;
 /// - `triedFollowUp` once per pair (`<ingredientId>_<replacementId>`): his
 ///   question how a „Probiere ich" alternative went, in a sheet.
 enum BuddyAnnouncement {
@@ -71,6 +74,7 @@ enum BuddyAnnouncement {
   testOffer,
   testReintro,
   testDone,
+  findingFirmed,
   triedFollowUp,
 }
 
