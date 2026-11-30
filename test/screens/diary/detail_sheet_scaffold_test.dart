@@ -252,6 +252,31 @@ void main() {
     });
   });
 
+  testWidgets('signing out while „Rückgängig" shows: the delete is queued '
+      'and the SnackBar goes (no „Rückgängig" that undoes nothing)', (
+    tester,
+  ) async {
+    final user = SwitchableUserId();
+    final outbox = _RecordingOutbox();
+    final container = await openSheet(
+      tester,
+      user: user,
+      overrides: [outboxProvider.overrideWith((ref) async => outbox)],
+    );
+    await tapDelete(tester);
+    expect(find.text('Rückgängig'), findsOneWidget);
+
+    user.set(container, null);
+    await tester.pumpAndSettle();
+
+    expect(outbox.added, [('t1', OutboxOp.delete)]);
+    expect(find.text('Eintrag gelöscht.'), findsNothing);
+    expect(find.text('Rückgängig'), findsNothing);
+    await waitOut(tester);
+    verifyNever(() => repo.deleteByType(any(), any()));
+    expect(outbox.added, [('t1', OutboxOp.delete)]);
+  });
+
   group('the app is left while „Rückgängig" shows', () {
     Future<void> leaveApp(WidgetTester tester) async {
       for (final state in [

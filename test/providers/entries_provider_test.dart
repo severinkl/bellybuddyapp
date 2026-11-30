@@ -1407,12 +1407,30 @@ void main() {
       final notifier = await loaded(c);
       notifier.hideForDelete(DiaryEntryType.toilet, 'toilet-1');
 
-      notifier.restore('toilet-1');
+      expect(notifier.restore('toilet-1'), isTrue);
       expect(await notifier.commitDelete('toilet-1'), isNull);
       c.dispose();
       await pumpEventQueue();
 
       expect(writer.deletes, isEmpty);
+    });
+
+    test('queued (the app left): its onQueued runs once; restore then '
+        'reports nothing pending', () async {
+      final c = hideContainer();
+      final notifier = await loaded(c);
+      var queued = 0;
+      notifier.hideForDelete(
+        DiaryEntryType.toilet,
+        'toilet-1',
+        onQueued: () => queued++,
+      );
+
+      notifier.queuePendingDeletes();
+      notifier.queuePendingDeletes();
+
+      expect(queued, 1);
+      expect(notifier.restore('toilet-1'), isFalse);
     });
 
     test('restore brings it back on Home and in the diary', () async {

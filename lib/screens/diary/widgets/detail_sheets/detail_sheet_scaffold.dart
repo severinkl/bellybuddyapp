@@ -142,6 +142,9 @@ class DetailSheetScaffold extends StatelessWidget {
 
 const _log = AppLogger('DetailSheet');
 
+/// „Rückgängig" came after the delete was already made final.
+const deleteTooLateToUndo = 'Der Eintrag ist schon gelöscht.';
+
 /// Deletes [entry] from its detail sheet (whose [context] it is) without
 /// asking: the sheet closes, the entry leaves Home and the diary at once
 /// ([EntriesNotifier.hideForDelete]) and „Eintrag gelöscht." offers
@@ -151,9 +154,10 @@ const _log = AppLogger('DetailSheet');
 /// in the outbox says so, [showIfQueued]); a failure is shown and brings
 /// the entry back. Everything needed later is kept now: the sheet, and
 /// perhaps the diary, are gone by then. Leaving the app (paused or
-/// detached) while the SnackBar shows makes the delete final: it is queued
-/// in the outbox ([EntriesNotifier.queuePendingDeletes]) and the SnackBar
-/// goes; with a screen reader it would otherwise wait without end.
+/// detached) or signing out while the SnackBar shows makes the delete
+/// final: it is queued in the outbox ([EntriesNotifier.queuePendingDeletes])
+/// and the SnackBar goes (its „Rückgängig" could bring nothing back; with a
+/// screen reader it would otherwise wait without end).
 void deleteWithUndo(BuildContext context, DiaryEntry entry) {
   final messenger = BbSheetMessenger.pageOf(context);
   final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
@@ -161,25 +165,34 @@ void deleteWithUndo(BuildContext context, DiaryEntry entry) {
     context,
     listen: false,
   ).read(entriesProvider.notifier);
-  entries.hideForDelete(entry.type, entry.id);
-  Navigator.pop(context);
   var showing = true;
+  // Queued (the app left, the user signed out): „Rückgängig" can bring
+  // nothing back any more, so its SnackBar goes. Still showing, it is the
+  // current one: it was shown first.
+  void hideSnack() {
+    if (showing && messenger.mounted) messenger.hideCurrentSnackBar();
+  }
+
+  entries.hideForDelete(entry.type, entry.id, onQueued: hideSnack);
+  Navigator.pop(context);
   final onLeave = AppLifecycleListener(
     onStateChange: (state) {
-      if (state != AppLifecycleState.paused &&
-          state != AppLifecycleState.detached) {
-        return;
+      if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.detached) {
+        entries.queuePendingDeletes();
       }
-      entries.queuePendingDeletes();
-      // Still showing, it is the current SnackBar: it was shown first.
-      if (showing && messenger.mounted) messenger.hideCurrentSnackBar();
     },
   );
   final closed = showUndoSnackOn(
     messenger,
     message: 'Eintrag gelöscht.',
     accessibleNavigation: accessibleNavigation,
-    onUndo: () async => entries.restore(entry.id),
+    onUndo: () async {
+      // Too late (queued meanwhile): say so rather than seem undone.
+      if (!entries.restore(entry.id) && messenger.mounted) {
+        showErrorSnackOn(messenger, deleteTooLateToUndo);
+      }
+    },
     onClosedWithoutUndo: () async {
       try {
         final result = await entries.commitDelete(entry.id);

@@ -475,12 +475,20 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// [restore] brings it back. Should the user change (sign out) or this
   /// notifier go away first, the delete is queued in the user's outbox
   /// ([_queuePendingDeletes]).
-  void hideForDelete(DiaryEntryType type, String id) {
+  ///
+  /// [onQueued] runs when the delete is queued that way (its „Rückgängig"
+  /// can no longer bring it back: the caller takes it away).
+  void hideForDelete(
+    DiaryEntryType type,
+    String id, {
+    void Function()? onQueued,
+  }) {
     final userId = ref.read(currentUserIdProvider);
     if (userId == null) return;
     _pendingDeletes[id] = (
       type: type,
       userId: userId,
+      onQueued: onQueued,
       // Resolved now, while the user is signed in; none: kept.
       outbox: ref
           .read(outboxProvider.future)
@@ -512,10 +520,12 @@ class EntriesNotifier extends Notifier<EntriesState> {
   }
 
   /// Brings back the entry hidden by [hideForDelete] without deleting it
-  /// („Rückgängig"); nothing when it is not pending any more.
-  void restore(String id) {
-    if (_pendingDeletes.remove(id) == null) return;
+  /// („Rückgängig"). False when it is not pending any more (deleted, or
+  /// queued as the user changed or the app was left): nothing comes back.
+  bool restore(String id) {
+    if (_pendingDeletes.remove(id) == null) return false;
     ref.read(hiddenEntryIdsProvider.notifier)._show(id);
+    return true;
   }
 
   /// Makes the deletes still waiting on their „Rückgängig" final, as the
@@ -535,11 +545,12 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// outbox (none on the device) the entry is kept; it shows again, as the
   /// hidden ids reset with the user ([hiddenEntryIdsProvider]).
   void _queuePendingDeletes() {
-    // _queueDelete touches the map only after its first await.
-    for (final MapEntry(key: id, value: p) in _pendingDeletes.entries) {
-      unawaited(_queueDelete(id, p));
-    }
+    final pending = Map.of(_pendingDeletes);
     _pendingDeletes.clear();
+    for (final MapEntry(key: id, value: p) in pending.entries) {
+      unawaited(_queueDelete(id, p));
+      p.onQueued?.call();
+    }
   }
 
   static Future<void> _queueDelete(String id, _PendingDelete p) async {
@@ -657,6 +668,7 @@ typedef _PendingDelete = ({
   DiaryEntryType type,
   String userId,
   Future<Outbox?> outbox,
+  void Function()? onQueued,
 });
 
 final entriesProvider = NotifierProvider<EntriesNotifier, EntriesState>(
