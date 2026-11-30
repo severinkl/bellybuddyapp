@@ -118,7 +118,8 @@ class ProgressWeek {
   /// Days with any entry.
   final int activeDays;
 
-  /// 7, or for the current week the days up to today.
+  /// 7, or for the current week the days up to today; in the first entry's
+  /// week the days from it on.
   final int elapsedDays;
 
   /// The week's symptom means, only with
@@ -205,7 +206,8 @@ class RecentSignals {
       'hard: $kloHard, loose: $kloLoose)';
 }
 
-/// „Dein Verlauf": the last [ProgressRules.weeks] Monday weeks.
+/// „Dein Verlauf": the last [ProgressRules.weeks] Monday weeks, from the
+/// week [countFrom] falls in when counting starts later.
 class Progress {
   const Progress({
     required this.weeks,
@@ -216,6 +218,7 @@ class Progress {
     required this.elapsedDays,
     required this.longestStreak,
     required this.recent,
+    this.countFrom,
   });
 
   /// Oldest first; the last is the current week.
@@ -228,13 +231,17 @@ class Progress {
   /// Days with any entry in the window …
   final int activeDays;
 
-  /// … of this many days up to today.
+  /// … of this many days up to today, from the first entry on.
   final int elapsedDays;
 
   /// The longest run of days in the window that are active or saved.
   final int longestStreak;
 
   final RecentSignals recent;
+
+  /// The first day counted when later than the window's first: the first
+  /// entry in the window. Null when the whole window counts.
+  final DateTime? countFrom;
 
   /// No entry at all in the window.
   bool get isEmpty => activeDays == 0;
@@ -264,7 +271,8 @@ class Progress {
       other.activeDays == activeDays &&
       other.elapsedDays == elapsedDays &&
       other.longestStreak == longestStreak &&
-      other.recent == recent;
+      other.recent == recent &&
+      other.countFrom == countFrom;
 
   @override
   int get hashCode => Object.hash(
@@ -276,6 +284,7 @@ class Progress {
     elapsedDays,
     longestStreak,
     recent,
+    countFrom,
   );
 
   @override

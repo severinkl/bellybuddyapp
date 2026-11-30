@@ -20,6 +20,8 @@ import 'widgets/suggestion_card.dart';
 import 'widgets/tried_alternatives_section.dart';
 import 'widgets/suggestion_detail_modal.dart';
 import '../../config/constants.dart';
+import '../../widgets/common/bb_bottom_sheet.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 class IngredientSuggestionsScreen extends ConsumerStatefulWidget {
   const IngredientSuggestionsScreen({super.key, this.initialQuery});
@@ -88,7 +90,7 @@ class _IngredientSuggestionsScreenState
   }
 
   void _openDetail(IngredientSuggestionGroup group) {
-    showModalBottomSheet(
+    showBbModalSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.background,
@@ -239,32 +241,37 @@ class _IngredientSuggestionsScreenState
                       ),
                     ),
                     Expanded(
-                      child: ListView.builder(
+                      child: BottomInsetPadding(
                         padding: const EdgeInsets.fromLTRB(
                           AppConstants.spacingMd,
                           0,
                           AppConstants.spacingMd,
                           AppConstants.spacingMd,
                         ),
-                        itemCount: filtered.length,
-                        itemBuilder: (context, index) {
-                          final group = filtered[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: AppConstants.spacingSm,
-                            ),
-                            child: SuggestionCard(
-                              group: group,
-                              why: whyOf(group.ingredientName),
-                              onTap: () => _openDetail(group),
-                              onDismiss: () {
-                                ref
-                                    .read(ingredientSuggestionProvider.notifier)
-                                    .dismissSuggestion(group.suggestionIds);
-                              },
-                            ),
-                          );
-                        },
+                        builder: (context, padding) => ListView.builder(
+                          padding: padding,
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            final group = filtered[index];
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppConstants.spacingSm,
+                              ),
+                              child: SuggestionCard(
+                                group: group,
+                                why: whyOf(group.ingredientName),
+                                onTap: () => _openDetail(group),
+                                onDismiss: () {
+                                  ref
+                                      .read(
+                                        ingredientSuggestionProvider.notifier,
+                                      )
+                                      .dismissSuggestion(group.suggestionIds);
+                                },
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ],

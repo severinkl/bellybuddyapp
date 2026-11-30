@@ -13,15 +13,15 @@ import '../../../../widgets/common/bb_ingredient_chip.dart';
 import '../../../../widgets/common/bb_pastel_thumb.dart';
 import '../../../../widgets/common/bb_sheet_row.dart';
 import '../../../recipes/widgets/recipes_search_field.dart';
+import '../../../../widgets/common/bb_bottom_sheet.dart';
 
 /// Opens a modal bottom sheet that lets the user pick one of their saved
 /// recipes. Resolves with the chosen [UserRecipe], or `null` if dismissed
 /// (including when the user taps "Neues Rezept erstellen" to create a new
 /// one instead).
 Future<UserRecipe?> showRecipeSelectorSheet(BuildContext context) {
-  return showModalBottomSheet<UserRecipe>(
+  return showBbModalSheet<UserRecipe>(
     context: context,
-    useSafeArea: true,
     isScrollControlled: true,
     // The sheet draws its own handle.
     showDragHandle: false,
@@ -31,23 +31,13 @@ Future<UserRecipe?> showRecipeSelectorSheet(BuildContext context) {
         top: Radius.circular(AppConstants.radiusXl),
       ),
     ),
-    builder: (sheetCtx) => Padding(
-      // Push the entire sheet above the soft keyboard. Padding *outside*
-      // DraggableScrollableSheet shrinks its available height (instead of
-      // adding to the body and overflowing the draggable's allocated box).
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
-      ),
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        minChildSize: 0.4,
-        maxChildSize: 0.92,
-        expand: false,
-        builder: (_, scrollController) => SafeArea(
-          top: false,
-          child: _RecipeSelectorBody(scrollController: scrollController),
-        ),
-      ),
+    builder: (sheetCtx) => DraggableScrollableSheet(
+      initialChildSize: 0.6,
+      minChildSize: 0.4,
+      maxChildSize: 0.92,
+      expand: false,
+      builder: (_, scrollController) =>
+          _RecipeSelectorBody(scrollController: scrollController),
     ),
   );
 }

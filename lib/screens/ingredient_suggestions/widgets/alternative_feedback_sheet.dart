@@ -10,6 +10,7 @@ import '../../../providers/alternative_choices_provider.dart';
 import '../../../services/daily_review/daily_review_copy.dart';
 import '../../../widgets/common/bb_drag_handle.dart';
 import '../../../utils/error_copy.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 /// The words of a verdict on an alternative, one wording across the app.
 abstract final class AlternativeVerdictCopy {
@@ -36,10 +37,9 @@ Future<void> showAlternativeFeedbackSheet(
   BuildContext context, {
   required IngredientSuggestionGroup group,
   required ReplacementIngredient replacement,
-}) => showModalBottomSheet<void>(
+}) => showBbModalSheet<void>(
   context: context,
   isScrollControlled: true,
-  useSafeArea: true,
   backgroundColor: AppTheme.background,
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(
@@ -130,55 +130,52 @@ class AlternativeFeedbackSheet extends ConsumerWidget {
       );
     }
 
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppConstants.spacingMd,
-            AppConstants.spacingSm,
-            AppConstants.spacingMd,
-            AppConstants.spacingMd,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const BbDragHandle(color: AppTheme.border),
-              AppConstants.gap12,
-              Semantics(
-                header: true,
-                child: Text(
-                  replacement.name,
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeTitle,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.foreground,
-                  ),
-                ),
-              ),
-              AppConstants.gap4,
-              Text(
-                'statt ${group.ingredientName}',
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppConstants.spacingMd,
+          AppConstants.spacingSm,
+          AppConstants.spacingMd,
+          AppConstants.spacingMd,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const BbDragHandle(color: AppTheme.border),
+            AppConstants.gap12,
+            Semantics(
+              header: true,
+              child: Text(
+                replacement.name,
                 style: const TextStyle(
-                  fontSize: AppTheme.fontSizeBody,
-                  color: AppTheme.mutedForeground,
+                  fontSize: AppTheme.fontSizeTitle,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.foreground,
                 ),
               ),
-              AppConstants.gap16,
-              verdict(fitsKey, AlternativeChoiceKind.fits),
-              verdict(tryKey, AlternativeChoiceKind.tryIt),
-              verdict(skipKey, AlternativeChoiceKind.skip),
-              if (choice != null)
-                TextButton(
-                  key: resetKey,
-                  onPressed: pending
-                      ? null
-                      : () => _write(context, () => notifier.remove(choice.id)),
-                  child: const Text(AlternativeVerdictCopy.reset),
-                ),
-            ],
-          ),
+            ),
+            AppConstants.gap4,
+            Text(
+              'statt ${group.ingredientName}',
+              style: const TextStyle(
+                fontSize: AppTheme.fontSizeBody,
+                color: AppTheme.mutedForeground,
+              ),
+            ),
+            AppConstants.gap16,
+            verdict(fitsKey, AlternativeChoiceKind.fits),
+            verdict(tryKey, AlternativeChoiceKind.tryIt),
+            verdict(skipKey, AlternativeChoiceKind.skip),
+            if (choice != null)
+              TextButton(
+                key: resetKey,
+                onPressed: pending
+                    ? null
+                    : () => _write(context, () => notifier.remove(choice.id)),
+                child: const Text(AlternativeVerdictCopy.reset),
+              ),
+          ],
         ),
       ),
     );

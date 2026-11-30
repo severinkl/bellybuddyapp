@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/progress.dart';
+import '../../../models/progress_rules.dart';
 import '../../../services/progress/progress_copy.dart';
 import '../../../utils/date_format_utils.dart';
+import '../../../widgets/common/bb_button.dart';
 import '../../patterns/widgets/day_class_look.dart';
 import '../../patterns/widgets/insight_calendar.dart';
 
@@ -13,7 +15,10 @@ import '../../patterns/widgets/insight_calendar.dart';
 /// outline with a dot; a day without entries an empty outline; a future
 /// day nothing) and its counts with how many days were logged. Then the
 /// legend.
-class ProgressWeeks extends StatelessWidget {
+///
+/// The newest [ProgressRules.weeksPerPage] weeks show first; „Weitere
+/// anzeigen" adds as many older ones, until none is left.
+class ProgressWeeks extends StatefulWidget {
   const ProgressWeeks({super.key, required this.weeks, required this.today});
 
   /// Oldest first ([Progress.weeks]).
@@ -26,8 +31,20 @@ class ProgressWeeks extends StatelessWidget {
   static Key weekKey(DateTime monday) =>
       ValueKey('progress_week_${monday.year}-${monday.month}-${monday.day}');
 
+  /// „Weitere anzeigen".
+  static const moreKey = Key('progress_weeks_more');
+
+  @override
+  State<ProgressWeeks> createState() => _ProgressWeeksState();
+}
+
+class _ProgressWeeksState extends State<ProgressWeeks> {
+  /// How many of the newest weeks show.
+  int _shown = ProgressRules.weeksPerPage;
+
   @override
   Widget build(BuildContext context) {
+    final weeks = widget.weeks;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppConstants.spacingMd,
@@ -47,7 +64,16 @@ class ProgressWeeks extends StatelessWidget {
               ),
           ]),
         ),
-        for (final week in weeks.reversed) _WeekRow(week: week, today: today),
+        for (final week in weeks.reversed.take(_shown))
+          _WeekRow(week: week, today: widget.today),
+        if (weeks.length > _shown)
+          BbButton(
+            key: ProgressWeeks.moreKey,
+            label: ProgressCopy.moreWeeks,
+            isOutlined: true,
+            onPressed: () =>
+                setState(() => _shown += ProgressRules.weeksPerPage),
+          ),
         const DayClassLegend(withNoGutFeeling: true),
       ],
     );
@@ -82,7 +108,7 @@ class _WeekRow extends StatelessWidget {
         ),
         _days([for (final day in week.days) _DayCell(day)]),
         Text(
-          '${ProgressCopy.weekCounts(week)}${ProgressCopy.weekLogged(week)}',
+          '${ProgressCopy.weekCounts(week)}${ProgressCopy.weekLogged(week, today)}',
           style: const TextStyle(
             fontSize: AppTheme.fontSizeCaption,
             height: AppTheme.lineHeightSnug,

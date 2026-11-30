@@ -41,22 +41,41 @@ ProgressDay day(DayClass c, {bool active = true}) => ProgressDay(
   future: false,
 );
 
+/// A [Progress] counted from [countFrom] (null: the whole window).
+Progress progressFrom(DateTime? countFrom) => Progress(
+  weeks: [week()],
+  good: 0,
+  medium: 0,
+  hard: 0,
+  activeDays: 1,
+  elapsedDays: 7,
+  longestStreak: 1,
+  recent: const RecentSignals(klo: 0, kloHard: 0, kloLoose: 0),
+  countFrom: countFrom,
+);
+
 void main() {
+  test('header and longest-streak span: the whole window, or since the '
+      'first day counted', () {
+    final full = progressFrom(null);
+    expect(ProgressCopy.header(full), 'Die letzten 12 Wochen');
+    expect(ProgressCopy.longestSub(full), 'in den letzten 12 Wochen');
+    final since = progressFrom(DateTime(2026, 10, 27));
+    expect(ProgressCopy.header(since), 'Seit 27. Okt');
+    expect(ProgressCopy.longestSub(since), 'seit 27. Okt');
+  });
+
   test('fixed copy', () {
     expect(ProgressCopy.title, 'Dein Verlauf');
     expect(ProgressCopy.meSubtitle, 'Wie es dir über die Wochen geht');
-    expect(
-      ProgressCopy.patternsLink,
-      'Deinen Verlauf über 12 Wochen ansehen ›',
-    );
-    expect(ProgressCopy.header, 'Die letzten 12 Wochen');
+    expect(ProgressCopy.patternsLink, 'Deinen Verlauf ansehen ›');
     expect(
       ProgressCopy.moreGoodDays,
       'Letzte Woche hattest du mehr gute Tage als die Woche davor.',
     );
     expect(ProgressCopy.currentStreak, 'Aktueller Streak');
     expect(ProgressCopy.longestStreak, 'Längster Streak');
-    expect(ProgressCopy.longestSub, 'in den letzten 12 Wochen');
+    expect(ProgressCopy.moreWeeks, 'Weitere anzeigen');
     expect(ProgressCopy.noGutFeelingLegend, 'ohne Bauchgefühl');
     expect(ProgressCopy.emptyTitle, 'Dein Verlauf füllt sich bald');
     expect(
@@ -139,21 +158,34 @@ void main() {
   });
 
   test('weekLogged', () {
+    // [week]'s Monday (16 Nov) is today, or a later day is.
+    final monday = DateTime(2026, 11, 16, 9);
+    final later = DateTime(2026, 11, 26, 9);
     expect(
-      ProgressCopy.weekLogged(week(active: 6)),
+      ProgressCopy.weekLogged(week(active: 6), later),
       ' · an 6 von 7 Tagen eingetragen',
     );
     expect(
-      ProgressCopy.weekLogged(week(active: 0, elapsed: 3)),
+      ProgressCopy.weekLogged(week(active: 0, elapsed: 3), monday),
       ' · an 0 von 3 Tagen eingetragen',
     );
     expect(
-      ProgressCopy.weekLogged(week(active: 1, elapsed: 1)),
+      ProgressCopy.weekLogged(week(active: 1, elapsed: 1), monday),
       ' · heute eingetragen',
     );
     expect(
-      ProgressCopy.weekLogged(week(active: 0, elapsed: 1)),
+      ProgressCopy.weekLogged(week(active: 0, elapsed: 1), monday),
       ' · heute noch nichts eingetragen',
+    );
+  });
+
+  test('weekLogged: a past week counted from its Sunday is no „heute"', () {
+    expect(
+      ProgressCopy.weekLogged(
+        week(active: 1, elapsed: 1),
+        DateTime(2026, 11, 26, 9),
+      ),
+      ' · an 1 von 1 Tag eingetragen',
     );
   });
 

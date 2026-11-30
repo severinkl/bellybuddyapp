@@ -110,6 +110,29 @@ void main() {
     expect(entryRepo.progressSourceRequests, [(userId: 'u1', now: now)]);
   });
 
+  test('counts from the profile\'s registration day', () async {
+    final source = _source(now);
+    entryRepo.progressSource = source;
+    final registeredAt = DateTime.utc(2026, 3, 1);
+    final c = makeContainer(
+      overrides: [
+        profileProviderSeededWith(
+          testUserProfile(userId: 'u1', registeredAt: registeredAt),
+        ),
+      ],
+    );
+
+    final progress = await c.read(progressProvider.future);
+
+    expect(
+      progress,
+      computeProgress(source, now: now, registeredAt: registeredAt),
+    );
+    // Registered long before the window: the whole window counts.
+    expect(progress!.countFrom, isNull);
+    expect(progress.weeks, hasLength(12));
+  });
+
   test('without a Buddy, or when it fails, no saved days', () async {
     final source = _source(now, klo: 1);
     entryRepo.progressSource = source;

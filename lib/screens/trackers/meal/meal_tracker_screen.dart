@@ -88,7 +88,6 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   final String? repeatMealId;
 
   static const appBarTitle = 'Was hast du gegessen?';
-  static const drinkTrackerButtonKey = Key('drink_tracker_button');
   static const mealTrackerTitleKey = Key('meal_tracker_title');
   static const productButtonKey = Key('meal_tracker_product_button');
   static const mealEditSaveKey = Key('meal_tracker_save_button');
@@ -584,29 +583,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             );
           },
         ),
-        AppConstants.gap8,
         if (_seeded) ...[
-          NoteRow(initial: state.notes, onChanged: notifier.setNotes),
           AppConstants.gap8,
+          NoteRow(initial: state.notes, onChanged: notifier.setNotes),
         ],
-        // "Trinken eintragen" button
-        OutlinedButton.icon(
-          key: MealTrackerScreen.drinkTrackerButtonKey,
-          // Not over a „Nochmal" that closes this screen once saved.
-          onPressed: _repeating != null
-              ? null
-              : () => context.push(
-                  RoutePaths.drinkTracker,
-                  extra: state.trackedAt,
-                ),
-          icon: const Icon(Icons.water_drop_outlined),
-          label: const Text('Trinken eintragen'),
-          style: OutlinedButton.styleFrom(
-            backgroundColor: Colors.white,
-            foregroundColor: AppTheme.infoText,
-            side: const BorderSide(color: AppTheme.info),
-          ),
-        ),
       ],
     );
   }

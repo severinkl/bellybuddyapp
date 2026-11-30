@@ -8,18 +8,22 @@ import 'bb_tap_area.dart';
 /// A collapsible block for something optional („Stimmung (optional)",
 /// „Notiz (optional)"): closed it is one 48-high row, tapped it shows
 /// [child] below (kept mounted while closed). It starts open with [initiallyOpen], and opens when that
-/// turns true later.
+/// turns true later. [onOpened] hears each time the user opens it.
 class OptionalRow extends StatefulWidget {
   const OptionalRow({
     super.key,
     required this.label,
     required this.child,
     this.initiallyOpen = false,
+    this.onOpened,
   });
 
   final String label;
   final Widget child;
   final bool initiallyOpen;
+
+  /// Called when the user opens the row (not when [initiallyOpen] does).
+  final VoidCallback? onOpened;
 
   @override
   State<OptionalRow> createState() => _OptionalRowState();
@@ -46,7 +50,10 @@ class _OptionalRowState extends State<OptionalRow> {
           expanded: _open,
           excludeChild: true,
           tapTarget: false,
-          onTap: () => setState(() => _open = !_open),
+          onTap: () {
+            setState(() => _open = !_open);
+            if (_open) widget.onOpened?.call();
+          },
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               minHeight: AppConstants.minTapTarget,

@@ -37,6 +37,7 @@ import 'widgets/tips_row.dart';
 import 'widgets/tutorial/show_dashboard_tutorial.dart';
 import 'widgets/tutorial/tutorial_keys.dart';
 import '../../utils/settled_value.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 /// Home: the Buddy hero (the Buddy in his care ring with his streak flame
 /// and its badge, the next action), the daily review while one is open
@@ -197,121 +198,126 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: SafeArea(
+        bottom: false,
         child: RefreshIndicator(
           onRefresh: () => _loadData(refreshTips: true),
           color: AppTheme.primary,
           // Not lazy: every tour target is built and laid out, even below
           // the fold, for the tour to scroll to.
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
+          child: BottomInsetPadding(
             padding: const EdgeInsets.fromLTRB(
               AppConstants.spacingLg,
               AppConstants.spacingSm,
               AppConstants.spacingLg,
               AppConstants.spacingLg,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Home has no app bar: the hero carries the screen's
-                // heading and route name; its own nodes stay its children.
-                Semantics(
-                  container: true,
-                  explicitChildNodes: true,
-                  header: true,
-                  namesRoute: true,
-                  label: 'Home',
-                  child: BuddyHero(
-                    key: TutorialKeys.buddy,
-                    showsBubble: _tutorialHandle == null,
-                  ),
-                ),
-                AppConstants.gap16,
-                // The kept meal draft, while there is one: a tap finishes it.
-                Consumer(
-                  builder: (context, ref, _) {
-                    // Never the previous user's draft while the new
-                    // user's loads.
-                    final draft = ref.watch(mealDraftProvider).currentValue;
-                    if (draft == null) return const SizedBox.shrink();
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        DraftRow(
-                          trackedAt: draft.trackedAt,
-                          onTap: () => context.push(
-                            RoutePaths.mealTracker,
-                            extra: draft,
-                          ),
-                        ),
-                        AppConstants.gap16,
-                      ],
-                    );
-                  },
-                ),
-                // T4's first-week card goes here, else the running test's
-                // card (its own gap below, nothing without a test day).
-                const TestDayCard(),
-                // The daily review, while one is open; keyed by its day, so
-                // a new review starts afresh.
-                Consumer(
-                  builder: (_, ref, _) {
-                    final day = ref.watch(
-                      dailyReviewProvider.select((review) => review?.day),
-                    );
-                    if (day == null) return const SizedBox.shrink();
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        DailyReviewCard(key: ValueKey(day)),
-                        AppConstants.gap16,
-                      ],
-                    );
-                  },
-                ),
-                // Only the card rebuilds with the insights. It shows only
-                // AsyncData: after a user change, the value of a loading or
-                // failed state is still the previous user's. The reward
-                // line only while there is one.
-                Consumer(
-                  builder: (_, ref, _) => InsightCard(
-                    key: TutorialKeys.insight,
-                    insights: ref.watch(insightsProvider),
-                    journey: ref.watch(journeyProvider),
-                    pick: ref.watch(learnedInsightPickProvider),
-                    nextSteps: homeNextSteps(
-                      ref.watch(learnedInsightPickProvider),
+            builder: (context, padding) => SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: padding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Home has no app bar: the hero carries the screen's
+                  // heading and route name; its own nodes stay its children.
+                  Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    header: true,
+                    namesRoute: true,
+                    label: 'Home',
+                    child: BuddyHero(
+                      key: TutorialKeys.buddy,
+                      showsBubble: _tutorialHandle == null,
                     ),
-                    more: PatternsMoreLink.orNull(
-                      ref.watch(patternsMoreProvider),
-                    ),
-                    journeyReward:
-                        ref.watch(
-                          journeyRewardLineProvider.select(
-                            (line) => line != null,
-                          ),
-                        )
-                        ? const JourneyRewardLineView()
-                        : null,
                   ),
-                ),
-                // Only while a tip set is new.
-                Consumer(
-                  builder: (context, ref, _) {
-                    final set = ref.watch(unseenTipSetProvider);
-                    if (set == null) return const SizedBox.shrink();
-                    return Column(
-                      children: [
-                        AppConstants.gap12,
-                        TipsRow(
-                          set: set,
-                          onTap: () => context.push(RoutePaths.recommendations),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ],
+                  AppConstants.gap16,
+                  // The kept meal draft, while there is one: a tap finishes it.
+                  Consumer(
+                    builder: (context, ref, _) {
+                      // Never the previous user's draft while the new
+                      // user's loads.
+                      final draft = ref.watch(mealDraftProvider).currentValue;
+                      if (draft == null) return const SizedBox.shrink();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          DraftRow(
+                            trackedAt: draft.trackedAt,
+                            onTap: () => context.push(
+                              RoutePaths.mealTracker,
+                              extra: draft,
+                            ),
+                          ),
+                          AppConstants.gap16,
+                        ],
+                      );
+                    },
+                  ),
+                  // T4's first-week card goes here, else the running test's
+                  // card (its own gap below, nothing without a test day).
+                  const TestDayCard(),
+                  // The daily review, while one is open; keyed by its day, so
+                  // a new review starts afresh.
+                  Consumer(
+                    builder: (_, ref, _) {
+                      final day = ref.watch(
+                        dailyReviewProvider.select((review) => review?.day),
+                      );
+                      if (day == null) return const SizedBox.shrink();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          DailyReviewCard(key: ValueKey(day)),
+                          AppConstants.gap16,
+                        ],
+                      );
+                    },
+                  ),
+                  // Only the card rebuilds with the insights. It shows only
+                  // AsyncData: after a user change, the value of a loading or
+                  // failed state is still the previous user's. The reward
+                  // line only while there is one.
+                  Consumer(
+                    builder: (_, ref, _) => InsightCard(
+                      key: TutorialKeys.insight,
+                      insights: ref.watch(insightsProvider),
+                      journey: ref.watch(journeyProvider),
+                      pick: ref.watch(learnedInsightPickProvider),
+                      nextSteps: homeNextSteps(
+                        ref.watch(learnedInsightPickProvider),
+                      ),
+                      more: PatternsMoreLink.orNull(
+                        ref.watch(patternsMoreProvider),
+                      ),
+                      journeyReward:
+                          ref.watch(
+                            journeyRewardLineProvider.select(
+                              (line) => line != null,
+                            ),
+                          )
+                          ? const JourneyRewardLineView()
+                          : null,
+                    ),
+                  ),
+                  // Only while a tip set is new.
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final set = ref.watch(unseenTipSetProvider);
+                      if (set == null) return const SizedBox.shrink();
+                      return Column(
+                        children: [
+                          AppConstants.gap12,
+                          TipsRow(
+                            set: set,
+                            onTap: () =>
+                                context.push(RoutePaths.recommendations),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         ),

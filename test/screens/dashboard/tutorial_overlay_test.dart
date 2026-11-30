@@ -536,6 +536,54 @@ void main() {
       expect(_spotlight(tester), target.inflate(AppConstants.spacingXs));
     });
 
+    testWidgets('scrolls a target from under the bottom bar into view', (
+      tester,
+    ) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWithProviders(
+        Builder(
+          // The tab pages run on under a bar this high.
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(padding: const EdgeInsets.only(bottom: 200)),
+            child: Scaffold(
+              body: Stack(
+                children: [
+                  SingleChildScrollView(
+                    controller: scroll,
+                    child: Column(
+                      children: [
+                        Container(key: keyA, height: 80, color: Colors.blue),
+                        // keyB ends at 460, under the bar (from 400).
+                        const SizedBox(height: 300),
+                        Container(key: keyB, height: 80, color: Colors.green),
+                        const SizedBox(height: 1500),
+                      ],
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: DashboardTutorialOverlay(
+                      steps: twoSteps(),
+                      onFinish: () {},
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(DashboardTutorialOverlay.advanceKey));
+      await tester.pumpAndSettle();
+
+      expect(scroll.offset, greaterThan(0));
+      expect(_spotlight(tester).bottom, lessThanOrEqualTo(400));
+    });
+
     testWidgets('leaves a fully visible target where it is', (tester) async {
       final scroll = ScrollController();
       addTearDown(scroll.dispose);

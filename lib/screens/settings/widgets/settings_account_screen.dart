@@ -16,6 +16,7 @@ import '../../../widgets/common/unsent_sign_out_dialog.dart';
 import 'delete_account_dialog.dart';
 import 'password_change_section.dart';
 import '../../../config/constants.dart';
+import '../../../widgets/common/bottom_inset_padding.dart';
 
 class SettingsAccountScreen extends ConsumerStatefulWidget {
   const SettingsAccountScreen({super.key});
@@ -120,74 +121,77 @@ class _SettingsAccountScreenState extends ConsumerState<SettingsAccountScreen> {
         backgroundColor: AppTheme.screenBackground,
         title: const Text('Konto & Sicherheit'),
       ),
-      body: SingleChildScrollView(
+      body: BottomInsetPadding(
         padding: AppConstants.paddingLg,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Account info card
-            SettingsSectionCard(
-              icon: Icons.person_outline,
-              title: 'Kontoinformationen',
-              child: Column(
-                children: [
-                  // TODO(email-capture-followup): prefer profile.email (the
-                  // address captured in the registration wizard's email-
-                  // capture step) over auth.users.email so users who signed
-                  // up with Apple "Hide My Email" see their real address
-                  // here instead of `…@privaterelay.appleid.com`.
-                  _InfoRow(label: 'E-Mail', value: user?.email ?? '—'),
-                  AppConstants.gap8,
-                  _InfoRow(
-                    label: 'Anmeldemethode',
-                    value: _formatAuthMethod(authMethod),
-                  ),
-                  if (showPasswordSection) ...[
-                    AppConstants.gap12,
-                    const PasswordChangeSection(),
+        builder: (context, padding) => SingleChildScrollView(
+          padding: padding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Account info card
+              SettingsSectionCard(
+                icon: Icons.person_outline,
+                title: 'Kontoinformationen',
+                child: Column(
+                  children: [
+                    // TODO(email-capture-followup): prefer profile.email (the
+                    // address captured in the registration wizard's email-
+                    // capture step) over auth.users.email so users who signed
+                    // up with Apple "Hide My Email" see their real address
+                    // here instead of `…@privaterelay.appleid.com`.
+                    _InfoRow(label: 'E-Mail', value: user?.email ?? '—'),
+                    AppConstants.gap8,
+                    _InfoRow(
+                      label: 'Anmeldemethode',
+                      value: _formatAuthMethod(authMethod),
+                    ),
+                    if (showPasswordSection) ...[
+                      AppConstants.gap12,
+                      const PasswordChangeSection(),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            AppConstants.gap16,
+              AppConstants.gap16,
 
-            // Sign out
-            BbButton(
-              label: 'Abmelden',
-              isSecondary: true,
-              icon: Icons.logout,
-              isLoading: _isSigningOut,
-              onPressed: _signOut,
-            ),
-            AppConstants.gap24,
-
-            // Danger zone
-            SettingsSectionCard(
-              icon: Icons.warning_amber_rounded,
-              title: 'Konto löschen',
-              iconColor: AppTheme.destructive,
-              titleColor: AppTheme.destructive,
-              cardColor: Colors.white,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Das Löschen deines Kontos entfernt alle deine Daten dauerhaft. Diese Aktion kann nicht rückgängig gemacht werden.',
-                    style: TextStyle(fontSize: AppTheme.fontSizeBody),
-                  ),
-                  AppConstants.gap16,
-                  BbButton(
-                    label: _isDeleting ? 'Wird gelöscht...' : 'Konto löschen',
-                    isDestructive: true,
-                    icon: Icons.delete_outline,
-                    isLoading: _isDeleting,
-                    onPressed: _showDeleteDialog,
-                  ),
-                ],
+              // Sign out
+              BbButton(
+                label: 'Abmelden',
+                isSecondary: true,
+                icon: Icons.logout,
+                isLoading: _isSigningOut,
+                onPressed: _signOut,
               ),
-            ),
-            AppConstants.gap32,
-          ],
+              AppConstants.gap24,
+
+              // Danger zone
+              SettingsSectionCard(
+                icon: Icons.warning_amber_rounded,
+                title: 'Konto löschen',
+                iconColor: AppTheme.destructive,
+                titleColor: AppTheme.destructive,
+                cardColor: Colors.white,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Das Löschen deines Kontos entfernt alle deine Daten dauerhaft. Diese Aktion kann nicht rückgängig gemacht werden.',
+                      style: TextStyle(fontSize: AppTheme.fontSizeBody),
+                    ),
+                    AppConstants.gap16,
+                    BbButton(
+                      label: _isDeleting ? 'Wird gelöscht...' : 'Konto löschen',
+                      isDestructive: true,
+                      icon: Icons.delete_outline,
+                      isLoading: _isDeleting,
+                      onPressed: _showDeleteDialog,
+                    ),
+                  ],
+                ),
+              ),
+              AppConstants.gap32,
+            ],
+          ),
         ),
       ),
     );

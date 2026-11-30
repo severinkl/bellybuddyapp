@@ -8,6 +8,7 @@ import '../../services/insights/stats_copy.dart';
 import '../../services/insights/test_copy.dart';
 import '../../utils/partition_first.dart';
 import 'bb_drag_handle.dart';
+import 'bb_bottom_sheet.dart';
 
 /// Opens „Was heißt das?" ([FodmapInfoSheet]): the six FODMAP groups and
 /// the three badges in plain words, the asked [groupKey] (a FODMAP key)
@@ -20,10 +21,9 @@ Future<void> showFodmapInfo(
   String? groupKey,
   StatLevel? level,
   bool twice = false,
-}) => showModalBottomSheet<void>(
+}) => showBbModalSheet<void>(
   context: context,
   isScrollControlled: true,
-  useSafeArea: true,
   backgroundColor: AppTheme.background,
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(
@@ -71,57 +71,54 @@ class FodmapInfoSheet extends StatelessWidget {
     };
     final groups = partitionFirst(TestCopy.groups, (g) => g.key == groupKey);
     final levels = partitionFirst(StatsCopy.explainedLevels, (l) => l == asked);
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppConstants.spacingMd,
-          AppConstants.spacingSm,
-          AppConstants.spacingMd,
-          AppConstants.spacingMd,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const BbDragHandle(color: AppTheme.border),
-            AppConstants.gap12,
-            Semantics(
-              header: true,
-              child: const Text(TestCopy.whatMeans, style: _titleStyle),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AppConstants.spacingMd,
+        AppConstants.spacingSm,
+        AppConstants.spacingMd,
+        AppConstants.spacingMd,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const BbDragHandle(color: AppTheme.border),
+          AppConstants.gap12,
+          Semantics(
+            header: true,
+            child: const Text(TestCopy.whatMeans, style: _titleStyle),
+          ),
+          AppConstants.gap16,
+          const _Heading(TestCopy.groupsHeading),
+          AppConstants.gap8,
+          for (final g in groups)
+            _Line(
+              key: groupKeyOf(g.key),
+              name: g.name,
+              text: ' ${TestCopy.groupExplain[g.key]}',
             ),
-            AppConstants.gap16,
-            const _Heading(TestCopy.groupsHeading),
-            AppConstants.gap8,
-            for (final g in groups)
-              _Line(
-                key: groupKeyOf(g.key),
-                name: g.name,
-                text: ' ${TestCopy.groupExplain[g.key]}',
-              ),
-            AppConstants.gap16,
-            const _Heading(StatsCopy.badgesHeading),
-            AppConstants.gap8,
-            if (twice)
-              const _Line(
-                key: twiceKey,
-                name: InsightCopy.uncertain,
-                text: ': ${InsightCopy.uncertainExplain}',
-              ),
-            for (final l in levels)
-              _Line(
-                key: levelKeyOf(l),
-                name: StatsCopy.badge(l),
-                text: ': ${StatsCopy.badgeExplain(l)}',
-              ),
-            AppConstants.gap8,
-            OutlinedButton(
-              key: closeKey,
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Schließen'),
+          AppConstants.gap16,
+          const _Heading(StatsCopy.badgesHeading),
+          AppConstants.gap8,
+          if (twice)
+            const _Line(
+              key: twiceKey,
+              name: InsightCopy.uncertain,
+              text: ': ${InsightCopy.uncertainExplain}',
             ),
-          ],
-        ),
+          for (final l in levels)
+            _Line(
+              key: levelKeyOf(l),
+              name: StatsCopy.badge(l),
+              text: ': ${StatsCopy.badgeExplain(l)}',
+            ),
+          AppConstants.gap8,
+          OutlinedButton(
+            key: closeKey,
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Schließen'),
+          ),
+        ],
       ),
     );
   }

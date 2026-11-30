@@ -77,7 +77,6 @@ import 'package:belly_buddy/widgets/buddy/buddy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_says.dart';
 import 'package:belly_buddy/widgets/buddy/need_icon.dart';
 import 'package:belly_buddy/widgets/buddy/streak_badge.dart';
-import 'package:belly_buddy/widgets/buddy/streak_chip.dart';
 import 'package:belly_buddy/widgets/buddy/streak_flame.dart';
 import 'package:belly_buddy/widgets/buddy/streak_week_row.dart';
 import 'package:belly_buddy/widgets/common/weekly_tips_switch.dart';
@@ -778,7 +777,6 @@ void main() {
         'the Buddy status', (tester) async {
       await pumpHero(tester);
 
-      expect(find.byType(StreakChip), findsNothing);
       final badge = tester.widget<StreakBadge>(find.byType(StreakBadge));
       expect(badge.streak, 4);
       expect(badge.lit, isFalse);
@@ -3218,14 +3216,6 @@ void main() {
         final hero = tester.getRect(find.byType(BuddyHero));
         final ring = tester.getRect(find.byType(CareRing));
         expect(ring.top - hero.top, AppConstants.homeHeadroom);
-        // The band holds nothing of its own.
-        expect(
-          find.descendant(
-            of: find.byType(BuddyHero),
-            matching: find.byType(StreakChip),
-          ),
-          findsNothing,
-        );
         expect(
           tester.widget<HomeFlame>(find.byType(HomeFlame)).headroom,
           AppConstants.homeHeadroom,
