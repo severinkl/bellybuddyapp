@@ -518,6 +518,57 @@ void main() {
       expect(h.service.deleted, ['c-1']);
     });
 
+    testWidgets('the undo SnackBar goes after its time (not persistent)', (
+      tester,
+    ) async {
+      final h = _Harness();
+      await h.pump(tester);
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Rückgängig'), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Rückgängig'), findsNothing);
+    });
+
+    testWidgets('Rückgängig after the pair was chosen otherwise meanwhile: '
+        'nothing is deleted', (tester) async {
+      final h = _Harness();
+      await h.pump(tester);
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DailyReviewCard)),
+      );
+      await container
+          .read(alternativeChoicesProvider.notifier)
+          .choose(
+            ingredientId: 'i-zwiebel',
+            ingredientName: 'Zwiebel',
+            replacement: const ReplacementIngredient(
+              id: 'r-lauch',
+              name: 'Lauchgrün',
+            ),
+            kind: AlternativeChoiceKind.tryIt,
+          );
+      await tester.pump();
+
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pump();
+      await tester.pump();
+      expect(h.service.deleted, isEmpty);
+      // Nothing to undo: no failure either (nor after the undo snack).
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(find.text(DailyReviewCopy.failed), findsNothing);
+    });
+
     testWidgets('Rückgängig cannot remove: the failure SnackBar shows', (
       tester,
     ) async {

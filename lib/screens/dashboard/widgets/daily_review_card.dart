@@ -122,7 +122,8 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
         )),
       );
       // Captured now: the card may be gone when „Rückgängig" is tapped.
-      final choices = ref.read(alternativeChoicesProvider.notifier);
+      final container = ProviderScope.containerOf(context, listen: false);
+      final pair = (pick.group.ingredientId, pick.replacement.id);
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -133,11 +134,25 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
                 pick.group.ingredientName,
               ),
             ),
+            // An action would keep it until dismissed.
+            persist: false,
             action: SnackBarAction(
               label: DailyReviewCopy.undo,
               onPressed: () async {
-                final removed =
-                    stored != null && await choices.remove(stored.id);
+                // Only the skip it created: chosen otherwise meanwhile (or
+                // gone), there is nothing to undo.
+                final now = container.read(
+                  alternativeChoiceForPairProvider(pair),
+                );
+                if (stored == null ||
+                    now == null ||
+                    now.id != stored.id ||
+                    now.kind != AlternativeChoiceKind.skip) {
+                  return;
+                }
+                final removed = await container
+                    .read(alternativeChoicesProvider.notifier)
+                    .remove(stored.id);
                 if (!removed) {
                   showErrorSnackOn(messenger, DailyReviewCopy.failed);
                 }
