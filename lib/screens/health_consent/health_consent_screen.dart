@@ -28,11 +28,13 @@ class HealthConsentScreen extends ConsumerStatefulWidget {
   /// Under [policyUpdated]: what this policy version adds.
   static const policyNewHeading = 'Neu in dieser Fassung:';
   static const policyNews = [
-    'Muster über 90 Tage und Verträglichkeits-Tests',
-    'Deine Tests und abgelehnten Alternativen fließen in die wöchentlichen '
+    '„Meide ich gerade“: was du gerade meidest, fließt in die wöchentlichen '
         'Tipps ein',
-    'Barcode-Scan und Produktsuche über Open Food Facts, ohne Bezug zu dir',
-    'Feedback direkt in der App',
+    'Deine Altersgruppe und dein Geschlecht fließen in die wöchentlichen '
+        'Tipps ein',
+    'Einträge ohne Internetverbindung warten auf deinem Gerät, bis sie '
+        'gesendet sind',
+    'Abo „Belly Buddy Plus“ über RevenueCat',
   ];
 
   /// Above the copy when the user consented to an older policy version.

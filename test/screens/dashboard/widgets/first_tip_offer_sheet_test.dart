@@ -15,8 +15,9 @@ const _line =
 const _body =
     'Dann schalte ich die wöchentlichen Tipps ein: jeden Montag 2–3 Tipps. '
     'Dafür schicke ich deine Einträge der letzten Wochen, die Muster daraus, '
-    'deine Tests, die Alternativen, die nicht zu dir passen, und deine '
-    'Bewertungen meiner Tipps an unseren KI-Dienst. Ausschalten '
+    'deine Tests, die Alternativen, die nicht zu dir passen, was du gerade '
+    'meidest, deine Altersgruppe und dein Geschlecht und deine Bewertungen '
+    'meiner Tipps an unseren KI-Dienst. Ausschalten '
     'kannst du sie jederzeit in den Einstellungen.';
 
 // Weekly tips off: core reads only the entries for the first tip.
@@ -29,7 +30,8 @@ const _bodyLocked =
 const _bodyLockedTipsOn =
     'Den ersten Tipp mach ich dir gratis. Dafür schicke ich deine Einträge '
     'der letzten Wochen, die Muster daraus, deine Tests, die Alternativen, '
-    'die nicht zu dir passen, und deine Bewertungen meiner Tipps an unseren '
+    'die nicht zu dir passen, was du gerade meidest, deine Altersgruppe und '
+    'dein Geschlecht und deine Bewertungen meiner Tipps an unseren '
     'KI-Dienst. Jeden Montag neue Tipps gibt\'s mit Belly Buddy Plus.';
 
 void main() {

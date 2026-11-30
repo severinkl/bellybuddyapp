@@ -11,8 +11,9 @@ const _line =
 const _body =
     'In den Einstellungen kannst du sie einschalten. Dafür schicke ich deine '
     'Einträge der letzten Wochen, die Muster daraus, deine Tests, die '
-    'Alternativen, die nicht zu dir passen, und deine Bewertungen meiner '
-    'Tipps an unseren KI-Dienst.';
+    'Alternativen, die nicht zu dir passen, was du gerade meidest, deine '
+    'Altersgruppe und dein Geschlecht und deine Bewertungen meiner Tipps an '
+    'unseren KI-Dienst.';
 
 void main() {
   /// A page whose „open" button opens the sheet; each result goes to

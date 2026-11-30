@@ -11,9 +11,9 @@ import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/riverpod_helpers.dart';
 
-/// The re-consent line for the policy of 15.12.2026.
+/// The re-consent line for the policy of 01.01.2027.
 const _policyUpdated =
-    'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 15.12.2026).';
+    'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 01.01.2027).';
 
 /// What the copy says about the KI-Dienstleister.
 const _aiParagraph =
@@ -90,7 +90,7 @@ void main() {
     testWidgets('a re-consent lists what the new policy adds, under the '
         'update line', (tester) async {
       profiles = FakeProfileRepository()
-        ..seedProfile(testUserProfile(privacyPolicyVersion: '2026-12-01'));
+        ..seedProfile(testUserProfile(privacyPolicyVersion: '2026-12-15'));
       await pumpScreen(tester);
 
       final heading = find.text(HealthConsentScreen.policyNewHeading);
