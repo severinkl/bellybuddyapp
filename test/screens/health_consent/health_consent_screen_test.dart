@@ -15,18 +15,12 @@ import '../../helpers/riverpod_helpers.dart';
 const _policyUpdated =
     'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 15.12.2026).';
 
-/// What the copy says goes to the KI-Dienst, sentence by sentence.
-const _aiSentences = [
-  'Fotos und Beschreibungen deiner Mahlzeiten werden von einem KI-Dienst '
-      '(Anthropic, USA) analysiert.',
-  'Wenn du die wöchentlichen Tipps einschaltest, gehen deine Einträge der '
-      'letzten Wochen, die Muster daraus mit dem Vergleich der letzten 90 '
-      'Tage, deine Verträglichkeits-Tests, die Alternativen, die du abgelehnt '
-      'hast, und deine Bewertungen der bisherigen Tipps an diesen KI-Dienst.',
-  'Erst wenn du bei einem Rezept auf „Für mich anpassen“ tippst, gehen dieses '
-      'Rezept, deine Unverträglichkeiten und deine Ernährungsform an den '
-      'KI-Dienst.',
-];
+/// What the copy says about the KI-Dienstleister.
+const _aiParagraph =
+    'Fotos und Beschreibungen deiner Mahlzeiten wertet ein KI-Dienstleister '
+    'für uns aus. Für die wöchentlichen Tipps und „Für mich anpassen“ bekommt '
+    'er nur die dafür nötigen Einträge – erst, wenn du das einschaltest bzw. '
+    'antippst.';
 
 void main() {
   late FakeProfileRepository profiles;
@@ -110,28 +104,27 @@ void main() {
       }
     });
 
-    testWidgets('the copy names the 90-day comparison, without AI and not as '
-        'a finding', (tester) async {
+    testWidgets('the copy says the patterns need no AI and are not a '
+        'finding', (tester) async {
       await pumpScreen(tester);
 
       expect(
         find.text(
-          'Für die Muster vergleichen wir deine Einträge der letzten 90 Tage, '
-          'ohne KI, und schlagen dir daraus Verträglichkeits-Tests vor. Das '
-          'ist eine Beobachtung aus deinen Einträgen, kein medizinischer '
-          'Befund.',
+          'Muster rechnen wir ohne KI. Sie sind eine Beobachtung, kein '
+          'medizinischer Befund.',
         ),
         findsOneWidget,
       );
     });
 
-    testWidgets('the KI-Dienst copy names the weekly Tipps and „Für mich '
-        'anpassen“', (tester) async {
+    testWidgets('the KI-Dienstleister copy names the weekly Tipps and „Für '
+        'mich anpassen“, and links the Dienstleister page', (tester) async {
       await pumpScreen(tester);
 
-      for (final sentence in _aiSentences) {
-        expect(find.textContaining(sentence), findsOneWidget, reason: sentence);
-      }
+      expect(find.text(_aiParagraph), findsOneWidget);
+      expect(find.text('Wer das ist: Dienstleister'), findsOneWidget);
+      // The long version is gone: no provider named in the card itself.
+      expect(find.textContaining('Anthropic'), findsNothing);
       // The copy file is exempt from the vocabulary scan: guard it here.
       expect(find.textContaining('Empfehlung'), findsNothing);
     });
@@ -170,7 +163,8 @@ void main() {
       expect(find.text('Getränke'), findsOneWidget);
       expect(find.text('Bauchgefühl und Symptome'), findsOneWidget);
       expect(find.text('Toiletten-Einträge'), findsOneWidget);
-      expect(find.textContaining('Anthropic, USA'), findsOneWidget);
+      expect(find.textContaining('KI-Dienstleister'), findsOneWidget);
+      expect(find.text('Wer das ist: Dienstleister'), findsOneWidget);
       expect(find.textContaining('jederzeit widerrufen'), findsOneWidget);
       expect(find.text('Datenschutzerklärung lesen'), findsOneWidget);
       expect(
