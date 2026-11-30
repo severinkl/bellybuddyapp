@@ -267,8 +267,12 @@ final dailyReviewProvider = Provider<DailyReview?>((ref) {
     groups: suggestions.value ?? const [],
     chosen: ref.watch(chosenAlternativesProvider),
     alternativeLocked: ref.watch(dailyReviewAlternativeLockedProvider),
+    // What was learned decides which pair may be proposed: wait for it.
     alternativePending:
-        _firstLoad(suggestions) || choicesPending || notTodayPending,
+        _firstLoad(suggestions) ||
+        choicesPending ||
+        notTodayPending ||
+        ref.watch(learnedSourcesPendingProvider),
     extras: ref.watch(dailyReviewExtrasProvider),
     learned: ref.watch(learnedFoodsProvider),
     notToday: ref.watch(notTodayAlternativesProvider),

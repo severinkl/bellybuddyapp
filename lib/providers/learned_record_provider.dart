@@ -142,6 +142,26 @@ final learnedFoodsProvider = Provider<LearnedFoods>((ref) {
   );
 });
 
+/// Whether a source of [learnedFoodsProvider] is still loading: the pattern
+/// stats (open Muster, no value yet), the avoid list (while open) or the
+/// catalogue's groups of [learnedFoodNamesProvider]. A consumer that must
+/// not act on half of it (the review card's proposal: it could propose an
+/// avoided, quiet or tested food) waits meanwhile; a failed source counts
+/// as known (it contributes nothing).
+final learnedSourcesPendingProvider = Provider<bool>((ref) {
+  final stats = ref.watch(shownPatternStatsProvider);
+  if (stats != null && stats.isLoading && stats.currentValue == null) {
+    return true;
+  }
+  if (ref.watch(avoidListAvailableProvider) &&
+      ref.watch(avoidedFoodsProvider.select((v) => v.isLoading))) {
+    return true;
+  }
+  final names = ref.watch(learnedFoodNamesProvider);
+  return names.isNotEmpty &&
+      ref.watch(catalogGroupsProvider(names).select((v) => v.isLoading));
+});
+
 /// Home's insight pick with what was learned ([learnedPick]); null unless
 /// the insights are [AsyncData] (the card shows nothing else).
 final learnedInsightPickProvider = Provider<InsightPick?>((ref) {

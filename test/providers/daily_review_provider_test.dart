@@ -13,6 +13,7 @@ import 'package:belly_buddy/providers/daily_review_provider.dart';
 import 'package:belly_buddy/providers/diary_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
+import 'package:belly_buddy/providers/learned_record_provider.dart';
 import 'package:belly_buddy/providers/minute_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
@@ -20,6 +21,7 @@ import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/services/daily_review/daily_review_rules.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -118,6 +120,18 @@ class _Choices extends AlternativeChoicesNotifier {
   void set(AsyncValue<List<AlternativeChoice>> v) => state = v;
 }
 
+class _Flag extends Notifier<bool> {
+  _Flag(this._initial);
+  final bool _initial;
+
+  @override
+  bool build() => _initial;
+
+  void set(bool v) => state = v;
+}
+
+final _flagProvider = NotifierProvider<_Flag, bool>(() => _Flag(false));
+
 class _Suggestions extends IngredientSuggestionNotifier {
   _Suggestions(this._initial);
   final AsyncValue<List<IngredientSuggestionGroup>> _initial;
@@ -144,6 +158,7 @@ void main() {
     bool onboarding = false,
     bool plusLocked = false,
     bool? seamLocked,
+    List<Override> extra = const [],
   }) {
     user = SwitchableUserId('a');
     final c = createContainer(
@@ -171,6 +186,7 @@ void main() {
         plusLockedProvider.overrideWithValue(plusLocked),
         if (seamLocked != null)
           dailyReviewAlternativeLockedProvider.overrideWithValue(seamLocked),
+        ...extra,
       ],
     );
     c.listen(dailyReviewProvider, (_, _) {});
@@ -347,6 +363,8 @@ void main() {
     (c.read(ingredientSuggestionProvider.notifier) as _Suggestions).set(
       AsyncData([_group('m1', _today)]),
     );
+    // Its foods' catalogue groups load first (here: fail, known as none).
+    await settle(c);
     final arrived = c.read(dailyReviewProvider)!;
     expect(arrived.alternative?.replacement.id, 'chive');
     expect(arrived.alternativeLocked, isFalse);
@@ -389,6 +407,28 @@ void main() {
     final loaded = c.read(dailyReviewProvider)!;
     expect(loaded.alternativePending, isFalse);
     expect(loaded.alternative?.replacement.id, 'leek');
+  });
+
+  test('what was learned still loading (stats, avoid list, catalogue '
+      'groups) → pending, no pick; known → the pick', () async {
+    final pending = _Flag(true);
+    final c = container(
+      now: _at(_today, 20),
+      todayMeals: [_meal('m1', _today)],
+      groups: AsyncData([_group('m1', _today)]),
+      extra: [
+        _flagProvider.overrideWith(() => pending),
+        learnedSourcesPendingProvider.overrideWith(
+          (ref) => ref.watch(_flagProvider),
+        ),
+      ],
+    );
+    await settle(c);
+    expect(c.read(dailyReviewProvider)!.alternativePending, isTrue);
+    expect(c.read(dailyReviewProvider)!.alternative, isNull);
+    pending.set(false);
+    expect(c.read(dailyReviewProvider)!.alternativePending, isFalse);
+    expect(c.read(dailyReviewProvider)!.alternative, isNotNull);
   });
 
   test('choices failed → pending like loading: no alternative block (a '
