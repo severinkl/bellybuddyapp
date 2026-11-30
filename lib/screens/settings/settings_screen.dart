@@ -23,49 +23,52 @@ class SettingsScreen extends StatelessWidget {
         backgroundColor: AppTheme.screenBackground,
         title: const Text('Einstellungen'),
       ),
-      body: SingleChildScrollView(
-        padding: AppConstants.paddingLg,
-        child: Column(
-          children: [
-            BbSettingsItem(
-              icon: Icons.person_outline,
-              title: 'Mein Profil',
-              subtitle: 'Persönliche Daten, Ernährung & Symptome',
-              onTap: () => context.push(RoutePaths.settingsProfile),
-            ),
-            AppConstants.gap12,
-            BbSettingsItem(
-              icon: Icons.notifications_outlined,
-              title: 'Benachrichtigungen',
-              subtitle: 'Push-Benachrichtigungen & Erinnerungen',
-              onTap: () => context.push(RoutePaths.settingsNotifications),
-            ),
-            AppConstants.gap12,
-            BbSettingsItem(
-              icon: Icons.shield_outlined,
-              title: 'Konto & Sicherheit',
-              subtitle: 'Abmelden, Passwort ändern, Konto verwalten',
-              onTap: () => context.push(RoutePaths.settingsAccount),
-            ),
-            AppConstants.gap12,
-            BbSettingsItem(
-              icon: Icons.privacy_tip_outlined,
-              title: 'Datenschutzerklärung',
-              subtitle: 'Wie wir deine Daten verarbeiten',
-              onTap: () => launchUrl(
-                Uri.parse(AppConstants.privacyPolicyUrl),
-                mode: LaunchMode.externalApplication,
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: AppConstants.paddingLg,
+          child: Column(
+            children: [
+              BbSettingsItem(
+                icon: Icons.person_outline,
+                title: 'Mein Profil',
+                subtitle: 'Persönliche Daten, Ernährung & Symptome',
+                onTap: () => context.push(RoutePaths.settingsProfile),
               ),
-            ),
-            AppConstants.gap12,
-            BbSettingsItem(
-              key: productDataKey,
-              icon: Icons.inventory_2_outlined,
-              title: 'Produktdaten',
-              subtitle: 'Open Food Facts, Lizenz ODbL',
-              onTap: () => _showProductDataDialog(context),
-            ),
-          ],
+              AppConstants.gap12,
+              BbSettingsItem(
+                icon: Icons.notifications_outlined,
+                title: 'Benachrichtigungen',
+                subtitle: 'Push-Benachrichtigungen & Erinnerungen',
+                onTap: () => context.push(RoutePaths.settingsNotifications),
+              ),
+              AppConstants.gap12,
+              BbSettingsItem(
+                icon: Icons.shield_outlined,
+                title: 'Konto & Sicherheit',
+                subtitle: 'Abmelden, Passwort ändern, Konto verwalten',
+                onTap: () => context.push(RoutePaths.settingsAccount),
+              ),
+              AppConstants.gap12,
+              BbSettingsItem(
+                icon: Icons.privacy_tip_outlined,
+                title: 'Datenschutzerklärung',
+                subtitle: 'Wie wir deine Daten verarbeiten',
+                onTap: () => launchUrl(
+                  Uri.parse(AppConstants.privacyPolicyUrl),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+              AppConstants.gap12,
+              BbSettingsItem(
+                key: productDataKey,
+                icon: Icons.inventory_2_outlined,
+                title: 'Produktdaten',
+                subtitle: 'Open Food Facts, Lizenz ODbL',
+                onTap: () => _showProductDataDialog(context),
+              ),
+            ],
+          ),
         ),
       ),
     );

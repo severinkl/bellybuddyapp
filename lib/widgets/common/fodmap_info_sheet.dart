@@ -8,6 +8,7 @@ import '../../services/insights/stats_copy.dart';
 import '../../services/insights/test_copy.dart';
 import '../../utils/partition_first.dart';
 import 'bb_drag_handle.dart';
+import 'bb_bottom_sheet.dart';
 
 /// Opens „Was heißt das?" ([FodmapInfoSheet]): the six FODMAP groups and
 /// the three badges in plain words, the asked [groupKey] (a FODMAP key)
@@ -20,10 +21,9 @@ Future<void> showFodmapInfo(
   String? groupKey,
   StatLevel? level,
   bool twice = false,
-}) => showModalBottomSheet<void>(
+}) => showBbModalSheet<void>(
   context: context,
   isScrollControlled: true,
-  useSafeArea: true,
   backgroundColor: AppTheme.background,
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(

@@ -139,18 +139,21 @@ class _SettingsNotificationsScreenState
         backgroundColor: AppTheme.screenBackground,
         title: const Text('Benachrichtigungen'),
       ),
-      body: profileState.when(
-        loading: () => const BbLoadingState(),
-        error: (e, _) => BbErrorState(
-          message: ErrorCopy.loadFailed('Deine Einstellungen', plural: true),
-          onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
+      body: SafeArea(
+        top: false,
+        child: profileState.when(
+          loading: () => const BbLoadingState(),
+          error: (e, _) => BbErrorState(
+            message: ErrorCopy.loadFailed('Deine Einstellungen', plural: true),
+            onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
+          ),
+          data: (profile) {
+            if (profile == null) {
+              return const Center(child: Text('Kein Profil.'));
+            }
+            return _list(profile);
+          },
         ),
-        data: (profile) {
-          if (profile == null) {
-            return const Center(child: Text('Kein Profil.'));
-          }
-          return _list(profile);
-        },
       ),
     );
   }

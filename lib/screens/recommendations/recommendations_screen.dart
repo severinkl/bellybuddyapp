@@ -178,28 +178,31 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
           SizedBox(width: AppConstants.spacingXs),
         ],
       ),
-      body: state.when(
-        loading: () =>
-            const BbLoadingState(message: 'Analysiere deine Daten...'),
-        error: (e, _) => ListView(
-          children: [
-            SizedBox(height: MediaQuery.of(context).size.height * 0.2),
-            BbErrorState(
-              message: ErrorCopy.loadFailed('Deine Tipps', plural: true),
-              onRetry: () => ref
-                  .read(recommendationProvider.notifier)
-                  .fetchRecommendations(),
-            ),
-          ],
+      body: SafeArea(
+        top: false,
+        child: state.when(
+          loading: () =>
+              const BbLoadingState(message: 'Analysiere deine Daten...'),
+          error: (e, _) => ListView(
+            children: [
+              SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+              BbErrorState(
+                message: ErrorCopy.loadFailed('Deine Tipps', plural: true),
+                onRetry: () => ref
+                    .read(recommendationProvider.notifier)
+                    .fetchRecommendations(),
+              ),
+            ],
+          ),
+          data: (recommendations) {
+            if (recommendations.isEmpty) return _buildEmptyState();
+            _maybeAnchor(recommendations);
+            return _SwipeLayout(
+              recommendations: recommendations,
+              controller: _controller,
+            );
+          },
         ),
-        data: (recommendations) {
-          if (recommendations.isEmpty) return _buildEmptyState();
-          _maybeAnchor(recommendations);
-          return _SwipeLayout(
-            recommendations: recommendations,
-            controller: _controller,
-          );
-        },
       ),
     );
   }

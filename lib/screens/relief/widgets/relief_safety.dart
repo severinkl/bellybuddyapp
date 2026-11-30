@@ -5,6 +5,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../services/relief/relief_content.dart';
 import '../../../utils/url_utils.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 /// „Das ersetzt keine ärztliche Hilfe. …" with an info icon; a tap opens
 /// [showReliefSafetySheet]. Inset by [AppConstants.spacingMd] on both sides.
@@ -59,7 +60,7 @@ Future<void> showReliefSafetySheet(
   BuildContext context, {
   UrlOpener open = launchUrl,
 }) {
-  return showModalBottomSheet<void>(
+  return showBbModalSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,

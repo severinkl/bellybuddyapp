@@ -12,6 +12,7 @@ import '../buddy/need_icon.dart';
 import '../common/bb_drag_handle.dart';
 import '../common/bb_pill_chip.dart';
 import '../common/bb_sheet_messenger.dart';
+import '../common/bb_bottom_sheet.dart';
 
 /// Opens the „Eintragen" sheet for [day]: pick what to log, then its tracker
 /// opens. [now] is the current moment; [suggested] is highlighted.
@@ -21,7 +22,7 @@ Future<void> showLogSheet(
   required DateTime now,
   CareNeed? suggested,
 }) {
-  return showModalBottomSheet<void>(
+  return showBbModalSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: false,

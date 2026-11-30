@@ -14,12 +14,13 @@ import '../../../utils/error_copy.dart';
 import '../../../utils/ingredient_key.dart';
 import '../../../widgets/common/bb_labeled_field.dart';
 import '../../../widgets/common/bb_tap_area.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 /// „Etwas hinzufügen" of „Meide ich gerade": a FODMAP group or an
 /// ingredient from the catalog search; the picked subject, or null when
 /// the sheet was closed. Subjects on the list already are not offered.
 Future<TestSubject?> showAvoidPicker(BuildContext context) =>
-    showModalBottomSheet<TestSubject>(
+    showBbModalSheet<TestSubject>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.background,

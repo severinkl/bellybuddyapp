@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../widgets/common/bb_labeled_field.dart';
+import '../../../../widgets/common/bb_bottom_sheet.dart';
 
 /// Public keys for the sheet's interactive elements. Exposed so test code
 /// can target them without duplicating the string literal.
@@ -37,7 +38,7 @@ Future<MealTitleSheetOutcome?> showMealTitleSheet(
   BuildContext context, {
   String? suggestion,
 }) {
-  return showModalBottomSheet<MealTitleSheetOutcome>(
+  return showBbModalSheet<MealTitleSheetOutcome>(
     context: context,
     isScrollControlled: true, // makes room for the keyboard
     backgroundColor: AppTheme.background,

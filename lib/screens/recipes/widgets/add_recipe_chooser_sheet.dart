@@ -6,13 +6,13 @@ import '../../../config/constants.dart';
 import '../../../router/route_names.dart';
 import '../../../widgets/common/bb_drag_handle.dart';
 import 'recent_meal_picker_sheet.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 Future<void> showAddRecipeChooserSheet(BuildContext context) {
-  return showModalBottomSheet(
+  return showBbModalSheet(
     context: context,
     // Above the bottom bar when opened from Entdecken.
     useRootNavigator: true,
-    useSafeArea: true,
     // The sheet draws its own handle.
     showDragHandle: false,
     backgroundColor: AppTheme.card,
@@ -21,10 +21,7 @@ Future<void> showAddRecipeChooserSheet(BuildContext context) {
         top: Radius.circular(AppConstants.radiusXl),
       ),
     ),
-    builder: (sheetContext) => SafeArea(
-      top: false,
-      child: _AddRecipeChooserSheet(rootContext: context),
-    ),
+    builder: (_) => _AddRecipeChooserSheet(rootContext: context),
   );
 }
 

@@ -16,13 +16,13 @@ import '../../../widgets/common/bb_drag_handle.dart';
 import '../../../widgets/common/bb_ingredient_chip.dart';
 import '../../../widgets/common/bb_pastel_thumb.dart';
 import '../../../widgets/common/bb_sheet_row.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 Future<void> showRecentMealPickerSheet(BuildContext context) {
-  return showModalBottomSheet(
+  return showBbModalSheet(
     context: context,
     // Above the bottom bar when opened from Entdecken.
     useRootNavigator: true,
-    useSafeArea: true,
     isScrollControlled: true,
     // The sheet draws its own handle.
     showDragHandle: false,

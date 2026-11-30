@@ -10,6 +10,7 @@ import '../../../providers/alternative_choices_provider.dart';
 import '../../../services/daily_review/daily_review_copy.dart';
 import '../../../widgets/common/bb_drag_handle.dart';
 import '../../../utils/error_copy.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 /// The words of a verdict on an alternative, one wording across the app.
 abstract final class AlternativeVerdictCopy {
@@ -36,10 +37,9 @@ Future<void> showAlternativeFeedbackSheet(
   BuildContext context, {
   required IngredientSuggestionGroup group,
   required ReplacementIngredient replacement,
-}) => showModalBottomSheet<void>(
+}) => showBbModalSheet<void>(
   context: context,
   isScrollControlled: true,
-  useSafeArea: true,
   backgroundColor: AppTheme.background,
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(

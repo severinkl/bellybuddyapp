@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
+import 'bb_bottom_sheet.dart';
 
 /// Trigger options per intolerance type.
 const Map<String, List<String>> intoleranceTriggerOptions = {
@@ -27,7 +28,7 @@ void showIntoleranceTriggerModal({
   final options = intoleranceTriggerOptions[intolerance];
   if (options == null) return;
 
-  showModalBottomSheet(
+  showBbModalSheet(
     context: context,
     builder: (context) => _IntoleranceTriggerModal(
       intolerance: intolerance,

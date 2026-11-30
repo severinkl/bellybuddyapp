@@ -12,6 +12,7 @@ import '../../../widgets/common/bb_progress_bar.dart';
 import '../../buddy/streak_goal_picker.dart';
 import '../../buddy/widgets/streak_moment.dart';
 import '../../../utils/error_copy.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 const _log = AppLogger('StreakSheet');
 
@@ -24,7 +25,7 @@ Future<int?> showStreakSheet(
   required BuddyStatus status,
   required DateTime today,
 }) {
-  return showModalBottomSheet<int>(
+  return showBbModalSheet<int>(
     context: context,
     // Over the whole screen, the bottom bar included: from a tab's own
     // navigator the sheet slid under the bar, its scrim left the bar

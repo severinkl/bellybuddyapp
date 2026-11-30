@@ -187,168 +187,171 @@ class _SettingsProfileScreenState extends ConsumerState<SettingsProfileScreen> {
             ),
         ],
       ),
-      body: profileState.when(
-        loading: () => const BbLoadingState(message: 'Profil laden...'),
-        error: (e, _) => BbErrorState(
-          message: ErrorCopy.loadFailed('Dein Profil'),
-          onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
+      body: SafeArea(
+        top: false,
+        child: profileState.when(
+          loading: () => const BbLoadingState(message: 'Profil laden...'),
+          error: (e, _) => BbErrorState(
+            message: ErrorCopy.loadFailed('Dein Profil'),
+            onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
+          ),
+          data: (profile) {
+            if (profile == null) {
+              return const Center(child: Text('Kein Profil gefunden.'));
+            }
+            _initControllers(profile);
+            _latest = profile;
+            return SingleChildScrollView(
+              padding: AppConstants.paddingLg,
+              // The number keypad has no „Fertig": dragging the page or
+              // tapping outside a field closes it.
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Personal data section
+                  SettingsSectionCard(
+                    icon: Icons.calendar_today_outlined,
+                    title: 'Persönliche Daten',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _BodyDataField(
+                          controller: _birthYearController,
+                          maxLength: 4,
+                          decoration: InputDecoration(
+                            labelText: 'Geburtsjahr',
+                            hintText: '1990',
+                            prefixIcon: const Icon(Icons.cake_outlined),
+                            errorText: _birthYearError,
+                            errorMaxLines: 2,
+                          ),
+                          onChanged: _onBodyDataChanged,
+                          onDone: _saveBodyData,
+                        ),
+                        AppConstants.gap16,
+                        DropdownButtonFormField<String>(
+                          initialValue: profile.gender,
+                          decoration: const InputDecoration(
+                            labelText: 'Geschlecht',
+                            prefixIcon: Icon(Icons.person_outline),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: null,
+                              child: Text('Auswählen'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'weiblich',
+                              child: Text('Weiblich'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'männlich',
+                              child: Text('Männlich'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'andere',
+                              child: Text('Andere'),
+                            ),
+                          ],
+                          onChanged: (v) =>
+                              _debounceSave(profile.copyWith(gender: v)),
+                        ),
+                        AppConstants.gap16,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _BodyDataField(
+                                controller: _heightController,
+                                maxLength: 3,
+                                decoration: InputDecoration(
+                                  // The unit read as words, not as „(cm)".
+                                  label: const Text(
+                                    'Größe (cm)',
+                                    semanticsLabel: 'Größe in cm',
+                                  ),
+                                  errorText: _heightError,
+                                  errorMaxLines: 3,
+                                ),
+                                onChanged: _onBodyDataChanged,
+                                onDone: _saveBodyData,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _BodyDataField(
+                                controller: _weightController,
+                                maxLength: 3,
+                                decoration: InputDecoration(
+                                  label: const Text(
+                                    'Gewicht (kg)',
+                                    semanticsLabel: 'Gewicht in kg',
+                                  ),
+                                  errorText: _weightError,
+                                  errorMaxLines: 3,
+                                ),
+                                onChanged: _onBodyDataChanged,
+                                onDone: _saveBodyData,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  AppConstants.gap16,
+
+                  // Diet section
+                  SettingsSectionCard(
+                    icon: Icons.restaurant_outlined,
+                    title: 'Ernährung',
+                    child: DietSelector(
+                      currentDiet: profile.diet,
+                      onChanged: (diet) =>
+                          _debounceSave(profile.copyWith(diet: diet)),
+                    ),
+                  ),
+                  AppConstants.gap16,
+
+                  // Symptoms section
+                  SettingsSectionCard(
+                    icon: Icons.monitor_heart_outlined,
+                    title: 'Symptome',
+                    child: BbChipSelector(
+                      options: [for (final s in kSymptomOptions) s.value],
+                      labelOf: symptomLabel,
+                      selected: profile.symptoms,
+                      onChanged: (v) =>
+                          _saveImmediately(profile.copyWith(symptoms: v)),
+                    ),
+                  ),
+                  AppConstants.gap16,
+
+                  // Intolerances section
+                  SettingsSectionCard(
+                    icon: Icons.warning_amber_outlined,
+                    title: 'Unverträglichkeiten',
+                    child: IntoleranceSection(
+                      profile: profile,
+                      onIntolerancesChanged: (v) =>
+                          _saveImmediately(profile.copyWith(intolerances: v)),
+                      onTriggersChanged: (intolerance, triggers) {
+                        final updated = IntoleranceHelpers.updateTriggers(
+                          intolerance,
+                          profile,
+                          triggers,
+                        );
+                        _saveImmediately(updated);
+                      },
+                    ),
+                  ),
+                  const AvoidListSettingsCard(),
+                  AppConstants.gap32,
+                ],
+              ),
+            );
+          },
         ),
-        data: (profile) {
-          if (profile == null) {
-            return const Center(child: Text('Kein Profil gefunden.'));
-          }
-          _initControllers(profile);
-          _latest = profile;
-          return SingleChildScrollView(
-            padding: AppConstants.paddingLg,
-            // The number keypad has no „Fertig": dragging the page or
-            // tapping outside a field closes it.
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Personal data section
-                SettingsSectionCard(
-                  icon: Icons.calendar_today_outlined,
-                  title: 'Persönliche Daten',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _BodyDataField(
-                        controller: _birthYearController,
-                        maxLength: 4,
-                        decoration: InputDecoration(
-                          labelText: 'Geburtsjahr',
-                          hintText: '1990',
-                          prefixIcon: const Icon(Icons.cake_outlined),
-                          errorText: _birthYearError,
-                          errorMaxLines: 2,
-                        ),
-                        onChanged: _onBodyDataChanged,
-                        onDone: _saveBodyData,
-                      ),
-                      AppConstants.gap16,
-                      DropdownButtonFormField<String>(
-                        initialValue: profile.gender,
-                        decoration: const InputDecoration(
-                          labelText: 'Geschlecht',
-                          prefixIcon: Icon(Icons.person_outline),
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: null,
-                            child: Text('Auswählen'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'weiblich',
-                            child: Text('Weiblich'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'männlich',
-                            child: Text('Männlich'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'andere',
-                            child: Text('Andere'),
-                          ),
-                        ],
-                        onChanged: (v) =>
-                            _debounceSave(profile.copyWith(gender: v)),
-                      ),
-                      AppConstants.gap16,
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _BodyDataField(
-                              controller: _heightController,
-                              maxLength: 3,
-                              decoration: InputDecoration(
-                                // The unit read as words, not as „(cm)".
-                                label: const Text(
-                                  'Größe (cm)',
-                                  semanticsLabel: 'Größe in cm',
-                                ),
-                                errorText: _heightError,
-                                errorMaxLines: 3,
-                              ),
-                              onChanged: _onBodyDataChanged,
-                              onDone: _saveBodyData,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _BodyDataField(
-                              controller: _weightController,
-                              maxLength: 3,
-                              decoration: InputDecoration(
-                                label: const Text(
-                                  'Gewicht (kg)',
-                                  semanticsLabel: 'Gewicht in kg',
-                                ),
-                                errorText: _weightError,
-                                errorMaxLines: 3,
-                              ),
-                              onChanged: _onBodyDataChanged,
-                              onDone: _saveBodyData,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                AppConstants.gap16,
-
-                // Diet section
-                SettingsSectionCard(
-                  icon: Icons.restaurant_outlined,
-                  title: 'Ernährung',
-                  child: DietSelector(
-                    currentDiet: profile.diet,
-                    onChanged: (diet) =>
-                        _debounceSave(profile.copyWith(diet: diet)),
-                  ),
-                ),
-                AppConstants.gap16,
-
-                // Symptoms section
-                SettingsSectionCard(
-                  icon: Icons.monitor_heart_outlined,
-                  title: 'Symptome',
-                  child: BbChipSelector(
-                    options: [for (final s in kSymptomOptions) s.value],
-                    labelOf: symptomLabel,
-                    selected: profile.symptoms,
-                    onChanged: (v) =>
-                        _saveImmediately(profile.copyWith(symptoms: v)),
-                  ),
-                ),
-                AppConstants.gap16,
-
-                // Intolerances section
-                SettingsSectionCard(
-                  icon: Icons.warning_amber_outlined,
-                  title: 'Unverträglichkeiten',
-                  child: IntoleranceSection(
-                    profile: profile,
-                    onIntolerancesChanged: (v) =>
-                        _saveImmediately(profile.copyWith(intolerances: v)),
-                    onTriggersChanged: (intolerance, triggers) {
-                      final updated = IntoleranceHelpers.updateTriggers(
-                        intolerance,
-                        profile,
-                        triggers,
-                      );
-                      _saveImmediately(updated);
-                    },
-                  ),
-                ),
-                const AvoidListSettingsCard(),
-                AppConstants.gap32,
-              ],
-            ),
-          );
-        },
       ),
     );
   }

@@ -6,6 +6,7 @@ import '../../../config/constants.dart';
 import '../../../models/recommendation.dart';
 import '../../../providers/recommendation_provider.dart';
 import '../../../utils/error_copy.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 /// Opens the "Warum nicht hilfreich?" bottom sheet for the given
 /// recommendation. Callers do not await the returned Future unless they
@@ -15,10 +16,9 @@ Future<void> showRecommendationDislikeSheet(
   BuildContext context,
   Recommendation recommendation,
 ) {
-  return showModalBottomSheet<void>(
+  return showBbModalSheet<void>(
     context: context,
     isScrollControlled: true,
-    useSafeArea: true,
     showDragHandle: false,
     backgroundColor: AppTheme.card,
     shape: const RoundedRectangleBorder(

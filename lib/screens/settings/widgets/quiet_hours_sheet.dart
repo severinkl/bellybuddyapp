@@ -7,6 +7,7 @@ import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_drag_handle.dart';
 import '../../../widgets/common/bb_tap_area.dart';
 import '../../../widgets/common/time_picker_24h.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 /// „Ruhezeiten": pick their start („Von") and end („Bis"), both `HH:MM`.
 /// Returns the pair on „Speichern", null when dismissed.
@@ -14,7 +15,7 @@ Future<({String start, String end})?> showQuietHoursSheet(
   BuildContext context, {
   required String start,
   required String end,
-}) => showModalBottomSheet<({String start, String end})>(
+}) => showBbModalSheet<({String start, String end})>(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,

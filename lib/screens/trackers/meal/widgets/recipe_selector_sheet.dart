@@ -13,15 +13,15 @@ import '../../../../widgets/common/bb_ingredient_chip.dart';
 import '../../../../widgets/common/bb_pastel_thumb.dart';
 import '../../../../widgets/common/bb_sheet_row.dart';
 import '../../../recipes/widgets/recipes_search_field.dart';
+import '../../../../widgets/common/bb_bottom_sheet.dart';
 
 /// Opens a modal bottom sheet that lets the user pick one of their saved
 /// recipes. Resolves with the chosen [UserRecipe], or `null` if dismissed
 /// (including when the user taps "Neues Rezept erstellen" to create a new
 /// one instead).
 Future<UserRecipe?> showRecipeSelectorSheet(BuildContext context) {
-  return showModalBottomSheet<UserRecipe>(
+  return showBbModalSheet<UserRecipe>(
     context: context,
-    useSafeArea: true,
     isScrollControlled: true,
     // The sheet draws its own handle.
     showDragHandle: false,

@@ -80,14 +80,17 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           onPressed: () => context.popOr(RoutePaths.discover),
         ),
       ),
-      body: ranked != null
-          ? _buildList(ranked)
-          : async.hasError
-          ? BbErrorState(
-              message: ErrorCopy.loadFailed('Rezepte', plural: true),
-              onRetry: () => unawaited(_refresh()),
-            )
-          : const BbLoadingState(message: 'Laden…'),
+      body: SafeArea(
+        top: false,
+        child: ranked != null
+            ? _buildList(ranked)
+            : async.hasError
+            ? BbErrorState(
+                message: ErrorCopy.loadFailed('Rezepte', plural: true),
+                onRetry: () => unawaited(_refresh()),
+              )
+            : const BbLoadingState(message: 'Laden…'),
+      ),
     );
   }
 

@@ -6,23 +6,26 @@ import 'detail_sheets/meal_detail_sheet.dart';
 import 'detail_sheets/toilet_detail_sheet.dart';
 import 'detail_sheets/gut_feeling_detail_sheet.dart';
 import 'detail_sheets/drink_detail_sheet.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 void showDiaryDetailSheet(
   BuildContext context,
   WidgetRef ref,
   DiaryEntry entry,
 ) {
-  showModalBottomSheet(
+  showBbModalSheet(
     context: context,
     // Above the bottom bar and its plus, not under them (the Tagebuch's
-    // own navigator lies below the bar); the content keeps clear of the
-    // home indicator.
+    // own navigator lies below the bar).
     useRootNavigator: true,
     isScrollControlled: true,
-    useSafeArea: true,
     builder: (context) {
-      return SafeArea(
-        top: false,
+      // Above the soft keyboard while a note or amount is edited: padding
+      // outside the draggable shrinks it.
+      return Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: DraggableScrollableSheet(
           initialChildSize: 0.6,
           minChildSize: 0.3,
