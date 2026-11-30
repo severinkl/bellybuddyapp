@@ -1334,6 +1334,19 @@ void _recentTests() {
       return container;
     }
 
+    /// Types [text] into the title, still focused (not committed yet).
+    Future<void> typeTitle(WidgetTester tester, String text) async {
+      final title = find.byKey(MealTrackerScreen.mealTrackerTitleKey);
+      await tester.ensureVisible(title);
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(of: title, matching: find.byType(TextField)),
+        text,
+      );
+      await tester.pump();
+    }
+
     Future<void> tapRepeat(WidgetTester tester, [int index = 0]) async {
       await tester.tap(find.byKey(RecentMealsSection.repeatKey(index)));
       await tester.pump();
@@ -1576,6 +1589,59 @@ void _recentTests() {
       expect(state.imageUrl, isNull);
       expect(entries.addedMeals, isEmpty);
       expect(find.byType(MealTrackerScreen), findsOneWidget);
+    });
+
+    testWidgets('the row over a meal being entered asks first; „Weiter '
+        'bearbeiten" keeps it', (tester) async {
+      final container = await pump(tester, FakeEntryRepository());
+      final notifier = container.read(mealTrackerProvider.notifier);
+      notifier.addIngredient('Apfel');
+      await tester.pump();
+
+      await tester.tap(find.byKey(RecentMealsSection.rowKey(0)));
+      await tester.pumpAndSettle();
+      expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+      await tester.tap(find.text('Weiter bearbeiten'));
+      await tester.pumpAndSettle();
+      expect(container.read(mealTrackerProvider).ingredients, ['Apfel']);
+
+      await tester.tap(find.byKey(RecentMealsSection.rowKey(0)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verwerfen'));
+      await tester.pumpAndSettle();
+      expect(container.read(mealTrackerProvider).title, 'Bowl');
+      expect(container.read(mealTrackerProvider).ingredients, bowl.ingredients);
+    });
+
+    testWidgets('a title still being typed counts: the row asks first', (
+      tester,
+    ) async {
+      final container = await pump(tester, FakeEntryRepository());
+      await typeTitle(tester, 'Mein Frühstück');
+
+      await tester.ensureVisible(find.byKey(RecentMealsSection.rowKey(0)));
+      await tester.tap(find.byKey(RecentMealsSection.rowKey(0)));
+      await tester.pumpAndSettle();
+      expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+      await tester.tap(find.text('Weiter bearbeiten'));
+      await tester.pumpAndSettle();
+      expect(container.read(mealTrackerProvider).title, 'Mein Frühstück');
+    });
+
+    testWidgets('„Nochmal" with a title still being typed asks first', (
+      tester,
+    ) async {
+      final entries = FakeEntryRepository();
+      await pump(tester, entries);
+      await typeTitle(tester, 'Mein Frühstück');
+
+      await tester.ensureVisible(find.byKey(RecentMealsSection.repeatKey(0)));
+      await tester.tap(find.byKey(RecentMealsSection.repeatKey(0)));
+      await tester.pumpAndSettle();
+      expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+      await tester.tap(find.text('Weiter bearbeiten'));
+      await tester.pumpAndSettle();
+      expect(entries.addedMeals, isEmpty);
     });
 
     testWidgets('„Nochmal" and the row are named buttons, at least 48 high', (

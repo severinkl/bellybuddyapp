@@ -624,8 +624,9 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         meals: ref.watch(recentMealsProvider).value ?? const [],
         saving: _repeating,
         enabled: !state.isSaving && !state.isAnalyzing && !_closing,
-        onFill: ref.read(mealTrackerProvider.notifier).prefillFromRecent,
-        onRepeat: _repeat,
+        onFill: (meal) =>
+            _replaceForm((notifier) => notifier.prefillFromRecent(meal)),
+        onRepeat: (meal) => _repeat(meal),
       ),
     );
   }
@@ -638,19 +639,38 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// With a meal being entered it first asks whether to drop it
   /// ([confirmDiscard]; dropped, the screen's own draft goes too, as with
   /// „Verwerfen"); a retry ([confirmed]) does not ask again.
-  Future<void> _repeat(RecentMeal meal, {bool confirmed = false}) =>
-      logOneTapAndClose(
-        confirmed: confirmed,
-        busy: () =>
-            _repeating != null ||
-            _closing ||
-            ref.read(mealTrackerProvider).isSaving,
-        dirty: () => _isDirty(ref.read(mealTrackerProvider)),
-        setSaving: (saving) =>
-            setState(() => _repeating = saving ? meal : null),
-        log: (discarding) => _logRepeat(meal, discarding: discarding),
-        onClosing: () => setState(() => _closing = true),
-      );
+  Future<void> _repeat(RecentMeal meal, {bool confirmed = false}) async {
+    // A title still being typed commits on blur: it counts as a change.
+    await flushFocusBeforeSave();
+    if (!mounted) return;
+    return logOneTapAndClose(
+      confirmed: confirmed,
+      busy: () =>
+          _repeating != null ||
+          _closing ||
+          ref.read(mealTrackerProvider).isSaving,
+      dirty: () => _isDirty(ref.read(mealTrackerProvider)),
+      setSaving: (saving) => setState(() => _repeating = saving ? meal : null),
+      log: (discarding) => _logRepeat(meal, discarding: discarding),
+      onClosing: () => setState(() => _closing = true),
+    );
+  }
+
+  /// Puts a recent meal or a recipe in the form ([fill]). Over a meal being
+  /// entered (a title still being typed counts) it first asks whether to
+  /// drop it ([confirmDiscard]): the fill replaces what was typed and drops
+  /// a photo.
+  Future<void> _replaceForm(
+    void Function(MealTrackerNotifier notifier) fill,
+  ) async {
+    await flushFocusBeforeSave();
+    if (!mounted) return;
+    if (_isDirty(ref.read(mealTrackerProvider)) &&
+        (!await confirmDiscard(context) || !mounted)) {
+      return;
+    }
+    fill(ref.read(mealTrackerProvider.notifier));
+  }
 
   /// Logs [meal] again ([_repeat]); logged, drops the screen's own draft
   /// when [discarding] and offers „Rückgängig".
@@ -694,9 +714,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   Future<void> _openRecipeSelector() async {
     final recipe = await showRecipeSelectorSheet(context);
     if (recipe == null || !mounted) return;
-    ref
-        .read(mealTrackerProvider.notifier)
-        .prefillFromRecipe(MealPrefill.ofUserRecipe(recipe));
+    await _replaceForm(
+      (notifier) =>
+          notifier.prefillFromRecipe(MealPrefill.ofUserRecipe(recipe)),
+    );
   }
 }
 
