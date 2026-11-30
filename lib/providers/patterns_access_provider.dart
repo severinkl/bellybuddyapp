@@ -9,7 +9,9 @@ import '../models/pattern_stats.dart';
 import '../services/journey_days_service.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/settled_value.dart';
+import 'app_foreground_provider.dart';
 import 'auth_provider.dart';
+import 'entries_provider.dart';
 import 'insights_provider.dart';
 import 'learned_record_provider.dart';
 import 'pattern_stats_provider.dart';
@@ -21,19 +23,50 @@ typedef ServerJourneyDays = ({String userId, int days});
 
 /// The signed-in user's journey day as core counts it, with whose it is;
 /// null while signed out or unknown (not deployed, offline, failed).
-/// Fetched again on a new day ([todayProvider]), not after each entry write
-/// nor on rebuilds of its readers: within a day only today's first entry
-/// can add a day, and the insights' active days
-/// ([journeyDaysProvider]) count it already.
+/// Fetched again on a new day ([todayProvider]) and on the day's first
+/// entry write (it may add a day). While Plus is locked and the value is
+/// unknown or below [AppConstants.patternsFreeDays] it decides the lock and
+/// the insights' active days cover only 30 days, so it is tried again on
+/// every return to the foreground and after every entry write; known at 14
+/// or more, or not Plus-locked, nothing more within the day (no refetch on
+/// each write nor on rebuilds of its readers).
 final serverJourneyDaysProvider = FutureProvider<ServerJourneyDays?>((
   ref,
 ) async {
   final userId = ref.watch(currentUserIdProvider);
-  ref.watch(todayProvider);
+  final today = ref.watch(todayProvider);
   if (userId == null) return null;
-  final days = await ref.read(journeyDaysServiceProvider).fetch();
-  return days == null ? null : (userId: userId, days: days);
+  final writes = ref.read(_journeyWriteDayProvider);
+  int? days;
+  var fetched = false;
+  bool retry() =>
+      fetched &&
+      ref.read(plusLockedProvider) &&
+      (days == null || days < AppConstants.patternsFreeDays);
+  ref
+    ..listen(entriesRevisionProvider, (_, _) {
+      final first = writes.day == null || !isSameDay(writes.day!, today);
+      writes.day = today;
+      if (first || retry()) ref.invalidateSelf();
+    })
+    ..listen(appForegroundProvider, (_, _) {
+      if (retry()) ref.invalidateSelf();
+    });
+  days = await ref.read(journeyDaysServiceProvider).fetch();
+  fetched = true;
+  final value = days;
+  return value == null ? null : (userId: userId, days: value);
 });
+
+/// The day of the last entry write [serverJourneyDaysProvider] heard of
+/// (kept across its rebuilds), so only the day's first write refetches.
+class _JourneyWriteDay {
+  DateTime? day;
+}
+
+final _journeyWriteDayProvider = Provider<_JourneyWriteDay>(
+  (_) => _JourneyWriteDay(),
+);
 
 /// The signed-in user's journey day: the larger of core's count
 /// ([serverJourneyDaysProvider], all time) and the insights' active days

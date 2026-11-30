@@ -116,12 +116,14 @@ void main() {
       expect(server.calls, 0);
     });
 
-    test('fetched again on a new day, not after an entry write, a return '
-        'to the foreground or rebuilds of its readers', () async {
+    test('fetched again on a new day and on the day\'s first write; known '
+        'at 14 or more, not after later writes, a return to the foreground '
+        'or rebuilds of its readers', () async {
       final revision = _Revision();
       final today = _Today();
       final c = make(
-        serverDays: 10,
+        serverDays: 20,
+        plus: plusLockedOverrides,
         extra: [
           entriesRevisionProvider.overrideWith(() => revision),
           todayProvider.overrideWith(() => today),
@@ -137,15 +139,60 @@ void main() {
 
       c.read(entriesRevisionProvider);
       revision.bump();
+      await pumpEventQueue();
+      expect(server.calls, 2, reason: 'the day\'s first write');
+
+      revision.bump();
       returnFromBackground();
       await pumpEventQueue();
-      expect(server.calls, 1, reason: 'a write, the foreground');
+      expect(server.calls, 2, reason: 'a later write, the foreground');
 
-      server.days = 14;
+      server.days = 21;
       today.next();
       await pumpEventQueue();
+      expect(server.calls, 3);
+      expect(c.read(journeyDaysProvider), 21);
+    });
+
+    test('Plus locked and unknown (offline at start) or below 14: tried again '
+        'on the foreground and after writes, so a returning user is not '
+        'left unlocked for the day', () async {
+      final revision = _Revision();
+      final c = make(
+        plus: plusLockedOverrides,
+        extra: [entriesRevisionProvider.overrideWith(() => revision)],
+      );
+      c.listen(patternsLockedProvider, (_, _) {});
+      await settle(c);
+      expect(server.calls, 1);
+      expect(c.read(patternsLockedProvider), isFalse);
+
+      returnFromBackground();
+      await pumpEventQueue();
       expect(server.calls, 2);
-      expect(c.read(journeyDaysProvider), 14);
+
+      server.days = 40;
+      c.read(entriesRevisionProvider);
+      revision.bump();
+      await pumpEventQueue();
+      expect(server.calls, 3);
+      expect(c.read(journeyDaysProvider), 40);
+      expect(c.read(patternsLockedProvider), isTrue);
+
+      // Known at 14 or more: no more refetches within the day.
+      revision.bump();
+      returnFromBackground();
+      await pumpEventQueue();
+      expect(server.calls, 3);
+    });
+
+    test('not Plus-locked: an unknown value is not tried again on the '
+        'foreground', () async {
+      final c = make(plus: plusOpenOverrides);
+      await settle(c);
+      returnFromBackground();
+      await pumpEventQueue();
+      expect(server.calls, 1);
     });
   });
 
