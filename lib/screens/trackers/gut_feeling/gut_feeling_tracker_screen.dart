@@ -5,7 +5,6 @@ import 'package:uuid/uuid.dart';
 import '../../../config/constants.dart';
 import '../../../models/gut_feeling_entry.dart';
 import '../../../providers/relief_provider.dart';
-import '../../../router/navigation_extensions.dart';
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/relief/relief_content.dart';
@@ -171,23 +170,17 @@ class _GutFeelingTrackerScreenState
   /// changes made it first asks whether to drop them ([confirmDiscard]); a
   /// retry after that ([confirmed]) does not ask again, one after a clean
   /// first tap asks if something was changed since.
-  Future<void> _saveAllGood({bool confirmed = false}) async {
-    if (_isSaving || _isSavingAllGood) return;
-    final discarding = confirmed || _dirty;
-    if (!confirmed && discarding) {
-      if (!await confirmDiscard(context) || !mounted) return;
-      if (_isSaving || _isSavingAllGood) return;
-    }
-    setState(() => _isSavingAllGood = true);
-    final logged = await logAllGood(
+  Future<void> _saveAllGood({bool confirmed = false}) => logOneTapAndClose(
+    confirmed: confirmed,
+    busy: () => _isSaving || _isSavingAllGood,
+    dirty: () => _dirty,
+    setSaving: (saving) => setState(() => _isSavingAllGood = saving),
+    log: (discarding) => logAllGood(
       _trackedAt,
       onRetry: () => _saveAllGood(confirmed: discarding),
-    );
-    if (!mounted) return;
-    if (!logged) return setState(() => _isSavingAllGood = false);
-    setState(() => _closing = true);
-    context.popOrGoDashboard();
-  }
+    ),
+    onClosing: () => setState(() => _closing = true),
+  );
 
   @override
   Widget build(BuildContext context) {

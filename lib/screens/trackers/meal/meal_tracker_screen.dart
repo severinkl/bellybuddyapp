@@ -633,16 +633,23 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// With a meal being entered it first asks whether to drop it
   /// ([confirmDiscard]; dropped, the screen's own draft goes too, as with
   /// „Verwerfen"); a retry ([confirmed]) does not ask again.
-  Future<void> _repeat(RecentMeal meal, {bool confirmed = false}) async {
-    if (!mounted || _repeating != null || _closing) return;
-    if (ref.read(mealTrackerProvider).isSaving) return;
-    final discarding = confirmed || _isDirty(ref.read(mealTrackerProvider));
-    if (!confirmed && discarding) {
-      if (!await confirmDiscard(context) || !mounted) return;
-      if (_repeating != null || _closing) return;
-      if (ref.read(mealTrackerProvider).isSaving) return;
-    }
-    setState(() => _repeating = meal);
+  Future<void> _repeat(RecentMeal meal, {bool confirmed = false}) =>
+      logOneTapAndClose(
+        confirmed: confirmed,
+        busy: () =>
+            _repeating != null ||
+            _closing ||
+            ref.read(mealTrackerProvider).isSaving,
+        dirty: () => _isDirty(ref.read(mealTrackerProvider)),
+        setSaving: (saving) =>
+            setState(() => _repeating = saving ? meal : null),
+        log: (discarding) => _logRepeat(meal, discarding: discarding),
+        onClosing: () => setState(() => _closing = true),
+      );
+
+  /// Logs [meal] again ([_repeat]); logged, drops the screen's own draft
+  /// when [discarding] and offers „Rückgängig".
+  Future<bool> _logRepeat(RecentMeal meal, {required bool discarding}) async {
     final notifier = ref.read(mealTrackerProvider.notifier);
     final entries = ref.read(entriesProvider.notifier);
     final at = ref.read(mealTrackerProvider).trackedAt;
@@ -657,18 +664,16 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       },
       onRetry: () => _repeat(meal, confirmed: discarding),
     );
-    if (!mounted) return;
     final savedId = id;
-    if (!logged || savedId == null) return setState(() => _repeating = null);
+    if (!mounted || !logged || savedId == null) return false;
     if (discarding) await _discardOwnDraft();
-    if (!mounted) return;
+    if (!mounted) return false;
     offerUndo(
       message: '${meal.title} eingetragen.',
       delete: () => entries.deleteMeal(savedId),
       what: '„Nochmal"',
     );
-    setState(() => _closing = true);
-    context.popOrGoDashboard();
+    return true;
   }
 
   Future<void> _keepDraftAndLeave() async {

@@ -10,6 +10,7 @@ import '../../providers/buddy_provider.dart';
 import '../../providers/entries_provider.dart';
 import '../../providers/log_moment.dart';
 import '../../providers/outbox_provider.dart' show WriteResult;
+import '../../router/navigation_extensions.dart';
 import '../../services/buddy/buddy_mood_logic.dart';
 import '../../services/buddy/log_moment.dart';
 import '../../utils/date_format_utils.dart';
@@ -18,6 +19,7 @@ import '../../utils/gut_feeling_rating.dart';
 import '../../utils/logger.dart';
 import '../../utils/save_helper.dart';
 import '../../widgets/buddy/log_success.dart';
+import '../../widgets/common/discard_guard.dart' show confirmDiscard;
 import '../../widgets/common/undo_snack.dart';
 import '../../models/gut_feeling_entry.dart';
 
@@ -182,5 +184,35 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       what: '„Alles gut"',
     );
     return true;
+  }
+
+  /// A one-tap log that closes the tracker („Alles gut", „Nochmal"):
+  /// nothing while [busy]; with changes made ([dirty]) it first asks
+  /// whether to drop them ([confirmDiscard]) and checks [busy] again after.
+  /// [confirmed] (a retry of a confirmed tap) does not ask again. Then
+  /// [setSaving] (true) shows the tap's progress and [log] runs, told
+  /// whether the form is being dropped (its retry passes that on as
+  /// [confirmed]). Logged, [onClosing] marks the tracker as closing and it
+  /// closes; otherwise [setSaving] (false).
+  Future<void> logOneTapAndClose({
+    required bool confirmed,
+    required bool Function() busy,
+    required bool Function() dirty,
+    required void Function(bool saving) setSaving,
+    required Future<bool> Function(bool discarding) log,
+    required VoidCallback onClosing,
+  }) async {
+    if (!mounted || busy()) return;
+    final discarding = confirmed || dirty();
+    if (!confirmed && discarding) {
+      if (!await confirmDiscard(context) || !mounted) return;
+      if (busy()) return;
+    }
+    setSaving(true);
+    final logged = await log(discarding);
+    if (!mounted) return;
+    if (!logged) return setSaving(false);
+    onClosing();
+    context.popOrGoDashboard();
   }
 }
