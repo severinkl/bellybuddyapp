@@ -343,6 +343,45 @@ void main() {
     expect(find.text('+ Hinzufügen'), findsOneWidget);
   });
 
+  testWidgets('„Fertig" with a typed exact match adds it, then closes', (
+    tester,
+  ) async {
+    await pump(tester);
+    await type(tester, 'haferflocken');
+
+    await tester.tap(find.text('Fertig'));
+    await tester.pumpAndSettle();
+
+    expect(added, ['Haferflocken']);
+    expect(field(), findsNothing);
+  });
+
+  testWidgets('„Fertig" with a typed name not in the catalog adds the name, '
+      'then closes', (tester) async {
+    await pump(tester);
+    await type(tester, '  Dinkelreis ');
+
+    await tester.tap(find.text('Fertig'));
+    await tester.pumpAndSettle();
+
+    expect(added, ['Dinkelreis']);
+    expect(field(), findsNothing);
+  });
+
+  testWidgets('„Fertig" with a typed name already added adds it not again', (
+    tester,
+  ) async {
+    added.add('Dinkelreis');
+    await pump(tester);
+    await type(tester, 'dinkelreis');
+
+    await tester.tap(find.text('Fertig'));
+    await tester.pumpAndSettle();
+
+    expect(added, ['Dinkelreis']);
+    expect(field(), findsNothing);
+  });
+
   testWidgets('leaving the empty field after an add closes it', (tester) async {
     await pump(tester);
     await type(tester, 'Hafer');

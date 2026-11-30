@@ -15,7 +15,7 @@ import 'tap_target.dart';
 /// the search) below it, above the keyboard. A name that isn't in the
 /// catalog is added only explicitly, with its „Name hinzufügen" row:
 /// Return adds an exact catalog match, never the raw text (it points to the
-/// row instead).
+/// row instead); „Fertig" adds what is typed, then closes.
 class IngredientSearch extends StatefulWidget {
   final List<String> ingredients;
   final List<IngredientSearchResult> suggestions;
@@ -177,6 +177,17 @@ class _IngredientSearchState extends State<IngredientSearch> {
     });
   }
 
+  /// „Fertig": what is typed is not dropped. It adds the exact catalog
+  /// match, else the typed name (the user ends with it, like tapping its
+  /// „hinzufügen" row), unless it is added already; then closes.
+  void _finish() {
+    final typed = _typed;
+    final name = _exactMatch?.matchedName ?? typed;
+    final isAdded = widget.ingredients.any((i) => _norm(i) == _norm(name));
+    if (name.isNotEmpty && !isAdded) widget.onAdd(name);
+    _close();
+  }
+
   /// Return: adds the exact catalog match; anything else stays in the field
   /// (keyboard open) to pick a suggestion or its „hinzufügen" row.
   void _onSubmitted(String value) {
@@ -282,7 +293,7 @@ class _IngredientSearchState extends State<IngredientSearch> {
                         suffixIcon: BbTapArea(
                           label: 'Fertig',
                           excludeChild: true,
-                          onTap: _close,
+                          onTap: _finish,
                           child: const Padding(
                             padding: EdgeInsets.symmetric(
                               horizontal: AppConstants.spacingSm,
