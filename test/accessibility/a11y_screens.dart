@@ -539,6 +539,7 @@ const a11yScreens = <A11yScreen>[
   ),
   A11yScreen('Wissen', RoutePaths.knowledge),
   A11yScreen('Rezeptsammlung', RoutePaths.discoverRecipes),
+  A11yScreen('Rezeptsammlung (über der Leiste)', RoutePaths.collection),
   A11yScreen('Ich', RoutePaths.me),
 
   // Trackers.
