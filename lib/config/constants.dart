@@ -493,7 +493,7 @@ class AppConstants {
   /// `profiles.privacy_policy_version` differs is sent through the consent
   /// gate again. It equals core's `PRIVACY_POLICY_VERSION` (the public page's
   /// „Stand") and moves with it.
-  static const String privacyPolicyVersion = '2026-12-15';
+  static const String privacyPolicyVersion = '2027-01-01';
 
   /// The avoid list („Meide ich gerade") is open to users whose accepted
   /// `privacy_policy_version` is newer than this (ISO dates compare

@@ -149,7 +149,7 @@ void main() {
     });
 
     testWidgets('a consent to the policy of 22.11.2026 is asked again, with '
-        'the update line; accepting stores 2026-12-15 and lifts the gate', (
+        'the update line; accepting stores 2027-01-01 and lifts the gate', (
       tester,
     ) async {
       final profiles = _profilesWith(
@@ -162,7 +162,7 @@ void main() {
       expect(
         find.text(
           'Wir haben unsere Datenschutzerklärung aktualisiert '
-          '(Stand 15.12.2026).',
+          '(Stand 01.01.2027).',
         ),
         findsOneWidget,
       );
@@ -184,7 +184,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(profiles.acceptHealthConsentCount, 1);
-      expect(profiles.storedProfile!.privacyPolicyVersion, '2026-12-15');
+      expect(profiles.storedProfile!.privacyPolicyVersion, '2027-01-01');
       expect(container.read(healthConsentRequiredProvider), isFalse);
       expect(_currentPath(container), RoutePaths.dashboard);
 

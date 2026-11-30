@@ -1,4 +1,5 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
@@ -11,16 +12,17 @@ import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/riverpod_helpers.dart';
 
-/// The re-consent line for the policy of 15.12.2026.
+/// The re-consent line for the policy of 01.01.2027.
 const _policyUpdated =
-    'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 15.12.2026).';
+    'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 01.01.2027).';
 
 /// What the copy says about the KI-Dienstleister.
 const _aiParagraph =
     'Fotos und Beschreibungen deiner Mahlzeiten wertet ein KI-Dienstleister '
     'für uns aus. Für die wöchentlichen Tipps und „Für mich anpassen“ bekommt '
-    'er nur die dafür nötigen Einträge – erst, wenn du das einschaltest bzw. '
-    'antippst.';
+    'er nur die dafür nötigen Einträge und Angaben (bei den Tipps auch, was du '
+    'gerade meidest, deine Altersgruppe und dein Geschlecht) – erst, wenn du '
+    'das einschaltest bzw. antippst.';
 
 void main() {
   late FakeProfileRepository profiles;
@@ -90,7 +92,7 @@ void main() {
     testWidgets('a re-consent lists what the new policy adds, under the '
         'update line', (tester) async {
       profiles = FakeProfileRepository()
-        ..seedProfile(testUserProfile(privacyPolicyVersion: '2026-12-01'));
+        ..seedProfile(testUserProfile(privacyPolicyVersion: '2026-12-15'));
       await pumpScreen(tester);
 
       final heading = find.text(HealthConsentScreen.policyNewHeading);
@@ -99,9 +101,38 @@ void main() {
         tester.getRect(find.text(_policyUpdated)).bottom,
         lessThanOrEqualTo(tester.getRect(heading).top),
       );
-      for (final line in HealthConsentScreen.policyNews) {
+      for (final line in HealthConsentScreen.policyNews['2027-01-01']!) {
         expect(find.text(line), findsOneWidget, reason: line);
       }
+      for (final line in HealthConsentScreen.policyNews['2026-12-15']!) {
+        expect(find.text(line), findsNothing, reason: line);
+      }
+    });
+
+    testWidgets('a re-consent from an older version lists every version '
+        'since, newest first', (tester) async {
+      profiles = FakeProfileRepository()
+        ..seedProfile(testUserProfile(privacyPolicyVersion: '2026-12-01'));
+      await pumpScreen(tester);
+
+      final lines = [
+        ...HealthConsentScreen.policyNews['2027-01-01']!,
+        ...HealthConsentScreen.policyNews['2026-12-15']!,
+      ];
+      for (final line in lines) {
+        expect(find.text(line), findsOneWidget, reason: line);
+      }
+      expect(
+        tester.getRect(find.text(lines.first)).top,
+        lessThan(tester.getRect(find.text(lines.last)).top),
+      );
+    });
+
+    test('the current policy version has its news', () {
+      expect(
+        HealthConsentScreen.policyNews[AppConstants.privacyPolicyVersion],
+        isNotEmpty,
+      );
     });
 
     testWidgets('the copy says the patterns need no AI and are not a '
