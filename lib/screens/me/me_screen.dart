@@ -28,6 +28,7 @@ import '../../widgets/common/bb_settings_item.dart';
 import '../dashboard/widgets/reminders_ask_sheet.dart';
 import '../dashboard/widgets/reminders_turn_on_button.dart';
 import '../dashboard/widgets/streak_sheet.dart';
+import '../../widgets/common/bb_bottom_nav.dart';
 
 /// The Ich tab, without an app bar (its body sits in a [SafeArea], as
 /// Home's does; the Buddy's name is the screen's heading): the Buddy with
@@ -319,13 +320,18 @@ class _MeScreenState extends ConsumerState<MeScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
+      // Under the bottom bar the page runs on, padded to scroll clear of it.
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppConstants.spacingMd,
-            AppConstants.spacingSm,
-            AppConstants.spacingMd,
-            AppConstants.spacingLg,
+          padding: BbTabScaffold.scrollPadding(
+            context,
+            const EdgeInsets.fromLTRB(
+              AppConstants.spacingMd,
+              AppConstants.spacingSm,
+              AppConstants.spacingMd,
+              AppConstants.spacingLg,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

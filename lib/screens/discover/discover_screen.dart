@@ -28,6 +28,7 @@ import 'widgets/discover_tips_card.dart';
 import 'widgets/discover_tips_section.dart';
 import 'widgets/dietitian_tips_section.dart';
 import 'widgets/knowledge_article_tile.dart';
+import '../../widgets/common/bb_bottom_nav.dart';
 
 /// The Entdecken tab: the hub over the app's content. Top to bottom:
 /// „Ruhe für den Bauch" (the card while [reliefEnabledProvider], else its
@@ -120,11 +121,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         color: AppTheme.primary,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            AppConstants.spacingMd,
-            AppConstants.spacingSm,
-            AppConstants.spacingMd,
-            AppConstants.spacingLg,
+          padding: BbTabScaffold.scrollPadding(
+            context,
+            const EdgeInsets.fromLTRB(
+              AppConstants.spacingMd,
+              AppConstants.spacingSm,
+              AppConstants.spacingMd,
+              AppConstants.spacingLg,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

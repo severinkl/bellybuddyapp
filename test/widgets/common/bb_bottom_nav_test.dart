@@ -16,13 +16,20 @@ import '../../helpers/app_host.dart';
 /// Monday, 23 Nov 2026, 12:40: nothing logged yet, so lunch is next.
 final _now = DateTime(2026, 11, 23, 12, 40);
 
-/// A real GoRouter with the four tab branches and [BbBottomNav] as the bar.
+/// Taps on the Home page, which fills the screen (under the bar too).
+var _pageTaps = 0;
+
+/// A real GoRouter with the four tab branches in [BbTabScaffold].
 GoRouter _buildRouter() {
   StatefulShellBranch branch(String path, String label) => StatefulShellBranch(
     routes: [
       GoRoute(
         path: path,
-        builder: (context, state) => Center(child: Text('$label Screen')),
+        builder: (context, state) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _pageTaps++,
+          child: Center(child: Text('$label Screen')),
+        ),
       ),
     ],
   );
@@ -30,10 +37,8 @@ GoRouter _buildRouter() {
     initialLocation: '/home',
     routes: [
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => Scaffold(
-          body: shell,
-          bottomNavigationBar: BbBottomNav(navigationShell: shell),
-        ),
+        builder: (context, state, shell) =>
+            BbTabScaffold(navigationShell: shell),
         branches: [
           branch('/home', 'Home'),
           branch('/diary', 'Diary'),
@@ -106,6 +111,55 @@ void main() {
         expect(find.text(label), findsOneWidget, reason: label);
       }
       expect(find.text('Essen tracken'), findsNothing);
+    });
+
+    group('the wave', () {
+      setUp(() => _pageTaps = 0);
+
+      testWidgets('the page runs on under the bar', (tester) async {
+        await _pumpNav(tester);
+        expect(
+          tester.widget<Scaffold>(find.byType(Scaffold).first).extendBody,
+          isTrue,
+        );
+        final screen = tester.getSize(find.byType(BbTabScaffold));
+        final body = tester.getRect(find.text('Home Screen'));
+        // Centred in the whole screen, not in the part above the bar.
+        expect(body.center.dy, moreOrLessEquals(screen.height / 2));
+      });
+
+      testWidgets('above the curve the page shows through and takes the tap', (
+        tester,
+      ) async {
+        await _pumpNav(tester);
+        final wave = tester.getRect(find.byKey(BbBottomNav.waveKey));
+        // Left of the plus, just under the wave's top: above the curve.
+        await tester.tapAt(Offset(wave.left + wave.width * 0.35, wave.top + 2));
+        await tester.pumpAndSettle();
+        expect(_pageTaps, 1);
+        expect(find.byType(LogSheet), findsNothing);
+      });
+
+      testWidgets('on the wave itself a tap stays with the bar', (
+        tester,
+      ) async {
+        await _pumpNav(tester);
+        final wave = tester.getRect(find.byKey(BbBottomNav.waveKey));
+        await tester.tapAt(Offset(wave.left + 4, wave.bottom - 2));
+        await tester.pumpAndSettle();
+        expect(_pageTaps, 0);
+      });
+
+      testWidgets('the top of the plus, risen into the wave, opens the sheet', (
+        tester,
+      ) async {
+        await _pumpNav(tester);
+        final wave = tester.getRect(find.byKey(BbBottomNav.waveKey));
+        await tester.tapAt(Offset(wave.center.dx, wave.top + 2));
+        await tester.pumpAndSettle();
+        expect(_pageTaps, 0);
+        expect(find.byType(LogSheet), findsOneWidget);
+      });
     });
 
     testWidgets('the active tab shows its filled icon', (tester) async {

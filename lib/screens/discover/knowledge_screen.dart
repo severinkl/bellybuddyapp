@@ -15,6 +15,7 @@ import '../../utils/url_utils.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_chip_selector.dart';
 import 'widgets/knowledge_article_tile.dart';
+import '../../widgets/common/bb_bottom_nav.dart';
 
 /// Wissen: the myfodmap blog's articles, filtered by category. Under
 /// „Alle", the articles „Für dich" (with their reasons) come first, above
@@ -87,7 +88,7 @@ class _KnowledgeScreenState extends ConsumerState<KnowledgeScreen> {
       onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: AppConstants.paddingMd,
+        padding: BbTabScaffold.scrollPadding(context, AppConstants.paddingMd),
         children: [
           const Text(
             'Artikel aus dem myfodmap-Blog',

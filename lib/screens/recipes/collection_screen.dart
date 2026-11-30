@@ -18,6 +18,7 @@ import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_labeled_field.dart';
 import '../../widgets/common/bb_chip_selector.dart';
 import 'widgets/recipe_list_tile.dart';
+import '../../widgets/common/bb_bottom_nav.dart';
 
 /// Rezepte: the whole collection, ranked for the user, with a meal filter,
 /// „Passt zu dir" and a search.
@@ -80,17 +81,14 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
           onPressed: () => context.popOr(RoutePaths.discover),
         ),
       ),
-      body: SafeArea(
-        top: false,
-        child: ranked != null
-            ? _buildList(ranked)
-            : async.hasError
-            ? BbErrorState(
-                message: ErrorCopy.loadFailed('Rezepte', plural: true),
-                onRetry: () => unawaited(_refresh()),
-              )
-            : const BbLoadingState(message: 'Laden…'),
-      ),
+      body: ranked != null
+          ? _buildList(ranked)
+          : async.hasError
+          ? BbErrorState(
+              message: ErrorCopy.loadFailed('Rezepte', plural: true),
+              onRetry: () => unawaited(_refresh()),
+            )
+          : const BbLoadingState(message: 'Laden…'),
     );
   }
 
@@ -111,7 +109,8 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         // Scrolling the results puts the search's keyboard away.
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: AppConstants.paddingMd,
+        // Clear of the bottom bar in Entdecken, of the system bar over it.
+        padding: BbTabScaffold.scrollPadding(context, AppConstants.paddingMd),
         children: [
           BbLabeledField(
             label: 'Rezept oder Zutat suchen',

@@ -37,6 +37,7 @@ import 'widgets/tips_row.dart';
 import 'widgets/tutorial/show_dashboard_tutorial.dart';
 import 'widgets/tutorial/tutorial_keys.dart';
 import '../../utils/settled_value.dart';
+import '../../widgets/common/bb_bottom_nav.dart';
 
 /// Home: the Buddy hero (the Buddy in his care ring with his streak flame
 /// and its badge, the next action), the daily review while one is open
@@ -196,7 +197,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     });
     return Scaffold(
       backgroundColor: AppTheme.background,
+      // Under the bottom bar the page runs on, padded to scroll clear of it.
       body: SafeArea(
+        bottom: false,
         child: RefreshIndicator(
           onRefresh: () => _loadData(refreshTips: true),
           color: AppTheme.primary,
@@ -204,11 +207,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           // the fold, for the tour to scroll to.
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              AppConstants.spacingLg,
-              AppConstants.spacingSm,
-              AppConstants.spacingLg,
-              AppConstants.spacingLg,
+            padding: BbTabScaffold.scrollPadding(
+              context,
+              const EdgeInsets.fromLTRB(
+                AppConstants.spacingLg,
+                AppConstants.spacingSm,
+                AppConstants.spacingLg,
+                AppConstants.spacingLg,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

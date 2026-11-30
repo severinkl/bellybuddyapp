@@ -16,7 +16,6 @@ import '../providers/upgrade_gate_provider.dart';
 import '../utils/logger.dart';
 import '../screens/screens.dart';
 import '../services/relief/relief_content.dart';
-import '../config/app_theme.dart';
 import '../widgets/common/bb_bottom_nav.dart';
 import 'route_names.dart';
 
@@ -193,11 +192,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // between tabs: the Tagebuch swipes between days.
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return Scaffold(
-            backgroundColor: AppTheme.background,
-            body: navigationShell,
-            bottomNavigationBar: BbBottomNav(navigationShell: navigationShell),
-          );
+          return BbTabScaffold(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(

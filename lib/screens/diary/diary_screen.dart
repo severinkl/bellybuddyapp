@@ -15,6 +15,7 @@ import '../../widgets/common/circle_icon_button.dart';
 import '../../widgets/common/mascot_image.dart';
 import 'widgets/diary_detail_sheets.dart';
 import 'widgets/diary_entry_card.dart';
+import '../../widgets/common/bb_bottom_nav.dart';
 
 class DiaryScreen extends ConsumerStatefulWidget {
   const DiaryScreen({super.key});
@@ -300,7 +301,10 @@ class _DiaryBody extends ConsumerWidget {
           final note = loadFailed ? 1 : 0;
           final head = note + (totals == null ? 0 : 1);
           return ListView.builder(
-            padding: AppConstants.paddingMd,
+            padding: BbTabScaffold.scrollPadding(
+              context,
+              AppConstants.paddingMd,
+            ),
             itemCount: entries.length + head,
             itemBuilder: (context, index) {
               if (loadFailed && index == 0) {
