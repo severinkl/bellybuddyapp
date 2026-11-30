@@ -209,13 +209,10 @@ void main() {
     await tester.tap(find.text('Speichern'));
     await tester.pumpAndSettle();
 
-    // Success overlay — tap to dismiss. Because initialRecipe != null,
-    // the dismiss handler is context.go(/dashboard). Tap the message: a
-    // tap in the middle would land on the Buddy, who is interactive and
-    // gets poked instead.
+    // Success overlay — closing it (a tap, or by itself) runs the dismiss
+    // handler: initialRecipe != null, so context.go(/dashboard).
     expect(find.byType(BbSuccessOverlay), findsOneWidget);
-    await tester.tap(find.text('Mahlzeit gespeichert!'));
-    await tester.pumpAndSettle();
+    await dismissSuccess(tester);
 
     expect(find.byType(DashboardScreen), findsOneWidget);
 

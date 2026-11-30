@@ -163,8 +163,8 @@ void main() {
 
     await tester.tapVisible(find.byKey(CareRing.needKey(CareNeed.gutFeeling)));
     expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
-    // Every slider at its default: a good Bauchgefühl.
-    await tester.tapVisible(find.text('Weiter'));
+    // Every slider at its default: a good Bauchgefühl, saved from the one
+    // screen (no „Weiter" page any more).
     await tester.tap(find.text('Speichern'));
     await pumpUntilFound(
       tester,
