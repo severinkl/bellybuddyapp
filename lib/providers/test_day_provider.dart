@@ -46,7 +46,8 @@ final testDayMealsProvider = FutureProvider.autoDispose<List<MealEntry>>((
 /// ([testDayMealsProvider]; the catalogue examples while they load or
 /// failed), their high groups from the stats' rows and the catalogue
 /// ([catalogGroupsProvider]). Whether there is a Bauchgefühl today comes
-/// from Home's entries (unknown reads „yes": no nudge). Rebuilt at
+/// from Home's entries (unknown, also after a failed load, reads „yes":
+/// no nudge). Rebuilt at
 /// [AppConstants.testEveningNudgeHour] for the evening nudge.
 final testDayProvider = Provider.autoDispose<TestDay?>((ref) {
   final test = ref.watch(currentTestProvider);
@@ -67,7 +68,13 @@ final testDayProvider = Provider.autoDispose<TestDay?>((ref) {
   final gutFeelingToday = ref.watch(
     entriesProvider.select((e) {
       final day = e.day;
-      if (day == null || e.isLoading || !isSameDay(day, today)) return true;
+      // Unknown (loading, failed, another day): no nudge.
+      if (day == null ||
+          e.isLoading ||
+          e.error != null ||
+          !isSameDay(day, today)) {
+        return true;
+      }
       return e.gutFeelings.any((g) => isSameDay(g.trackedAt, today));
     }),
   );

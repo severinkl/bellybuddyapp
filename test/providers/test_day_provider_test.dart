@@ -150,6 +150,20 @@ void main() {
       ))!.eveningNudge,
       isFalse,
     );
+    // Today's load failed: unknown too, no nudge.
+    expect(
+      (await read(
+        make(
+          test: _test(_fructans),
+          now: evening,
+          today: EntriesState(
+            day: DateTime(2026, 11, 27),
+            error: Exception('offline'),
+          ),
+        ),
+      ))!.eveningNudge,
+      isFalse,
+    );
     final withGut = EntriesState(
       day: DateTime(2026, 11, 27),
       gutFeelings: [
