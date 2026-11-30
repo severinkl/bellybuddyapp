@@ -36,30 +36,13 @@ class DateTimeChips extends StatelessWidget {
   DateTime get _now => (clock ?? DateTime.now)();
 
   Future<void> _pickDate(BuildContext context) async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: value,
-      firstDate: DateTime(2020),
-      lastDate: _now,
-      locale: const Locale('de'),
-    );
-    if (date != null && context.mounted) {
-      _change(
-        DateTime(date.year, date.month, date.day, value.hour, value.minute),
-      );
-    }
+    final picked = await _pickDay(context, value, _now);
+    if (picked != null && context.mounted) _change(picked);
   }
 
   Future<void> _pickTime(BuildContext context) async {
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(value),
-    );
-    if (time != null && context.mounted) {
-      _change(
-        DateTime(value.year, value.month, value.day, time.hour, time.minute),
-      );
-    }
+    final picked = await _pickClockTime(context, value);
+    if (picked != null && context.mounted) _change(picked);
   }
 
   /// Passes [picked] on, stopped at now.
@@ -111,6 +94,121 @@ class DateTimeChips extends StatelessWidget {
       ],
     );
     return IgnorePointer(ignoring: !enabled, child: chips);
+  }
+}
+
+/// [value] on the day the date picker gives (2020 up to [now]), at its
+/// time; null when the picker is dismissed.
+Future<DateTime?> _pickDay(
+  BuildContext context,
+  DateTime value,
+  DateTime now,
+) async {
+  final date = await showDatePicker(
+    context: context,
+    initialDate: value,
+    firstDate: DateTime(2020),
+    lastDate: now,
+    locale: const Locale('de'),
+  );
+  if (date == null) return null;
+  return DateTime(date.year, date.month, date.day, value.hour, value.minute);
+}
+
+/// [value]'s day at the time the time picker gives; null when it is
+/// dismissed.
+Future<DateTime?> _pickClockTime(BuildContext context, DateTime value) async {
+  final time = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay.fromDateTime(value),
+  );
+  if (time == null) return null;
+  return DateTime(value.year, value.month, value.day, time.hour, time.minute);
+}
+
+/// Date and time as one pill („Heute, 23:26", [formatPillDayTime]); a tap
+/// opens the date picker, then the time picker, with the rules of
+/// [DateTimeChips] (from 2020, stopped at now). Dismissing the date picker
+/// changes nothing; dismissing the time picker keeps the picked day.
+class DateTimePill extends StatelessWidget {
+  const DateTimePill({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.color = AppTheme.background,
+    this.clock,
+    this.enabled = true,
+  });
+
+  final DateTime value;
+  final ValueChanged<DateTime> onChanged;
+
+  /// The pill's fill.
+  final Color color;
+
+  /// The current wall clock; defaults to [DateTime.now] (tests pass one).
+  final DateTime Function()? clock;
+
+  /// False: the pill takes no tap (a save is running that uses the time).
+  final bool enabled;
+
+  /// Key on the pill's tap area (what tests tap).
+  static const tapKey = Key('date_time_pill');
+
+  DateTime get _now => (clock ?? DateTime.now)();
+
+  Future<void> _pick(BuildContext context) async {
+    final day = await _pickDay(context, value, _now);
+    if (day == null || !context.mounted) return;
+    final time = await _pickClockTime(context, day);
+    if (!context.mounted) return;
+    onChanged(clampToNow(time ?? day, _now));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: BbTapArea(
+        tapKey: tapKey,
+        label: 'Datum und Uhrzeit',
+        value: '${formatDateWeekdayLong(value)}, ${formatTime(value)} Uhr',
+        onTap: enabled ? () => _pick(context) : null,
+        excludeChild: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppConstants.spacingMd,
+            vertical: AppConstants.spacing10,
+          ),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(AppConstants.radiusXl),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.access_time_outlined,
+                size: AppConstants.iconSizeSm,
+                color: AppTheme.mutedForeground,
+              ),
+              const SizedBox(width: AppConstants.spacingSm),
+              // Flexible: at large text the label wraps instead of pushing
+              // the pill past the screen edge.
+              Flexible(
+                child: Text(
+                  formatPillDayTime(value, _now),
+                  style: const TextStyle(
+                    fontSize: AppTheme.fontSizeSubtitle,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.foreground,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

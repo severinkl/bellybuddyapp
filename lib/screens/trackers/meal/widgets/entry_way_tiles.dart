@@ -2,13 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
-import '../../../../widgets/common/bb_card.dart';
 import '../../../../widgets/common/bb_tap_area.dart';
 
-/// The ways into a meal, as equal tiles in a row: „Foto" (camera),
-/// „Galerie", „Rezept" (only with [onRecipe], else the row has three) and
-/// „Barcode" (the product finder; only with [onBarcode]). While not [enabled] (a photo analysed, a
-/// meal saved) none of them reacts.
+/// The ways into a meal, as one row of equal round options: „Kamera" (the
+/// main way, in the primary green), „Galerie", „Barcode" (the product
+/// finder; only with [onBarcode]) and „Rezept" (only with [onRecipe], the
+/// user has saved recipes); the others share the neutral fill. A hidden
+/// option leaves the rest spread evenly. While not [enabled] (a photo
+/// analysed, a meal saved) none of them reacts.
 class EntryWayTiles extends StatelessWidget {
   const EntryWayTiles({
     super.key,
@@ -30,77 +31,69 @@ class EntryWayTiles extends StatelessWidget {
   final VoidCallback? onRecipe;
   final bool enabled;
 
-  /// Key on the „Barcode" tile's tap area.
+  /// Key on the „Barcode" option's tap area.
   final Key? barcodeKey;
 
   @override
   Widget build(BuildContext context) {
     VoidCallback? live(VoidCallback action) => enabled ? action : null;
-    final tiles = [
-      _EntryWayTile(
+    final options = [
+      _EntryWayOption(
         icon: Icons.camera_alt,
-        label: 'Foto',
+        label: 'Kamera',
         semanticLabel: 'Foto aufnehmen',
-        color: AppTheme.primary,
+        primary: true,
         onTap: live(onPhoto),
       ),
-      _EntryWayTile(
-        icon: Icons.photo_library,
+      _EntryWayOption(
+        icon: Icons.photo_library_outlined,
         label: 'Galerie',
         semanticLabel: 'Foto aus der Galerie',
-        color: AppTheme.secondary,
         onTap: live(onGallery),
       ),
-      if (onRecipe case final onRecipe?)
-        _EntryWayTile(
-          icon: Icons.restaurant_menu,
-          label: 'Rezept',
-          semanticLabel: 'Rezept wählen',
-          color: AppTheme.navGradientStart,
-          onTap: live(onRecipe),
-        ),
       if (onBarcode case final onBarcode?)
-        _EntryWayTile(
+        _EntryWayOption(
           tapKey: barcodeKey,
           icon: Icons.qr_code_scanner,
           label: 'Barcode',
           semanticLabel: 'Barcode scannen oder suchen',
-          color: AppTheme.muted,
           onTap: live(onBarcode),
         ),
+      if (onRecipe case final onRecipe?)
+        _EntryWayOption(
+          icon: Icons.restaurant_menu,
+          label: 'Rezept',
+          semanticLabel: 'Rezept wählen',
+          onTap: live(onRecipe),
+        ),
     ];
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, tile) in tiles.indexed) ...[
-            if (i > 0) const SizedBox(width: AppConstants.spacingSm),
-            Expanded(child: tile),
-          ],
-        ],
-      ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [for (final option in options) Expanded(child: option)],
     );
   }
 }
 
-/// One tile of [EntryWayTiles]: an icon in a coloured circle over its
+/// One option of [EntryWayTiles]: an icon in a round fill over its
 /// [label]; one button named [semanticLabel] to assistive tech.
-class _EntryWayTile extends StatelessWidget {
-  const _EntryWayTile({
+class _EntryWayOption extends StatelessWidget {
+  const _EntryWayOption({
     this.tapKey,
     required this.icon,
     required this.label,
     required this.semanticLabel,
-    required this.color,
     required this.onTap,
+    this.primary = false,
   });
 
   final Key? tapKey;
   final IconData icon;
   final String label;
   final String semanticLabel;
-  final Color color;
   final VoidCallback? onTap;
+
+  /// The main way: primary green instead of the neutral fill.
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
@@ -111,33 +104,34 @@ class _EntryWayTile extends StatelessWidget {
       excludeChild: true,
       child: Opacity(
         opacity: onTap == null ? AppConstants.disabledOpacity : 1,
-        child: BbCard(
-          padding: const EdgeInsets.symmetric(
-            vertical: AppConstants.spacing12,
-            horizontal: AppConstants.spacingXs,
-          ),
-          borderWidth: AppConstants.borderWidthDefault,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingXs),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: AppConstants.minTapTarget,
-                height: AppConstants.minTapTarget,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                width: AppConstants.iconBadgeXl,
+                height: AppConstants.iconBadgeXl,
+                decoration: BoxDecoration(
+                  color: primary ? AppTheme.primary : AppTheme.muted,
+                  shape: BoxShape.circle,
+                ),
                 child: Icon(
                   icon,
-                  color: AppTheme.foreground,
+                  color: primary
+                      ? AppTheme.primaryForeground
+                      : AppTheme.foreground,
                   size: AppConstants.iconSizeMd,
                 ),
               ),
-              AppConstants.gap8,
+              AppConstants.gap6,
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppTheme.fontSizeCaptionLG,
+                  fontWeight: primary ? FontWeight.w600 : FontWeight.w500,
                   color: AppTheme.foreground,
                 ),
               ),

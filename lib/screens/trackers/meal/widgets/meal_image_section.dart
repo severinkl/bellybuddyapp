@@ -8,6 +8,7 @@ import '../../../../config/constants.dart';
 import '../../../../utils/logger.dart';
 import '../../../../utils/reduced_motion.dart';
 import '../../../../utils/url_utils.dart';
+import '../../../../widgets/common/bb_card.dart';
 import '../../../../widgets/common/circle_icon_button.dart';
 import '../../../../widgets/common/signed_path_image.dart';
 import '../../../../utils/error_copy.dart';
@@ -128,8 +129,8 @@ class MealImageSection extends StatelessWidget {
     await openAppSettings(context, open: openUrl);
   }
 
-  /// The four ways into a meal ([EntryWayTiles]); below them the photo,
-  /// once there is one (a new photo replaces it).
+  /// A compact white card: the photo on top once there is one, then the
+  /// row of ways into a meal ([EntryWayTiles]; a new photo replaces it).
   @override
   Widget build(BuildContext context) {
     final bytes = imageBytes;
@@ -143,19 +144,24 @@ class MealImageSection extends StatelessWidget {
         : url != null
         ? _UrlImagePreview(imageUrl: url, onClearImage: onClearImage)
         : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        EntryWayTiles(
-          onPhoto: () => _pickImage(context, ImageSource.camera),
-          onGallery: () => _pickImage(context, ImageSource.gallery),
-          onRecipe: onPickRecipe,
-          onBarcode: onScanBarcode,
-          barcodeKey: barcodeKey,
-          enabled: enabled && !isAnalyzing,
-        ),
-        if (preview != null) ...[AppConstants.gap12, preview],
-      ],
+    return BbCard(
+      color: Colors.white,
+      radius: AppConstants.radiusXl,
+      padding: const EdgeInsets.all(AppConstants.spacing12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (preview != null) ...[preview, AppConstants.gap12],
+          EntryWayTiles(
+            onPhoto: () => _pickImage(context, ImageSource.camera),
+            onGallery: () => _pickImage(context, ImageSource.gallery),
+            onRecipe: onPickRecipe,
+            onBarcode: onScanBarcode,
+            barcodeKey: barcodeKey,
+            enabled: enabled && !isAnalyzing,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -176,7 +182,7 @@ class _ImagePreview extends StatelessWidget {
     return AspectRatio(
       aspectRatio: 4 / 3,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppConstants.radiusXl),
+        borderRadius: BorderRadius.circular(AppConstants.radiusLg),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -250,7 +256,7 @@ class _UrlImagePreview extends StatelessWidget {
     return AspectRatio(
       aspectRatio: 4 / 3,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppConstants.radiusXl),
+        borderRadius: BorderRadius.circular(AppConstants.radiusLg),
         child: Stack(
           fit: StackFit.expand,
           children: [

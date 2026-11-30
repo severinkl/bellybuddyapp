@@ -27,6 +27,10 @@ import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/trackers/meal/meal_tracker_screen.dart';
 import 'package:belly_buddy/screens/trackers/meal/widgets/meal_title_sheet.dart';
 import 'package:belly_buddy/widgets/common/note_field.dart';
+import 'package:belly_buddy/widgets/common/date_time_chips.dart';
+import 'package:belly_buddy/widgets/common/quick_time_chips.dart';
+import 'package:belly_buddy/models/user_recipe.dart';
+import '../../../helpers/layout_checks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -397,7 +401,9 @@ void _explainTests() {
         MealTrackerScreen.saveHint,
       );
       expect(
-        find.text('Füg mindestens eine Zutat hinzu, dann kannst du speichern.'),
+        find.text(
+          'Mach ein Foto oder füg eine Zutat hinzu, dann kannst du speichern.',
+        ),
         findsOneWidget,
       );
       container.read(mealTrackerProvider.notifier).addIngredient('Reis');
@@ -547,10 +553,234 @@ void _explainTests() {
   });
 }
 
+void _pillTests() {
+  group('MealTrackerScreen date and time pill', () {
+    Future<ProviderContainer> pump(WidgetTester tester) async {
+      tester.view
+        ..physicalSize = const Size(1170, 2532)
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await _pumpEditScreen(
+        tester,
+        mealId: null,
+        overrides: _productOverrides(),
+      );
+      return ProviderScope.containerOf(
+        tester.element(find.byType(MealTrackerScreen)),
+        listen: false,
+      );
+    }
+
+    testWidgets('one pill „Heute, HH:mm", no separate date, time or quick '
+        'chips', (tester) async {
+      final container = await pump(tester);
+      final at = container.read(mealTrackerProvider).trackedAt;
+      expect(find.byType(DateTimePill), findsOneWidget);
+      expect(find.byType(DateTimeChips), findsNothing);
+      expect(find.byType(QuickTimeChips), findsNothing);
+      expect(find.text('Heute, ${formatTime(at)}'), findsOneWidget);
+    });
+
+    testWidgets('a tap opens the date picker, then the time picker', (
+      tester,
+    ) async {
+      final container = await pump(tester);
+      final notifier = container.read(mealTrackerProvider.notifier);
+      final start = DateTime(2026, 11, 20, 12);
+      notifier.setTrackedAt(start);
+      await tester.pump();
+      expect(
+        find.text(formatPillDayTime(start, DateTime.now())),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text('18'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsNothing);
+      expect(find.byType(TimePickerDialog), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      final picked = DateTime(2026, 11, 18, 12);
+      expect(container.read(mealTrackerProvider).trackedAt, picked);
+      expect(
+        find.text(formatPillDayTime(picked, DateTime.now())),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('dismissing the date picker changes nothing and opens no '
+        'time picker', (tester) async {
+      final container = await pump(tester);
+      final before = container.read(mealTrackerProvider).trackedAt;
+      await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TimePickerDialog), findsNothing);
+      expect(container.read(mealTrackerProvider).trackedAt, before);
+    });
+  });
+
+  test('formatPillDayTime: Heute, Gestern, weekday and date, other year', () {
+    final now = DateTime(2026, 12, 1, 9);
+    expect(
+      formatPillDayTime(DateTime(2026, 12, 1, 23, 26), now),
+      'Heute, 23:26',
+    );
+    expect(
+      formatPillDayTime(DateTime(2026, 11, 30, 8, 10), now),
+      'Gestern, 08:10',
+    );
+    expect(
+      formatPillDayTime(DateTime(2026, 11, 28, 19, 30), now),
+      'Sa, 28.11., 19:30',
+    );
+    expect(
+      formatPillDayTime(DateTime(2025, 11, 24, 9), now),
+      '24.11.2025, 09:00',
+    );
+  });
+}
+
+void _photoOnlySaveTests() {
+  group('MealTrackerScreen saves with a photo alone', () {
+    Future<ProviderContainer> pump(
+      WidgetTester tester, {
+      required FakeMealMediaRepository media,
+      required FakeEntryRepository entries,
+    }) async {
+      tester.view
+        ..physicalSize = const Size(1170, 2532)
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await _pumpEditScreen(
+        tester,
+        mealId: null,
+        overrides: _productOverrides(media: media, entries: entries),
+      );
+      return ProviderScope.containerOf(
+        tester.element(find.byType(MealTrackerScreen)),
+        listen: false,
+      );
+    }
+
+    BbButton save(WidgetTester tester) =>
+        tester.widget<BbButton>(find.byKey(MealTrackerScreen.mealEditSaveKey));
+
+    /// Picks [_png] as the photo and starts its analysis, as the screen does.
+    Future<void> pickPhoto(
+      WidgetTester tester,
+      ProviderContainer container,
+    ) async {
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..setImage(_png, 'a.png');
+      unawaited(notifier.analyzeImage(_png, 'a.png'));
+      await tester.pump();
+    }
+
+    testWidgets('while the photo is analysed Speichern is enabled; tapped, '
+        'it waits (busy) and saves once the ingredients arrive', (
+      tester,
+    ) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+
+      expect(container.read(mealTrackerProvider).ingredients, isEmpty);
+      expect(save(tester).onPressed, isNotNull);
+      expect(find.byKey(MealTrackerScreen.saveHintKey), findsNothing);
+
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pump();
+      expect(save(tester).isLoading, isTrue);
+      expect(entries.addedMeals, isEmpty);
+
+      media.answer.complete({
+        'title': 'Reisbowl',
+        'ingredients': ['Reis', 'Ei'],
+      });
+      await tester.pumpAndSettle();
+
+      final saved = entries.addedMeals.single;
+      expect(saved.title, 'Reisbowl');
+      expect(saved.ingredients, ['Reis', 'Ei']);
+      expect(find.byType(BbSuccessOverlay), findsOneWidget);
+    });
+
+    testWidgets('a failed analysis saves nothing: the form stays and says an '
+        'ingredient is needed', (tester) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pump();
+
+      media.answer.completeError(Exception('analysis down'));
+      await tester.pumpAndSettle();
+
+      expect(entries.addedMeals, isEmpty);
+      expect(save(tester).isLoading, isFalse);
+      expect(save(tester).onPressed, isNull);
+      expect(find.text(MealTrackerScreen.savePhotoHint), findsOneWidget);
+      expect(find.byKey(MealTrackerScreen.analysisRetryKey), findsOneWidget);
+      expect(container.read(mealTrackerProvider).imageBytes, isNotNull);
+    });
+
+    testWidgets('an analysis that found nothing saves nothing either', (
+      tester,
+    ) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pump();
+
+      media.answer.complete({'title': 'X', 'ingredients': <String>[]});
+      await tester.pumpAndSettle();
+
+      expect(entries.addedMeals, isEmpty);
+      expect(find.text(MealTrackerScreen.savePhotoHint), findsOneWidget);
+    });
+
+    testWidgets('a photo removed while the save waits saves nothing', (
+      tester,
+    ) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pump();
+
+      container.read(mealTrackerProvider.notifier).clearImage();
+      await tester.pump();
+      media.answer.complete({
+        'title': 'Reisbowl',
+        'ingredients': ['Reis'],
+      });
+      await tester.pumpAndSettle();
+
+      expect(entries.addedMeals, isEmpty);
+      expect(save(tester).isLoading, isFalse);
+      expect(find.text(MealTrackerScreen.saveHint), findsOneWidget);
+    });
+  });
+}
+
 void main() {
   _productTests();
   _explainTests();
   _recentTests();
+  _pillTests();
+  _photoOnlySaveTests();
   group('MealTrackerScreen edit mode', () {
     testWidgets('seeds the form from the meal', (tester) async {
       final meal = _seededMeal();
@@ -1278,6 +1508,7 @@ void _recentTests() {
       FakeEntryRepository entries, {
       bool queued = false,
       List<MealEntry>? meals,
+      List<UserRecipe> recipes = const [],
     }) => [
       entryRepositoryProvider.overrideWithValue(
         entries..seedResult(
@@ -1292,7 +1523,7 @@ void _recentTests() {
       mealMediaRepositoryProvider.overrideWithValue(FakeMealMediaRepository()),
       buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
       userRecipeRepositoryProvider.overrideWithValue(
-        FakeUserRecipeRepository(),
+        FakeUserRecipeRepository(seed: recipes),
       ),
       currentUserIdProvider.overrideWithValue('user-1'),
       if (queued) entryWriterProvider.overrideWithValue(QueuedEntryWriter()),
@@ -1305,15 +1536,24 @@ void _recentTests() {
       FakeEntryRepository entries, {
       bool queued = false,
       List<MealEntry>? meals,
+      List<UserRecipe> recipes = const [],
       MealTrackerScreen screen = const MealTrackerScreen(),
+      bool setView = true,
     }) async {
       SharedPreferences.setMockInitialValues({});
-      tester.view
-        ..physicalSize = const Size(1170, 2532)
-        ..devicePixelRatio = 3;
+      if (setView) {
+        tester.view
+          ..physicalSize = const Size(1170, 2532)
+          ..devicePixelRatio = 3;
+      }
       addTearDown(tester.view.reset);
       final container = ProviderContainer.test(
-        overrides: overrides(entries, queued: queued, meals: meals),
+        overrides: overrides(
+          entries,
+          queued: queued,
+          meals: meals,
+          recipes: recipes,
+        ),
       );
       final router = GoRouter(
         initialLocation: '/from',
@@ -1353,8 +1593,8 @@ void _recentTests() {
       await tester.pump(const Duration(milliseconds: 700));
     }
 
-    testWidgets('on top: the meals of the last 14 days, the usual one first, '
-        'labelled „Oft um diese Zeit"', (tester) async {
+    testWidgets('below the photo card: the meals of the last 14 days, the '
+        'usual one first, labelled „Oft um diese Zeit"', (tester) async {
       await pump(tester, FakeEntryRepository());
 
       expect(find.text('Zuletzt gegessen'), findsOneWidget);
@@ -1368,9 +1608,115 @@ void _recentTests() {
       expect(bowlY, lessThan(tester.getTopLeft(find.text('Toast')).dy));
       expect(
         bowlY,
-        lessThan(tester.getTopLeft(find.byType(MealImageSection)).dy),
+        greaterThan(tester.getBottomLeft(find.byType(MealImageSection)).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('Toast')).dy,
+        lessThan(tester.getTopLeft(find.byType(IngredientSearch)).dy),
       );
     });
+
+    group('goes once another way is taken', () {
+      Future<void> expectGone(WidgetTester tester) async {
+        await tester.pumpAndSettle();
+        expect(find.text('Zuletzt gegessen'), findsNothing);
+        expect(find.byKey(RecentMealsSection.repeatKey(0)), findsNothing);
+      }
+
+      testWidgets('an ingredient', (tester) async {
+        final container = await pump(tester, FakeEntryRepository());
+        expect(find.text('Zuletzt gegessen'), findsOneWidget);
+        container.read(mealTrackerProvider.notifier).addIngredient('Apfel');
+        await expectGone(tester);
+      });
+
+      testWidgets('a photo', (tester) async {
+        final container = await pump(tester, FakeEntryRepository());
+        container.read(mealTrackerProvider.notifier).setImage(_png, 'a.png');
+        await expectGone(tester);
+      });
+
+      testWidgets('a recipe', (tester) async {
+        final container = await pump(tester, FakeEntryRepository());
+        container
+            .read(mealTrackerProvider.notifier)
+            .prefillFromRecipe(
+              const MealPrefill(title: 'Reisbowl', ingredients: ['Reis']),
+            );
+        await expectGone(tester);
+      });
+
+      testWidgets('a product (what the barcode finder applies)', (
+        tester,
+      ) async {
+        final container = await pump(tester, FakeEntryRepository());
+        container.read(mealTrackerProvider.notifier).applyProduct(_product);
+        await expectGone(tester);
+      });
+
+      testWidgets('a recipe from the „Rezept" option', (tester) async {
+        final container = await pump(
+          tester,
+          FakeEntryRepository(),
+          recipes: [testUserRecipe()],
+        );
+        await tester.tap(find.text('Rezept'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Curry mit Reis').last);
+        await tester.pumpAndSettle();
+        expect(container.read(mealTrackerProvider).ingredients, [
+          'Reis',
+          'Curry',
+        ]);
+        await expectGone(tester);
+      });
+
+      testWidgets('a typed title alone keeps it', (tester) async {
+        final container = await pump(tester, FakeEntryRepository());
+        container.read(mealTrackerProvider.notifier).setTitle('Pizza');
+        await tester.pumpAndSettle();
+        expect(find.text('Zuletzt gegessen'), findsOneWidget);
+      });
+    });
+
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('fits a 360×640 phone at text scale $scale: title, pill, '
+          'the four options in one row, recent meals; nothing overflows and '
+          'Speichern sits above the navigation bar', (tester) async {
+        tester.view
+          ..physicalSize = const Size(720, 1280)
+          ..devicePixelRatio = 2
+          ..padding = const FakeViewPadding(top: 48, bottom: 96)
+          ..viewPadding = const FakeViewPadding(top: 48, bottom: 96);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        final errors = await collectFlutterErrors(
+          () => pump(
+            tester,
+            FakeEntryRepository(),
+            recipes: [testUserRecipe()],
+            setView: false,
+          ),
+        );
+        expect(verticalOverflows(errors), isEmpty);
+
+        final labels = ['Kamera', 'Galerie', 'Barcode', 'Rezept'];
+        final rows = {
+          for (final l in labels) tester.getCenter(find.text(l)).dy.round(),
+        };
+        expect(rows, hasLength(1), reason: 'one row of four');
+        expect(find.byType(DateTimePill), findsOneWidget);
+        expect(find.text('Zuletzt gegessen'), findsOneWidget);
+
+        // 640 high, 48 of it the navigation bar.
+        final save = tester.getRect(
+          find.byKey(MealTrackerScreen.mealEditSaveKey),
+        );
+        expect(save.bottom, lessThanOrEqualTo(640 - 48));
+        expect(save.top, greaterThan(0));
+      });
+    }
 
     testWidgets('hidden when nothing was eaten lately', (tester) async {
       // Only the fixture's meal from March: outside the 14 days.
@@ -1464,13 +1810,10 @@ void _recentTests() {
     testWidgets('„Nochmal" saves at the chosen time', (tester) async {
       final entries = FakeEntryRepository();
       final container = await pump(tester, entries);
-      await tester.tap(find.text('vor 1 Std'));
+      final chosen = DateTime.now().subtract(const Duration(hours: 1));
+      container.read(mealTrackerProvider.notifier).setTrackedAt(chosen);
       await tester.pumpAndSettle();
-      final chosen = container.read(mealTrackerProvider).trackedAt;
-      expect(
-        DateTime.now().difference(chosen).inMinutes,
-        inInclusiveRange(59, 61),
-      );
+      expect(find.text(formatPillDayTime(chosen, DateTime.now())), findsOne);
 
       await tapRepeat(tester);
 
@@ -1595,7 +1938,8 @@ void _recentTests() {
         'bearbeiten" keeps it', (tester) async {
       final container = await pump(tester, FakeEntryRepository());
       final notifier = container.read(mealTrackerProvider.notifier);
-      notifier.addIngredient('Apfel');
+      // A note: the meal is being entered, and the recent meals stay.
+      notifier.setNotes('Mit Freunden');
       await tester.pump();
 
       await tester.tap(find.byKey(RecentMealsSection.rowKey(0)));
@@ -1603,7 +1947,7 @@ void _recentTests() {
       expect(find.text('Änderungen verwerfen?'), findsOneWidget);
       await tester.tap(find.text('Weiter bearbeiten'));
       await tester.pumpAndSettle();
-      expect(container.read(mealTrackerProvider).ingredients, ['Apfel']);
+      expect(container.read(mealTrackerProvider).notes, 'Mit Freunden');
 
       await tester.tap(find.byKey(RecentMealsSection.rowKey(0)));
       await tester.pumpAndSettle();

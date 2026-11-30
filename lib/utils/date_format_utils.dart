@@ -231,6 +231,18 @@ String formatRecentDayTime(DateTime at, DateTime now) {
   return '$day, ${formatTime(at)}';
 }
 
+/// [at] as one short label, as the trackers' date-and-time pill shows it:
+/// „Heute, 23:26", „Gestern, 08:10", „Sa, 29.11., 19:30", and a day of
+/// another year than [now]'s with its year („24.11.2025, 09:00").
+String formatPillDayTime(DateTime at, DateTime now) {
+  final day =
+      _relativeDayWord(at, now) ??
+      (at.year == now.year
+          ? '${kWeekdayShortNames[at.weekday - 1]}, ${formatDayMonth(at)}'
+          : '${formatDayMonth(at)}${at.year}');
+  return '$day, ${formatTime(at)}';
+}
+
 /// „Heute" or „Gestern" for [date] by calendar days back from [today];
 /// null for any other day.
 String? _relativeDayWord(DateTime date, DateTime today) =>
