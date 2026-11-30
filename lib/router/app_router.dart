@@ -235,8 +235,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'recipes',
                     name: RouteNames.discoverRecipes,
                     builder: (context, state) => CollectionScreen(
-                      fitsOnly:
-                          state.uri.queryParameters[collectionFitsParam] == '1',
+                      fitsOnly: CollectionScreen.fitsOnlyFrom(
+                        state.uri.queryParameters,
+                      ),
                     ),
                   ),
                 ],

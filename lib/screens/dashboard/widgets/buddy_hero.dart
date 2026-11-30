@@ -238,16 +238,12 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// request and his ask for reminders wait for a later visit.
   bool _visitSheetCuePlayed = false;
 
-  /// The test offer ended unshown after another sheet this visit: it stays
-  /// pending but is not taken up again before the next visit (a status
-  /// update would queue it, and its end the mood line, again and again).
-  bool _testOfferHeldBack = false;
-
-  /// The „Probiere ich" follow-up likewise ([_testOfferHeldBack]).
-  bool _triedFollowUpHeldBack = false;
-
-  /// The firmer finding's note likewise ([_testOfferHeldBack]).
-  bool _findingFirmedHeldBack = false;
+  /// The announcements of cues counted only once shown ([_countsWhenShown]:
+  /// the test offer, the firmer finding's note, the „Probiere ich"
+  /// follow-up) that ended unshown after another sheet this visit: they stay
+  /// pending but are not taken up again before the next visit (a status
+  /// update would queue them, and their end the mood line, again and again).
+  final Set<BuddyAnnouncement> _heldBack = {};
 
   /// The Buddy refresh of the latest log ([BuddyEventsNotifier.lastRefresh]).
   Future<void>? _logRefresh;
@@ -357,9 +353,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     _visible = visible;
     if (visible) {
       _visitSheetCuePlayed = false;
-      _testOfferHeldBack = false;
-      _triedFollowUpHeldBack = false;
-      _findingFirmedHeldBack = false;
+      _heldBack.clear();
       _dailyReviewVisitDay = null;
       _afterFrame(() {
         _consumeEvent();
@@ -565,11 +559,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (status == null) return;
     final fresh = [
       for (final a in status.announcements)
-        if (!_taken.contains(a) &&
-            !(a == BuddyAnnouncement.testOffer && _testOfferHeldBack) &&
-            !(a == BuddyAnnouncement.triedFollowUp && _triedFollowUpHeldBack) &&
-            !(a == BuddyAnnouncement.findingFirmed && _findingFirmedHeldBack))
-          a,
+        if (!_taken.contains(a) && !_heldBack.contains(a)) a,
     ];
     if (fresh.isEmpty) return;
     _taken.addAll(fresh);
@@ -823,20 +813,12 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (cue == _Cue.remindersAsk && (_sheetCuePlayed || _visitSheetCuePlayed)) {
       return _endRemindersAsk();
     }
-    // The test offer likewise, also after a sheet earlier this visit; held
-    // back until the next visit ([_testOfferHeldBack]).
-    if (cue == _Cue.testOffer && (_sheetCuePlayed || _visitSheetCuePlayed)) {
-      _testOfferHeldBack = true;
-      return _endUnshown();
-    }
-    if (cue == _Cue.triedFollowUp &&
-        (_sheetCuePlayed || _visitSheetCuePlayed)) {
-      _triedFollowUpHeldBack = true;
-      return _endUnshown();
-    }
-    if (cue == _Cue.findingFirmed &&
-        (_sheetCuePlayed || _visitSheetCuePlayed)) {
-      _findingFirmedHeldBack = true;
+    // The cues counted only once shown (the test offer, the firmer
+    // finding's note, the „Probiere ich" follow-up) likewise, also after a
+    // sheet earlier this visit; held back until the next visit
+    // ([_heldBack]).
+    if (_countsWhenShown(cue) && (_sheetCuePlayed || _visitSheetCuePlayed)) {
+      _heldBack.add(cue.announcement!);
       return _endUnshown();
     }
     // Counts as played only once said ([_playDailyReview]).
