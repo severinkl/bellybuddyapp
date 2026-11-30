@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../utils/error_copy.dart';
+import '../../utils/ingredient_key.dart';
 import '../../config/app_theme.dart';
 import '../../models/ingredient_suggestion_group.dart';
 import '../../providers/ingredient_suggestion_provider.dart';
@@ -35,6 +36,10 @@ class _IngredientSuggestionsScreenState
     extends ConsumerState<IngredientSuggestionsScreen> {
   late final _search = TextEditingController(text: widget.initialQuery);
   late String _searchQuery = widget.initialQuery ?? '';
+
+  /// Opened for one ingredient („Alternativen zu Ei"): only it, not every
+  /// name containing it („Weizen"), until the user types.
+  late bool _exactQuery = widget.initialQuery != null;
 
   /// The groups (by ingredient) that were new when the screen opened: they
   /// keep „Neu" while it is open, though opening marks them seen.
@@ -127,7 +132,10 @@ class _IngredientSuggestionsScreenState
                   hintText: 'z. B. Zwiebel',
                   prefixIcon: Icon(Icons.search),
                 ),
-                onChanged: (v) => setState(() => _searchQuery = v),
+                onChanged: (v) => setState(() {
+                  _searchQuery = v;
+                  _exactQuery = false;
+                }),
               ),
             ),
           ),
@@ -149,14 +157,14 @@ class _IngredientSuggestionsScreenState
                 _precacheImages(groups);
                 final filtered = avoidedFirst(
                   [
-                    for (final g in groups)
-                      if (_searchQuery.isEmpty ||
-                          g.ingredientName.toLowerCase().contains(
-                            _searchQuery.toLowerCase(),
-                          ))
-                        _newOnOpening.contains(g.ingredientId)
-                            ? g.copyWith(isNew: true)
-                            : g,
+                    for (final g in filterSuggestionGroups(
+                      groups,
+                      _searchQuery,
+                      exact: _exactQuery,
+                    ))
+                      _newOnOpening.contains(g.ingredientId)
+                          ? g.copyWith(isNew: true)
+                          : g,
                   ]..sort(IngredientSuggestionGroup.compareNewFirst),
                   learned,
                 );
@@ -268,4 +276,29 @@ class _IngredientSuggestionsScreenState
       ),
     );
   }
+}
+
+/// The groups [query] finds: a typed search by part of the name (case
+/// ignored, blank finds all); an [exact] one (opened for an ingredient,
+/// „Alternativen zu Ei") only the ingredient itself ([ingredientKey]), so
+/// „Ei" never finds „Weizen" — the part match only when it has none.
+List<IngredientSuggestionGroup> filterSuggestionGroups(
+  List<IngredientSuggestionGroup> groups,
+  String query, {
+  bool exact = false,
+}) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return groups;
+  if (exact) {
+    final key = ingredientKey(query);
+    final same = [
+      for (final g in groups)
+        if (ingredientKey(g.ingredientName) == key) g,
+    ];
+    if (same.isNotEmpty) return same;
+  }
+  return [
+    for (final g in groups)
+      if (g.ingredientName.toLowerCase().contains(q)) g,
+  ];
 }

@@ -1,6 +1,8 @@
 // ignore_for_file: invalid_use_of_internal_member
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:belly_buddy/models/ranked_replacement.dart';
+import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:riverpod/src/internals.dart' show Override;
@@ -230,6 +232,41 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.widgetWithText(TextField, 'xyz'), findsOneWidget);
       expect(find.text('Zwiebel'), findsNothing);
+    });
+  });
+
+  group('filterSuggestionGroups', () {
+    IngredientSuggestionGroup g(String name) => IngredientSuggestionGroup(
+      ingredientId: name,
+      ingredientName: name,
+      mealCount: 1,
+      isNew: false,
+      suggestionIds: const [],
+      meals: const [],
+      replacements: RankedReplacement.inOrder(const []),
+    );
+    final groups = [g('Ei'), g('Weizen'), g('Eier')];
+    List<String> names(List<IngredientSuggestionGroup> l) => [
+      for (final x in l) x.ingredientName,
+    ];
+
+    test('opened for „Ei": only Ei, not Weizen (case and spaces ignored)', () {
+      expect(names(filterSuggestionGroups(groups, ' ei', exact: true)), ['Ei']);
+    });
+
+    test('opened for a name without a group of its own: the part match', () {
+      expect(names(filterSuggestionGroups(groups, 'Eie', exact: true)), [
+        'Eier',
+      ]);
+    });
+
+    test('typed: by part of the name; blank: all', () {
+      expect(names(filterSuggestionGroups(groups, 'ei')), [
+        'Ei',
+        'Weizen',
+        'Eier',
+      ]);
+      expect(filterSuggestionGroups(groups, ' '), groups);
     });
   });
 }
