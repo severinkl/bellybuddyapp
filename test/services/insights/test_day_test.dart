@@ -87,16 +87,11 @@ void main() {
       expect(day.leaveOutDays, 5);
       expect(day.reintroDays, 3);
       expect(day.phase, TestPhase.leaveOut);
-      expect(day.phaseDay, 3);
-      expect(day.phaseDays, 5);
       expect(day.todayDot, 2);
-      expect(day.dayAt(0), DateTime(2026, 11, 25));
     });
 
     test('day 6 is the first reintroduction day; the test\'s own lengths', () {
       final day = _day(_test(phase: TestPhase.reintro, dayIndex: 6))!;
-      expect(day.phaseDay, 1);
-      expect(day.phaseDays, 3);
       expect(day.todayDot, 5);
       final long = _day(
         _test(
@@ -107,8 +102,7 @@ void main() {
         ),
       )!;
       expect(long.totalDays, 11);
-      expect(long.phaseDay, 2);
-      expect(long.phaseDays, 4);
+      expect(long.reintroDays, 4);
     });
   });
 

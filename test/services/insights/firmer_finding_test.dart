@@ -282,9 +282,5 @@ void main() {
       firmerFindingSuffix(f, {'ingredient_zwiebel': DateTime(2026, 9, 1)}),
       'ingredient_zwiebel_2026-09-01',
     );
-    expect(
-      firmerSubjectOfSuffix('ingredient_zwiebel_2026-09-01'),
-      'ingredient_zwiebel',
-    );
   });
 }

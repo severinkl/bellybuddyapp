@@ -19,8 +19,6 @@ class LearnedRecord {
   final Map<(String, String), AvoidedFood> _avoided;
   final Set<String> _intoleranceGroups;
 
-  static (String, String) _id(TestSubject s) => (s.kind, s.key);
-
   /// Equal for the same tests (subject, outcome, end day), avoid entries
   /// (id, subject) and intolerance groups, so a refetch with the same
   /// content notifies nobody.
@@ -50,10 +48,7 @@ class LearnedRecord {
 
   /// The latest finished test of [s] (whatever its age or outcome); null
   /// when there is none.
-  TestedItem? testOf(TestSubject s) => _tested[_id(s)];
-
-  /// The avoid-list entry of [s]; null when it is not avoided.
-  AvoidedFood? avoidOf(TestSubject s) => _avoided[_id(s)];
+  TestedItem? testOf(TestSubject s) => _tested[s.id];
 
   /// The avoid list („Meide ich gerade"), one entry per subject.
   Iterable<AvoidedFood> get avoidList => _avoided.values;
@@ -114,11 +109,11 @@ LearnedRecord buildLearnedRecord({
 }) {
   final latest = <(String, String), TestedItem>{};
   for (final t in tested) {
-    final id = (t.subject.kind, t.subject.key);
+    final id = t.subject.id;
     final old = latest[id];
     if (old == null || t.endedOn.isAfter(old.endedOn)) latest[id] = t;
   }
   return LearnedRecord._(latest, {
-    for (final a in avoided) (a.subject.kind, a.subject.key): a,
+    for (final a in avoided) a.subject.id: a,
   }, intoleranceGroups);
 }

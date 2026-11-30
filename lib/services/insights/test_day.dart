@@ -39,25 +39,8 @@ class TestDay {
 
   int get reintroDays => totalDays - leaveOutDays;
 
-  /// Today's day within its phase (1-based); 0 on the result day.
-  int get phaseDay => switch (phase) {
-    TestPhase.leaveOut => dayIndex,
-    TestPhase.reintro => dayIndex - leaveOutDays,
-    TestPhase.done => 0,
-  };
-
-  /// The length of today's phase; 0 on the result day.
-  int get phaseDays => switch (phase) {
-    TestPhase.leaveOut => leaveOutDays,
-    TestPhase.reintro => reintroDays,
-    TestPhase.done => 0,
-  };
-
   /// Today's dot (0-based, ringed); null on the result day (all filled).
   int? get todayDot => phase == TestPhase.done ? null : dayIndex - 1;
-
-  /// The [i]-th test day (0-based).
-  DateTime dayAt(int i) => addDays(startsOn, i);
 
   /// „Tag 3 von 5 ohne Zwiebel"; null on the result day.
   String? get status =>

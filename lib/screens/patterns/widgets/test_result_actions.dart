@@ -102,7 +102,7 @@ class _TestResultActionsState extends ConsumerState<TestResultActions> {
         ref
             .watch(avoidedFoodsProvider)
             .value
-            ?.any((f) => f.subject.kind == s.kind && f.subject.key == s.key) ??
+            ?.any((f) => f.subject.sameAs(s)) ??
         false;
     // Until the list has loaded the buttons wait (no offer for a subject
     // avoided already).

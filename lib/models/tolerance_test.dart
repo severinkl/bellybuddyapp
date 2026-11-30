@@ -55,6 +55,13 @@ class TestSubject {
   /// The display name.
   final String name;
 
+  /// Who it is, regardless of the display name: two subjects with the same
+  /// [id] are the same test subject.
+  (String, String) get id => (kind, key);
+
+  /// Whether [other] is the same subject (same [id]; the name may differ).
+  bool sameAs(TestSubject other) => id == other.id;
+
   factory TestSubject.fromJson(Map<String, dynamic> j) =>
       TestSubject(j['kind'] as String, j['key'] as String, j['name'] as String);
 

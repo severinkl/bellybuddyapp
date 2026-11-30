@@ -82,12 +82,6 @@ String firmerFindingSuffix(FirmerFinding f, Map<String, DateTime> shown) =>
       null => 'new',
     }}';
 
-/// The subject key of a flag suffix ([firmerFindingSuffix]).
-String firmerSubjectOfSuffix(String suffix) {
-  final at = suffix.lastIndexOf('_');
-  return at < 0 ? suffix : suffix.substring(0, at);
-}
-
 typedef _Current = ({FirmerFinding finding, String entry, int value});
 
 /// The subjects of [now] and [stats] with their snapshot entries now:

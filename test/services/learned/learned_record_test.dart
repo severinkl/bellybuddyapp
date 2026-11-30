@@ -154,10 +154,8 @@ void main() {
       expect(record().avoided('zwiebel', highGroups: onionGroups), isFalse);
     });
 
-    test('avoidOf and testOf match kind and key', () {
+    test('testOf is null without a test of the subject', () {
       final r = record(a: [avoidedFood(onion)]);
-      expect(r.avoidOf(onion)!.id, 'a-zwiebel');
-      expect(r.avoidOf(const TestSubject('group', 'zwiebel', 'x')), isNull);
       expect(r.testOf(onion), isNull);
     });
   });

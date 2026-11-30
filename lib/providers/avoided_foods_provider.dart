@@ -37,8 +37,7 @@ class AvoidedFoodsNotifier extends AsyncNotifier<List<AvoidedFood>> {
     return [for (final r in rows) AvoidedFood.fromRow(r)];
   }
 
-  bool _same(AvoidedFood f, TestSubject s) =>
-      f.subject.kind == s.kind && f.subject.key == s.key;
+  bool _same(AvoidedFood f, TestSubject s) => f.subject.sameAs(s);
 
   /// The list, loading it first (again after a failed load); null when that
   /// fails or the user changed meanwhile.

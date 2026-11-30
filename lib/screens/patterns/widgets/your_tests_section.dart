@@ -70,11 +70,7 @@ class YourTestsSection extends ConsumerWidget {
         shown.result == null) {
       return -1;
     }
-    return stats.tested.indexWhere(
-      (t) =>
-          t.subject.kind == shown.subject.kind &&
-          t.subject.key == shown.subject.key,
-    );
+    return stats.tested.indexWhere((t) => t.subject.sameAs(shown.subject));
   }
 
   /// Its first and last day when [shown] is this test; else only its last
@@ -83,8 +79,7 @@ class YourTestsSection extends ConsumerWidget {
   static String _range(TestedItem t, ToleranceTestView? shown) {
     final same =
         shown != null &&
-        shown.subject.kind == t.subject.kind &&
-        shown.subject.key == t.subject.key &&
+        shown.subject.sameAs(t.subject) &&
         shown.resultDay == t.endedOn;
     if (same) {
       return TestCopy.testRange(

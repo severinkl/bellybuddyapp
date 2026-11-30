@@ -86,7 +86,7 @@ class _AvoidPickerSheetState extends ConsumerState<AvoidPickerSheet> {
   Widget build(BuildContext context) {
     final listed = {
       for (final f in ref.watch(avoidedFoodsProvider).value ?? const <Never>[])
-        (f.subject.kind, f.subject.key),
+        f.subject.id,
     };
     final search = ref.watch(ingredientAutocompleteProvider);
     final searching = _query.length >= AppConstants.ingredientSearchMinChars;
@@ -162,7 +162,7 @@ class _AvoidPickerSheetState extends ConsumerState<AvoidPickerSheet> {
                 ),
               ),
               for (final g in TestCopy.groups)
-                if (!listed.contains((g.kind, g.key)))
+                if (!listed.contains(g.id))
                   _Row(
                     tapKey: AvoidPickerSheet.groupKey(g.key),
                     label: g.name,
