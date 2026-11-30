@@ -16,7 +16,6 @@ Future<T?> showBuddySheet<T>(
   required WidgetBuilder builder,
 }) => showBbModalSheet<T>(
   context: context,
-  useRootNavigator: true,
   isScrollControlled: true,
   showDragHandle: false,
   builder: builder,
@@ -78,24 +77,22 @@ class BuddyAskSheet extends StatelessWidget {
         ],
       ),
     );
-    if (actions == null) return SafeArea(child: content);
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Flexible(child: content),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppConstants.spacingLg,
-              AppConstants.spacingMd,
-              AppConstants.spacingLg,
-              AppConstants.spacingLg,
-            ),
-            child: actions,
+    if (actions == null) return content;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(child: content),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppConstants.spacingLg,
+            AppConstants.spacingMd,
+            AppConstants.spacingLg,
+            AppConstants.spacingLg,
           ),
-        ],
-      ),
+          child: actions,
+        ),
+      ],
     );
   }
 }

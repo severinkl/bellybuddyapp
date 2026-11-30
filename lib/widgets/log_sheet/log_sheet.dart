@@ -96,53 +96,51 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
   }
 
   Widget _content(bool today) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: AppConstants.paddingLg,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const BbDragHandle(),
-            AppConstants.gap16,
-            const Text(
-              'Eintragen',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: AppTheme.fontSizeTitleLG,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.foreground,
-              ),
+    return SingleChildScrollView(
+      padding: AppConstants.paddingLg,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const BbDragHandle(),
+          AppConstants.gap16,
+          const Text(
+            'Eintragen',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: AppTheme.fontSizeTitleLG,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.foreground,
             ),
-            AppConstants.gap4,
-            Text(
-              today
-                  ? 'Heute · ${formatTime(widget.now)}'
-                  : 'Für ${formatLogTargetDay(widget.day)}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: AppTheme.fontSizeBody,
-                color: AppTheme.mutedForeground,
-              ),
+          ),
+          AppConstants.gap4,
+          Text(
+            today
+                ? 'Heute · ${formatTime(widget.now)}'
+                : 'Für ${formatLogTargetDay(widget.day)}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: AppTheme.fontSizeBody,
+              color: AppTheme.mutedForeground,
             ),
-            AppConstants.gap20,
-            Row(
-              children: [
-                _option(context, CareNeed.food, today),
-                const SizedBox(width: AppConstants.spacing12),
-                _option(context, CareNeed.drink, today),
-              ],
-            ),
-            AppConstants.gap12,
-            Row(
-              children: [
-                _option(context, CareNeed.gutFeeling, today),
-                const SizedBox(width: AppConstants.spacing12),
-                _option(context, CareNeed.toilet, today),
-              ],
-            ),
-          ],
-        ),
+          ),
+          AppConstants.gap20,
+          Row(
+            children: [
+              _option(context, CareNeed.food, today),
+              const SizedBox(width: AppConstants.spacing12),
+              _option(context, CareNeed.drink, today),
+            ],
+          ),
+          AppConstants.gap12,
+          Row(
+            children: [
+              _option(context, CareNeed.gutFeeling, today),
+              const SizedBox(width: AppConstants.spacing12),
+              _option(context, CareNeed.toilet, today),
+            ],
+          ),
+        ],
       ),
     );
   }

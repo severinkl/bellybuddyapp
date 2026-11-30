@@ -11,8 +11,6 @@ import '../../../widgets/common/bb_bottom_sheet.dart';
 Future<void> showAddRecipeChooserSheet(BuildContext context) {
   return showBbModalSheet(
     context: context,
-    // Above the bottom bar when opened from Entdecken.
-    useRootNavigator: true,
     // The sheet draws its own handle.
     showDragHandle: false,
     backgroundColor: AppTheme.card,

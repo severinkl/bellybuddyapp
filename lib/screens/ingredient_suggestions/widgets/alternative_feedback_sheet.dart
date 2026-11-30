@@ -130,55 +130,52 @@ class AlternativeFeedbackSheet extends ConsumerWidget {
       );
     }
 
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppConstants.spacingMd,
-            AppConstants.spacingSm,
-            AppConstants.spacingMd,
-            AppConstants.spacingMd,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const BbDragHandle(color: AppTheme.border),
-              AppConstants.gap12,
-              Semantics(
-                header: true,
-                child: Text(
-                  replacement.name,
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeTitle,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.foreground,
-                  ),
-                ),
-              ),
-              AppConstants.gap4,
-              Text(
-                'statt ${group.ingredientName}',
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppConstants.spacingMd,
+          AppConstants.spacingSm,
+          AppConstants.spacingMd,
+          AppConstants.spacingMd,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const BbDragHandle(color: AppTheme.border),
+            AppConstants.gap12,
+            Semantics(
+              header: true,
+              child: Text(
+                replacement.name,
                 style: const TextStyle(
-                  fontSize: AppTheme.fontSizeBody,
-                  color: AppTheme.mutedForeground,
+                  fontSize: AppTheme.fontSizeTitle,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.foreground,
                 ),
               ),
-              AppConstants.gap16,
-              verdict(fitsKey, AlternativeChoiceKind.fits),
-              verdict(tryKey, AlternativeChoiceKind.tryIt),
-              verdict(skipKey, AlternativeChoiceKind.skip),
-              if (choice != null)
-                TextButton(
-                  key: resetKey,
-                  onPressed: pending
-                      ? null
-                      : () => _write(context, () => notifier.remove(choice.id)),
-                  child: const Text(AlternativeVerdictCopy.reset),
-                ),
-            ],
-          ),
+            ),
+            AppConstants.gap4,
+            Text(
+              'statt ${group.ingredientName}',
+              style: const TextStyle(
+                fontSize: AppTheme.fontSizeBody,
+                color: AppTheme.mutedForeground,
+              ),
+            ),
+            AppConstants.gap16,
+            verdict(fitsKey, AlternativeChoiceKind.fits),
+            verdict(tryKey, AlternativeChoiceKind.tryIt),
+            verdict(skipKey, AlternativeChoiceKind.skip),
+            if (choice != null)
+              TextButton(
+                key: resetKey,
+                onPressed: pending
+                    ? null
+                    : () => _write(context, () => notifier.remove(choice.id)),
+                child: const Text(AlternativeVerdictCopy.reset),
+              ),
+          ],
         ),
       ),
     );

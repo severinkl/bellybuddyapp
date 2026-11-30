@@ -31,23 +31,13 @@ Future<UserRecipe?> showRecipeSelectorSheet(BuildContext context) {
         top: Radius.circular(AppConstants.radiusXl),
       ),
     ),
-    builder: (sheetCtx) => Padding(
-      // Push the entire sheet above the soft keyboard. Padding *outside*
-      // DraggableScrollableSheet shrinks its available height (instead of
-      // adding to the body and overflowing the draggable's allocated box).
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
-      ),
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        minChildSize: 0.4,
-        maxChildSize: 0.92,
-        expand: false,
-        builder: (_, scrollController) => SafeArea(
-          top: false,
-          child: _RecipeSelectorBody(scrollController: scrollController),
-        ),
-      ),
+    builder: (sheetCtx) => DraggableScrollableSheet(
+      initialChildSize: 0.6,
+      minChildSize: 0.4,
+      maxChildSize: 0.92,
+      expand: false,
+      builder: (_, scrollController) =>
+          _RecipeSelectorBody(scrollController: scrollController),
     ),
   );
 }

@@ -109,7 +109,6 @@ class _IntoleranceTriggerModalState extends State<_IntoleranceTriggerModal> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Fertig'),
           ),
-          SizedBox(height: MediaQuery.of(context).viewInsets.bottom),
         ],
       ),
     );

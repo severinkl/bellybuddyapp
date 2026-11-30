@@ -97,15 +97,8 @@ class _MealTitleSheetState extends State<_MealTitleSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
-      padding: EdgeInsets.only(
-        left: AppConstants.spacingLg,
-        right: AppConstants.spacingLg,
-        top: AppConstants.spacingLg,
-        // Float above the keyboard while keeping our own breathing room.
-        bottom: bottomInset + AppConstants.spacingLg,
-      ),
+      padding: AppConstants.paddingLg,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

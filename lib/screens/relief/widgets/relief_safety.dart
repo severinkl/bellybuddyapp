@@ -62,7 +62,6 @@ Future<void> showReliefSafetySheet(
 }) {
   return showBbModalSheet<void>(
     context: context,
-    useRootNavigator: true,
     isScrollControlled: true,
     builder: (_) => _SafetySheet(open: open),
   );
@@ -84,47 +83,45 @@ class _SafetySheet extends StatelessWidget {
       fontWeight: FontWeight.w600,
       color: AppTheme.foreground,
     );
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: AppConstants.paddingLg,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Semantics(
-              header: true,
-              child: const Text(
-                ReliefCopy.safetySheetTitle,
-                style: TextStyle(
-                  fontSize: AppTheme.fontSizeTitleLG,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.foreground,
-                ),
+    return SingleChildScrollView(
+      padding: AppConstants.paddingLg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            header: true,
+            child: const Text(
+              ReliefCopy.safetySheetTitle,
+              style: TextStyle(
+                fontSize: AppTheme.fontSizeTitleLG,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.foreground,
               ),
             ),
-            AppConstants.gap12,
-            const Text(ReliefCopy.safetyIntro, style: body),
-            AppConstants.gap16,
-            const Text(ReliefCopy.emergencyHeading, style: heading),
-            AppConstants.gap4,
-            for (final item in ReliefCopy.emergencyItems)
-              _Bullet(item, style: body),
-            AppConstants.gap16,
-            const Text(ReliefCopy.soonHeading, style: heading),
-            AppConstants.gap4,
-            for (final item in ReliefCopy.soonItems) _Bullet(item, style: body),
-            AppConstants.gap20,
-            const Text(ReliefCopy.emergencyRowLabel, style: heading),
-            for (final dial in ReliefCopy.emergencyDials)
-              _DialRow(dial: dial, open: open),
-            AppConstants.gap12,
-            const Text(ReliefCopy.adviceRowLabel, style: heading),
-            for (final dial in ReliefCopy.adviceDials)
-              _DialRow(dial: dial, open: open),
-            AppConstants.gap4,
-            const Text(ReliefCopy.adviceSwitzerland, style: body),
-          ],
-        ),
+          ),
+          AppConstants.gap12,
+          const Text(ReliefCopy.safetyIntro, style: body),
+          AppConstants.gap16,
+          const Text(ReliefCopy.emergencyHeading, style: heading),
+          AppConstants.gap4,
+          for (final item in ReliefCopy.emergencyItems)
+            _Bullet(item, style: body),
+          AppConstants.gap16,
+          const Text(ReliefCopy.soonHeading, style: heading),
+          AppConstants.gap4,
+          for (final item in ReliefCopy.soonItems) _Bullet(item, style: body),
+          AppConstants.gap20,
+          const Text(ReliefCopy.emergencyRowLabel, style: heading),
+          for (final dial in ReliefCopy.emergencyDials)
+            _DialRow(dial: dial, open: open),
+          AppConstants.gap12,
+          const Text(ReliefCopy.adviceRowLabel, style: heading),
+          for (final dial in ReliefCopy.adviceDials)
+            _DialRow(dial: dial, open: open),
+          AppConstants.gap4,
+          const Text(ReliefCopy.adviceSwitzerland, style: body),
+        ],
       ),
     );
   }

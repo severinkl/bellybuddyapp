@@ -32,25 +32,16 @@ Future<ProductPrefill?> showProductFinderSheet(
         top: Radius.circular(AppConstants.radiusXl),
       ),
     ),
-    builder: (sheetCtx) => Padding(
-      // Above the soft keyboard: padding outside the draggable shrinks it.
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
-      ),
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.9,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
-        expand: false,
-        // A link that did not open says so in the sheet.
-        builder: (_, scrollController) => BbSheetMessenger(
-          child: SafeArea(
-            top: false,
-            child: ProductFinderSheet(
-              scrollController: scrollController,
-              openUrl: openUrl,
-            ),
-          ),
+    builder: (sheetCtx) => DraggableScrollableSheet(
+      initialChildSize: 0.9,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      expand: false,
+      // A link that did not open says so in the sheet.
+      builder: (_, scrollController) => BbSheetMessenger(
+        child: ProductFinderSheet(
+          scrollController: scrollController,
+          openUrl: openUrl,
         ),
       ),
     ),

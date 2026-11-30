@@ -21,8 +21,6 @@ import '../../../widgets/common/bb_bottom_sheet.dart';
 Future<void> showRecentMealPickerSheet(BuildContext context) {
   return showBbModalSheet(
     context: context,
-    // Above the bottom bar when opened from Entdecken.
-    useRootNavigator: true,
     isScrollControlled: true,
     // The sheet draws its own handle.
     showDragHandle: false,
@@ -95,97 +93,94 @@ class _RecentMealPickerSheetState
   @override
   Widget build(BuildContext context) {
     final recipes = ref.watch(userRecipesProvider).value;
-    return SafeArea(
-      top: false,
-      child: FractionallySizedBox(
-        heightFactor: 0.8,
-        child: Column(
-          children: [
-            const SizedBox(height: AppConstants.spacingSm),
-            const BbDragHandle(),
-            const Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: AppConstants.spacingMd,
-                vertical: AppConstants.spacingMd,
-              ),
-              child: Text(
-                'Kürzliche Mahlzeiten',
-                style: TextStyle(
-                  fontSize: AppTheme.fontSizeTitle,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.foreground,
-                ),
+    return FractionallySizedBox(
+      heightFactor: 0.8,
+      child: Column(
+        children: [
+          const SizedBox(height: AppConstants.spacingSm),
+          const BbDragHandle(),
+          const Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingMd,
+              vertical: AppConstants.spacingMd,
+            ),
+            child: Text(
+              'Kürzliche Mahlzeiten',
+              style: TextStyle(
+                fontSize: AppTheme.fontSizeTitle,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.foreground,
               ),
             ),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _meals == null || _meals!.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Keine kürzlichen Mahlzeiten',
-                        style: TextStyle(
-                          fontSize: AppTheme.fontSizeBody,
-                          color: AppTheme.mutedForeground,
-                        ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _meals == null || _meals!.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Keine kürzlichen Mahlzeiten',
+                      style: TextStyle(
+                        fontSize: AppTheme.fontSizeBody,
+                        color: AppTheme.mutedForeground,
                       ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppConstants.spacingMd,
-                      ),
-                      itemCount: _meals!.length,
-                      separatorBuilder: (_, _) => AppConstants.gap8,
-                      itemBuilder: (context, i) {
-                        final meal = _meals![i];
-                        final savedAsRecipe = hasMatchingUserRecipe(
-                          meal.title,
-                          recipes,
-                        );
-                        return BbSheetRow(
-                          onTap: () => _openEditorWith(meal),
-                          leading: BbPastelThumb(
-                            title: meal.title,
-                            imageUrl: meal.imageUrl,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                meal.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: AppTheme.fontSizeBody,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.foreground,
-                                ),
-                              ),
-                              if (savedAsRecipe) ...[
-                                AppConstants.gap4,
-                                const _SavedAsRecipeLabel(),
-                              ],
-                              if (meal.ingredients.isNotEmpty) ...[
-                                AppConstants.gap4,
-                                Wrap(
-                                  spacing: AppConstants.spacingXs,
-                                  runSpacing: AppConstants.spacingXs,
-                                  children: [
-                                    for (final ingredient
-                                        in meal.ingredients.take(3))
-                                      BbIngredientChip(label: ingredient),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        );
-                      },
                     ),
-            ),
-          ],
-        ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppConstants.spacingMd,
+                    ),
+                    itemCount: _meals!.length,
+                    separatorBuilder: (_, _) => AppConstants.gap8,
+                    itemBuilder: (context, i) {
+                      final meal = _meals![i];
+                      final savedAsRecipe = hasMatchingUserRecipe(
+                        meal.title,
+                        recipes,
+                      );
+                      return BbSheetRow(
+                        onTap: () => _openEditorWith(meal),
+                        leading: BbPastelThumb(
+                          title: meal.title,
+                          imageUrl: meal.imageUrl,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              meal.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: AppTheme.fontSizeBody,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.foreground,
+                              ),
+                            ),
+                            if (savedAsRecipe) ...[
+                              AppConstants.gap4,
+                              const _SavedAsRecipeLabel(),
+                            ],
+                            if (meal.ingredients.isNotEmpty) ...[
+                              AppConstants.gap4,
+                              Wrap(
+                                spacing: AppConstants.spacingXs,
+                                runSpacing: AppConstants.spacingXs,
+                                children: [
+                                  for (final ingredient
+                                      in meal.ingredients.take(3))
+                                    BbIngredientChip(label: ingredient),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
       ),
     );
   }

@@ -23,7 +23,10 @@ Future<void> showShareSecretSheet(
 }) {
   return showBbBottomSheet<void>(
     context: context,
-    builder: (_) => _ShareSecretSheet(title: title, secret: secret),
+    builder: (_, scrollController) => SingleChildScrollView(
+      controller: scrollController,
+      child: _ShareSecretSheet(title: title, secret: secret),
+    ),
   );
 }
 
