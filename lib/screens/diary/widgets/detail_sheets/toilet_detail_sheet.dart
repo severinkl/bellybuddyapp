@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../widgets/common/bb_sheet_messenger.dart';
 import '../../../../providers/diary_provider.dart';
 import '../../../../providers/entries_provider.dart';
 import '../../../../utils/save_helper.dart';
@@ -28,6 +29,7 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
   bool _isEditing = false;
   bool _saving = false;
   late int _stoolType;
+  String? _notes;
   late DateTime _trackedAt;
 
   @override
@@ -38,6 +40,7 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
 
   void _resetEditState() {
     _stoolType = widget.data.toilet.stoolType;
+    _notes = widget.data.toilet.notes;
     _trackedAt = widget.data.toilet.trackedAt;
   }
 
@@ -46,15 +49,19 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
     final movedTo = _trackedAt == widget.data.toilet.trackedAt
         ? null
         : _trackedAt;
-    final ok = await saveWithFeedback(context, () async {
-      await widget.parentRef
+    final messenger = BbSheetMessenger.pageOf(context);
+    final ok = await saveEditWithFeedback(context, messenger, () async {
+      final result = await widget.parentRef
           .read(entriesProvider.notifier)
           .updateToiletById(
             widget.entry.id,
             stoolType: _stoolType,
+            notes: _notes,
             trackedAt: movedTo,
+            current: widget.data.toilet,
           );
       refreshDiaryDays(widget.parentRef, movedTo: movedTo);
+      return result;
     });
     if (!mounted) return;
     if (ok) {
@@ -80,17 +87,14 @@ class _ToiletDetailSheetState extends State<ToiletDetailSheet> {
       }),
       onSavePressed: _save,
       onTrackedAtChanged: (dt) => setState(() => _trackedAt = dt),
-      onDelete: () async {
-        await widget.parentRef
-            .read(entriesProvider.notifier)
-            .deleteByType(widget.entry.type.name, widget.entry.id);
-        refreshDiaryDays(widget.parentRef);
-      },
+      entry: widget.entry,
       content: ToiletDetail(
         toilet: widget.data.toilet,
         isEditing: _isEditing,
         editStoolType: _stoolType,
         onStoolTypeChanged: (v) => setState(() => _stoolType = v),
+        editNotes: _notes,
+        onNotesChanged: (v) => setState(() => _notes = v),
       ),
     );
   }

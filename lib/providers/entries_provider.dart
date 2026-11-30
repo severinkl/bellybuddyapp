@@ -1,20 +1,27 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/meal_entry.dart';
 import '../models/toilet_entry.dart';
 import '../models/gut_feeling_entry.dart';
+import '../models/diary_entry.dart';
 import '../models/drink_entry.dart';
 import '../providers/buddy_provider.dart';
 import '../providers/core_providers.dart';
+import '../providers/outbox_provider.dart';
 import '../repositories/entry_repository.dart';
 import '../services/entry_query_service.dart';
+import '../services/outbox/entry_writer.dart';
+import '../services/outbox/outbox.dart';
+import '../services/outbox/outbox_item.dart';
+import '../services/outbox/pending_merge.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/wall_clock.dart';
 
-/// The entries of one local day ([day]); the dashboard's ring and „Heute"
-/// list show them.
+/// The entries of one local day ([day]); Home's care ring and meters
+/// show them.
 class EntriesState {
   final List<MealEntry> meals;
   final List<ToiletEntry> toiletEntries;
@@ -67,7 +74,11 @@ class EntriesState {
 
 /// The entries of one day. Every write through it reloads that day, so the
 /// state stays current whoever wrote (a tracker, the diary), and raises
-/// [entriesRevisionProvider].
+/// [entriesRevisionProvider]. The day's entries include the writes waiting
+/// in the outbox ([mergePending]); a change of the outbox merges them again
+/// over the day loaded last, without fetching it again. What the outbox
+/// sent ([outboxSentProvider]) is folded into the day as loaded, so it
+/// stays in view until the next load brings it from the server.
 class EntriesNotifier extends Notifier<EntriesState> {
   static const _log = AppLogger('EntriesNotifier');
 
@@ -83,11 +94,71 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// it, or a pull to refresh, so the next load fetches it again.
   bool _latestCurrent = false;
 
+  /// The server's entries of [_serverDay], as loaded last (none when its
+  /// load failed); null before.
+  EntryQueryResult? _server;
+  DateTime? _serverDay;
+
+  /// The deletes waiting on their „Rückgängig" ([hideForDelete]), by entry
+  /// id, with the user who made them and that user's outbox (so they can
+  /// still be queued once this notifier, or the user's session, is gone).
+  final Map<String, _PendingDelete> _pendingDeletes = {};
+
   @override
   EntriesState build() {
     _load++;
     _forgetLatest();
+    _forgetServer();
+    ref.onDispose(_queuePendingDeletes);
+    ref.listen(currentUserIdProvider, (previous, next) {
+      if (previous != next) _queuePendingDeletes();
+    });
+    ref.listen(hiddenEntryIdsProvider, (_, _) => _remerge());
+    ref.listen(pendingOutboxProvider, (previous, next) {
+      if ((previous?.isEmpty ?? true) && next.isEmpty) return;
+      _remerge();
+    });
+    ref.listen(outboxSentProvider, (_, sent) {
+      final server = _server;
+      if (server == null) return;
+      _server = mergePending(server, sent, _serverDay!);
+      _remerge();
+    });
     return const EntriesState();
+  }
+
+  void _forgetServer() {
+    _server = null;
+    _serverDay = null;
+  }
+
+  /// The state with [_server]'s entries and the outbox's writes for its
+  /// day; the other fields as in [EntriesState.copyWith] ([error] is not
+  /// kept unless passed).
+  EntriesState _withMerged({
+    bool? isLoading,
+    Object? error,
+    LatestEntries? latestBefore,
+  }) {
+    final merged = mergePending(
+      _server!,
+      ref.read(pendingOutboxProvider),
+      _serverDay!,
+    ).without(ref.read(hiddenEntryIdsProvider));
+    return state.copyWith(
+      meals: merged.meals,
+      toiletEntries: merged.toiletEntries,
+      gutFeelings: merged.gutFeelings,
+      drinks: merged.drinks,
+      isLoading: isLoading,
+      error: error,
+      latestBefore: latestBefore,
+    );
+  }
+
+  void _remerge() {
+    if (_server == null || _serverDay != state.day) return;
+    state = _withMerged(error: state.error);
   }
 
   void _forgetLatest() {
@@ -142,17 +213,20 @@ class EntriesNotifier extends Notifier<EntriesState> {
           latestBefore = const LatestEntries();
         }
       }
-      state = state.copyWith(
-        meals: result.meals,
-        toiletEntries: result.toiletEntries,
-        gutFeelings: result.gutFeelings,
-        drinks: result.drinks,
-        latestBefore: latestBefore,
-        isLoading: false,
-      );
+      _server = result;
+      _serverDay = day;
+      state = _withMerged(latestBefore: latestBefore, isLoading: false);
     } catch (e, st) {
       _log.error('loadEntries failed for $date', e, st);
-      if (_isLatest(load)) state = state.copyWith(isLoading: false, error: e);
+      if (_isLatest(load)) {
+        // The outbox's writes for the day show without the server's; a day
+        // loaded before keeps what it had.
+        if (_serverDay != day) {
+          _server = EntryQueryResult.empty;
+          _serverDay = day;
+        }
+        state = _withMerged(isLoading: false, error: e);
+      }
       rethrow;
     }
   }
@@ -174,9 +248,10 @@ class EntriesNotifier extends Notifier<EntriesState> {
 
   bool _isLatest(int load) => ref.mounted && load == _load;
 
-  /// Runs [write], announces it ([entriesRevisionProvider]), then reloads
-  /// the loaded day in the background so the state shows it. Before the
-  /// first load there is nothing to reload.
+  /// Runs [write] through the [EntryWriter] (sent, or queued in the
+  /// outbox), announces it ([entriesRevisionProvider]), then reloads the
+  /// loaded day in the background so the state shows it. Before the first
+  /// load there is nothing to reload.
   ///
   /// With [refreshesBuddy] (an edit, a move or a delete) a loaded Buddy
   /// reloads too: the write can change his streak or whether today counts
@@ -184,15 +259,39 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// log event already refreshes him. Such a write, or one that [movesLatest]
   /// (an insert dated before the loaded day), also fetches the latest
   /// entries before the day again.
-  Future<void> _write(
-    Future<void> Function() write, {
+  ///
+  /// [touched]: the entry and the day it is dated on now, for
+  /// [EntriesRevision.touched].
+  Future<WriteResult> _write(
+    DiaryEntryType type,
+    Future<WriteResult> Function(EntryWriter writer) write, {
+    required EntriesTouch touched,
     bool refreshesBuddy = false,
     bool movesLatest = false,
   }) async {
-    await write();
-    if (!ref.mounted) return;
+    final result = await write(ref.read(entryWriterProvider));
+    if (!ref.mounted) return result;
+    _announce(
+      refreshesBuddy: refreshesBuddy,
+      movesLatest: movesLatest,
+      meals: type == DiaryEntryType.meal,
+      touched: touched,
+    );
+    return result;
+  }
+
+  /// [meals]: the write may have changed a meal ([mealsRevisionProvider]).
+  /// [touched]: null when the write's entries are not known (the outbox's
+  /// replay): any day may have changed.
+  void _announce({
+    required bool refreshesBuddy,
+    required bool movesLatest,
+    required bool meals,
+    EntriesTouch? touched,
+  }) {
     if (refreshesBuddy || movesLatest) _latestCurrent = false;
-    ref.read(entriesRevisionProvider.notifier)._bump();
+    ref.read(entriesRevisionProvider.notifier)._bump(touched);
+    if (meals) ref.read(mealsRevisionProvider.notifier)._bump(touched);
     if (refreshesBuddy && ref.read(buddyProvider.exists)) {
       unawaited(ref.read(buddyProvider.notifier).reload());
     }
@@ -201,14 +300,33 @@ class EntriesNotifier extends Notifier<EntriesState> {
     if (day != null) loadEntries(day).ignore();
   }
 
-  EntryRepository get _repo => ref.read(entryRepositoryProvider);
+  /// The outbox sent queued writes: announced as an edit (any of them can
+  /// be one, of a meal too).
+  void announceReplayed() =>
+      _announce(refreshesBuddy: true, movesLatest: false, meals: true);
 
-  Future<void> _insert(String type, Map<String, dynamic> data) {
-    final userId = ref.read(currentUserIdProvider)!;
+  /// [display] as in [EntryWriter.upsert]: only shown while it waits.
+  Future<WriteResult> _insert(
+    DiaryEntryType type,
+    Map<String, dynamic> data, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+    Map<String, dynamic> display = const {},
+  }) {
     final day = state.day;
     final trackedAt = data['tracked_at'];
     return _write(
-      () => _repo.insertEntry(entryTableFor[type]!, data, userId: userId),
+      type,
+      touched: _touch(data['id'], data),
+      (w) => w.upsert(
+        type,
+        data,
+        photo: photo,
+        photoExt: photoExt,
+        onUploaded: onUploaded,
+        display: display,
+      ),
       movesLatest:
           day != null &&
           trackedAt is String &&
@@ -216,65 +334,260 @@ class EntriesNotifier extends Notifier<EntriesState> {
     );
   }
 
-  Future<void> _update(String type, String id, Map<String, dynamic> data) =>
-      _write(
-        () => _repo.updateEntry(entryTableFor[type]!, id, data),
-        refreshesBuddy: true,
-      );
-
-  Future<void> _delete(String type, String id) => _write(
-    () => _repo.deleteEntry(entryTableFor[type]!, id),
+  /// [display]: the whole entry as it is (or was before [data]), so a
+  /// queued edit shows on a day the server has no copy for (a move there);
+  /// only shown while it waits ([EntryWriter.update]).
+  Future<WriteResult> _update(
+    DiaryEntryType type,
+    String id,
+    Map<String, dynamic> data, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+    Map<String, dynamic> display = const {},
+  }) => _write(
+    type,
+    touched: _touch(id, data),
+    (w) => w.update(
+      type,
+      id,
+      data,
+      photo: photo,
+      photoExt: photoExt,
+      onUploaded: onUploaded,
+      display: display,
+    ),
     refreshesBuddy: true,
   );
 
+  Future<WriteResult> _delete(DiaryEntryType type, String id) => _write(
+    type,
+    (w) => w.delete(type, id),
+    touched: (ids: {id}, days: const {}),
+    refreshesBuddy: true,
+  );
+
+  /// Entry [id] (none when not a String), on the local day of [data]'s
+  /// `tracked_at` (none when it has none).
+  static EntriesTouch _touch(Object? id, Map<String, dynamic> data) {
+    final trackedAt = data['tracked_at'];
+    final at = trackedAt is String ? wallClockFromWire(trackedAt) : null;
+    return (
+      ids: {if (id is String) id},
+      days: {if (at != null) DateTime(at.year, at.month, at.day)},
+    );
+  }
+
   // -- Meal CRUD --
 
-  Future<void> addMeal(MealEntry meal) => _insert('meal', meal.toJson());
+  /// A [photo] (file extension [photoExt]) is uploaded with the write and
+  /// replaces the meal's `imageUrl`; [onUploaded] gets the stored URL when
+  /// the upload happened now (not when the photo waits in the outbox).
+  Future<WriteResult> addMeal(
+    MealEntry meal, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+  }) => _insert(
+    DiaryEntryType.meal,
+    meal.toJson(),
+    photo: photo,
+    photoExt: photoExt,
+    onUploaded: onUploaded,
+  );
 
-  Future<void> updateMeal(MealEntry meal) =>
-      _update('meal', meal.id, meal.toJson());
+  Future<WriteResult> updateMeal(
+    MealEntry meal, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+  }) => _update(
+    DiaryEntryType.meal,
+    meal.id,
+    meal.toJson(),
+    photo: photo,
+    photoExt: photoExt,
+    onUploaded: onUploaded,
+    display: meal.toJson(),
+  );
 
-  Future<void> deleteMeal(String id) => _delete('meal', id);
+  Future<WriteResult> deleteMeal(String id) => _delete(DiaryEntryType.meal, id);
 
   // -- Toilet CRUD --
 
-  Future<void> addToiletEntry(ToiletEntry entry) =>
-      _insert('toilet', entry.toJson());
+  Future<WriteResult> addToiletEntry(ToiletEntry entry) =>
+      _insert(DiaryEntryType.toilet, entry.toJson());
 
-  Future<void> updateToiletEntry(ToiletEntry entry) =>
-      _update('toilet', entry.id, entry.toJson());
+  Future<WriteResult> updateToiletEntry(ToiletEntry entry) => _update(
+    DiaryEntryType.toilet,
+    entry.id,
+    entry.toJson(),
+    display: entry.toJson(),
+  );
 
-  Future<void> deleteToiletEntry(String id) => _delete('toilet', id);
+  Future<WriteResult> deleteToiletEntry(String id) =>
+      _delete(DiaryEntryType.toilet, id);
 
   // -- Gut feeling CRUD --
 
-  Future<void> addGutFeeling(GutFeelingEntry entry) =>
-      _insert('gutFeeling', entry.toJson());
+  Future<WriteResult> addGutFeeling(GutFeelingEntry entry) =>
+      _insert(DiaryEntryType.gutFeeling, entry.toJson());
 
-  Future<void> updateGutFeeling(GutFeelingEntry entry) =>
-      _update('gutFeeling', entry.id, entry.toJson());
+  Future<WriteResult> updateGutFeeling(GutFeelingEntry entry) => _update(
+    DiaryEntryType.gutFeeling,
+    entry.id,
+    entry.toJson(),
+    display: entry.toJson(),
+  );
 
-  Future<void> deleteGutFeeling(String id) => _delete('gutFeeling', id);
+  Future<WriteResult> deleteGutFeeling(String id) =>
+      _delete(DiaryEntryType.gutFeeling, id);
 
   // -- Drink CRUD --
 
-  Future<void> addDrinkEntry(DrinkEntry entry) =>
-      _insert('drink', entry.toInsertJson());
+  Future<WriteResult> addDrinkEntry(DrinkEntry entry) => _insert(
+    DiaryEntryType.drink,
+    {'id': entry.id, ...entry.toInsertJson()},
+    display: _drinkDisplay(entry),
+  );
 
-  Future<void> updateDrinkEntry(DrinkEntry entry) =>
-      _update('drink', entry.id, entry.toInsertJson());
+  Future<WriteResult> updateDrinkEntry(DrinkEntry entry) => _update(
+    DiaryEntryType.drink,
+    entry.id,
+    entry.toInsertJson(),
+    display: _drinkDisplay(entry),
+  );
 
-  Future<void> deleteDrinkEntry(String id) => _delete('drink', id);
+  /// [entry] as a row with its drink's name joined as the server does
+  /// (`drinks: {name}`): a queued drink shows with its name.
+  static Map<String, dynamic> _drinkDisplay(DrinkEntry entry) => {
+    'id': entry.id,
+    'user_id': entry.userId,
+    ...entry.toInsertJson(),
+    'drinks': {'name': entry.drinkName},
+  };
+
+  Future<WriteResult> deleteDrinkEntry(String id) =>
+      _delete(DiaryEntryType.drink, id);
 
   // -- Generic delete by type (used by diary) --
 
-  Future<void> deleteByType(String type, String id) =>
-      _write(() => _repo.deleteByType(type, id), refreshesBuddy: true);
+  Future<WriteResult> deleteByType(String type, String id) =>
+      _delete(DiaryEntryType.values.byName(type), id);
+
+  // -- Delete with „Rückgängig" (diary detail sheets) --
+
+  /// Takes entry [id] out of view at once: Home's day, the diary and
+  /// whatever derives from them leave it out ([hiddenEntryIdsProvider])
+  /// through reloads and day swipes, until [commitDelete] deletes it or
+  /// [restore] brings it back. Should the user change (sign out) or this
+  /// notifier go away first, the delete is queued in the user's outbox
+  /// ([_queuePendingDeletes]).
+  ///
+  /// [onQueued] runs when the delete is queued that way (its „Rückgängig"
+  /// can no longer bring it back: the caller takes it away).
+  void hideForDelete(
+    DiaryEntryType type,
+    String id, {
+    void Function()? onQueued,
+  }) {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    _pendingDeletes[id] = (
+      type: type,
+      userId: userId,
+      onQueued: onQueued,
+      // Resolved now, while the user is signed in; none: kept.
+      outbox: ref
+          .read(outboxProvider.future)
+          .then<Outbox?>((o) => o, onError: (Object _) => null),
+    );
+    ref.read(hiddenEntryIdsProvider.notifier)._hide(id);
+  }
+
+  /// Deletes the entry hidden by [hideForDelete], once: null when none is
+  /// pending for [id] (already deleted, restored, or never hidden). A
+  /// deleted entry stays hidden, as a copy loaded before may still hold
+  /// it. A failure brings it back and is rethrown.
+  ///
+  /// Another user signed in meanwhile (this notifier not rebuilt yet): it
+  /// is queued in its own user's outbox instead ([_queueDelete]), null.
+  Future<WriteResult?> commitDelete(String id) async {
+    final pending = _pendingDeletes.remove(id);
+    if (pending == null) return null;
+    if (!ref.mounted || ref.read(currentUserIdProvider) != pending.userId) {
+      unawaited(_queueDelete(id, pending));
+      return null;
+    }
+    try {
+      return await _delete(pending.type, id);
+    } catch (_) {
+      if (ref.mounted) ref.read(hiddenEntryIdsProvider.notifier)._show(id);
+      rethrow;
+    }
+  }
+
+  /// Brings back the entry hidden by [hideForDelete] without deleting it
+  /// („Rückgängig"). False when it is not pending any more (deleted, or
+  /// queued as the user changed or the app was left): nothing comes back.
+  bool restore(String id) {
+    if (_pendingDeletes.remove(id) == null) return false;
+    ref.read(hiddenEntryIdsProvider.notifier)._show(id);
+    return true;
+  }
+
+  /// Makes the deletes still waiting on their „Rückgängig" final, as the
+  /// app is left (paused or detached: it may not come back): queued in
+  /// their user's outbox like on sign-out ([_queuePendingDeletes]), each
+  /// once; a later [commitDelete] or [restore] of them does nothing.
+  void queuePendingDeletes() => _queuePendingDeletes();
+
+  /// Queues the deletes still waiting on their „Rückgängig" in their
+  /// user's outbox, as the user changes (signs out) or this notifier goes
+  /// away: the session, and so the writer, may be gone already, and no ref
+  /// may be used during a dispose. The outbox sends them with that user's
+  /// next flush (back online, or the next sign-in); a delete of an insert
+  /// that never left the phone cancels it ([Outbox.add]). This skips
+  /// [_announce] on purpose: the user's views are being dropped, and the
+  /// runner announces what it sends ([announceReplayed]). Without an
+  /// outbox (none on the device) the entry is kept; it shows again, as the
+  /// hidden ids reset with the user ([hiddenEntryIdsProvider]).
+  void _queuePendingDeletes() {
+    final pending = Map.of(_pendingDeletes);
+    _pendingDeletes.clear();
+    for (final MapEntry(key: id, value: p) in pending.entries) {
+      unawaited(_queueDelete(id, p));
+      p.onQueued?.call();
+    }
+  }
+
+  static Future<void> _queueDelete(String id, _PendingDelete p) async {
+    try {
+      final outbox = await p.outbox;
+      if (outbox == null || outbox.userId != p.userId) {
+        _log.warn('pending delete kept: no outbox');
+        return;
+      }
+      await outbox.add(
+        OutboxItem(
+          id: id,
+          type: p.type,
+          op: OutboxOp.delete,
+          row: const {},
+          queuedAt: DateTime.now().toUtc(),
+        ),
+      );
+    } catch (e, st) {
+      _log.error('pending delete of $id not queued', e, st);
+    }
+  }
 
   // -- Typed update by ID (used by diary detail sheets) --
-  // A non-null [trackedAt] moves the entry to that date and time.
+  // A non-null [trackedAt] moves the entry to that date and time. [current]
+  // is the entry as shown before the edit: a queued edit shows with it on
+  // a day the server has no copy for (moved there).
 
-  Future<void> updateGutFeelingById(
+  Future<WriteResult> updateGutFeelingById(
     String id, {
     required int bloating,
     required int gas,
@@ -285,8 +598,10 @@ class EntriesNotifier extends Notifier<EntriesState> {
     int? energy,
     int? focus,
     int? bodyFeel,
+    String? notes,
     DateTime? trackedAt,
-  }) => _update('gutFeeling', id, {
+    GutFeelingEntry? current,
+  }) => _update(DiaryEntryType.gutFeeling, id, {
     'bloating': bloating,
     'gas': gas,
     'cramps': cramps,
@@ -296,28 +611,53 @@ class EntriesNotifier extends Notifier<EntriesState> {
     'energy': energy,
     'focus': focus,
     'body_feel': bodyFeel,
-    ..._trackedAtJson(trackedAt),
-  });
-
-  Future<void> updateToiletById(
-    String id, {
-    required int stoolType,
-    DateTime? trackedAt,
-  }) => _update('toilet', id, {
-    'stool_type': stoolType,
-    ..._trackedAtJson(trackedAt),
-  });
-
-  Future<void> updateDrinkById(
-    String id, {
-    required int amountMl,
-    String? notes,
-    DateTime? trackedAt,
-  }) => _update('drink', id, {
-    'amount_ml': amountMl,
     'notes': notes,
     ..._trackedAtJson(trackedAt),
-  });
+  }, display: current?.toJson() ?? const {});
+
+  Future<WriteResult> updateToiletById(
+    String id, {
+    required int stoolType,
+    String? notes,
+    DateTime? trackedAt,
+    ToiletEntry? current,
+  }) => _update(DiaryEntryType.toilet, id, {
+    'stool_type': stoolType,
+    'notes': notes,
+    ..._trackedAtJson(trackedAt),
+  }, display: current?.toJson() ?? const {});
+
+  /// A non-null [drinkId] changes the entry's drink; [drinkName] is that
+  /// drink's name, so a queued edit shows the new drink at once (the
+  /// display snapshot of [current] otherwise keeps the old name).
+  Future<WriteResult> updateDrinkById(
+    String id, {
+    required int amountMl,
+    String? drinkId,
+    String? drinkName,
+    String? notes,
+    DateTime? trackedAt,
+    DrinkEntry? current,
+  }) => _update(
+    DiaryEntryType.drink,
+    id,
+    {
+      'amount_ml': amountMl,
+      'drink_id': ?drinkId,
+      'notes': notes,
+      ..._trackedAtJson(trackedAt),
+    },
+    display: current == null
+        ? const {}
+        : _drinkDisplay(
+            drinkId == null || drinkId == current.drinkId
+                ? current
+                : current.copyWith(
+                    drinkId: drinkId,
+                    drinkName: drinkName ?? current.drinkName,
+                  ),
+          ),
+  );
 
   /// `tracked_at` as the entry models write it, or nothing for null.
   static Map<String, dynamic> _trackedAtJson(DateTime? trackedAt) => {
@@ -327,13 +667,48 @@ class EntriesNotifier extends Notifier<EntriesState> {
   void reset() {
     _load++;
     _forgetLatest();
+    _forgetServer();
     state = const EntriesState();
   }
 }
 
+typedef _PendingDelete = ({
+  DiaryEntryType type,
+  String userId,
+  Future<Outbox?> outbox,
+  void Function()? onQueued,
+});
+
 final entriesProvider = NotifierProvider<EntriesNotifier, EntriesState>(
   EntriesNotifier.new,
 );
+
+/// The ids of entries deleted from a diary sheet and not to be shown
+/// ([EntriesNotifier.hideForDelete]): those whose „Rückgängig" is still
+/// open, and those deleted since (a copy loaded before may still hold
+/// them). Home's day and the diary leave them out. Reset when the user
+/// changes, so nothing stays out of view across a sign-out and back in.
+///
+/// A delete queued in the outbox stays hidden for the session: should the
+/// outbox drop it (the server refuses it, the queue is cleared), the entry
+/// stays out of view until the next sign-in or launch.
+final hiddenEntryIdsProvider = NotifierProvider<HiddenEntryIds, Set<String>>(
+  HiddenEntryIds.new,
+);
+
+/// The set behind [hiddenEntryIdsProvider]; only [EntriesNotifier] changes
+/// it.
+class HiddenEntryIds extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    ref.watch(currentUserIdProvider);
+    return const {};
+  }
+
+  void _hide(String id) => state = {...state, id};
+
+  void _show(String id) => state = {...state}..remove(id);
+}
 
 /// The entry-write signal: rises by one after every entry write that went
 /// through [EntriesNotifier] (insert, update, delete of any kind: a
@@ -349,6 +724,8 @@ final entriesProvider = NotifierProvider<EntriesNotifier, EntriesState>(
 /// ```
 ///
 /// Only the value's change means something; it starts at 0 each session.
+/// What the write touched is [EntriesRevision.touched], for a view of one
+/// day that refetches only when the write concerns it.
 final entriesRevisionProvider = NotifierProvider<EntriesRevision, int>(
   EntriesRevision.new,
 );
@@ -356,8 +733,32 @@ final entriesRevisionProvider = NotifierProvider<EntriesRevision, int>(
 /// The count behind [entriesRevisionProvider]; only [EntriesNotifier]
 /// raises it.
 class EntriesRevision extends Notifier<int> {
-  @override
-  int build() => 0;
+  EntriesTouch? _touched;
 
-  void _bump() => state++;
+  @override
+  int build() {
+    _touched = null;
+    return 0;
+  }
+
+  /// What the latest write touched: its entries' ids and the local days
+  /// they are dated on now (a moved entry's old day is the one showing its
+  /// id). Null: not known (sent from the outbox), any day may have changed.
+  EntriesTouch? get touched => _touched;
+
+  void _bump(EntriesTouch? touched) {
+    _touched = touched;
+    state++;
+  }
 }
+
+/// [entriesRevisionProvider] for meal writes only (and the outbox's
+/// replays, which may hold one): what reads the user's meals beyond the
+/// loaded day (a group test's chips) is fetched again after it, not after
+/// every Bauchgefühl, drink or toilet entry.
+final mealsRevisionProvider = NotifierProvider<EntriesRevision, int>(
+  EntriesRevision.new,
+);
+
+/// What an entry write touched ([EntriesRevision.touched]).
+typedef EntriesTouch = ({Set<String> ids, Set<DateTime> days});

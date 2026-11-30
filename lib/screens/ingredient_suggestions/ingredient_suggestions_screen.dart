@@ -2,21 +2,30 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../utils/error_copy.dart';
+import '../../utils/ingredient_key.dart';
 import '../../config/app_theme.dart';
 import '../../models/ingredient_suggestion_group.dart';
 import '../../providers/ingredient_suggestion_provider.dart';
+import '../../providers/learned_record_provider.dart';
 import '../../providers/plus_provider.dart';
+import '../../providers/why_line_provider.dart';
+import '../../services/alternatives/alternative_ranking.dart';
 import '../../services/plus/plus_copy.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_labeled_field.dart';
 import '../../widgets/common/plus_locked_card.dart';
+import '../../providers/alternative_choices_provider.dart';
+import 'widgets/alternatives_empty_note.dart';
 import 'widgets/suggestion_card.dart';
 import 'widgets/tried_alternatives_section.dart';
 import 'widgets/suggestion_detail_modal.dart';
 import '../../config/constants.dart';
 
 class IngredientSuggestionsScreen extends ConsumerStatefulWidget {
-  const IngredientSuggestionsScreen({super.key});
+  const IngredientSuggestionsScreen({super.key, this.initialQuery});
+
+  /// The search, filled in on opening (e.g. „Alternativen zu Zwiebel").
+  final String? initialQuery;
 
   @override
   ConsumerState<IngredientSuggestionsScreen> createState() =>
@@ -25,11 +34,22 @@ class IngredientSuggestionsScreen extends ConsumerStatefulWidget {
 
 class _IngredientSuggestionsScreenState
     extends ConsumerState<IngredientSuggestionsScreen> {
-  String _searchQuery = '';
+  late final _search = TextEditingController(text: widget.initialQuery);
+  late String _searchQuery = widget.initialQuery ?? '';
+
+  /// Opened for one ingredient („Alternativen zu Ei"): only it, not every
+  /// name containing it („Weizen"), until the user types.
+  late bool _exactQuery = widget.initialQuery != null;
 
   /// The groups (by ingredient) that were new when the screen opened: they
   /// keep „Neu" while it is open, though opening marks them seen.
   Set<String> _newOnOpening = const {};
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -85,6 +105,12 @@ class _IngredientSuggestionsScreenState
   Widget build(BuildContext context) {
     final state = ref.watch(ingredientSuggestionProvider);
     final plusLocked = ref.watch(plusLockedProvider);
+    final learned = ref.watch(learnedFoodsProvider);
+    final whyOf = ref.watch(alternativeWhyProvider);
+    final tried = ref.watch(triedAlternativesProvider);
+    final lookRunning =
+        ref.watch(alternativesGenerationProvider) ==
+        AlternativesGeneration.running;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Alternativen')),
@@ -101,11 +127,15 @@ class _IngredientSuggestionsScreenState
             child: BbLabeledField(
               label: 'Alternativen suchen',
               child: TextField(
+                controller: _search,
                 decoration: const InputDecoration(
                   hintText: 'z. B. Zwiebel',
                   prefixIcon: Icon(Icons.search),
                 ),
-                onChanged: (v) => setState(() => _searchQuery = v),
+                onChanged: (v) => setState(() {
+                  _searchQuery = v;
+                  _exactQuery = false;
+                }),
               ),
             ),
           ),
@@ -125,16 +155,19 @@ class _IngredientSuggestionsScreenState
               ),
               data: (groups) {
                 _precacheImages(groups);
-                final filtered = [
-                  for (final g in groups)
-                    if (_searchQuery.isEmpty ||
-                        g.ingredientName.toLowerCase().contains(
-                          _searchQuery.toLowerCase(),
-                        ))
+                final filtered = avoidedFirst(
+                  [
+                    for (final g in filterSuggestionGroups(
+                      groups,
+                      _searchQuery,
+                      exact: _exactQuery,
+                    ))
                       _newOnOpening.contains(g.ingredientId)
                           ? g.copyWith(isNew: true)
                           : g,
-                ]..sort(IngredientSuggestionGroup.compareNewFirst);
+                  ]..sort(IngredientSuggestionGroup.compareNewFirst),
+                  learned,
+                );
 
                 // None received while Plus is locked: where they come from.
                 if (groups.isEmpty && plusLocked) {
@@ -157,13 +190,31 @@ class _IngredientSuggestionsScreenState
                   );
                 }
 
+                // None at all: where the server's work stands (W7), never
+                // „none" over the „Probiere ich" rows above.
+                if (groups.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: AppConstants.paddingLg,
+                      child: AlternativesEmptyNote(
+                        more: tried.isNotEmpty,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                }
+
                 if (filtered.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Padding(
                       padding: AppConstants.paddingLg,
                       child: Text(
-                        'Noch keine Alternativen.',
-                        style: TextStyle(color: AppTheme.mutedForeground),
+                        // A look under way may still bring it: no „none".
+                        lookRunning
+                            ? AlternativesEmptyCopy.preparingMore
+                            : AlternativesEmptyCopy.noMatch(_searchQuery),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppTheme.mutedForeground),
                       ),
                     ),
                   );
@@ -204,6 +255,7 @@ class _IngredientSuggestionsScreenState
                             ),
                             child: SuggestionCard(
                               group: group,
+                              why: whyOf(group.ingredientName),
                               onTap: () => _openDetail(group),
                               onDismiss: () {
                                 ref
@@ -224,4 +276,29 @@ class _IngredientSuggestionsScreenState
       ),
     );
   }
+}
+
+/// The groups [query] finds: a typed search by part of the name (case
+/// ignored, blank finds all); an [exact] one (opened for an ingredient,
+/// „Alternativen zu Ei") only the ingredient itself ([ingredientKey]), so
+/// „Ei" never finds „Weizen" — the part match only when it has none.
+List<IngredientSuggestionGroup> filterSuggestionGroups(
+  List<IngredientSuggestionGroup> groups,
+  String query, {
+  bool exact = false,
+}) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return groups;
+  if (exact) {
+    final key = ingredientKey(query);
+    final same = [
+      for (final g in groups)
+        if (ingredientKey(g.ingredientName) == key) g,
+    ];
+    if (same.isNotEmpty) return same;
+  }
+  return [
+    for (final g in groups)
+      if (g.ingredientName.toLowerCase().contains(q)) g,
+  ];
 }

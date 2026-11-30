@@ -9,6 +9,7 @@ import 'package:belly_buddy/services/insights/insights_engine.dart';
 import 'package:belly_buddy/services/journey/journey_copy.dart';
 import 'package:belly_buddy/services/journey/journey_rules.dart';
 import 'package:belly_buddy/services/recipes/recipe_fit.dart';
+import 'package:belly_buddy/services/recipes/recipe_learned.dart';
 import 'package:belly_buddy/services/recipes/recipe_ranking.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
 
@@ -29,6 +30,7 @@ RankedRecipes _rank(
   diet: null,
   user: UserIntolerances(checked ? _rules : null, ['Fruktose']),
   signals: RankingSignals(good: good),
+  learned: RecipeLearned.none,
 );
 
 Recipe _recipe(String id, List<String> lines, {String? title}) => testRecipe(
@@ -1021,13 +1023,20 @@ void main() {
 
     test('day 6 counts the missing Bauchgefühl entries', () {
       expect(
-        JourneyCopy.day6Line(2),
-        'Noch ein Tag und 2× Bauchgefühl, dann schau ich nach deinen ersten '
-        'Mustern.',
+        JourneyCopy.day6Line(2, loggedToday: true),
+        'Noch ein Tag mit Einträgen und 2× Bauchgefühl, dann schau ich nach '
+        'deinen ersten Mustern.',
       );
       expect(
-        JourneyCopy.day6Line(0),
-        'Noch ein Tag, dann schau ich nach deinen ersten Mustern.',
+        JourneyCopy.day6Line(0, loggedToday: true),
+        'Noch ein Tag mit Einträgen, dann schau ich nach deinen ersten '
+        'Mustern.',
+      );
+      // W2: opened before today's entry, that entry is the missing day.
+      expect(
+        JourneyCopy.day6Line(0, loggedToday: false),
+        'Trag heute noch etwas ein, dann schau ich nach deinen ersten '
+        'Mustern.',
       );
     });
   });

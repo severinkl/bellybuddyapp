@@ -25,14 +25,37 @@ class HealthConsentScreen extends ConsumerStatefulWidget {
   static const consentCheckboxKey = HealthConsentContent.checkboxKey;
   static const acceptButtonKey = Key('health_consent_accept_button');
 
-  /// Under [policyUpdated]: what this policy version adds.
-  static const policyNewHeading = 'Neu in dieser Fassung:';
-  static const policyNews = [
-    'Muster über 90 Tage und Verträglichkeits-Tests',
-    'Deine Tests und abgelehnten Alternativen fließen in die wöchentlichen '
-        'Tipps ein',
-    'Barcode-Scan und Produktsuche über Open Food Facts, ohne Bezug zu dir',
-    'Feedback direkt in der App',
+  /// Under [policyUpdated]: what the policy versions after the user's
+  /// consented one add ([newsSince]). Keyed by version (ISO dates, so they
+  /// compare as strings); a bump adds its entry here.
+  static const policyNewHeading = 'Neu seit deiner letzten Zustimmung:';
+  static const policyNews = <String, List<String>>{
+    '2026-12-15': [
+      'Muster über 90 Tage und Verträglichkeits-Tests',
+      'Deine Tests und abgelehnten Alternativen fließen in die wöchentlichen '
+          'Tipps ein',
+      'Barcode-Scan und Produktsuche über Open Food Facts, ohne Bezug zu dir',
+      'Feedback direkt in der App',
+    ],
+    '2027-01-01': [
+      '„Meide ich gerade“: was du gerade meidest, fließt in die wöchentlichen '
+          'Tipps ein',
+      'Deine Altersgruppe und dein Geschlecht fließen in die wöchentlichen '
+          'Tipps ein',
+      'Einträge ohne Internetverbindung warten auf deinem Gerät, bis sie '
+          'gesendet sind',
+      'Abo „Belly Buddy Plus“ über RevenueCat',
+    ],
+  };
+
+  /// The [policyNews] of every version after [consented] up to the current
+  /// one, newest first.
+  static List<String> newsSince(String? consented) => [
+    for (final version
+        in policyNews.keys.toList()..sort((a, b) => b.compareTo(a)))
+      if (version.compareTo(AppConstants.privacyPolicyVersion) <= 0 &&
+          (consented == null || version.compareTo(consented) > 0))
+        ...policyNews[version]!,
   ];
 
   /// Above the copy when the user consented to an older policy version.
@@ -57,6 +80,12 @@ class _HealthConsentScreenState extends ConsumerState<HealthConsentScreen> {
   /// screen is still leaving, and the text must not jump then.
   late final bool _policyUpdated = consentedToOlderPolicy(
     ref.read(profileProvider).value,
+  );
+
+  /// What changed since the user's consented version, read once like
+  /// [_policyUpdated].
+  late final List<String> _news = HealthConsentScreen.newsSince(
+    ref.read(profileProvider).value?.privacyPolicyVersion,
   );
 
   Future<void> _accept() async {
@@ -124,7 +153,7 @@ class _HealthConsentScreenState extends ConsumerState<HealthConsentScreen> {
                   ),
                 ),
                 AppConstants.gap16,
-                if (_policyUpdated) ...[
+                if (_policyUpdated && _news.isNotEmpty) ...[
                   Text(
                     HealthConsentScreen.policyUpdated,
                     style: const TextStyle(
@@ -142,8 +171,7 @@ class _HealthConsentScreenState extends ConsumerState<HealthConsentScreen> {
                     ),
                   ),
                   AppConstants.gap4,
-                  for (final line in HealthConsentScreen.policyNews)
-                    HealthConsentBullet(line),
+                  for (final line in _news) HealthConsentBullet(line),
                   AppConstants.gap12,
                 ],
                 HealthConsentContent(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../utils/url_utils.dart';
 
 /// The GDPR Art. 9 health-data consent text and (unless [showCheckbox] is
@@ -19,6 +20,9 @@ class HealthConsentContent extends StatelessWidget {
   /// Whether the privacy policy link and the checkbox follow the text.
   final bool showCheckbox;
 
+  /// Opens the links (`launchUrl`; tests record the launches).
+  final UrlOpener openUrl;
+
   static const checkboxKey = HealthConsentCheckbox.checkboxKey;
   static const consentText = HealthConsentCheckbox.consentText;
 
@@ -27,6 +31,7 @@ class HealthConsentContent extends StatelessWidget {
     required this.checked,
     required this.onChanged,
     this.showCheckbox = true,
+    this.openUrl = launchUrl,
   });
 
   @override
@@ -49,24 +54,22 @@ class HealthConsentContent extends StatelessWidget {
         const HealthConsentBullet('Toiletten-Einträge'),
         AppConstants.gap12,
         const Text(
-          'Fotos und Beschreibungen deiner Mahlzeiten werden von einem '
-          'KI-Dienst (Anthropic, USA) analysiert. Wenn du die wöchentlichen '
-          'Tipps einschaltest, gehen deine Einträge der letzten Wochen, die '
-          'Muster daraus mit dem Vergleich der letzten 90 Tage, deine '
-          'Verträglichkeits-Tests, die Alternativen, die du abgelehnt hast, und '
-          'deine Bewertungen der bisherigen Tipps an diesen KI-Dienst. Erst wenn du bei einem Rezept auf „Für mich '
-          'anpassen“ tippst, gehen dieses Rezept, deine Unverträglichkeiten '
-          'und deine Ernährungsform an den KI-Dienst.',
+          'Fotos und Beschreibungen deiner Mahlzeiten wertet ein '
+          'KI-Dienstleister für uns aus. Für die wöchentlichen Tipps und „Für '
+          'mich anpassen“ bekommt er nur die dafür nötigen Einträge und '
+          'Angaben (bei den Tipps auch, was du gerade meidest, deine '
+          'Altersgruppe und dein Geschlecht) – erst, wenn du das einschaltest '
+          'bzw. antippst.',
           style: TextStyle(
             fontSize: AppTheme.fontSizeBody,
             color: AppTheme.foreground,
           ),
         ),
-        AppConstants.gap12,
+        HealthConsentProvidersLink(open: openUrl),
+        AppConstants.gap8,
         const Text(
-          'Für die Muster vergleichen wir deine Einträge der letzten 90 Tage, '
-          'ohne KI, und schlagen dir daraus Verträglichkeits-Tests vor. Das ist '
-          'eine Beobachtung aus deinen Einträgen, kein medizinischer Befund.',
+          'Muster rechnen wir ohne KI. Sie sind eine Beobachtung, kein '
+          'medizinischer Befund.',
           style: TextStyle(
             fontSize: AppTheme.fontSizeBody,
             color: AppTheme.foreground,
@@ -83,7 +86,7 @@ class HealthConsentContent extends StatelessWidget {
         ),
         if (showCheckbox) ...[
           AppConstants.gap8,
-          const HealthConsentPrivacyLink(),
+          HealthConsentPrivacyLink(open: openUrl),
           AppConstants.gap8,
           HealthConsentCheckbox(checked: checked, onChanged: onChanged),
         ],
@@ -94,22 +97,68 @@ class HealthConsentContent extends StatelessWidget {
 
 /// „Datenschutzerklärung lesen": opens the privacy policy.
 class HealthConsentPrivacyLink extends StatelessWidget {
-  const HealthConsentPrivacyLink({super.key});
+  const HealthConsentPrivacyLink({super.key, this.open = launchUrl});
 
-  Future<void> _open(BuildContext context) => openExternalUrl(
-    context,
-    AppConstants.privacyPolicyUrl,
+  /// Opens the link (`launchUrl`; tests record the launches).
+  final UrlOpener open;
+
+  static const label = 'Datenschutzerklärung lesen';
+
+  @override
+  Widget build(BuildContext context) => _HealthConsentLink(
+    label: label,
+    url: AppConstants.privacyPolicyUrl,
     failureMessage: 'Die Datenschutzerklärung konnte nicht geöffnet werden.',
+    open: open,
   );
+}
+
+/// „Wer das ist: Dienstleister": opens the list of service providers, which
+/// names the KI-Dienstleister.
+class HealthConsentProvidersLink extends StatelessWidget {
+  const HealthConsentProvidersLink({super.key, this.open = launchUrl});
+
+  /// Opens the link (`launchUrl`; tests record the launches).
+  final UrlOpener open;
+
+  static const label = 'Wer das ist: Dienstleister';
+
+  @override
+  Widget build(BuildContext context) => _HealthConsentLink(
+    label: label,
+    url: AppConstants.serviceProvidersUrl,
+    failureMessage: 'Die Dienstleister-Seite konnte nicht geöffnet werden.',
+    open: open,
+  );
+}
+
+/// A link line under the consent copy: opens [url] in the browser.
+class _HealthConsentLink extends StatelessWidget {
+  const _HealthConsentLink({
+    required this.label,
+    required this.url,
+    required this.failureMessage,
+    required this.open,
+  });
+
+  final String label;
+  final String url;
+  final String failureMessage;
+  final UrlOpener open;
 
   @override
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
-        onPressed: () => _open(context),
+        onPressed: () => openExternalUrl(
+          context,
+          url,
+          failureMessage: failureMessage,
+          open: open,
+        ),
         icon: const Icon(Icons.open_in_new, size: AppConstants.iconSizeXs),
-        label: const Text('Datenschutzerklärung lesen'),
+        label: Text(label),
       ),
     );
   }

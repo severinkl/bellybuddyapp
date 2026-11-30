@@ -3,11 +3,12 @@ import 'package:belly_buddy/models/toilet_entry.dart';
 import 'package:belly_buddy/screens/diary/diary_screen.dart';
 import 'package:belly_buddy/screens/diary/widgets/diary_entry_card.dart';
 import 'package:belly_buddy/screens/trackers/toilet/toilet_tracker_screen.dart';
+import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
+import 'package:belly_buddy/utils/success_copy.dart';
 import 'package:belly_buddy/widgets/common/bb_bottom_nav.dart';
-import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -25,8 +26,9 @@ class _DayEntryRepository extends FakeEntryRepository {
     String table,
     Map<String, dynamic> data, {
     required String userId,
+    bool overwrite = false,
   }) async {
-    await super.insertEntry(table, data, userId: userId);
+    await super.insertEntry(table, data, userId: userId, overwrite: overwrite);
     if (table == entryTableFor['toilet']) {
       toiletEntries.add(ToiletEntry.fromJson(data));
     }
@@ -133,13 +135,10 @@ void main() {
       await tester.tap(find.text('Speichern'));
       await tester.pumpAndSettle();
 
-      // Dismiss by tapping the message: a tap in the middle would land on
-      // the Buddy, who is interactive and gets poked instead.
-      final saved = find.text('Klo-Eintrag gespeichert!');
-      expect(saved, findsOneWidget);
-      await tester.tap(saved);
-      await tester.pumpAndSettle();
-      expect(find.byType(BbSuccessOverlay), findsNothing);
+      // The success page: closed by a tap, unless it closed itself
+      // already (it does after 2.5 s).
+      expect(find.text(SuccessCopy.sub(EntryKind.toilet)), findsOneWidget);
+      await dismissSuccess(tester);
 
       // Back on yesterday's page, which now shows the entry at 12:00.
       expect(find.byType(DiaryScreen), findsOneWidget);

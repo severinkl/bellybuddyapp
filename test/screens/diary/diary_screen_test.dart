@@ -1,11 +1,17 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'dart:io';
+import 'dart:ui' show Tristate;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/diary_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
 import 'package:belly_buddy/screens/diary/diary_screen.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
@@ -16,6 +22,7 @@ import 'package:belly_buddy/screens/diary/widgets/diary_entry_card.dart';
 import '../../helpers/app_lifecycle.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
+import '../../helpers/outbox_fakes.dart';
 import '../../helpers/riverpod_helpers.dart';
 
 List<Override> _overrides() => [
@@ -37,6 +44,9 @@ List<Override> _emptyOverrides() => [
   currentUserIdProvider.overrideWithValue('test-user'),
 ];
 
+bool _arrowEnabled(WidgetTester tester, Key key) =>
+    tester.widget<GestureDetector>(find.byKey(key)).onTap != null;
+
 void main() {
   group('DiaryScreen', () {
     testWidgets('renders calendar icon', (tester) async {
@@ -57,6 +67,87 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Testmahlzeit'), findsOneWidget);
+    });
+
+    testWidgets('an entry waiting in the outbox shows, marked', (tester) async {
+      final now = DateTime.now();
+      final toilet = testToiletEntry(
+        id: 't-pending',
+        trackedAt: DateTime(now.year, now.month, now.day, 0, 30),
+      );
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: [
+          ..._emptyOverrides(),
+          pendingOutboxProvider.overrideWith(
+            () => FakePendingOutbox([
+              OutboxItem(
+                id: toilet.id,
+                type: DiaryEntryType.toilet,
+                op: OutboxOp.upsert,
+                row: toilet.toJson(),
+                queuedAt: now.toUtc(),
+              ),
+            ]),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Klo'), findsOneWidget);
+      expect(find.text(DiaryEntryCard.pendingLabel), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
+    });
+
+    testWidgets('offline, the day fails to load: the entry waiting in the '
+        'outbox still shows', (tester) async {
+      final now = DateTime.now();
+      final toilet = testToiletEntry(
+        id: 't-pending',
+        trackedAt: DateTime(now.year, now.month, now.day, 0, 30),
+      );
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(
+            FakeEntryRepository()
+              ..fetchForDateError = const SocketException('Failed host lookup'),
+          ),
+          currentUserIdProvider.overrideWithValue('test-user'),
+          pendingOutboxProvider.overrideWith(
+            () => FakePendingOutbox([
+              OutboxItem(
+                id: toilet.id,
+                type: DiaryEntryType.toilet,
+                op: OutboxOp.upsert,
+                row: toilet.toJson(),
+                queuedAt: now.toUtc(),
+              ),
+            ]),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Klo'), findsOneWidget);
+      expect(find.text(DiaryEntryCard.pendingLabel), findsOneWidget);
+      // Above it, the note that the day did not load, with a retry.
+      expect(find.byKey(DiaryScreen.loadFailedKey), findsOneWidget);
+      expect(
+        find.text(ErrorCopy.loadFailed('Deine Einträge', plural: true)),
+        findsOneWidget,
+      );
+      expect(find.text(ErrorCopy.retry), findsOneWidget);
+    });
+
+    testWidgets('a day that loaded shows no load-failed note', (tester) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(DiaryScreen.loadFailedKey), findsNothing);
     });
 
     testWidgets('shows empty state message when no entries', (tester) async {
@@ -220,26 +311,81 @@ void main() {
       },
     );
 
-    testWidgets('on today the missing next arrow keeps the arrow\'s width', (
-      tester,
-    ) async {
+    testWidgets('on today both arrows show, the next one disabled, with '
+        '„Heute" between them', (tester) async {
+      final semantics = tester.ensureSemantics();
       await tester.pumpWithProviders(
         const DiaryScreen(),
         overrides: _overrides(),
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(DiaryScreen.nextDayKey), findsNothing);
-      final placeholder = find.descendant(
-        of: find.byType(AppBar),
-        matching: find.byWidgetPredicate(
-          (w) => w is SizedBox && w.child == null && w.width != null,
+      expect(_arrowEnabled(tester, DiaryScreen.previousDayKey), isTrue);
+      expect(_arrowEnabled(tester, DiaryScreen.nextDayKey), isFalse);
+      expect(
+        tester.getSize(find.byKey(DiaryScreen.nextDayKey)),
+        const Size(48, 48),
+      );
+      final next = tester.getSemantics(find.byKey(DiaryScreen.nextDayKey));
+      expect(next.label, 'Nächster Tag');
+      expect(next.flagsCollection.isEnabled, Tristate.isFalse);
+      final label = tester.getSemantics(find.byKey(DiaryScreen.dayLabelKey));
+      expect(label.label, 'Heute');
+      expect(label.flagsCollection.isHeader, isTrue);
+      final centre = tester.getCenter(find.byKey(DiaryScreen.dayLabelKey)).dx;
+      expect(
+        centre,
+        greaterThan(
+          tester.getCenter(find.byKey(DiaryScreen.previousDayKey)).dx,
         ),
       );
       expect(
-        tester.getSize(placeholder).width,
-        tester.getSize(find.byKey(DiaryScreen.previousDayKey)).width,
+        centre,
+        lessThan(tester.getCenter(find.byKey(DiaryScreen.nextDayKey)).dx),
       );
+      semantics.dispose();
+    });
+
+    testWidgets('the day label names yesterday, then the date', (tester) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(DiaryScreen.previousDayKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Gestern'), findsOneWidget);
+      expect(_arrowEnabled(tester, DiaryScreen.nextDayKey), isTrue);
+
+      await tester.tap(find.byKey(DiaryScreen.previousDayKey));
+      await tester.pumpAndSettle();
+      final twoBack = DateTime.now().subtract(const Duration(days: 2));
+      expect(
+        find.text(formatDiaryDayLabel(twoBack, DateTime.now())),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a day of another year: the label names the year, read out '
+        'as the full date', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+      final lastYear = DateTime(DateTime.now().year - 1, 9, 24);
+      ProviderScope.containerOf(
+        tester.element(find.byType(DiaryScreen)),
+      ).read(diaryDateProvider.notifier).set(lastYear);
+      await tester.pumpAndSettle();
+
+      expect(find.text('24. Sept. ${lastYear.year}'), findsOneWidget);
+      final label = tester.getSemantics(find.byKey(DiaryScreen.dayLabelKey));
+      expect(label.label, formatDateWeekdayLong(lastYear));
+      expect(label.flagsCollection.isHeader, isTrue);
+      semantics.dispose();
     });
 
     testWidgets('renders navigation chevrons', (tester) async {
@@ -332,23 +478,24 @@ void main() {
       expect(isSameDay(after, expected), isTrue);
     });
 
-    testWidgets('hides the previous-day chevron on the first available day', (
-      tester,
-    ) async {
-      final container = createContainer(overrides: _emptyOverrides());
-      addTearDown(container.dispose);
-      container.read(diaryDateProvider.notifier).set(DateTime(2020, 1, 1));
+    testWidgets(
+      'disables the previous-day chevron on the first available day',
+      (tester) async {
+        final container = createContainer(overrides: _emptyOverrides());
+        addTearDown(container.dispose);
+        container.read(diaryDateProvider.notifier).set(DateTime(2020, 1, 1));
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(home: DiaryScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: DiaryScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(DiaryScreen.previousDayKey), findsNothing);
-    });
+        expect(_arrowEnabled(tester, DiaryScreen.previousDayKey), isFalse);
+      },
+    );
 
     testWidgets('tapping the next-day chevron animates the PageView forward', (
       tester,
@@ -400,14 +547,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text(formatDateWeekday(lateEvening)), findsOneWidget);
-      expect(find.byKey(DiaryScreen.nextDayKey), findsNothing);
+      expect(_arrowEnabled(tester, DiaryScreen.nextDayKey), isFalse);
       return container;
     }
 
-    void expectShowsNewToday() {
+    void expectShowsNewToday(WidgetTester tester) {
       expect(find.text(formatDateWeekday(nextDay)), findsOneWidget);
       expect(find.text('Noch keine Einträge für heute.'), findsOneWidget);
-      expect(find.byKey(DiaryScreen.nextDayKey), findsNothing);
+      expect(_arrowEnabled(tester, DiaryScreen.nextDayKey), isFalse);
     }
 
     testWidgets('opened on the new today (Tagebuch tab), it shows that day', (
@@ -420,7 +567,7 @@ void main() {
       container.read(diaryDateProvider.notifier).set(startOfDay(now));
       await tester.pumpAndSettle();
 
-      expectShowsNewToday();
+      expectShowsNewToday(tester);
       expect(container.read(diaryDateProvider), nextDay);
     });
 
@@ -437,7 +584,7 @@ void main() {
       await tester.tap(find.byKey(DiaryScreen.nextDayKey));
       await tester.pumpAndSettle();
 
-      expectShowsNewToday();
+      expectShowsNewToday(tester);
       expect(container.read(diaryDateProvider), nextDay);
     });
   });

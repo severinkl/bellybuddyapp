@@ -10,6 +10,7 @@ import 'package:belly_buddy/screens/trackers/toilet/toilet_tracker_screen.dart';
 import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
@@ -21,6 +22,7 @@ import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:belly_buddy/widgets/common/mascot_image.dart';
 
 import '../../../helpers/fakes.dart';
+import '../../../helpers/outbox_fakes.dart';
 import '../../../helpers/riverpod_helpers.dart';
 
 List<Override> _overrides({FakeEntryRepository? entries}) => [
@@ -38,7 +40,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Am Klo 💩 gewesen?'), findsOneWidget);
+      expect(find.text("Wie war's am Klo?"), findsOneWidget);
     });
 
     testWidgets('renders Konsistenz? label', (tester) async {
@@ -91,6 +93,37 @@ void main() {
       expect(find.text('Speichern'), findsOneWidget);
     });
 
+    testWidgets('Speichern is pinned: on screen without scrolling with the '
+        'note open at text scale 2.0', (tester) async {
+      tester.view.physicalSize = const Size(750, 1334);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      await tester.pumpWithProviders(
+        const ToiletTrackerScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text('Notiz (optional)'));
+      await tester.tap(find.text('Notiz (optional)'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      // Back to the top: Speichern must not depend on the scroll offset.
+      await tester.drag(
+        find.byType(SingleChildScrollView).first,
+        const Offset(0, 2000),
+      );
+      await tester.pumpAndSettle();
+
+      final save = find.text('Speichern');
+      expect(save, findsOneWidget);
+      final screen = Offset.zero & (tester.view.physicalSize / 2);
+      final rect = tester.getRect(save);
+      expect(screen.contains(rect.topLeft), isTrue, reason: '$rect');
+      expect(screen.contains(rect.bottomRight), isTrue, reason: '$rect');
+    });
+
     testWidgets('successful save emits a Buddy event and shows the reaction', (
       tester,
     ) async {
@@ -112,7 +145,7 @@ void main() {
       expect(event?.kind, EntryKind.toilet);
       // Default stool type 3 ("normal").
       expect(event?.sentiment, LogSentiment.good);
-      expect(find.text('Klo-Eintrag gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       final view = tester.widget<BuddyReactionView>(
         find.byType(BuddyReactionView),
       );
@@ -123,6 +156,53 @@ void main() {
         tester.widget<BbSuccessOverlay>(find.byType(BbSuccessOverlay)).calm,
         isFalse,
       );
+    });
+
+    testWidgets('a saved entry says nothing about the phone', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWithProviders(
+        const ToiletTrackerScreen(),
+        overrides: _overrides(),
+      );
+
+      await tester.tap(find.text('Speichern'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      expect(find.text('Eingetragen!'), findsOneWidget);
+      expect(find.text(ErrorCopy.savedOnPhone), findsNothing);
+      expect(find.text('Klo-Eintrag ist in deinem Tagebuch.'), findsOneWidget);
+    });
+
+    testWidgets('an entry that waits in the outbox says so, and the Buddy '
+        'still reacts', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final container = ProviderContainer.test(
+        overrides: [
+          ..._overrides(),
+          entryWriterProvider.overrideWithValue(QueuedEntryWriter()),
+        ],
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: ToiletTrackerScreen()),
+        ),
+      );
+
+      await tester.tap(find.text('Speichern'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      expect(find.text('Eingetragen!'), findsOneWidget);
+      expect(
+        find.text(
+          'Gespeichert auf deinem Handy. Ich schick\'s, sobald du wieder '
+          'online bist.',
+        ),
+        findsOneWidget,
+      );
+      expect(container.read(buddyEventsProvider)?.kind, EntryKind.toilet);
     });
 
     testWidgets('a failed save offers „Nochmal", which saves it', (
@@ -150,7 +230,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
       expect(entries.inserted, hasLength(1));
-      expect(find.text('Klo-Eintrag gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
     });
 
     testWidgets('the Klo success page has no circle', (tester) async {
@@ -198,7 +278,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
 
       expect(container.read(buddyEventsProvider)?.sentiment, LogSentiment.bad);
-      expect(find.text('Klo-Eintrag gespeichert.'), findsOneWidget);
+      expect(find.text('Eingetragen.'), findsOneWidget);
       expect(
         tester.widget<BbSuccessOverlay>(find.byType(BbSuccessOverlay)).calm,
         isTrue,

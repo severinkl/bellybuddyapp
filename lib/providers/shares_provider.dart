@@ -139,6 +139,23 @@ final sharesProvider = AsyncNotifierProvider<SharesNotifier, List<DataShare>>(
   retry: noRetry,
 );
 
+/// Whether the user is or was connected to a dietitian: a connection
+/// (ended ones too: shares are ended, never deleted) or a link a dietitian
+/// kept. A tip from a dietitian needs one, so this covers „received a
+/// tip" as well. False while the shares load or failed to.
+final hadDietitianProvider = Provider<bool>(
+  (ref) => ref.watch(
+    sharesProvider.select(
+      (s) =>
+          s.value?.any(
+            (share) =>
+                share.kind == ShareKind.dietitian || share.keptBy != null,
+          ) ??
+          false,
+    ),
+  ),
+);
+
 /// How many connections to dietitians are active (a paused one counts: core
 /// counts it against the limit of 3).
 final activeDietitianCountProvider = Provider<int>((ref) {

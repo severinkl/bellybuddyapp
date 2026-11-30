@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/constants.dart';
-import '../../providers/plus_provider.dart';
+import '../../models/insights.dart';
+import '../../providers/insights_provider.dart';
+import '../../providers/patterns_access_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../router/route_names.dart';
 import '../../services/insights/insight_copy.dart';
@@ -17,9 +19,12 @@ import '../../widgets/common/bb_success_overlay.dart';
 
 /// „Muster frei!": the full-screen celebration of day 7, pushed by the Buddy
 /// when the patterns unlock. The button replaces it with the Muster page; a
-/// tap elsewhere goes back (Home when nothing is below). While Belly Buddy
-/// Plus is locked the line says the Muster are there
-/// ([PlusCopy.patternsUnlockedLine]); the Muster page then offers Plus.
+/// tap elsewhere goes back (Home when nothing is below). Honest about what
+/// is there: while nothing stands out yet ([NothingYetPick]) it celebrates
+/// day 7 and the first overview, not Muster. While the Muster are locked
+/// (the first patterns came after journey day 14) the line says one
+/// observation is free ([PlusCopy.patternsUnlockedLine]); the Muster page
+/// then shows it and offers Plus.
 class PatternsUnlockedScreen extends ConsumerStatefulWidget {
   const PatternsUnlockedScreen({super.key});
 
@@ -28,6 +33,14 @@ class PatternsUnlockedScreen extends ConsumerStatefulWidget {
   static const line =
       '7 Tage und 3× Bauchgefühl: Ich hab mir deine Einträge angeschaut. '
       'Deine Muster-Seite ist jetzt frei.';
+
+  /// Day 7 without a finding yet (W1).
+  static const overviewTitle = 'Tag 7 geschafft!';
+  static const overviewLine =
+      '7 Tage und 3× Bauchgefühl: Deine erste Übersicht ist da. Was mir '
+      'auffällt, zeig ich dir, sobald ich genug gute und schwere Tage '
+      'vergleichen kann.';
+  static const overviewOpen = 'Übersicht ansehen';
 
   @override
   ConsumerState<PatternsUnlockedScreen> createState() =>
@@ -58,13 +71,27 @@ class _PatternsUnlockedScreenState
 
   @override
   Widget build(BuildContext context) {
-    final plusLocked = ref.watch(plusLockedProvider);
+    final locked = ref.watch(patternsLockedProvider);
+    // Unknown (loading): as with a finding, the page then shows what is.
+    final overview = ref.watch(
+      insightsProvider.select((s) => s.value?.pick is NothingYetPick),
+    );
+    final String sub;
+    if (locked) {
+      sub = overview
+          ? PlusCopy.overviewUnlockedLine
+          : PlusCopy.patternsUnlockedLine;
+    } else {
+      sub = overview
+          ? PatternsUnlockedScreen.overviewLine
+          : PatternsUnlockedScreen.line;
+    }
     return Scaffold(
       body: BbSuccessOverlay(
-        message: PatternsUnlockedScreen.title,
-        subMessage: plusLocked
-            ? PlusCopy.patternsUnlockedLine
-            : PatternsUnlockedScreen.line,
+        message: overview
+            ? PatternsUnlockedScreen.overviewTitle
+            : PatternsUnlockedScreen.title,
+        subMessage: sub,
         illustration: ConstrainedBox(
           constraints: const BoxConstraints(
             maxHeight: AppConstants.patternsUnlockedBuddyHeight,
@@ -74,7 +101,9 @@ class _PatternsUnlockedScreenState
         actions: [
           BbButton(
             tapKey: PatternsUnlockedScreen.openKey,
-            label: InsightCopy.openPatterns,
+            label: overview
+                ? PatternsUnlockedScreen.overviewOpen
+                : InsightCopy.openPatterns,
             onPressed: () => context.pushReplacement(RoutePaths.patterns),
           ),
         ],

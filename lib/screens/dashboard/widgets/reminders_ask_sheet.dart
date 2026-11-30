@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,40 +8,118 @@ import '../../../services/buddy/buddy_copy.dart';
 import '../../../utils/logger.dart';
 import '../../../widgets/buddy/buddy_ask_sheet.dart';
 import '../../../utils/error_copy.dart';
+import 'notification_opt_in_sheet.dart';
 
-/// The Buddy asks again for reminders while they are off
-/// ([RemindersAskSheet]), over the bottom bar. True for „Einschalten";
-/// false for „Später" or when dismissed.
-Future<bool> showRemindersAskSheet(BuildContext context) async =>
-    await showBuddySheet<bool>(
+/// The answers to the Buddy's device ask ([DeviceOptInSheet]).
+enum DeviceOptInAnswer {
+  /// „Einschalten".
+  turnOn,
+
+  /// „Nicht auf diesem Handy".
+  notHere,
+}
+
+/// The Buddy's ask on a device without the OS permission
+/// ([DeviceOptInSheet]), over the bottom bar. Null when dismissed.
+Future<DeviceOptInAnswer?> showDeviceOptInSheet(BuildContext context) =>
+    showBuddySheet<DeviceOptInAnswer>(
       context,
-      builder: (_) => const RemindersAskSheet(),
-    ) ??
-    false;
+      builder: (_) => const DeviceOptInSheet(),
+    );
 
-/// The Buddy's ask ([BuddyCopy.remindersAsk]) with what reminders do
-/// ([BuddyCopy.remindersAskBody]); „Einschalten" pops true, „Später"
-/// false.
-class RemindersAskSheet extends StatelessWidget {
-  const RemindersAskSheet({super.key});
+/// The Buddy's light ask ([BuddyCopy.deviceOptInAsk], with why below
+/// him, [BuddyCopy.deviceOptInBody]): „Einschalten" or „Nicht auf diesem
+/// Handy".
+class DeviceOptInSheet extends StatelessWidget {
+  const DeviceOptInSheet({super.key});
 
-  static const turnOnKey = Key('reminders_ask_turn_on');
-  static const laterKey = Key('reminders_ask_later');
+  static const turnOnKey = Key('device_opt_in_turn_on');
+  static const notHereKey = Key('device_opt_in_not_here');
+
+  /// The second answer's label.
+  static const notHere = 'Nicht auf diesem Handy';
 
   @override
   Widget build(BuildContext context) {
     return BuddyAskSheet(
-      line: BuddyCopy.remindersAsk,
+      line: BuddyCopy.deviceOptInAsk,
       actions: BuddySheetActions(
         primaryKey: turnOnKey,
         primary: remindersTurnOnLabel,
-        onPrimary: () => Navigator.pop(context, true),
-        secondaryKey: laterKey,
-        secondary: 'Später',
-        onSecondary: () => Navigator.pop(context, false),
+        onPrimary: () => Navigator.pop(context, DeviceOptInAnswer.turnOn),
+        secondaryKey: notHereKey,
+        secondary: notHere,
+        onSecondary: () => Navigator.pop(context, DeviceOptInAnswer.notHere),
       ),
-      child: const BuddySheetText(BuddyCopy.remindersAskBody),
+      child: const BuddySheetText(BuddyCopy.deviceOptInBody),
     );
+  }
+}
+
+/// What the first run's SnackBar says when the OS dialog was declined.
+const notificationOptInDeclined =
+    'Du kannst Benachrichtigungen jederzeit in den Einstellungen aktivieren.';
+
+/// Shows the Buddy's due ask ([reminderAskProvider]): the first-run opt-in
+/// or, on a device without the permission, the device ask (counted as it
+/// opens). Returns whether notifications are on on this device now; never
+/// throws.
+Future<bool> askForNotifications(BuildContext context, WidgetRef ref) =>
+    switch (ref.read(reminderAskProvider).value) {
+      ReminderAsk.optIn => _offerOptIn(context, ref),
+      ReminderAsk.device => _askOnDevice(context, ref),
+      null => Future.value(false),
+    };
+
+Future<bool> _offerOptIn(BuildContext context, WidgetRef ref) async {
+  final activate = await showNotificationOptInSheet(context);
+  if (!context.mounted) return false;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    if (!activate) {
+      // „Später": nothing on the server.
+      await markNotificationOptInOffered(ref);
+      return false;
+    }
+    final granted = await enableReminders(ref);
+    if (!granted) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text(notificationOptInDeclined)),
+      );
+    }
+    return granted;
+  } catch (e, st) {
+    _log.error('answering the notification opt-in failed', e, st);
+    if (activate) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text(remindersTurnOnFailure)),
+      );
+    }
+    return false;
+  }
+}
+
+Future<bool> _askOnDevice(BuildContext context, WidgetRef ref) async {
+  unawaited(
+    recordReminderAsk(ref).catchError(
+      (Object e, StackTrace st) =>
+          _log.error('recording the reminder ask failed', e, st),
+    ),
+  );
+  final answer = await showDeviceOptInSheet(context);
+  if (!context.mounted) return false;
+  switch (answer) {
+    case DeviceOptInAnswer.turnOn:
+      return await turnOnRemindersOrSay(context, ref) == RemindersTurnOn.on;
+    case DeviceOptInAnswer.notHere:
+      try {
+        await declineRemindersOnDevice(ref);
+      } catch (e, st) {
+        _log.error('declining reminders on this device failed', e, st);
+      }
+      return false;
+    case null:
+      return false;
   }
 }
 

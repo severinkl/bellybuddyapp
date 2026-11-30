@@ -9,14 +9,17 @@ class DrinkRepository {
 
   Future<List<Drink>> fetchAll() => _drinkService.fetchAll();
 
-  Future<int> fetchDayTotal(String userId, DateTime day) =>
-      _drinkService.fetchDayTotal(userId, day);
+  Future<Map<String, int>> fetchDayAmounts(String userId, DateTime day) =>
+      _drinkService.fetchDayAmounts(userId, day);
 
-  Future<List<String>> fetchRecentDrinkIds(String userId) =>
-      _drinkService.fetchRecentDrinkIds(userId);
+  Future<RecentDrinks> fetchRecentDrinks(String userId) =>
+      _drinkService.fetchRecentDrinks(userId);
 
   Future<DrinkEntry?> fetchLastEntry(String userId) =>
       _drinkService.fetchLastEntry(userId);
+
+  Future<int?> fetchLastAmountFor(String userId, String drinkId) =>
+      _drinkService.fetchLastAmountFor(userId, drinkId);
 
   Future<Drink> insertDrink(String name, {required String userId}) =>
       _drinkService.insertDrink(name, userId: userId);

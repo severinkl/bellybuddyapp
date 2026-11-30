@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show AsyncData;
+import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart'
+    show AlternativesGeneration, AlternativesGenerationNotifier;
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/adapted_recipe.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
@@ -27,11 +29,14 @@ import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/drink_repository.dart';
+import 'package:belly_buddy/services/drink_service.dart' show RecentDrinks;
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/knowledge_repository.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
+import 'package:belly_buddy/services/journey_days_service.dart';
+import 'package:belly_buddy/services/notifications/reminder_planner.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
@@ -193,6 +198,15 @@ class FakeAuthRepository implements AuthRepository {
     _authStateController.add(const AuthState(AuthChangeEvent.signedOut, null));
   }
 
+  /// The server ended the session (its refresh failed): signed out without
+  /// the app asking.
+  void simulateServerSignOut() {
+    signedIn = false;
+    _currentUser = null;
+    _currentSession = null;
+    _authStateController.add(const AuthState(AuthChangeEvent.signedOut, null));
+  }
+
   @override
   Future<void> resetPassword(String email) async {}
 
@@ -242,14 +256,43 @@ class FakeProfileRepository implements ProfileRepository {
   Future<void> createProfile(String userId, UserProfile profile) async =>
       _profile = profile.copyWith(userId: userId);
 
-  /// Like the real one: leaves the weekly tips (setWeeklyTips' column) alone.
+  /// Number of [updateProfile] calls.
+  int updateWrites = 0;
+
+  /// Like the real one: leaves the weekly tips (setWeeklyTips' column) and
+  /// the opt-in marker (markNotificationOptIn's) alone.
   @override
-  Future<void> updateProfile(String userId, UserProfile profile) async =>
-      _profile = profile.copyWith(
-        userId: userId,
-        weeklyTipsEnabled:
-            _profile?.weeklyTipsEnabled ?? profile.weeklyTipsEnabled,
-      );
+  Future<void> updateProfile(String userId, UserProfile profile) async {
+    updateWrites++;
+    _profile = profile.copyWith(
+      userId: userId,
+      weeklyTipsEnabled:
+          _profile?.weeklyTipsEnabled ?? profile.weeklyTipsEnabled,
+      notificationOptInAt: _profile?.notificationOptInAt,
+    );
+  }
+
+  /// Number of [markNotificationOptIn] calls.
+  int optInWrites = 0;
+
+  /// When set, [markNotificationOptIn] throws it instead of writing.
+  Object? optInError;
+
+  /// Like the server: set only while null; a marker once set is kept.
+  @override
+  Future<({DateTime at, bool first})> markNotificationOptIn(
+    String userId, {
+    DateTime? now,
+  }) async {
+    optInWrites++;
+    final error = optInError;
+    if (error != null) throw error;
+    final at = (now ?? DateTime.now()).toUtc();
+    final first = _profile?.notificationOptInAt == null;
+    if (first) _profile = _profile?.copyWith(notificationOptInAt: at);
+    return (at: at, first: first);
+  }
+
   @override
   Future<void> updateTutorialSeenAt(String userId, DateTime? value) async {
     _tutorialUpdateCalled = true;
@@ -345,6 +388,9 @@ class FakeEntryRepository implements EntryRepository {
   final List<MealEntry> updatedMeals = [];
 
   List<Map<String, dynamic>> get inserted => _inserted;
+
+  /// The (type, id) of every [deleteByType] call, in order.
+  final List<(String, String)> deleted = [];
   EntryQueryResult _result = testEntryQueryResult();
 
   void seedResult(EntryQueryResult result) => _result = result;
@@ -454,6 +500,8 @@ class FakeEntryRepository implements EntryRepository {
   Future<List<MealEntry>> fetchRecentMeals({
     required String userId,
     int? limit,
+    DateTime? since,
+    String columns = '*',
   }) async => _result.meals;
 
   /// What [fetchLatestBefore] answers.
@@ -495,6 +543,7 @@ class FakeEntryRepository implements EntryRepository {
     String table,
     Map<String, dynamic> data, {
     required String userId,
+    bool overwrite = false,
   }) async {
     if (insertFailures > 0) {
       insertFailures--;
@@ -523,9 +572,8 @@ class FakeEntryRepository implements EntryRepository {
   }
 
   @override
-  Future<void> deleteEntry(String table, String id) async {}
-  @override
   Future<void> deleteByType(String type, String id) async {
+    deleted.add((type, id));
     if (throwOnDelete) throw Exception('fake delete failure');
   }
 }
@@ -536,15 +584,15 @@ class FakeDrinkRepository implements DrinkRepository {
 
   void seedDrinks(List<Drink> drinks) => _drinks = drinks;
 
-  /// The ids [fetchRecentDrinkIds] returns; null: every seeded drink.
+  /// The ids [fetchRecentDrinks] returns; null: every seeded drink.
   List<String>? recentDrinkIds;
 
   @override
   Future<List<Drink>> fetchAll() async => _drinks;
   @override
-  Future<int> fetchDayTotal(String userId, DateTime day) async {
+  Future<Map<String, int>> fetchDayAmounts(String userId, DateTime day) async {
     dayTotalFetches.add(day);
-    return 500;
+    return {'fake-drink-day': 500};
   }
 
   /// What [fetchLastEntry] returns; null: the user has no entries.
@@ -558,11 +606,20 @@ class FakeDrinkRepository implements DrinkRepository {
     return lastEntry;
   }
 
-  /// The day of every [fetchDayTotal] call, in order.
+  /// What [fetchLastAmountFor] returns per drink id; missing: never entered.
+  final Map<String, int> lastAmounts = {};
+  @override
+  Future<int?> fetchLastAmountFor(String userId, String drinkId) async =>
+      lastAmounts[drinkId];
+
+  /// The day of every [fetchDayAmounts] call, in order.
   final List<DateTime> dayTotalFetches = [];
   @override
-  Future<List<String>> fetchRecentDrinkIds(String userId) async =>
-      recentDrinkIds ?? _drinks.map((d) => d.id).toList();
+  Future<RecentDrinks> fetchRecentDrinks(String userId) async => (
+    ids: recentDrinkIds ?? _drinks.map((d) => d.id).toList(),
+    // None known: the amount is looked up ([fetchLastAmountFor]).
+    lastAmounts: const <String, int?>{},
+  );
   @override
   Future<Drink> insertDrink(String name, {required String userId}) async {
     final drink = testDrink(id: 'new-drink', name: name, addedByUserId: userId);
@@ -971,6 +1028,35 @@ UserRecipe testUserRecipe({
   updatedAt: createdAt ?? DateTime.utc(2026, 4, 24),
 );
 
+// -- FakeNotificationScheduler --
+/// Records the plans scheduled ([scheduleAll]; empty: cancelled).
+class FakeNotificationScheduler implements NotificationScheduler {
+  final plans = <List<PlannedNotification>>[];
+  int cancelAlls = 0;
+
+  /// [scheduleAll] calls, also those that failed.
+  int calls = 0;
+
+  /// While set, [scheduleAll] waits for it first.
+  Future<void>? gate;
+
+  /// When set, the next [scheduleAll] throws it (and records nothing).
+  Object? nextError;
+
+  @override
+  Future<void> scheduleAll(List<PlannedNotification> plan) async {
+    calls++;
+    await gate;
+    final error = nextError;
+    nextError = null;
+    if (error != null) throw error;
+    plans.add(plan);
+  }
+
+  @override
+  Future<void> cancelAll() async => cancelAlls++;
+}
+
 // -- FakeNotificationRepository --
 class FakeNotificationRepository implements NotificationRepository {
   int syncCount = 0;
@@ -981,37 +1067,18 @@ class FakeNotificationRepository implements NotificationRepository {
   @override
   Future<NotificationPermission> permissionStatus() async => permission;
 
+  /// The plans [syncNotifications] got, in order.
+  final plans = <List<PlannedNotification>>[];
+
   @override
   Future<void> syncNotifications(
-    UserProfile profile, {
-    String? buddyName,
-  }) async => syncCount++;
-  @override
-  Future<void> scheduleDailyReview({
-    required int hour,
-    required int minute,
-    String? buddyName,
-  }) async {}
-  @override
-  Future<void> cancelDailyReview() async {}
+    List<PlannedNotification> plan, {
+    required bool granted,
+  }) async {
+    syncCount++;
+    plans.add(plan);
+  }
 
-  /// The test reminders scheduled, in order.
-  final testReminders =
-      <({String reintroBody, DateTime reintroDay, DateTime resultDay})>[];
-  int testReminderCancels = 0;
-
-  @override
-  Future<void> scheduleTestReminders({
-    required String reintroBody,
-    required DateTime reintroDay,
-    required DateTime resultDay,
-  }) async => testReminders.add((
-    reintroBody: reintroBody,
-    reintroDay: reintroDay,
-    resultDay: resultDay,
-  ));
-  @override
-  Future<void> cancelTestReminders() async => testReminderCancels++;
   @override
   Future<void> cancelAll() async {}
   @override
@@ -1056,8 +1123,20 @@ class FakeNotificationRepository implements NotificationRepository {
     return settingsOpen;
   }
 
+  /// How often [registerToken] / [clearToken] were called.
+  int tokenRegistrations = 0, tokenClears = 0;
+
   @override
-  Future<void> clearToken() async {}
+  Future<bool> registerToken() async {
+    tokenRegistrations++;
+    return tokenRegistrationOk;
+  }
+
+  /// Whether [registerToken] succeeds.
+  bool tokenRegistrationOk = true;
+
+  @override
+  Future<void> clearToken() async => tokenClears++;
 }
 
 class FakeBuddyRepository implements BuddyRepository {
@@ -1343,6 +1422,21 @@ class FakeAppVersionService extends AppVersionService {
   }
 }
 
+/// Core's `journey_days` RPC, faked: answers [days] (null: unknown, as
+/// before migration 0035 is deployed). Counts [calls].
+class FakeJourneyDaysService implements JourneyDaysService {
+  FakeJourneyDaysService([this.days]);
+
+  int? days;
+  int calls = 0;
+
+  @override
+  Future<int?> fetch() async {
+    calls++;
+    return days;
+  }
+}
+
 /// Core's `pattern-stats` route, faked: answers [stats] (by default not
 /// ready, 0 rated days), or throws [error] when set. Counts [calls].
 class FakePatternStatsService implements PatternStatsService {
@@ -1360,11 +1454,46 @@ class FakePatternStatsService implements PatternStatsService {
   Object? error;
   int calls = 0;
 
+  /// What `tolerance-tests` answers; by default [stats]' test and tested,
+  /// null with [noConsent] (403).
+  ToleranceTests? tests;
+  bool noConsent = false;
+  Object? testsError;
+  int testsCalls = 0;
+
   @override
   Future<PatternStats> fetch() async {
     calls++;
     final e = error;
     if (e != null) throw e;
     return stats;
+  }
+
+  @override
+  Future<ToleranceTests?> fetchTests() async {
+    testsCalls++;
+    final e = testsError;
+    if (e != null) throw e;
+    if (noConsent) return null;
+    return tests ?? ToleranceTests(test: stats.test, tested: stats.tested);
+  }
+}
+
+/// Where the Alternativen generation stands, fixed at [initial]; [run]
+/// only counts (and sets [afterRun] when given).
+class FixedAlternativesGeneration extends AlternativesGenerationNotifier {
+  FixedAlternativesGeneration(this.initial, {this.afterRun});
+
+  final AlternativesGeneration initial;
+  final AlternativesGeneration? afterRun;
+  int runs = 0;
+
+  @override
+  AlternativesGeneration build() => initial;
+
+  @override
+  Future<void> run() async {
+    runs++;
+    if (afterRun case final next?) state = next;
   }
 }

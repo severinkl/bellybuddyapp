@@ -40,6 +40,24 @@ void main() {
       expect(tapped, isTrue);
     });
 
+    testWidgets('the „Weil …" line', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 200,
+              child: RecipeCollectionCard(
+                recipe: recipe,
+                why: 'Weil Haferdrink bei dir gut ankam',
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Weil Haferdrink bei dir gut ankam'), findsOneWidget);
+    });
+
     testWidgets('the adapted tag', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
@@ -116,6 +134,21 @@ void main() {
       expect(find.text('Passt zu dir'), findsOneWidget);
       await tester.tap(find.byType(RecipeListTile));
       expect(tapped, isTrue);
+    });
+
+    testWidgets('the „Weil …" line under the badge', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RecipeListTile(
+              recipe: recipe,
+              why: 'Ohne Zwiebel – meidest du gerade',
+              onTap: () {},
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Ohne Zwiebel – meidest du gerade'), findsOneWidget);
     });
 
     testWidgets('no badge: none shown', (tester) async {

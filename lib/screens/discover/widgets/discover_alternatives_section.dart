@@ -6,12 +6,15 @@ import '../../../config/constants.dart';
 import '../../../models/ingredient_suggestion_group.dart';
 import '../../../providers/plus_provider.dart';
 import '../../../services/plus/plus_copy.dart';
+import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/plus_locked_card.dart';
+import '../../ingredient_suggestions/widgets/alternatives_empty_note.dart';
 import 'discover_section.dart';
 
 /// The newest [shown] suggestion groups (new first, then by their latest
-/// meal) and „Alle ›"; none: a line and no link — while Belly Buddy Plus
-/// is locked, the Plus note and a link to `/plus` instead.
+/// meal) and „Alle ›"; none: [AlternativesEmptyNote] and no link — while
+/// Belly Buddy Plus is locked, the Plus note and a link to `/plus`
+/// instead.
 class DiscoverAlternativesSection extends ConsumerWidget {
   const DiscoverAlternativesSection({
     super.key,
@@ -63,9 +66,9 @@ class DiscoverAlternativesSection extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [DiscoverNote(PlusCopy.alternativesNote), PlusLink()],
         ),
-        [] => const DiscoverNote(
-          'Noch keine Alternativen – sie entstehen nach deinen Mahlzeiten.',
-        ),
+        // Where the server's work stands (W7): being prepared, none, or
+        // the error with its retry.
+        [] => const BbCard(child: AlternativesEmptyNote()),
         final items => DiscoverListCard(
           onTap: onOpen,
           children: [

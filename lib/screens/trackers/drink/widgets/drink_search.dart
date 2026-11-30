@@ -17,12 +17,19 @@ import '../../../../widgets/common/confirm_dialog.dart';
 /// list scrolls the enclosing page naturally and taps on the list do not
 /// collapse the dropdown. Mirrors the pattern used in `IngredientSearch`.
 class DrinkSearch extends ConsumerStatefulWidget {
-  const DrinkSearch({super.key, this.autofocus = false});
+  const DrinkSearch({super.key, this.autofocus = false, this.onPicked});
+
+  /// Pick mode: a tapped suggestion goes to this callback instead of
+  /// becoming the tracker's chosen drink (a diary entry changing its drink).
+  final ValueChanged<Drink>? onPicked;
 
   /// Focus the field (and so show its suggestions) as soon as it appears.
   final bool autofocus;
 
   static const searchFieldKey = Key('drink_search_field');
+
+  /// Shown under a typed search while the drinks are still loading.
+  static const loadingLabel = 'Getränke werden geladen …';
   static const suggestionsKey = Key('drink_search_suggestions');
 
   @override
@@ -67,7 +74,9 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
     HapticService.selection();
     _controller.clear();
     _focusNode.unfocus();
-    ref.read(drinkTrackerProvider.notifier).selectDrink(drink);
+    final onPicked = widget.onPicked;
+    if (onPicked != null) return onPicked(drink);
+    unawaited(ref.read(drinkTrackerProvider.notifier).selectDrink(drink));
   }
 
   Future<void> _createDrink() async {
@@ -78,9 +87,15 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
     _controller.clear();
     _focusNode.unfocus();
     try {
-      await ref.read(drinkTrackerProvider.notifier).createDrink(query);
+      final created = await ref
+          .read(drinkTrackerProvider.notifier)
+          .createDrink(query);
+      if (created == null) return;
+      // Pick mode: the new drink is the pick (createDrink also leaves it
+      // chosen in the tracker, which starts afresh when it opens).
+      widget.onPicked?.call(created);
       if (mounted) {
-        messenger.showSnackBar(SnackBar(content: Text('„$query" hinzugefügt')));
+        messenger.showSnackBar(SnackBar(content: Text('„$query“ hinzugefügt')));
       }
     } catch (_) {
       if (mounted) {
@@ -150,13 +165,28 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
 
   @override
   Widget build(BuildContext context) {
+    // Drinks that arrive after the user typed (the diary's pick, opened
+    // before they loaded): the search runs again over them.
+    ref.listen(drinkTrackerProvider.select((s) => s.allDrinks), (_, _) {
+      final query = _controller.text;
+      if (query.trim().isNotEmpty) {
+        ref.read(drinkTrackerProvider.notifier).searchDrinks(query);
+      }
+    });
+    final loading = ref.watch(
+      drinkTrackerProvider.select((s) => s.isLoading && s.allDrinks.isEmpty),
+    );
     final suggestions = ref.watch(
       drinkTrackerProvider.select((s) => s.suggestions),
     );
     final currentUserId = ref.watch(currentUserIdProvider);
-    final showCreate = _shouldShowCreateOption(suggestions);
-    final showSuggestions =
-        _focusNode.hasFocus && (suggestions.isNotEmpty || showCreate);
+    // Only for what is typed now: an emptied or reopened field shows no
+    // list from an earlier search.
+    final typing = _focusNode.hasFocus && _controller.text.trim().isNotEmpty;
+    // While loading no drink is known yet: nothing to create.
+    final showCreate = !loading && _shouldShowCreateOption(suggestions);
+    final showLoading = typing && loading;
+    final showSuggestions = typing && (suggestions.isNotEmpty || showCreate);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -202,6 +232,33 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
             onChanged: ref.read(drinkTrackerProvider.notifier).searchDrinks,
           ),
         ),
+        if (showLoading)
+          Padding(
+            padding: const EdgeInsets.all(AppConstants.spacingSm),
+            child: Semantics(
+              liveRegion: true,
+              child: const Row(
+                children: [
+                  SizedBox.square(
+                    dimension: AppConstants.iconSizeSm,
+                    child: CircularProgressIndicator(
+                      strokeWidth: AppConstants.borderWidthLg,
+                    ),
+                  ),
+                  SizedBox(width: AppConstants.spacingSm),
+                  Expanded(
+                    child: Text(
+                      DrinkSearch.loadingLabel,
+                      style: TextStyle(
+                        fontSize: AppTheme.fontSizeBody,
+                        color: AppTheme.mutedForeground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (showSuggestions)
           Container(
             key: DrinkSearch.suggestionsKey,
@@ -255,7 +312,7 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
                         color: AppTheme.primary,
                       ),
                       title: Text(
-                        '„${_controller.text.trim()}" hinzufügen',
+                        '„${_controller.text.trim()}“ hinzufügen',
                         style: const TextStyle(
                           fontSize: AppTheme.fontSizeBody,
                           color: AppTheme.primaryText,

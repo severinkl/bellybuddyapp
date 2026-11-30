@@ -3,10 +3,13 @@ import 'package:flutter/foundation.dart';
 import '../../config/constants.dart';
 import '../../models/insights.dart';
 import '../../models/recipe.dart';
+import '../../models/tolerance_test.dart';
 import '../../utils/food_words.dart';
 import '../../utils/german_list.dart';
 import '../../utils/ingredient_key.dart';
+import '../learned/learned_foods.dart';
 import 'recipe_fit.dart';
+import 'recipe_learned.dart';
 
 /// What the user's entries say about ingredients, for the ranking: the
 /// foods, keyed like the insights key them (`ingredientKey`), that rank a
@@ -16,8 +19,12 @@ class RankingSignals {
 
   /// No insights: no signals. Locked: the calm-day ingredients rank up and
   /// nothing down. Unlocked: the shown good days' „oft dabei" rank up, the
-  /// shown certain „Fällt mir auf" items down.
-  factory RankingSignals.of(Insights? insights) {
+  /// shown certain „Fällt mir auf" items down, except those [learned]
+  /// quiets (a tolerated test: no penalty).
+  factory RankingSignals.of(
+    Insights? insights, {
+    required LearnedFoods learned,
+  }) {
     if (insights == null) return const RankingSignals();
     if (!insights.unlocked) {
       return RankingSignals(good: insights.calmDayIngredients);
@@ -30,7 +37,7 @@ class RankingSignals {
       noticed: {
         if (insights.showNoticed)
           for (final n in insights.noticed)
-            if (!n.uncertain) ingredientKey(n.name),
+            if (!n.uncertain && !learned.quiet(n.name)) ingredientKey(n.name),
       },
     );
   }
@@ -101,7 +108,8 @@ class RankedRecipes {
   final int hiddenByDiet;
 }
 
-/// [recipes] that fit [diet], each with its fit, best first: by
+/// [recipes] that fit [diet], each with its fit ([learned]: the avoid list
+/// counts like an intolerance), best first: by
 /// [recipeScore] (higher first), fewer kritisch ingredients, newer
 /// `created_at` (without one last; imported recipes often share one), then
 /// title in German order, case ignored (and id, so the order is the same on
@@ -111,11 +119,12 @@ RankedRecipes rankRecipes(
   required String? diet,
   required UserIntolerances user,
   required RankingSignals signals,
+  required RecipeLearned learned,
 }) {
   final kept = recipes.where((r) => fitsDiet(r, diet)).toList();
   final foods = _SignalFoods(signals);
   final scored = [
-    for (final fit in kept.map(user.fit))
+    for (final fit in kept.map((r) => user.fit(r, learned: learned)))
       (fit: fit, score: foods.score(fit.recipe), kritisch: fit.kritischCount),
   ]..sort(_compare);
   return RankedRecipes(
@@ -162,16 +171,18 @@ List<RecipeFit> pickForYou(
 }
 
 /// [ranked] in order, kept when [mealType] (if set) is one of the recipe's,
-/// it passes „Passt zu dir" (if [fitsOnly]), and [query] (trimmed, case
-/// ignored; blank matches all) is in its title, a line's name or an older
-/// recipe's line.
+/// it passes „Passt zu dir" (if [fitsOnly]), it is without [without] (if
+/// set, [hasSubject]), and [query] (trimmed, case ignored; blank matches
+/// all) is in its title, a line's name or an older recipe's line.
 List<RecipeFit> filterRecipes(
   List<RecipeFit> ranked, {
   String query = '',
   MealType? mealType,
   bool fitsOnly = false,
+  TestSubject? without,
 }) {
   final q = query.trim().toLowerCase();
+  final food = without?.kind == 'ingredient' ? FoodName(without!.name) : null;
   bool matches(Recipe r) =>
       q.isEmpty ||
       r.title.toLowerCase().contains(q) ||
@@ -181,7 +192,26 @@ List<RecipeFit> filterRecipes(
     for (final fit in ranked)
       if ((mealType == null || fit.recipe.mealTypes.contains(mealType)) &&
           (!fitsOnly || fit.passtZuMir) &&
+          (without == null || !hasSubject(fit.recipe, without, food: food)) &&
           matches(fit.recipe))
         fit,
   ];
+}
+
+/// Whether [r] has [s] („Rezepte ohne ${s.name}" hides it): for an
+/// ingredient a line (or an older recipe's line) that is the same food
+/// ([food], [FoodName] of its name, as core finds a food); for a FODMAP
+/// group a line with the group's flag while not low at its amount, or no
+/// catalogued lines at all (an older recipe can't be judged, so it is not
+/// shown as „ohne").
+bool hasSubject(Recipe r, TestSubject s, {FoodName? food}) {
+  if (s.kind == 'ingredient') {
+    final f = food ?? FoodName(s.name);
+    return r.ingredients.any((l) => l.isFood(f)) ||
+        r.legacyIngredients.any((l) => FoodName(l).isSame(f));
+  }
+  if (r.ingredients.isEmpty) return true;
+  return r.ingredients.any(
+    (l) => !l.lowAtAmount && (l.fodmaps?.has(s.key) ?? false),
+  );
 }

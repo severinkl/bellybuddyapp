@@ -7,22 +7,23 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 
-import 'package:belly_buddy/models/ranked_replacement.dart';
 import 'package:belly_buddy/models/alternative_choice.dart';
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
 import 'package:belly_buddy/models/plus_status.dart';
+import 'package:belly_buddy/models/ranked_replacement.dart';
 import 'package:belly_buddy/models/replacement_ingredient.dart';
 import 'package:belly_buddy/providers/alternative_choices_provider.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/daily_review_provider.dart';
 import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
-import 'package:belly_buddy/services/purchases/purchases_gateway.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/daily_review_card.dart';
 import 'package:belly_buddy/services/alternative_choice_service.dart';
 import 'package:belly_buddy/services/daily_review/daily_review_copy.dart';
 import 'package:belly_buddy/services/daily_review/daily_review_rules.dart';
+import 'package:belly_buddy/services/learned/learned_foods.dart';
+import 'package:belly_buddy/services/purchases/purchases_gateway.dart';
 import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 
@@ -87,19 +88,38 @@ class _Service implements AlternativeChoiceService {
     calls.add((ingredientId, replacementId, kind));
     await gate?.future;
     if (fail) throw Exception('offline');
+    // One row per pair (the upsert keeps it), each verdict its own time.
+    final id = _ids.putIfAbsent((
+      ingredientId,
+      replacementId,
+    ), () => 'c-${calls.length}');
     return {
-      'id': 'c-${calls.length}',
+      'id': id,
       'ingredient_id': ingredientId,
       'replacement_ingredient_id': replacementId,
       'choice': kind.db,
       'created_at': '2026-11-27T20:00:00Z',
+      'chosen_at': DateTime.utc(
+        2026,
+        11,
+        27,
+        20,
+        calls.length,
+      ).toIso8601String(),
       'ingredient': {'name': 'Zwiebel'},
       'replacement': {'name': 'Lauchgrün'},
     };
   }
 
+  final _ids = <(String, String), String>{};
+  final deleted = <String>[];
+  bool deleteFails = false;
+
   @override
-  Future<void> delete(String id) async {}
+  Future<void> delete(String id) async {
+    if (deleteFails) throw Exception('offline');
+    deleted.add(id);
+  }
 }
 
 /// Counts [fetchSuggestions]; holds no groups of its own.
@@ -165,6 +185,7 @@ class _Harness {
   final suggestions = _Suggestions();
   final closed = _Closed();
   final visible = ValueNotifier(true);
+  final showCard = ValueNotifier(true);
   late final GoRouter router;
 
   /// The review the provider would build: the pick skips what was chosen.
@@ -191,7 +212,9 @@ class _Harness {
                 groups: ref.watch(groupsProvider),
                 dayMealIds: const {'m1'},
                 chosen: ref.watch(chosenAlternativesProvider),
+                notToday: ref.watch(notTodayAlternativesProvider),
                 day: _day,
+                learned: LearnedFoods.none,
               ),
         alternativeLocked: plus == null
             ? locked
@@ -213,7 +236,11 @@ class _Harness {
                 valueListenable: visible,
                 builder: (_, on, child) =>
                     TickerMode(enabled: on, child: child!),
-                child: const DailyReviewCard(),
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: showCard,
+                  builder: (_, show, _) =>
+                      show ? const DailyReviewCard() : const SizedBox(),
+                ),
               ),
             ),
           ),
@@ -228,6 +255,7 @@ class _Harness {
     );
     addTearDown(router.dispose);
     addTearDown(visible.dispose);
+    addTearDown(showCard.dispose);
     await tester.pumpWidget(
       ProviderScope(overrides: overrides, child: germanRouterApp(router)),
     );
@@ -435,6 +463,178 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('Heute nicht: the pair goes, nothing is stored as a choice, '
+        'the next one shows', (tester) async {
+      final h = _Harness();
+      await h.pump(tester);
+
+      await tester.tap(find.byKey(DailyReviewCard.notTodayKey));
+      await tester.pump();
+      await tester.pump();
+
+      expect(h.service.calls, isEmpty);
+      expect(
+        find.text('Statt Zwiebel könntest du morgen Schnittlauch probieren.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Passt nicht für mich: honest SnackBar, Rückgängig brings the '
+        'pair back', (tester) async {
+      final h = _Harness();
+      await h.pump(tester);
+
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.text(
+          'Okay, ich schlag dir Lauchgrün statt Zwiebel nicht mehr vor.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Rückgängig'), findsOneWidget);
+
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pump();
+      await tester.pump();
+      expect(h.service.deleted, ['c-1']);
+      expect(
+        find.text('Statt Zwiebel könntest du morgen Lauchgrün probieren.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Rückgängig after the card is gone: the skip row is removed, '
+        'no exception', (tester) async {
+      final h = _Harness();
+      await h.pump(tester);
+
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      // The card leaves the tree; the SnackBar (on the scaffold) stays.
+      h.visible.value = false;
+      h.showCard.value = false;
+      await tester.pump();
+      expect(find.byType(DailyReviewCard), findsNothing);
+
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(h.service.deleted, ['c-1']);
+    });
+
+    testWidgets('the undo SnackBar goes after its time (not persistent)', (
+      tester,
+    ) async {
+      final h = _Harness();
+      await h.pump(tester);
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Rückgängig'), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Rückgängig'), findsNothing);
+    });
+
+    testWidgets('Rückgängig after the pair was chosen otherwise meanwhile: '
+        'nothing is deleted', (tester) async {
+      final h = _Harness();
+      await h.pump(tester);
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DailyReviewCard)),
+      );
+      await container
+          .read(alternativeChoicesProvider.notifier)
+          .choose(
+            ingredientId: 'i-zwiebel',
+            ingredientName: 'Zwiebel',
+            replacement: const ReplacementIngredient(
+              id: 'r-lauch',
+              name: 'Lauchgrün',
+            ),
+            kind: AlternativeChoiceKind.tryIt,
+          );
+      await tester.pump();
+
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pump();
+      await tester.pump();
+      expect(h.service.deleted, isEmpty);
+      // Nothing to undo: no failure either (nor after the undo snack).
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(find.text(DailyReviewCopy.failed), findsNothing);
+    });
+
+    testWidgets('Rückgängig after the pair was chosen otherwise and skipped '
+        'again meanwhile: nothing is deleted (not the skip it made)', (
+      tester,
+    ) async {
+      final h = _Harness();
+      await h.pump(tester);
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DailyReviewCard)),
+      );
+      final notifier = container.read(alternativeChoicesProvider.notifier);
+      for (final kind in [
+        AlternativeChoiceKind.fits,
+        AlternativeChoiceKind.skip,
+      ]) {
+        await notifier.choose(
+          ingredientId: 'i-zwiebel',
+          ingredientName: 'Zwiebel',
+          replacement: const ReplacementIngredient(
+            id: 'r-lauch',
+            name: 'Lauchgrün',
+          ),
+          kind: kind,
+        );
+      }
+      await tester.pump();
+
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pump();
+      await tester.pump();
+      expect(h.service.deleted, isEmpty);
+    });
+
+    testWidgets('Rückgängig cannot remove: the failure SnackBar shows', (
+      tester,
+    ) async {
+      final h = _Harness();
+      await h.pump(tester);
+
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      h.service.deleteFails = true;
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      expect(find.text(DailyReviewCopy.failed), findsOneWidget);
     });
 
     testWidgets('Passt nicht für mich fails: SnackBar, the line as before', (

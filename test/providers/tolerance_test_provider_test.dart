@@ -7,7 +7,7 @@ import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
-import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/today_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_provider.dart';
 import 'package:belly_buddy/repositories/tolerance_test_repository.dart';
@@ -29,7 +29,12 @@ ToleranceTestView _view({
   origin: 'picked',
   status: status,
   phase: phase,
-  startsOn: DateTime(2026, 12, 1),
+  // As of today (30 Nov): starting tomorrow, on day 7, or over.
+  startsOn: switch (phase) {
+    TestPhase.leaveOut => DateTime(2026, 12, 1),
+    TestPhase.reintro => DateTime(2026, 11, 24),
+    TestPhase.done => DateTime(2026, 11, 20),
+  },
   leaveOutDays: 5,
   reintroDays: 3,
   dayIndex: 0,
@@ -56,6 +61,16 @@ class _FakeService implements PatternStatsService {
     final call = ++calls;
     if (gate != null) await gate;
     return answer(call);
+  }
+
+  /// What `tolerance-tests` answers (read while the Muster are locked).
+  ToleranceTests? tests;
+  int testsCalls = 0;
+
+  @override
+  Future<ToleranceTests?> fetchTests() async {
+    testsCalls++;
+    return tests;
   }
 }
 
@@ -88,36 +103,6 @@ class _FakeRepo implements ToleranceTestRepository {
   }
 }
 
-class _FakeReminders implements ToleranceTestReminders {
-  final scheduled = <ToleranceTestView>[];
-  int cancels = 0;
-
-  /// What [schedule] answers (false: no permission).
-  bool permitted = true;
-
-  /// While set, [schedule] waits for it before posting (the permission
-  /// check under way).
-  Completer<void>? gate;
-
-  /// Whether reminders are posted right now (scheduled, not cancelled).
-  bool posted = false;
-
-  @override
-  Future<bool> schedule(ToleranceTestView test) async {
-    if (gate != null) await gate!.future;
-    if (!permitted) return false;
-    scheduled.add(test);
-    posted = true;
-    return true;
-  }
-
-  @override
-  Future<void> cancel() async {
-    cancels++;
-    posted = false;
-  }
-}
-
 class _Today extends TodayNotifier {
   _Today(this._day);
   final DateTime _day;
@@ -139,12 +124,10 @@ Future<void> settle() async {
 void main() {
   late _FakeService service;
   late _FakeRepo repo;
-  late _FakeReminders reminders;
 
   setUp(() {
     service = _FakeService();
     repo = _FakeRepo();
-    reminders = _FakeReminders();
   });
 
   ProviderContainer make({
@@ -155,9 +138,8 @@ void main() {
     overrides: [
       patternStatsServiceProvider.overrideWithValue(service),
       toleranceTestRepositoryProvider.overrideWithValue(repo),
-      toleranceTestRemindersProvider.overrideWithValue(reminders),
       entriesRevisionProvider.overrideWith(_Revision.new),
-      plusLockedProvider.overrideWithValue(plusLocked),
+      patternsLockedProvider.overrideWithValue(plusLocked),
       todayProvider.overrideWith(() => _Today(today ?? DateTime(2026, 11, 30))),
       (user ?? SwitchableUserId('u1')).override,
     ],
@@ -203,8 +185,6 @@ void main() {
       expect(repo.starts.single.startsOn, DateTime(2026, 12, 1));
       expect(service.calls, 2);
       expect(c.read(patternStatsProvider).value?.test?.id, 't1');
-      // The running test from the reload gets its reminders.
-      expect(reminders.scheduled.single.id, 't1');
     },
   );
 
@@ -220,7 +200,6 @@ void main() {
     expect(outcome, StartOutcome.conflict);
     expect(service.calls, 2);
     expect(c.read(patternStatsProvider).value?.test?.id, 'other');
-    expect(reminders.scheduled, isEmpty);
   });
 
   test('start failure is failed and logged', () async {
@@ -271,21 +250,21 @@ void main() {
     expect(repo.starts, isEmpty);
   });
 
-  test('stop sets stopped and cancels the reminders', () async {
+  test('stop sets stopped and refreshes the stats', () async {
     final c = await loaded();
 
     await c.read(toleranceTestActionsProvider).stop('t1');
 
     expect(repo.stops, ['t1']);
-    expect(reminders.cancels, 1);
     expect(service.calls, 2);
   });
 
-  test('stop does nothing while Plus is locked', () async {
-    final c = await loaded(plusLocked: true);
+  test('stop works while Plus is locked (a test from the free days may '
+      'finish), without a stats load', () async {
+    final c = make(plusLocked: true);
     await c.read(toleranceTestActionsProvider).stop('t1');
-    expect(repo.stops, isEmpty);
-    expect(reminders.cancels, 0);
+    expect(repo.stops, ['t1']);
+    expect(service.calls, 0);
   });
 
   test(
@@ -323,14 +302,46 @@ void main() {
     expect(repo.completes, isEmpty);
   });
 
-  test('the completer does nothing while Plus is locked', () async {
-    service.answer = (_) => _stats(test: _view(phase: TestPhase.done));
+  test('while Plus is locked the completer completes a test from the free '
+      'days past its end, from tolerance-tests (no stats load)', () async {
+    service.answer = (_) => _stats(
+      test: _view(id: 'x', phase: TestPhase.done),
+    );
+    service.tests = ToleranceTests(
+      test: _view(id: 'own', phase: TestPhase.done),
+    );
     final c = make(plusLocked: true);
     c.listen(toleranceTestCompleterProvider, (_, _) {});
     await settle();
 
-    expect(repo.completes, isEmpty);
+    expect(repo.completes, ['own']);
     expect(service.calls, 0);
+    // Fetched again after the completion.
+    expect(service.testsCalls, 2);
+  });
+
+  test('the completer completes a test the stale stats still show running '
+      'once today is past its end', () async {
+    // Fetched on its last day; today is after it.
+    service.answer = (_) => _stats(
+      test: ToleranceTestView(
+        id: 'stale',
+        subject: _zwiebel,
+        origin: 'picked',
+        status: 'active',
+        phase: TestPhase.reintro,
+        startsOn: DateTime(2026, 11, 22),
+        leaveOutDays: 5,
+        reintroDays: 3,
+        dayIndex: 8,
+        days: const [],
+      ),
+    );
+    final c = make();
+    c.listen(toleranceTestCompleterProvider, (_, _) {});
+    await settle();
+
+    expect(repo.completes, ['stale']);
   });
 
   test('the completer does nothing while the stats are locked', () async {
@@ -377,8 +388,7 @@ void main() {
     },
   );
 
-  test('a completion that ended no row is a failure: no cancel, tried '
-      'again', () async {
+  test('a completion that ended no row is a failure, tried again', () async {
     service.answer = (_) => _stats(test: _view(phase: TestPhase.done));
     final c = await loaded();
     final actions = c.read(toleranceTestActionsProvider);
@@ -386,182 +396,9 @@ void main() {
     repo.completeError = const TestNotEnded();
 
     expect(await actions.completeIfDone(done), isFalse);
-    expect(reminders.cancels, 0);
 
     repo.completeError = null;
     expect(await actions.completeIfDone(done), isTrue);
     expect(repo.completeCalls, 2);
-    expect(reminders.cancels, 1);
-  });
-
-  test('completing a test cancels its reminders', () async {
-    service.answer = (_) => _stats(test: _view(phase: TestPhase.done));
-    final c = make();
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-
-    expect(repo.completes, ['t1']);
-    expect(reminders.cancels, 1);
-    expect(reminders.scheduled, isEmpty);
-  });
-
-  test('a running test found at app start gets its reminders once; another '
-      'user\'s test again', () async {
-    final user = SwitchableUserId('u1');
-    service.answer = (_) => _stats(test: _view(phase: TestPhase.reintro));
-    final c = make(user: user);
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-    expect([for (final t in reminders.scheduled) t.id], ['t1']);
-
-    (c.read(entriesRevisionProvider.notifier) as _Revision).bump();
-    await settle();
-    expect(reminders.scheduled, hasLength(1));
-
-    service.answer = (_) => _stats(test: _view(id: 't2'));
-    user.set(c, 'u2');
-    await settle();
-    expect([for (final t in reminders.scheduled) t.id], ['t1', 't2']);
-  });
-
-  test('no reminders rescheduled for a finished test or while Plus is '
-      'locked', () async {
-    service.answer = (_) => _stats(
-      test: _view(status: 'completed', phase: TestPhase.done),
-    );
-    var c = make();
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-    expect(reminders.scheduled, isEmpty);
-
-    service.answer = (_) => _stats(test: _view());
-    c = make(plusLocked: true);
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-    expect(reminders.scheduled, isEmpty);
-  });
-
-  test('Plus known locked: pending test reminders are cancelled; open: '
-      'not', () async {
-    var c = make(plusLocked: true);
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-    expect(reminders.cancels, 1);
-
-    // Open with a running test: nothing cancelled.
-    service.answer = (_) => _stats(test: _view(phase: TestPhase.reintro));
-    c = make();
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-    expect(reminders.cancels, 1);
-  });
-
-  test('loaded stats without an active test (stopped or completed '
-      'elsewhere) cancel the reminders once', () async {
-    service.answer = (call) =>
-        call == 1 ? _stats(test: _view(phase: TestPhase.reintro)) : _stats();
-    final c = make();
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-    expect(reminders.cancels, 0);
-
-    (c.read(entriesRevisionProvider.notifier) as _Revision).bump();
-    await settle();
-    expect(reminders.cancels, 1);
-
-    (c.read(entriesRevisionProvider.notifier) as _Revision).bump();
-    await settle();
-    expect(reminders.cancels, 1);
-  });
-
-  test('a test this build cannot read cancels no reminders', () async {
-    service.answer = (_) => const PatternStats(
-      windowDays: 90,
-      ratedDays: 41,
-      hardDays: 9,
-      ready: true,
-      hasUnreadableTest: true,
-    );
-    final c = make();
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-    expect(reminders.cancels, 0);
-  });
-
-  test('reminders not scheduled (no permission) are tried again on the '
-      'next sight', () async {
-    reminders.permitted = false;
-    service.answer = (_) => _stats(test: _view(phase: TestPhase.reintro));
-    final c = make();
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-    expect(reminders.scheduled, isEmpty);
-
-    reminders.permitted = true;
-    (c.read(entriesRevisionProvider.notifier) as _Revision).bump();
-    await settle();
-    expect([for (final t in reminders.scheduled) t.id], ['t1']);
-
-    (c.read(entriesRevisionProvider.notifier) as _Revision).bump();
-    await settle();
-    expect(reminders.scheduled, hasLength(1));
-  });
-
-  test('a start schedules its reminders once, though the completer sees '
-      'the new test too', () async {
-    service.answer = (call) => call == 1 ? _stats() : _stats(test: _view());
-    final c = make();
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-
-    await c
-        .read(toleranceTestActionsProvider)
-        .start(_zwiebel, origin: 'picked');
-    await settle();
-
-    expect([for (final t in reminders.scheduled) t.id], ['t1']);
-  });
-
-  test('a scheduling still under way when the reminders are cancelled '
-      'leaves none posted', () async {
-    service.answer = (_) => _stats(test: _view(phase: TestPhase.reintro));
-    final c = await loaded();
-    final actions = c.read(toleranceTestActionsProvider);
-    reminders.gate = Completer<void>();
-
-    final scheduling = actions.rescheduleIfRunning(_view());
-    await settle();
-    await actions.cancelReminders();
-    reminders.gate!.complete();
-    await scheduling;
-    await settle();
-
-    expect(reminders.posted, isFalse);
-  });
-
-  test('a stale answer without the test, after a start, cancels its '
-      'reminders; the next sight of the test schedules them again', () async {
-    // 1: before the start; 2: after it; 3: stale, from before the start;
-    // 4: fresh again.
-    service.answer = (call) =>
-        call == 2 || call == 4 ? _stats(test: _view()) : _stats();
-    final c = make();
-    c.listen(toleranceTestCompleterProvider, (_, _) {});
-    await settle();
-    expect(reminders.cancels, 1);
-
-    await c
-        .read(toleranceTestActionsProvider)
-        .start(_zwiebel, origin: 'picked');
-    await settle();
-    expect([for (final t in reminders.scheduled) t.id], ['t1']);
-
-    (c.read(entriesRevisionProvider.notifier) as _Revision).bump();
-    await settle();
-    expect(reminders.cancels, 2);
-
-    (c.read(entriesRevisionProvider.notifier) as _Revision).bump();
-    await settle();
-    expect([for (final t in reminders.scheduled) t.id], ['t1', 't1']);
   });
 }

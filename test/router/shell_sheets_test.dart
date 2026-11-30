@@ -145,24 +145,24 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('a failed delete', (tester) async {
+    testWidgets('a failed delete (the sheet closed by then) shows on the '
+        'page and brings the entry back', (tester) async {
       await openKloSheet(tester, FakeEntryRepository(throwOnDelete: true));
 
       await tester.ensureVisible(find.text('Eintrag löschen'));
       await tester.tap(find.text('Eintrag löschen'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Löschen'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(DiaryEntryCard), findsNothing);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
 
-      // Readable and in front: not on the shell's Scaffold under the sheet.
       expect(
         find
             .text('Löschen hat nicht geklappt. Versuch es bitte nochmal.')
             .hitTestable(),
         findsOneWidget,
       );
-      expect(find.text('Eintrag löschen'), findsOneWidget);
+      expect(find.byType(DiaryEntryCard), findsOneWidget);
     });
 
     testWidgets('a failed save', (tester) async {

@@ -31,8 +31,12 @@ final class MealTitleSkipped extends MealTitleSheetOutcome {
 
 /// Prompts the user to give their meal a name before saving. Shown when the
 /// title is still the pristine default, so the saved meal is identifiable
-/// in the diary list.
-Future<MealTitleSheetOutcome?> showMealTitleSheet(BuildContext context) {
+/// in the diary list. A [suggestion] (built from the ingredients) is
+/// prefilled and selected: Speichern takes it, typing replaces it.
+Future<MealTitleSheetOutcome?> showMealTitleSheet(
+  BuildContext context, {
+  String? suggestion,
+}) {
   return showModalBottomSheet<MealTitleSheetOutcome>(
     context: context,
     isScrollControlled: true, // makes room for the keyboard
@@ -42,23 +46,31 @@ Future<MealTitleSheetOutcome?> showMealTitleSheet(BuildContext context) {
         top: Radius.circular(AppConstants.radiusLg),
       ),
     ),
-    builder: (_) => const _MealTitleSheet(),
+    builder: (_) => _MealTitleSheet(suggestion: suggestion),
   );
 }
 
 class _MealTitleSheet extends StatefulWidget {
-  const _MealTitleSheet();
+  final String? suggestion;
+
+  const _MealTitleSheet({this.suggestion});
 
   @override
   State<_MealTitleSheet> createState() => _MealTitleSheetState();
 }
 
 class _MealTitleSheetState extends State<_MealTitleSheet> {
-  final _controller = TextEditingController();
+  late final TextEditingController _controller;
 
   @override
   void initState() {
     super.initState();
+    final suggestion = widget.suggestion?.trim() ?? '';
+    _controller = TextEditingController(text: suggestion)
+      ..selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: suggestion.length,
+      );
     _controller.addListener(_onChange);
   }
 
@@ -124,7 +136,7 @@ class _MealTitleSheetState extends State<_MealTitleSheet> {
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _submit(),
               decoration: const InputDecoration(
-                hintText: 'z.B. Pasta mit Tomaten',
+                hintText: 'z. B. Pasta mit Tomaten',
               ),
             ),
           ),

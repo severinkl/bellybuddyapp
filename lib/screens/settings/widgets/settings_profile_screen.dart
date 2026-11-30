@@ -14,6 +14,7 @@ import '../../../utils/profile_limits.dart';
 import '../../../widgets/common/bb_async_state.dart';
 import '../../../widgets/common/bb_chip_selector.dart';
 import '../../../widgets/common/settings_section_card.dart';
+import 'avoid_list_settings_card.dart';
 import 'diet_selector.dart';
 import 'intolerance_section.dart';
 
@@ -342,6 +343,7 @@ class _SettingsProfileScreenState extends ConsumerState<SettingsProfileScreen> {
                     },
                   ),
                 ),
+                const AvoidListSettingsCard(),
                 AppConstants.gap32,
               ],
             ),

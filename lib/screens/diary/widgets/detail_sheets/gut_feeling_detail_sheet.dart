@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../widgets/common/bb_sheet_messenger.dart';
 import '../../../../providers/diary_provider.dart';
 import '../../../../providers/entries_provider.dart';
 import '../../../../utils/save_helper.dart';
@@ -38,6 +39,7 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
   int? _energy;
   int? _focus;
   int? _bodyFeel;
+  String? _notes;
   late DateTime _trackedAt;
 
   @override
@@ -57,6 +59,7 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
     _energy = gut.energy;
     _focus = gut.focus;
     _bodyFeel = gut.bodyFeel;
+    _notes = gut.notes;
     _trackedAt = gut.trackedAt;
   }
 
@@ -65,8 +68,9 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
     final movedTo = _trackedAt == widget.data.gutFeeling.trackedAt
         ? null
         : _trackedAt;
-    final ok = await saveWithFeedback(context, () async {
-      await widget.parentRef
+    final messenger = BbSheetMessenger.pageOf(context);
+    final ok = await saveEditWithFeedback(context, messenger, () async {
+      final result = await widget.parentRef
           .read(entriesProvider.notifier)
           .updateGutFeelingById(
             widget.entry.id,
@@ -79,9 +83,12 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
             energy: _energy,
             focus: _focus,
             bodyFeel: _bodyFeel,
+            notes: _notes,
             trackedAt: movedTo,
+            current: widget.data.gutFeeling,
           );
       refreshDiaryDays(widget.parentRef, movedTo: movedTo);
+      return result;
     });
     if (!mounted) return;
     if (ok) {
@@ -107,12 +114,7 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
       }),
       onSavePressed: _save,
       onTrackedAtChanged: (dt) => setState(() => _trackedAt = dt),
-      onDelete: () async {
-        await widget.parentRef
-            .read(entriesProvider.notifier)
-            .deleteByType(widget.entry.type.name, widget.entry.id);
-        refreshDiaryDays(widget.parentRef);
-      },
+      entry: widget.entry,
       content: GutFeelingDetail(
         gut: widget.data.gutFeeling,
         isEditing: _isEditing,
@@ -127,6 +129,8 @@ class _GutFeelingDetailSheetState extends State<GutFeelingDetailSheet> {
                 energy: _energy,
                 focus: _focus,
                 bodyFeel: _bodyFeel,
+                notes: _notes,
+                onNotesChanged: (v) => setState(() => _notes = v),
                 onBloatingChanged: (v) => setState(() => _bloating = v),
                 onGasChanged: (v) => setState(() => _gas = v),
                 onCrampsChanged: (v) => setState(() => _cramps = v),

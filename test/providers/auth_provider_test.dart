@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -9,8 +13,39 @@ import 'package:belly_buddy/models/data_share.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/services/share_secrets_store.dart';
 
+import 'package:belly_buddy/repositories/notification_repository.dart';
+import 'package:belly_buddy/models/diary_entry.dart';
+import 'package:belly_buddy/providers/meal_tracker_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
+import 'package:belly_buddy/services/outbox/meal_draft.dart';
+import 'package:belly_buddy/services/outbox/outbox.dart';
+import 'package:belly_buddy/services/outbox/outbox_item.dart';
+
+import '../helpers/fakes.dart';
 import '../helpers/mocks.dart';
 import '../helpers/riverpod_helpers.dart';
+
+/// A token removal that never answers (a dead network).
+class _HangingTokenClear extends FakeNotificationRepository {
+  @override
+  Future<void> clearToken() {
+    tokenClears++;
+    return Completer<void>().future;
+  }
+}
+
+/// A token removal that runs [onClear] first (to see what is already gone).
+class _SpyTokenClear extends FakeNotificationRepository {
+  _SpyTokenClear(this.onClear);
+
+  final Future<void> Function() onClear;
+
+  @override
+  Future<void> clearToken() async {
+    await onClear();
+    tokenClears++;
+  }
+}
 
 void main() {
   late MockAuthRepository mockRepo;
@@ -115,6 +150,56 @@ void main() {
 
       final state = container.read(authNotifierProvider);
       expect(state, isA<AsyncData<void>>());
+    });
+
+    test("removes this device's push token while still signed in", () async {
+      final notifications = FakeNotificationRepository();
+      int? clearsAtSignOut;
+      when(() => mockRepo.signOut()).thenAnswer((_) async {
+        clearsAtSignOut = notifications.tokenClears;
+      });
+      final container = createContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(mockRepo),
+          notificationRepositoryProvider.overrideWithValue(notifications),
+        ],
+      );
+
+      await container.read(authNotifierProvider.notifier).signOut();
+
+      expect(clearsAtSignOut, 1);
+    });
+
+    testWidgets('a token removal that hangs holds the sign-out back '
+        '${AuthNotifier.tokenClearTimeout.inSeconds} s at most', (
+      tester,
+    ) async {
+      final notifications = _HangingTokenClear();
+      when(() => mockRepo.signOut()).thenAnswer((_) async {});
+      final container = createContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(mockRepo),
+          notificationRepositoryProvider.overrideWithValue(notifications),
+        ],
+      );
+
+      var done = false;
+      unawaited(
+        container
+            .read(authNotifierProvider.notifier)
+            .signOut()
+            .then((_) => done = true),
+      );
+      await tester.pump(
+        AuthNotifier.tokenClearTimeout - const Duration(milliseconds: 1),
+      );
+      expect(done, isFalse);
+      verifyNever(() => mockRepo.signOut());
+
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(done, isTrue);
+      verify(() => mockRepo.signOut()).called(1);
+      expect(notifications.tokenClears, 1);
     });
 
     test('error → state becomes AsyncError and rethrows', () async {
@@ -306,6 +391,184 @@ void main() {
       final container = await containerWithSecret(_FailingStore());
       await container.read(authNotifierProvider.notifier).signOut();
       expect(container.read(authNotifierProvider), isA<AsyncData<void>>());
+    });
+  });
+
+  group('signedOutByServerProvider', () {
+    late FakeAuthRepository auth;
+    late ProviderContainer c;
+
+    setUp(() {
+      auth = FakeAuthRepository();
+      c = createContainer(
+        overrides: [authRepositoryProvider.overrideWithValue(auth)],
+      );
+      c.listen(signedOutByServerProvider, (_, _) {});
+    });
+    tearDown(() => auth.dispose());
+
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    test('false while signed in', () async {
+      await settle();
+      expect(c.read(signedOutByServerProvider), isFalse);
+    });
+
+    test('the server ending the session: true', () async {
+      auth.simulateServerSignOut();
+      await settle();
+      expect(c.read(signedOutByServerProvider), isTrue);
+    });
+
+    test('a deliberate „Abmelden": false', () async {
+      await c.read(authNotifierProvider.notifier).signOut();
+      await settle();
+      expect(c.read(signedOutByServerProvider), isFalse);
+    });
+
+    test('after a deliberate sign-out and a new sign-in, the server ending '
+        'the session again: true', () async {
+      await c.read(authNotifierProvider.notifier).signOut();
+      await settle();
+      await c.read(authNotifierProvider.notifier).signInWithEmail('a@b.c', 'x');
+      await settle();
+      auth.simulateServerSignOut();
+      await settle();
+      expect(c.read(signedOutByServerProvider), isTrue);
+    });
+
+    test('signing in again or dismissing resets it', () async {
+      auth.simulateServerSignOut();
+      await settle();
+      c.read(signedOutByServerProvider.notifier).dismiss();
+      expect(c.read(signedOutByServerProvider), isFalse);
+
+      await c.read(authNotifierProvider.notifier).signInWithEmail('a@b.c', 'x');
+      await settle();
+      auth.simulateServerSignOut();
+      await settle();
+      expect(c.read(signedOutByServerProvider), isTrue);
+      await c.read(authNotifierProvider.notifier).signInWithEmail('a@b.c', 'x');
+      await settle();
+      expect(c.read(signedOutByServerProvider), isFalse);
+    });
+  });
+
+  group('the outbox and the meal draft on the device', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('auth_outbox'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    Future<ProviderContainer> seeded({
+      List<Override> overrides = const [],
+    }) async {
+      SharedPreferences.setMockInitialValues({});
+      await Outbox(root, 'u1').add(
+        OutboxItem(
+          id: 't1',
+          type: DiaryEntryType.toilet,
+          op: OutboxOp.upsert,
+          row: const {},
+          queuedAt: DateTime.now().toUtc(),
+        ),
+      );
+      await MealDraftStore(root, 'u1').save(MealTrackerState(title: 'Mittag'));
+      await Outbox(root, 'u2').add(
+        OutboxItem(
+          id: 't2',
+          type: DiaryEntryType.toilet,
+          op: OutboxOp.upsert,
+          row: const {},
+          queuedAt: DateTime.now().toUtc(),
+        ),
+      );
+      return createContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(mockRepo),
+          currentUserIdProvider.overrideWithValue('u1'),
+          outboxRootProvider.overrideWith((ref) async => root),
+          ...overrides,
+        ],
+      );
+    }
+
+    test('go with a deleted account; other users\' stay', () async {
+      when(() => mockRepo.deleteAccount()).thenAnswer((_) async {});
+      final c = await seeded();
+      await c.read(authNotifierProvider.notifier).deleteAccount();
+      expect(await Outbox(root, 'u1').items(), isEmpty);
+      expect(await MealDraftStore(root, 'u1').load(), isNull);
+      expect(Directory('${root.path}/u1').existsSync(), isFalse);
+      expect((await Outbox(root, 'u2').items()).single.id, 't2');
+    });
+
+    test('stay after a deliberate sign-out', () async {
+      when(() => mockRepo.signOut()).thenAnswer((_) async {});
+      final c = await seeded();
+      await c.read(authNotifierProvider.notifier).signOut();
+      expect((await Outbox(root, 'u1').items()).single.id, 't1');
+      expect((await MealDraftStore(root, 'u1').load())!.title, 'Mittag');
+    });
+
+    test('„Abmelden" choosing discard: the outbox goes, then the push '
+        'token, then the sign-out', () async {
+      List<OutboxItem>? outboxAtTokenClear;
+      final notifications = _SpyTokenClear(() async {
+        outboxAtTokenClear = await Outbox(root, 'u1').items();
+      });
+      int? clearsAtSignOut;
+      List<OutboxItem>? outboxAtSignOut;
+      when(() => mockRepo.signOut()).thenAnswer((_) async {
+        clearsAtSignOut = notifications.tokenClears;
+        outboxAtSignOut = await Outbox(root, 'u1').items();
+      });
+      final c = await seeded(
+        overrides: [
+          notificationRepositoryProvider.overrideWithValue(notifications),
+        ],
+      );
+
+      await c.read(authNotifierProvider.notifier).signOut(discardUnsent: true);
+
+      expect(outboxAtTokenClear, isEmpty);
+      expect(clearsAtSignOut, 1);
+      expect(outboxAtSignOut, isEmpty);
+      expect(await MealDraftStore(root, 'u1').load(), isNull);
+      expect((await Outbox(root, 'u2').items()).single.id, 't2');
+    });
+
+    test('stay after a failed deletion, still signed in', () async {
+      when(() => mockRepo.currentUser).thenReturn(
+        const User(
+          id: 'u1',
+          appMetadata: {},
+          userMetadata: {},
+          aud: 'authenticated',
+          createdAt: '2026-01-01T00:00:00Z',
+        ),
+      );
+      when(() => mockRepo.deleteAccount()).thenThrow(Exception('offline'));
+      final c = await seeded();
+      await expectLater(
+        c.read(authNotifierProvider.notifier).deleteAccount(),
+        throwsA(isA<Exception>()),
+      );
+      expect((await Outbox(root, 'u1').items()).single.id, 't1');
+    });
+
+    test('go when the deletion signed out and then failed', () async {
+      // The account was deleted; a later step (sign-out) failed.
+      when(() => mockRepo.currentUser).thenReturn(null);
+      when(() => mockRepo.deleteAccount()).thenThrow(Exception('offline'));
+      final c = await seeded();
+      await expectLater(
+        c.read(authNotifierProvider.notifier).deleteAccount(),
+        throwsA(isA<Exception>()),
+      );
+      expect(await Outbox(root, 'u1').items(), isEmpty);
+      expect(await MealDraftStore(root, 'u1').load(), isNull);
+      expect((await Outbox(root, 'u2').items()).single.id, 't2');
     });
   });
 }

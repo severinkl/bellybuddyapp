@@ -8,12 +8,12 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'config/app_localizations.dart';
 import 'config/app_theme.dart';
 import 'providers/auth_provider.dart';
-import 'providers/daily_review_reminder_provider.dart';
 import 'providers/diary_provider.dart';
 import 'providers/discover_news_provider.dart';
 import 'providers/entries_provider.dart';
 import 'providers/ingredient_suggestion_provider.dart';
 import 'providers/notification_provider.dart';
+import 'providers/outbox_triggers_provider.dart';
 import 'providers/profile_provider.dart';
 import 'providers/recommendation_provider.dart';
 import 'providers/upgrade_gate_provider.dart';
@@ -130,11 +130,16 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
 
     // Activate notification sync provider
     ref.watch(notificationSyncProvider);
-    ref.watch(dailyReviewReminderSyncProvider);
+    // Records the opt-in of an existing user whose device allows them.
+    ref.watch(notificationOptInMarkerProvider);
+    // Registers this device's push token: signed in and allowed.
+    ref.watch(pushTokenRegistrationProvider);
     // Completes a tolerance test that is over (`phase: done`) on first sight.
     ref.watch(toleranceTestCompleterProvider);
     // Keeps the tips and the Alternativen loaded (sign-in, foreground).
     ref.watch(discoverNewsProvider);
+    // Sends the outbox (start, sign-in, back online, foreground, timer).
+    ref.watch(outboxTriggersProvider);
 
     // Owns the upgrade decision for the whole app lifetime (not the splash),
     // so a slow app_config fetch that resolves after the splash is gone still
@@ -149,12 +154,16 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
         Sentry.configureScope((scope) => scope.setUser(SentryUser(id: userId)));
       } else {
         ref.read(profileProvider.notifier).reset();
+        // The push token went before the sign-out (AuthNotifier.signOut).
         ref.read(notificationRepositoryProvider).cancelAll();
-        ref.read(notificationRepositoryProvider).clearToken();
         // Drop cached user-scoped data so the next sign-in doesn't see
         // the previous account's recipes / entries / recommendations.
         ref.invalidate(userRecipesProvider);
         ref.invalidate(entriesProvider);
+        // Its own watch of the user misses a sign-out and back in by the
+        // same user while nothing listens (a paused provider whose
+        // dependency ends up the same is not rebuilt).
+        ref.invalidate(hiddenEntryIdsProvider);
         ref.invalidate(diaryEntriesProvider);
         ref.invalidate(recommendationProvider);
         ref.invalidate(ingredientSuggestionProvider);

@@ -46,22 +46,37 @@ class InsightCopy {
   static const _soon = 'dann zeig ich dir erste Muster.';
 
   /// The Buddy's line while locked: what is still missing, days first.
+  /// With one day missing and nothing entered today ([loggedToday] false),
+  /// today's entry is that day: „Trag heute noch etwas ein, …".
   /// Locked progress only: unlocked, the insights show instead.
-  static String lockedLine(InsightProgress p) {
+  static String lockedLine(InsightProgress p, {required bool loggedToday}) {
     assert(!p.unlocked, 'Unlocked progress shows the insights instead.');
-    if (p.daysLeft > 0) {
-      final days = p.daysLeft == 1 ? 'Tag' : 'Tage';
-      return 'Noch ${p.daysLeft} $days, $_soon';
+    if (p.daysLeft == 1 && !loggedToday) {
+      return '${_today(p.gutFeelingsLeft)}, $_soon';
     }
+    if (p.daysLeft > 0) return '${_daysLeft(p.daysLeft)}, $_soon';
     final entries = p.gutFeelingsLeft == 1
         ? 'Bauchgefühl-Eintrag'
         : gutFeelingEntriesLabel;
     return 'Noch ${p.gutFeelingsLeft} $entries, $_soon';
   }
 
+  /// „Noch 1 Tag mit Einträgen" / „Noch 3 Tage mit Einträgen": days still
+  /// to come, so today's entry counts in it only while today has none.
+  static String _daysLeft(int n) =>
+      'Noch $n ${n == 1 ? 'Tag' : 'Tage'} mit Einträgen';
+
+  /// The last missing day is today: „Trag heute noch etwas ein" or, with
+  /// [gutFeelingsLeft] Bauchgefühl entries missing too (they count as
+  /// today's entry), „Trag heute noch 2× dein Bauchgefühl ein".
+  static String _today(int gutFeelingsLeft) => gutFeelingsLeft > 0
+      ? 'Trag heute noch $gutFeelingsLeft× dein Bauchgefühl ein'
+      : 'Trag heute noch etwas ein';
+
   /// The Buddy's line on the journey card (locked only), by the days so far
-  /// (at most [InsightRules.daysNeeded]).
-  static String journeyLine(InsightProgress p) {
+  /// (at most [InsightRules.daysNeeded]); on day 6 whether today's entry
+  /// ([loggedToday]) is still missing.
+  static String journeyLine(InsightProgress p, {required bool loggedToday}) {
     assert(!p.unlocked, 'Unlocked progress shows the insights instead.');
     final g = p.gutFeelingsLeft;
     return switch (math.min(p.activeDays, InsightRules.daysNeeded)) {
@@ -71,12 +86,24 @@ class InsightCopy {
       3 => 'Ich lerne gerade, was dir guttut.',
       4 => 'Mehr als die Hälfte. Jeder Tag macht das Bild klarer.',
       5 => 'Jetzt hab ich schon ein paar Tage zum Vergleichen.',
-      6 =>
-        g > 0
-            ? 'Noch ein Tag und $g× Bauchgefühl, $_soonSee'
-            : 'Noch ein Tag, $_soonSee',
+      6 => lastDayLine(g, loggedToday: loggedToday, soon: _soonSee),
       _ => 'Noch $g× Bauchgefühl, $_soonSee',
     };
+  }
+
+  /// One day with entries missing: today's entry is it while today has
+  /// none ([loggedToday] false), else the next day's; [gutFeelingsLeft]
+  /// Bauchgefühl entries missing too. Then [soon].
+  static String lastDayLine(
+    int gutFeelingsLeft, {
+    required bool loggedToday,
+    required String soon,
+  }) {
+    if (!loggedToday) return '${_today(gutFeelingsLeft)}, $soon';
+    return gutFeelingsLeft > 0
+        ? 'Noch ein Tag mit Einträgen und $gutFeelingsLeft× Bauchgefühl, '
+              '$soon'
+        : 'Noch ein Tag mit Einträgen, $soon';
   }
 
   /// The Buddy's line after an entry that made [after]: what is still
@@ -181,8 +208,8 @@ class InsightCopy {
   /// On top while the patterns stay unlocked under the rule again
   /// ([Insights.thin]), with the window's [activeDays].
   static String thinBanner(int activeDays) =>
-      'Deine Muster stützen sich gerade auf wenige Einträge: $activeDays Tage '
-      'mit Einträgen in den letzten ${InsightRules.windowDays} Tagen. Je mehr '
+      'Deine Muster stützen sich gerade auf wenige Einträge: '
+      '${activeDays == 1 ? '1 Tag' : '$activeDays Tage'} mit Einträgen in den letzten ${InsightRules.windowDays} Tagen. Je mehr '
       'du einträgst, desto genauer werden sie.';
 
   /// Below [thinBanner] when the last entry is more than
@@ -200,7 +227,7 @@ class InsightCopy {
         '$days mit Bauchgefühl';
   }
 
-  /// A day's class in the calendar and its legend: „gut", „mittel",
+  /// A day's class in a calendar and its legend: „gut", „mittel",
   /// „schwer", „kein Eintrag".
   static String dayClassLabel(DayClass c) => switch (c) {
     DayClass.good => 'gut',
@@ -209,10 +236,19 @@ class InsightCopy {
     DayClass.none => 'kein Eintrag',
   };
 
-  /// A calendar day, to a screen reader: „18. Nov: schwer".
+  /// The Muster calendar's [DayClass.none]: a day without Bauchgefühl,
+  /// with or without other entries.
+  static const noGutFeeling = 'kein Bauchgefühl';
+
+  /// A day's class in the Muster calendar and its legend: „gut", „mittel",
+  /// „schwer", „kein Bauchgefühl".
+  static String calendarDayLabel(DayClass c) =>
+      c == DayClass.none ? noGutFeeling : dayClassLabel(c);
+
+  /// A Muster calendar day, to a screen reader: „18. Nov: schwer".
   static String daySemantics(InsightDay d) =>
       '${d.day.day}. ${kMonthShortNames[d.day.month - 1]}: '
-      '${dayClassLabel(d.dayClass)}';
+      '${calendarDayLabel(d.dayClass)}';
 
   /// The section of both columns.
   static const columnsTitle = 'Deine guten und schweren Tage';
@@ -245,6 +281,38 @@ class InsightCopy {
 
   /// The badge of a „Fällt mir auf" item seen on only 2 hard days.
   static const uncertain = 'erst 2-mal dabei';
+
+  /// What [uncertain] means („Was heißt das?"; Susi to confirm).
+  static const uncertainExplain =
+      'war bisher an 2 schweren Tagen dabei. Für eine Aussage braucht es '
+      'mindestens 3.';
+
+  // The first overview: unlocked, but nothing stands out yet (W1).
+
+  static const overviewTitle = 'Deine erste Übersicht';
+
+  static const overviewLine =
+      'Hier siehst du, wie deine Tage waren. $overviewLineWithoutDays';
+
+  /// [overviewLine] where no calendar of the days shows (the locked Muster
+  /// page).
+  static const overviewLineWithoutDays =
+      'Damit mir etwas auffallen kann, brauche ich je '
+      '${InsightRules.minColumnDays} Tage mit gutem und mit schlechtem '
+      'Bauchgefühl.';
+
+  /// Below [overviewLine]: how far the columns are, „Bisher: 2 gute und 1
+  /// schwerer Tag."; once both have enough days, that more entries sharpen
+  /// the picture.
+  static String overviewProgress(DayColumn good, DayColumn hard) {
+    if (good.shown && hard.shown) {
+      return 'Genug Tage zum Vergleichen – noch fällt mir nichts Eindeutiges '
+          'auf. Trag weiter ein, dann sehe ich mehr.';
+    }
+    final goodWord = good.days == 1 ? 'guter' : 'gute';
+    final hardWord = hard.days == 1 ? 'schwerer Tag' : 'schwere Tage';
+    return 'Bisher: ${good.days} $goodWord und ${hard.days} $hardWord.';
+  }
 
   /// The Muster page's footer, locked or not.
   static const footer =

@@ -2,27 +2,37 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:belly_buddy/widgets/common/fodmap_info_sheet.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:belly_buddy/config/app_theme.dart';
+import 'package:belly_buddy/models/avoided_food.dart';
 import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
+import 'package:belly_buddy/providers/avoided_foods_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
-import 'package:belly_buddy/providers/tolerance_test_provider.dart';
+import 'package:belly_buddy/models/user_profile.dart';
+import 'package:belly_buddy/repositories/notification_repository.dart';
+import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/tolerance_test_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/patterns/tolerance_test_screen.dart';
+import 'package:belly_buddy/screens/patterns/widgets/test_result_actions.dart';
 import 'package:belly_buddy/services/insights/test_copy.dart';
 import 'package:belly_buddy/services/pattern_stats_service.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/widgets/common/bb_async_state.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
+import '../../helpers/fixtures.dart';
 import '../../helpers/riverpod_helpers.dart';
 
 const _zwiebel = TestSubject('ingredient', 'zwiebel', 'Zwiebel');
@@ -60,7 +70,11 @@ ToleranceTestView _test({
   origin: 'picked',
   status: status,
   phase: phase,
-  startsOn: DateTime(2026, 11, 25),
+  // Consistent with today (27 Nov): day 3 started on 25 Nov; an over test's
+  // result day is today.
+  startsOn: phase == TestPhase.done
+      ? DateTime(2026, 11, 19)
+      : DateTime(2026, 11, 28 - dayIndex),
   leaveOutDays: 5,
   reintroDays: 3,
   dayIndex: dayIndex,
@@ -118,6 +132,46 @@ class _FakeRepo implements ToleranceTestRepository {
   Future<void> complete(String id) async {}
 }
 
+/// The avoid list in memory: records [avoid] calls; [ok] false = not
+/// written.
+class _FakeAvoided extends AvoidedFoodsNotifier {
+  _FakeAvoided([this.initial = const []]);
+
+  final List<AvoidedFood> initial;
+  final calls = <({TestSubject s, AvoidSource source, String? testId})>[];
+  bool ok = true;
+
+  @override
+  Future<List<AvoidedFood>> build() async => initial;
+
+  /// When set, [avoid] waits for it (the row is in the list meanwhile, as
+  /// the real notifier's optimistic add).
+  Completer<void>? gate;
+
+  @override
+  Future<bool> avoid(
+    TestSubject s, {
+    AvoidSource source = AvoidSource.manual,
+    String? testId,
+  }) async {
+    calls.add((s: s, source: source, testId: testId));
+    final before = state.value ?? const <AvoidedFood>[];
+    state = AsyncData([
+      AvoidedFood(
+        id: 'a${calls.length}',
+        subject: s,
+        source: source,
+        testId: testId,
+        createdAt: DateTime.utc(2026, 11, 27),
+      ),
+      ...before,
+    ]);
+    await gate?.future;
+    if (!ok) state = AsyncData(before);
+    return ok;
+  }
+}
+
 /// A stats service whose fetch waits for [gate].
 class _HeldService extends FakePatternStatsService {
   final gate = Completer<void>();
@@ -137,35 +191,29 @@ class _HangsAfterFirst extends FakePatternStatsService {
       calls == 0 ? super.fetch() : Completer<PatternStats>().future;
 }
 
-/// The test reminders without the notifications plugin (it has no platform
-/// implementation in widget tests): records the calls, schedules nothing.
-class _FakeReminders implements ToleranceTestReminders {
-  int cancels = 0;
-
-  @override
-  Future<bool> schedule(ToleranceTestView test) async => false;
-
-  @override
-  Future<void> cancel() async => cancels++;
-}
-
-/// The reminders of the last [_pump].
-late _FakeReminders _reminders;
-
 Future<_FakeRepo> _pump(
   WidgetTester tester,
   PatternStats stats, {
   Object? extra,
   bool plusLocked = false,
+  int? journeyDays = 14,
   FakePatternStatsService? service,
   SwitchableUserId? user,
+  FakeNotificationRepository? notifications,
+  UserProfile? profile,
+  bool avoidAvailable = false,
+  _FakeAvoided? avoided,
+  Size viewSize = const Size(402, 2400),
+  ToleranceTests? tests,
 }) async {
   tester.view
-    ..physicalSize = const Size(402, 2400)
+    ..physicalSize = viewSize
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final svc = service ?? FakePatternStatsService(stats: stats);
-  svc.stats = stats;
+  svc
+    ..stats = stats
+    ..tests = tests;
   final repo = _FakeRepo(svc);
   final router = GoRouter(
     initialLocation: RoutePaths.toleranceTest,
@@ -175,7 +223,12 @@ Future<_FakeRepo> _pump(
         path: RoutePaths.toleranceTest,
         builder: (_, s) => ToleranceTestScreen(extra: s.extra),
       ),
-      ...stubRoutes([RoutePaths.patterns, RoutePaths.plus]),
+      ...stubRoutes([
+        RoutePaths.patterns,
+        RoutePaths.plus,
+        RoutePaths.ingredientSuggestions,
+        RoutePaths.collection,
+      ]),
     ],
   );
   addTearDown(router.dispose);
@@ -187,11 +240,19 @@ Future<_FakeRepo> _pump(
         plusAccessProvider.overrideWithValue(
           plusLocked ? PlusAccess.locked : PlusAccess.open,
         ),
+        journeyDaysProvider.overrideWithValue(journeyDays),
         patternStatsServiceProvider.overrideWithValue(svc),
         toleranceTestRepositoryProvider.overrideWithValue(repo),
-        toleranceTestRemindersProvider.overrideWithValue(
-          _reminders = _FakeReminders(),
+        // This device allows notifications unless a test says otherwise.
+        notificationRepositoryProvider.overrideWithValue(
+          notifications ?? FakeNotificationRepository(),
         ),
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository()..seedProfile(profile ?? testUserProfile()),
+        ),
+        profileProviderSeededWith(profile ?? testUserProfile()),
+        avoidListAvailableProvider.overrideWithValue(avoidAvailable),
+        avoidedFoodsProvider.overrideWith(() => avoided ?? _FakeAvoided()),
       ],
       child: germanRouterApp(router),
     ),
@@ -203,14 +264,60 @@ Future<_FakeRepo> _pump(
 final _start = find.byKey(ToleranceTestScreen.startKey);
 
 void main() {
+  group('test reminders off on this device', () {
+    const line = 'Erinnerungen für deinen Test sind auf diesem Handy aus.';
+
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    testWidgets('the OS forbids them: the line with „Einschalten", which '
+        'takes the opt-in path', (tester) async {
+      final os = FakeNotificationRepository()
+        ..permission = NotificationPermission.notDetermined;
+      await _pump(tester, _stats(test: _test()), notifications: os);
+
+      expect(find.text(line), findsOneWidget);
+      await tester.tap(find.text('Einschalten'));
+      await tester.pumpAndSettle();
+      expect(os.requests, 1);
+      expect(find.text(line), findsNothing);
+    });
+
+    testWidgets('allowed: no line', (tester) async {
+      await _pump(tester, _stats(test: _test()));
+      expect(find.text(line), findsNothing);
+    });
+
+    testWidgets('the test reminders off: no line', (tester) async {
+      await _pump(
+        tester,
+        _stats(test: _test()),
+        notifications: FakeNotificationRepository()
+          ..permission = NotificationPermission.denied,
+        profile: testUserProfile().copyWith(testReminders: false),
+      );
+      expect(find.text(line), findsNothing);
+    });
+
+    testWidgets('no running test: no line', (tester) async {
+      await _pump(
+        tester,
+        _stats(),
+        extra: _zwiebel,
+        notifications: FakeNotificationRepository()
+          ..permission = NotificationPermission.denied,
+      );
+      expect(find.text(line), findsNothing);
+    });
+  });
+
   testWidgets('an active test over without its result yet: being evaluated, '
       'not the running view', (tester) async {
     await _pump(
       tester,
-      _stats(test: _test(phase: TestPhase.done, dayIndex: 9)),
+      _stats(test: _test(phase: TestPhase.done, dayIndex: 8)),
     );
     expect(find.text('Ich werte deinen Test gerade aus.'), findsOneWidget);
-    expect(find.text(TestCopy.dayOf(9, 8)), findsNothing);
+    expect(find.text('Tag 9 von 8'), findsNothing);
     expect(find.byKey(ToleranceTestScreen.stopKey), findsNothing);
     expect(_start, findsNothing);
   });
@@ -384,8 +491,23 @@ void main() {
     );
 
     expect(find.text(TestCopy.title(_zwiebel)), findsOneWidget);
-    expect(find.text('Tag 3 von 8'), findsOneWidget);
-    expect(find.text('Phase 1: ohne Zwiebel'), findsOneWidget);
+    // The phase, not „Tag 3 von 8" (W6).
+    expect(find.text('Tag 3 von 5 ohne Zwiebel'), findsOneWidget);
+    expect(find.text('Tag 3 von 8'), findsNothing);
+    // The same guide as Home's card: the chip and „stattdessen".
+    expect(find.text(TestCopy.todayWithout), findsOneWidget);
+    expect(find.bySemanticsLabel('Heute ohne: Zwiebel'), findsOneWidget);
+    expect(find.text(TestCopy.insteadAction), findsOneWidget);
+    // Two groups with their dates; today ringed.
+    expect(find.text('5 Tage weglassen\n25. Nov – 29. Nov'), findsOneWidget);
+    expect(find.text('3 Tage wieder essen\n30. Nov – 2. Dez'), findsOneWidget);
+    final gap =
+        tester.getTopLeft(find.byKey(ToleranceTestScreen.dotKey(5))).dx -
+        tester.getTopRight(find.byKey(ToleranceTestScreen.dotKey(4))).dx;
+    final step =
+        tester.getTopLeft(find.byKey(ToleranceTestScreen.dotKey(1))).dx -
+        tester.getTopRight(find.byKey(ToleranceTestScreen.dotKey(0))).dx;
+    expect(gap, greaterThan(step));
     for (var i = 0; i < 8; i++) {
       expect(find.byKey(ToleranceTestScreen.dotKey(i)), findsOneWidget);
     }
@@ -402,7 +524,10 @@ void main() {
       find.bySemanticsLabel('26. Nov: schwer, nicht eingehalten'),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel('27. Nov: kein Eintrag'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('27. Nov: kein Eintrag, heute'),
+      findsOneWidget,
+    );
     expect(find.bySemanticsLabel('28. Nov: noch offen'), findsOneWidget);
     final none = tester.widget<Container>(
       find
@@ -413,9 +538,56 @@ void main() {
           .first,
     );
     expect((none.decoration! as BoxDecoration).color, AppTheme.muted);
+    // Today (27 Nov) is ringed.
+    expect(
+      (none.decoration! as BoxDecoration).border!.top.color,
+      AppTheme.primary,
+    );
     expect(find.text(TestCopy.notKept(1, _zwiebel)), findsOneWidget);
     expect(_start, findsNothing);
     handle.dispose();
+  });
+
+  testWidgets('reintroduction: „Tag 1 von 3 wieder mit Zwiebel" and „Heute '
+      'wieder mit", no „stattdessen"', (tester) async {
+    await _pump(
+      tester,
+      _stats(test: _test(phase: TestPhase.reintro, dayIndex: 6)),
+    );
+    expect(find.text('Tag 1 von 3 wieder mit Zwiebel'), findsOneWidget);
+    expect(find.text('Heute wieder mit: Zwiebel'), findsOneWidget);
+    expect(find.text(TestCopy.insteadAction), findsNothing);
+  });
+
+  testWidgets('a long test (7 + 5 days) fits a 320 px phone', (tester) async {
+    await _pump(
+      tester,
+      _stats(
+        test: ToleranceTestView(
+          id: 't1',
+          subject: _zwiebel,
+          origin: 'picked',
+          status: 'active',
+          phase: TestPhase.leaveOut,
+          startsOn: DateTime(2026, 11, 25),
+          leaveOutDays: 7,
+          reintroDays: 5,
+          dayIndex: 3,
+          days: const [],
+        ),
+      ),
+      viewSize: const Size(320, 2400),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Tag 3 von 7 ohne Zwiebel'), findsOneWidget);
+    for (var i = 0; i < 12; i++) {
+      expect(find.byKey(ToleranceTestScreen.dotKey(i)), findsOneWidget);
+    }
+    // Every dot inside the page.
+    expect(
+      tester.getRect(find.byKey(ToleranceTestScreen.dotKey(11))).right,
+      lessThanOrEqualTo(320),
+    );
   });
 
   testWidgets('stop: dialog, „Beenden" stops, „Weitermachen" keeps', (
@@ -441,7 +613,6 @@ void main() {
     await tester.tap(find.text(TestCopy.stopConfirm));
     await tester.pumpAndSettle();
     expect(repo.stops, ['t1']);
-    expect(_reminders.cancels, 1);
     // Stopped: no partial result, back to choosing.
     expect(stop, findsNothing);
     expect(find.text(TestCopy.pickerTitle), findsOneWidget);
@@ -472,7 +643,7 @@ void main() {
       ..afterStart = _stats(test: _test());
     await tester.tap(_start);
     await tester.pumpAndSettle();
-    expect(find.text('Tag 3 von 8'), findsOneWidget);
+    expect(find.text('Tag 3 von 5 ohne Zwiebel'), findsOneWidget);
     expect(find.byKey(ToleranceTestScreen.stopKey), findsOneWidget);
     expect(find.text(TestCopy.startFailed), findsNothing);
   });
@@ -495,11 +666,81 @@ void main() {
     expect(_start, findsOneWidget);
   });
 
-  testWidgets('Plus locked: the Plus card, no test content', (tester) async {
+  testWidgets('Muster locked (journey day 14, no Plus): the Plus card, no '
+      'test content', (tester) async {
     await _pump(tester, _stats(proposal: _zwiebel), plusLocked: true);
     expect(find.byType(PlusLockedCard), findsOneWidget);
     expect(_start, findsNothing);
     expect(find.text(TestCopy.title(_zwiebel)), findsNothing);
+  });
+
+  testWidgets('Muster locked with a test from the free days running: it may '
+      'finish (its day, phase, days and stop), no Plus card', (tester) async {
+    final repo = await _pump(
+      tester,
+      _stats(proposal: _zwiebel),
+      plusLocked: true,
+      tests: ToleranceTests(
+        test: _test(
+          days: [
+            TestDayView(
+              day: DateTime(2026, 11, 25),
+              phase: TestPhase.leaveOut,
+              dayClass: DayClass.good,
+              exposed: true,
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(find.byType(PlusLockedCard), findsNothing);
+    expect(find.text(TestCopy.title(_zwiebel)), findsOneWidget);
+    expect(find.text('Tag 3 von 5 ohne Zwiebel'), findsOneWidget);
+    // Its days, from tolerance-tests.
+    expect(find.text(TestCopy.notKept(1, _zwiebel)), findsOneWidget);
+    await tester.tap(find.byKey(ToleranceTestScreen.stopKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(TestCopy.stopConfirm));
+    await tester.pumpAndSettle();
+    expect(repo.stops, ['t1']);
+  });
+
+  testWidgets('Muster locked, the test from the free days over: its result '
+      'from tolerance-tests, no start', (tester) async {
+    const result = TestResult(
+      goodWithout: 4,
+      countedWithout: 5,
+      goodWith: 1,
+      countedWith: 3,
+      outcome: TestOutcome.worse,
+    );
+    await _pump(
+      tester,
+      _stats(proposal: _zwiebel),
+      plusLocked: true,
+      tests: ToleranceTests(
+        test: _test(status: 'completed', phase: TestPhase.done, result: result),
+      ),
+    );
+    for (final line in TestCopy.resultLines(_zwiebel, result)) {
+      expect(find.text(line), findsOneWidget);
+    }
+    expect(find.byType(PlusLockedCard), findsNothing);
+    expect(_start, findsNothing);
+    expect(find.byKey(ToleranceTestScreen.retestKey), findsNothing);
+  });
+
+  testWidgets('Plus locked before journey day 14: the test is free', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _stats(proposal: _zwiebel),
+      plusLocked: true,
+      journeyDays: 13,
+    );
+    expect(find.byType(PlusLockedCard), findsNothing);
+    expect(find.text(TestCopy.title(_zwiebel)), findsOneWidget);
   });
 
   testWidgets('without proposal: the six groups; a group opens its intro', (
@@ -521,6 +762,16 @@ void main() {
       find.byType(ToleranceTestScreen, skipOffstage: false),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the group picker explains the groups: „Was heißt das?"', (
+    tester,
+  ) async {
+    await _pump(tester, _stats());
+    await tester.ensureVisible(find.byKey(FodmapInfoLink.linkKey));
+    await tester.tap(find.byKey(FodmapInfoLink.linkKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(FodmapInfoSheet), findsOneWidget);
   });
 
   testWidgets('a finished test shows its result with both notes; unclear '
@@ -565,7 +816,7 @@ void main() {
     await _pump(
       tester,
       _stats(
-        test: _test(phase: TestPhase.done, dayIndex: 9, result: result),
+        test: _test(phase: TestPhase.done, dayIndex: 8, result: result),
       ),
       extra: _fructans,
     );
@@ -597,5 +848,248 @@ void main() {
     );
     expect(find.text(TestCopy.pickerTitle), findsOneWidget);
     expect(find.text(TestCopy.resultHeadline(_zwiebel, result)), findsNothing);
+  });
+
+  group('acting on a result', () {
+    TestResult resultOf(TestOutcome o) => TestResult(
+      goodWithout: 4,
+      countedWithout: 5,
+      goodWith: 1,
+      countedWith: 3,
+      outcome: o,
+    );
+    PatternStats finished(TestOutcome o) => _stats(
+      test: _test(
+        status: 'completed',
+        phase: TestPhase.done,
+        result: resultOf(o),
+      ),
+    );
+    final avoidBtn = find.byKey(TestResultActions.avoidKey);
+    final dontBtn = find.byKey(TestResultActions.dontAvoidKey);
+    final alternatives = find.text(TestCopy.alternativesLink(_zwiebel));
+    final recipes = find.text(TestCopy.recipesLink(_zwiebel));
+
+    for (final o in [TestOutcome.worse, TestOutcome.slightlyWorse]) {
+      testWidgets('${o.wire}: „Erstmal meiden" / „Nicht meiden" and both '
+          'links', (tester) async {
+        await _pump(tester, finished(o), avoidAvailable: true);
+        expect(find.text(TestCopy.avoidAction), findsOneWidget);
+        expect(find.text(TestCopy.dontAvoidAction), findsOneWidget);
+        expect(alternatives, findsOneWidget);
+        expect(recipes, findsOneWidget);
+        expect(find.byKey(ToleranceTestScreen.retestKey), findsNothing);
+      });
+    }
+
+    testWidgets('„Erstmal meiden" avoids with source test and the test id, '
+        'then says what follows', (tester) async {
+      final avoided = _FakeAvoided();
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(avoidBtn);
+      await tester.pumpAndSettle();
+      expect(avoided.calls.single.s, _zwiebel);
+      expect(avoided.calls.single.source, AvoidSource.test);
+      expect(avoided.calls.single.testId, 't1');
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsOneWidget);
+      expect(avoidBtn, findsNothing);
+      expect(dontBtn, findsNothing);
+      expect(
+        find.text(
+          'Okay. Ich markiere Zwiebel jetzt in Rezepten und zeig dir '
+          'Alternativen.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('removed from the list meanwhile (e.g. in Profil): the '
+        'confirmation goes, the buttons come back', (tester) async {
+      final avoided = _FakeAvoided();
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(avoidBtn);
+      await tester.pumpAndSettle();
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsOneWidget);
+      avoided.state = const AsyncData([]);
+      await tester.pumpAndSettle();
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsNothing);
+      expect(avoidBtn, findsOneWidget);
+    });
+
+    testWidgets('a failed avoid brings the buttons back and says so', (
+      tester,
+    ) async {
+      final avoided = _FakeAvoided()..ok = false;
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(avoidBtn);
+      await tester.pumpAndSettle();
+      expect(avoidBtn, findsOneWidget);
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsNothing);
+      expect(find.text(ErrorCopy.generic), findsOneWidget);
+    });
+
+    testWidgets('„Nicht meiden" hides the buttons and stores nothing', (
+      tester,
+    ) async {
+      final avoided = _FakeAvoided();
+      await _pump(
+        tester,
+        finished(TestOutcome.slightlyWorse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(dontBtn);
+      await tester.pumpAndSettle();
+      expect(avoidBtn, findsNothing);
+      expect(avoided.calls, isEmpty);
+      expect(alternatives, findsOneWidget);
+    });
+
+    testWidgets('already avoided: no buttons', (tester) async {
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: _FakeAvoided([
+          AvoidedFood(
+            id: 'x',
+            subject: _zwiebel,
+            source: AvoidSource.manual,
+            createdAt: DateTime.utc(2026, 11, 1),
+          ),
+        ]),
+      );
+      expect(avoidBtn, findsNothing);
+      expect(alternatives, findsOneWidget);
+    });
+
+    testWidgets('avoid list not open (policy): no avoid buttons, the links '
+        'stay', (tester) async {
+      await _pump(tester, finished(TestOutcome.worse));
+      expect(avoidBtn, findsNothing);
+      expect(dontBtn, findsNothing);
+      expect(alternatives, findsOneWidget);
+      expect(recipes, findsOneWidget);
+    });
+
+    testWidgets('unclear: only „Nochmal testen"', (tester) async {
+      await _pump(tester, finished(TestOutcome.unclear), avoidAvailable: true);
+      expect(find.byKey(ToleranceTestScreen.retestKey), findsOneWidget);
+      expect(avoidBtn, findsNothing);
+      expect(alternatives, findsNothing);
+      expect(recipes, findsNothing);
+    });
+
+    for (final o in [TestOutcome.better, TestOutcome.noDifference]) {
+      testWidgets('${o.wire}: no actions', (tester) async {
+        await _pump(tester, finished(o), avoidAvailable: true);
+        expect(avoidBtn, findsNothing);
+        expect(alternatives, findsNothing);
+        expect(find.byKey(ToleranceTestScreen.retestKey), findsNothing);
+      });
+    }
+
+    testWidgets('„Alternativen zu" opens Alternativen searching the '
+        'ingredient; „Rezepte ohne" the collection', (tester) async {
+      await _pump(tester, finished(TestOutcome.worse));
+      await tester.tap(alternatives);
+      await tester.pumpAndSettle();
+      expect(find.text('page:${RoutePaths.ingredientSuggestions}'), findsOne);
+      final router = GoRouter.of(
+        tester.element(find.text('page:${RoutePaths.ingredientSuggestions}')),
+      );
+      expect(
+        router.state.uri.toString(),
+        RoutePaths.ingredientSuggestionsFor('Zwiebel'),
+      );
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.tap(recipes);
+      await tester.pumpAndSettle();
+      final page = find.text('page:${RoutePaths.collection}');
+      expect(page, findsOne);
+      // Without the subject, pushed: back returns to the result.
+      expect(
+        GoRouter.of(tester.element(page)).state.uri.toString(),
+        RoutePaths.collectionWithout(
+          kind: 'ingredient',
+          key: _zwiebel.key,
+          name: _zwiebel.name,
+        ),
+      );
+      GoRouter.of(tester.element(page)).pop();
+      await tester.pumpAndSettle();
+      expect(recipes, findsOneWidget);
+    });
+
+    testWidgets('while „Erstmal meiden" is stored: the button is busy, no '
+        'confirmation yet; it comes once stored', (tester) async {
+      final avoided = _FakeAvoided()..gate = Completer<void>();
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(avoidBtn);
+      await tester.pump();
+      expect(avoidBtn, findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsNothing);
+      avoided.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsOneWidget);
+      expect(avoidBtn, findsNothing);
+    });
+
+    testWidgets('„Nochmal" from the snack after leaving the page: no error, '
+        'no second avoid', (tester) async {
+      final avoided = _FakeAvoided()..ok = false;
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(avoidBtn);
+      await tester.pumpAndSettle();
+      final retry = find.text(ErrorCopy.retryShort);
+      expect(retry, findsOneWidget);
+      GoRouter.of(
+        tester.element(find.byType(ToleranceTestScreen)),
+      ).go(RoutePaths.patterns);
+      await tester.pumpAndSettle();
+      expect(find.byType(ToleranceTestScreen), findsNothing);
+      expect(retry, findsOneWidget);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(avoided.calls, hasLength(1));
+    });
+
+    testWidgets('avoid buttons are 48 high', (tester) async {
+      await _pump(tester, finished(TestOutcome.worse), avoidAvailable: true);
+      expect(tester.getSize(avoidBtn).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(dontBtn).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSize(find.byKey(TestResultActions.alternativesKey)).height,
+        greaterThanOrEqualTo(48),
+      );
+    });
   });
 }

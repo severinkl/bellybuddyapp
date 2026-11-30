@@ -26,6 +26,7 @@ class AlternativeChoice {
     required this.replacementName,
     required this.kind,
     required this.createdAt,
+    required this.chosenAt,
   });
 
   final String id;
@@ -34,20 +35,31 @@ class AlternativeChoice {
   final String replacementId;
   final String replacementName;
   final AlternativeChoiceKind kind;
+
+  /// The pair's first verdict (the row's creation).
   final DateTime createdAt;
 
+  /// When [kind] was given: the first verdict, or the latest change of it
+  /// (core's `chosen_at`, set by a trigger; never sent by the app).
+  final DateTime chosenAt;
+
   /// A row of the service: the ingredient names come from the `ingredient`
-  /// and `replacement` embeds.
-  factory AlternativeChoice.fromRow(Map<String, dynamic> row) =>
-      AlternativeChoice(
-        id: row['id'] as String,
-        ingredientId: row['ingredient_id'] as String,
-        ingredientName:
-            (row['ingredient'] as Map<String, dynamic>)['name'] as String,
-        replacementId: row['replacement_ingredient_id'] as String,
-        replacementName:
-            (row['replacement'] as Map<String, dynamic>)['name'] as String,
-        kind: AlternativeChoiceKind.fromDb(row['choice'] as String),
-        createdAt: DateTime.parse(row['created_at'] as String),
-      );
+  /// and `replacement` embeds. Without `chosen_at` (a core before migration
+  /// 0036) the verdict counts from `created_at`.
+  factory AlternativeChoice.fromRow(Map<String, dynamic> row) {
+    final createdAt = DateTime.parse(row['created_at'] as String);
+    final chosenAt = row['chosen_at'] as String?;
+    return AlternativeChoice(
+      id: row['id'] as String,
+      ingredientId: row['ingredient_id'] as String,
+      ingredientName:
+          (row['ingredient'] as Map<String, dynamic>)['name'] as String,
+      replacementId: row['replacement_ingredient_id'] as String,
+      replacementName:
+          (row['replacement'] as Map<String, dynamic>)['name'] as String,
+      kind: AlternativeChoiceKind.fromDb(row['choice'] as String),
+      createdAt: createdAt,
+      chosenAt: chosenAt == null ? createdAt : DateTime.parse(chosenAt),
+    );
+  }
 }

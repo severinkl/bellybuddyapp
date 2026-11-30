@@ -126,6 +126,8 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
           patternsUnlockedAt:
               profile.patternsUnlockedAt ?? markers?.patternsUnlockedAt,
           registeredAt: profile.registeredAt ?? markers?.registeredAt,
+          notificationOptInAt:
+              profile.notificationOptInAt ?? markers?.notificationOptInAt,
           // Server-only: the loaded value wins over an older copy's.
           paywallPreview: markers?.paywallPreview ?? profile.paywallPreview,
         ),
@@ -142,6 +144,9 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
       rethrow;
     }
   }
+
+  /// The loaded profile, if any (for callers holding the notifier).
+  UserProfile? get loaded => state.value;
 
   /// Saves [change] applied to the latest loaded profile (not to one read
   /// earlier), through [updateProfile]; nothing while none is loaded.
@@ -211,6 +216,44 @@ class ProfileNotifier extends Notifier<AsyncValue<UserProfile?>> {
 
   /// The users whose `patterns_unlocked_at` is being written.
   final _markingPatterns = <String>{};
+
+  /// Records that the user answered the notification opt-in
+  /// (`notification_opt_in_at`, set once, never cleared) and applies it to
+  /// the loaded profile, if still the signed-in user's. Completes with
+  /// whether this was the first answer (the server had none yet); false
+  /// without a signed-in user or while the loaded profile has one. Calls
+  /// while one runs share it. Rethrows on failure.
+  Future<bool> markNotificationOptIn() {
+    final userId = _resolveUserId();
+    if (userId == null) return Future.value(false);
+    final loaded = state.value;
+    if (loaded?.userId == userId && loaded?.notificationOptInAt != null) {
+      return Future.value(false);
+    }
+    final running = _markingOptIn;
+    if (running != null && running.userId == userId) return running.done;
+    final done = _writeOptIn(userId);
+    _markingOptIn = (userId: userId, done: done);
+    return done.whenComplete(() {
+      if (_markingOptIn?.done == done) _markingOptIn = null;
+    });
+  }
+
+  Future<bool> _writeOptIn(String userId) async {
+    final marked = await ref
+        .read(profileRepositoryProvider)
+        .markNotificationOptIn(userId);
+    if (!ref.mounted) return marked.first;
+    if (state case AsyncData(
+      :final value?,
+    ) when value.userId == userId && value.notificationOptInAt == null) {
+      state = AsyncValue.data(value.copyWith(notificationOptInAt: marked.at));
+    }
+    return marked.first;
+  }
+
+  /// The `notification_opt_in_at` write running, and its user.
+  ({String userId, Future<bool> done})? _markingOptIn;
 
   /// Switches the weekly tips on or off: optimistic, the switch reverted
   /// and rethrown on failure (e.g. a backend without the column). Touches

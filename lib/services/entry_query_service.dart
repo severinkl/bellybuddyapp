@@ -24,6 +24,40 @@ class EntryQueryResult {
     required this.gutFeelings,
     required this.drinks,
   });
+
+  /// No entries.
+  static const empty = EntryQueryResult(
+    meals: [],
+    toiletEntries: [],
+    gutFeelings: [],
+    drinks: [],
+  );
+
+  /// Whether one of these entries has its id in [ids].
+  bool containsAny(Set<String> ids) {
+    bool hit(Iterable<String> entryIds) => entryIds.any(ids.contains);
+    return ids.isNotEmpty &&
+        (hit(meals.map((e) => e.id)) ||
+            hit(toiletEntries.map((e) => e.id)) ||
+            hit(gutFeelings.map((e) => e.id)) ||
+            hit(drinks.map((e) => e.id)));
+  }
+
+  /// These entries without the ones whose id is in [ids].
+  /// Itself when none of them is here.
+  EntryQueryResult without(Set<String> ids) {
+    if (!containsAny(ids)) return this;
+    List<T> drop<T>(List<T> entries, String Function(T) idOf) => [
+      for (final e in entries)
+        if (!ids.contains(idOf(e))) e,
+    ];
+    return EntryQueryResult(
+      meals: drop(meals, (e) => e.id),
+      toiletEntries: drop(toiletEntries, (e) => e.id),
+      gutFeelings: drop(gutFeelings, (e) => e.id),
+      drinks: drop(drinks, (e) => e.id),
+    );
+  }
 }
 
 /// When the user last logged a meal, a drink, a Bauchgefühl (and, when
@@ -66,16 +100,24 @@ class EntryQueryService {
   final SupabaseClient _client;
   EntryQueryService(this._client);
 
+  /// [userId]'s meals, newest first: at most [limit], none before [since]
+  /// (wall clock), with only [columns] (all by default; a [MealEntry] needs
+  /// at least `id`, `tracked_at` and `title`).
   Future<List<MealEntry>> fetchRecentMeals({
     required String userId,
     int? limit,
+    DateTime? since,
+    String columns = '*',
   }) async {
     try {
-      var query = _client
+      var filter = _client
           .from('meal_entries')
-          .select()
-          .eq('user_id', userId)
-          .order('tracked_at', ascending: false);
+          .select(columns)
+          .eq('user_id', userId);
+      if (since != null) {
+        filter = filter.gte('tracked_at', wallClockToWire(since));
+      }
+      final query = filter.order('tracked_at', ascending: false);
       final data = limit != null ? await query.limit(limit) : await query;
       return data.map((e) => MealEntry.fromJson(e)).toList();
     } catch (e, st) {

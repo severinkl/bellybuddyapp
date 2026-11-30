@@ -24,15 +24,12 @@ class ReminderPreview extends StatelessWidget {
   /// Reminder times and switches; the model defaults when unknown.
   final UserProfile? profile;
 
-  static int _hour(String time) => int.tryParse(time.split(':').first) ?? 18;
+  /// The hour of an „HH:MM" time; 18 when malformed (also out of range).
+  static int _hour(String time) => (minutesOfHhmm(time) ?? 18 * 60) ~/ 60;
 
-  /// Minutes since midnight of an „HH:mm" time (unparsable last).
-  static int _minutes(String time) {
-    final parts = time.split(':');
-    final hour = int.tryParse(parts.first);
-    final minute = parts.length > 1 ? int.tryParse(parts[1]) : null;
-    return hour == null || minute == null ? 24 * 60 : hour * 60 + minute;
-  }
+  /// Minutes since midnight of an „HH:MM" time (malformed, also out of
+  /// range, last).
+  static int _minutes(String time) => minutesOfHhmm(time) ?? 24 * 60;
 
   /// The earliest of [times], if any.
   static String? _earliest(List<String> times) => times.isEmpty
@@ -43,9 +40,11 @@ class ReminderPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = profile ?? const UserProfile();
     final meal = p.remindersEnabled ? _earliest(p.mealReminderTimes) : null;
-    final mood = p.dailySummaryEnabled ? _earliest(p.moodReminderTimes) : null;
+    // The evening reminder at the review time, as today before a
+    // Bauchgefühl.
+    final evening = p.dailySummaryEnabled ? p.dailyReviewTime : null;
     // The previews show the times; the note says where to change them.
-    final note = meal == null && mood == null
+    final note = meal == null && evening == null
         ? 'Wann ich mich melde, stellst du in den Einstellungen ein.'
         : 'Die Zeiten änderst du jederzeit in den Einstellungen.';
     // In the order of the day.
@@ -55,11 +54,8 @@ class ReminderPreview extends StatelessWidget {
           time: meal,
           body: ReminderCopy.previewMealBody(_hour(meal), buddyName),
         ),
-      if (mood != null)
-        (
-          time: mood,
-          body: ReminderCopy.previewMoodBody(_hour(mood), buddyName),
-        ),
+      if (evening != null)
+        (time: evening, body: ReminderCopy.eveningGutFeeling),
     ]..sort((a, b) => _minutes(a.time).compareTo(_minutes(b.time)));
 
     return Column(

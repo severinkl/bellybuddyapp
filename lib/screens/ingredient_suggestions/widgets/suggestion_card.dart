@@ -19,7 +19,12 @@ class SuggestionCard extends StatelessWidget {
     required this.group,
     required this.onTap,
     required this.onDismiss,
+    this.why,
   });
+
+  /// Why its alternatives are offered („Weil du Zwiebel meidest"); none
+  /// when nothing says so.
+  final String? why;
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +105,16 @@ class SuggestionCard extends StatelessWidget {
                             color: AppTheme.mutedForeground,
                           ),
                         ),
+                        if (why case final why?) ...[
+                          AppConstants.gap4,
+                          Text(
+                            why,
+                            style: const TextStyle(
+                              fontSize: AppTheme.fontSizeCaption,
+                              color: AppTheme.foreground,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

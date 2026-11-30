@@ -1,3 +1,4 @@
+import '../config/constants.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/json_values.dart';
 import 'tolerance_test.dart';
@@ -110,15 +111,17 @@ class PatternStats {
   /// response without it reads as restrictive (safety).
   final bool restrictive;
 
-  /// The latest completed test of [kind]/[key] that ended fewer than 60
-  /// days before [today] (core's bound: ages 0–59) (the device's today when omitted); null otherwise.
+  /// The latest completed test of [kind]/[key] that ended fewer than
+  /// [AppConstants.toleratedQuietDays] days before [today] (core's bound:
+  /// ages 0–59, as the learned record's quiet days) (the device's today
+  /// when omitted); null otherwise.
   TestedItem? testedFor(String kind, String key, {DateTime? today}) {
     final day = startOfDay(today ?? DateTime.now());
     TestedItem? latest;
     for (final t in tested) {
       if (t.subject.kind != kind || t.subject.key != key) continue;
       final age = daysBetween(t.endedOn, day);
-      if (age < 0 || age >= 60) continue;
+      if (age < 0 || age >= AppConstants.toleratedQuietDays) continue;
       if (latest == null || t.endedOn.isAfter(latest.endedOn)) latest = t;
     }
     return latest;
@@ -128,8 +131,7 @@ class PatternStats {
   /// level is dropped, as are a tested item or proposal this build cannot read. A test it cannot
   /// read is dropped too, but marked ([hasUnreadableTest]).
   factory PatternStats.fromJson(Map<String, dynamic> j) {
-    final rawTest = j['test'];
-    final test = _tryParse(rawTest, ToleranceTestView.fromJson);
+    final tests = ToleranceTests.fromJson(j);
     return PatternStats(
       windowDays: j['window_days'] as int,
       ratedDays: j['rated_days'] as int,
@@ -138,32 +140,13 @@ class PatternStats {
       groups: _list(j['groups'], StatItem.fromJson),
       ingredients: _list(j['ingredients'], StatItem.fromJson),
       calm: _list(j['calm'], StatItem.fromJson),
-      test: test,
-      hasUnreadableTest: rawTest != null && test == null,
-      tested: _list(j['tested'], TestedItem.fromJson),
+      test: tests.test,
+      hasUnreadableTest: tests.hasUnreadableTest,
+      tested: tests.tested,
       proposal: _tryParse(j['proposal'], TestSubject.fromJson),
       restrictive: j['restrictive'] as bool? ?? true,
     );
   }
-
-  static T? _tryParse<T>(Object? raw, T Function(Map<String, dynamic>) parse) {
-    if (raw is! Map<String, dynamic>) return null;
-    try {
-      return parse(raw);
-    } on FormatException {
-      return null;
-    } on TypeError {
-      return null;
-    }
-  }
-
-  /// The items of [raw] this build can read; a malformed one (unknown wire
-  /// value, missing field, wrong type) is dropped, never failing the whole
-  /// fetch.
-  static List<T> _list<T>(
-    Object? raw,
-    T Function(Map<String, dynamic>) parse,
-  ) => [for (final row in raw is List ? raw : const []) ?_tryParse(row, parse)];
 
   /// Ingredients with `nestedIn == group.key`, in server order.
   List<StatItem> membersOf(StatItem group) => [
@@ -177,3 +160,54 @@ class PatternStats {
       if (i.nestedIn == null) i,
   ];
 }
+
+/// The Verträglichkeits-Test part of the pattern stats (`test`, `tested`):
+/// read from `pattern-stats` and from core's `tolerance-tests`, which answers
+/// only these two (also while the Muster are locked).
+class ToleranceTests {
+  const ToleranceTests({
+    this.test,
+    this.tested = const [],
+    this.hasUnreadableTest = false,
+  });
+
+  /// The active test, or the latest completed one ending within 14 days.
+  final ToleranceTestView? test;
+
+  /// The server sent a [test] this build cannot read (so [test] is null): it
+  /// may be active, so no test is offered.
+  final bool hasUnreadableTest;
+
+  /// Completed tests of the last 180 days, newest first.
+  final List<TestedItem> tested;
+
+  /// A test or tested item this build cannot read is dropped; the test is
+  /// marked ([hasUnreadableTest]).
+  factory ToleranceTests.fromJson(Map<String, dynamic> j) {
+    final rawTest = j['test'];
+    final test = _tryParse(rawTest, ToleranceTestView.fromJson);
+    return ToleranceTests(
+      test: test,
+      hasUnreadableTest: rawTest != null && test == null,
+      tested: _list(j['tested'], TestedItem.fromJson),
+    );
+  }
+}
+
+T? _tryParse<T>(Object? raw, T Function(Map<String, dynamic>) parse) {
+  if (raw is! Map<String, dynamic>) return null;
+  try {
+    return parse(raw);
+  } on FormatException {
+    return null;
+  } on TypeError {
+    return null;
+  }
+}
+
+/// The items of [raw] this build can read; a malformed one (unknown wire
+/// value, missing field, wrong type) is dropped, never failing the whole
+/// fetch.
+List<T> _list<T>(Object? raw, T Function(Map<String, dynamic>) parse) => [
+  for (final row in raw is List ? raw : const []) ?_tryParse(row, parse),
+];

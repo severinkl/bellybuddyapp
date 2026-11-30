@@ -50,6 +50,20 @@ class BuddyEventsNotifier extends Notifier<BuddyLogEvent?> {
     return e;
   }
 
+  /// The latest event taken back by [withdraw].
+  BuddyLogEvent? _withdrawn;
+
+  /// Takes [e] back: its entry was undone. Still pending, it is dropped; one
+  /// the dashboard took already reads as withdrawn ([isWithdrawn]), so its
+  /// follow-up thanks for nothing.
+  void withdraw(BuddyLogEvent e) {
+    if (identical(state, e)) state = null;
+    _withdrawn = e;
+  }
+
+  /// Whether [e] was taken back ([withdraw]).
+  bool isWithdrawn(BuddyLogEvent? e) => e != null && identical(e, _withdrawn);
+
   Future<void> _refreshBuddy() async {
     try {
       await ref.read(buddyProvider.notifier).refresh();

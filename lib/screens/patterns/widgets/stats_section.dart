@@ -8,6 +8,7 @@ import '../../../providers/pattern_stats_provider.dart';
 import '../../../services/insights/stats_copy.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/bb_tap_area.dart';
+import '../../../widgets/common/fodmap_info_sheet.dart';
 import '../../registration/widgets/step_field_label.dart';
 
 /// Builds what sits at the end of a shown row (IA4: „Testen" or the
@@ -34,6 +35,10 @@ class StatsSection extends ConsumerStatefulWidget {
   /// The row of the item of [kind] (`group` / `ingredient`) and [key].
   static Key rowKey(String kind, String key) =>
       ValueKey('stats_row_${kind}_$key');
+
+  /// The „Was heißt das?" button of the row [kind]/[key].
+  static Key infoKey(String kind, String key) =>
+      ValueKey('stats_info_${kind}_$key');
 
   static const retryKey = Key('stats_retry');
   static const limitsKey = Key('stats_limits');
@@ -245,6 +250,11 @@ class _Row extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+          FodmapInfoButton(
+            key: StatsSection.infoKey(item.kind, item.key),
+            groupKey: item.kind == 'group' ? item.key : null,
+            level: item.level,
           ),
           if (end != null) ...[
             const SizedBox(width: AppConstants.spacingSm),

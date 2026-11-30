@@ -7,6 +7,7 @@ import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/models/alternative_choice.dart';
 import 'package:belly_buddy/models/journey_rewards.dart';
 import 'package:belly_buddy/models/recommendation.dart';
 import 'package:belly_buddy/providers/buddy_offers_provider.dart';
@@ -16,6 +17,7 @@ import 'package:belly_buddy/providers/journey_provider.dart';
 import 'package:belly_buddy/providers/journey_rewards_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/recommendation_provider.dart';
+import 'package:belly_buddy/providers/tried_follow_up_provider.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
@@ -218,6 +220,27 @@ void main() {
         expect(c.read(weeklyTipsOfferDueProvider), isTrue);
       },
     );
+  });
+
+  test('a due „Probiere ich" pair: triedFollowUp with the pair', () async {
+    final kiwi = AlternativeChoice(
+      id: 'k',
+      ingredientId: 'i-banane',
+      ingredientName: 'Banane',
+      replacementId: 'r-kiwi',
+      replacementName: 'Kiwi',
+      kind: AlternativeChoiceKind.tryIt,
+      createdAt: DateTime.utc(2026, 11, 19),
+      chosenAt: DateTime.utc(2026, 11, 19),
+    );
+    final c = await loaded(
+      weeklyTips: true,
+      overrides: [triedFollowUpDueProvider.overrideWith((_) async => kiwi)],
+    );
+    await c.read(triedFollowUpDueProvider.future);
+    expect(c.read(buddyOffersProvider), {
+      BuddyAnnouncement.triedFollowUp: 'i-banane_r-kiwi',
+    });
   });
 
   group('buddyOffersProvider on the journey', () {

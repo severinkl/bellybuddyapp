@@ -55,6 +55,13 @@ class TestSubject {
   /// The display name.
   final String name;
 
+  /// Who it is, regardless of the display name: two subjects with the same
+  /// [id] are the same test subject.
+  (String, String) get id => (kind, key);
+
+  /// Whether [other] is the same subject (same [id]; the name may differ).
+  bool sameAs(TestSubject other) => id == other.id;
+
   factory TestSubject.fromJson(Map<String, dynamic> j) =>
       TestSubject(j['kind'] as String, j['key'] as String, j['name'] as String);
 
@@ -71,6 +78,12 @@ class TestSubject {
   @override
   String toString() => 'TestSubject($kind, $key)';
 }
+
+/// Today's dot of a test's dots (0-based, ringed) on test day [dayIndex]
+/// (1-based): below 0 before the first day; [totalDays] once it is over
+/// (all filled, none ringed).
+int testTodayDot(TestPhase phase, int dayIndex, int totalDays) =>
+    phase == TestPhase.done ? totalDays : dayIndex - 1;
 
 /// A `yyyy-MM-dd` wire date as the local wall-clock day, at midnight (as
 /// `todayProvider`); never converted from or to UTC.
@@ -206,6 +219,40 @@ class ToleranceTestView {
 
   /// The day after the last test day: the result is there.
   DateTime get resultDay => addDays(startsOn, totalDays);
+
+  /// Today's dot ([testTodayDot]).
+  int get todayDot => testTodayDot(phase, dayIndex, totalDays);
+
+  /// This test as of [today] (a wall-clock day): an active test's
+  /// [dayIndex] and [phase] follow from [startsOn] and its lengths, as core
+  /// counts them (0 before [startsOn]; [totalDays] and [TestPhase.done]
+  /// from [resultDay] on), so a snapshot fetched yesterday never shows
+  /// yesterday's phase. An ended test stays as it is.
+  ToleranceTestView asOf(DateTime today) {
+    if (!isActive) return this;
+    final n = daysBetween(startsOn, startOfDay(today)) + 1;
+    final (index, p) = n < 1
+        ? (0, TestPhase.leaveOut)
+        : n <= leaveOutDays
+        ? (n, TestPhase.leaveOut)
+        : n <= totalDays
+        ? (n, TestPhase.reintro)
+        : (totalDays, TestPhase.done);
+    if (index == dayIndex && p == phase) return this;
+    return ToleranceTestView(
+      id: id,
+      subject: subject,
+      origin: origin,
+      status: status,
+      phase: p,
+      startsOn: startsOn,
+      leaveOutDays: leaveOutDays,
+      reintroDays: reintroDays,
+      dayIndex: index,
+      days: days,
+      result: result,
+    );
+  }
 
   /// Throws on a missing field or an unknown wire value.
   factory ToleranceTestView.fromJson(Map<String, dynamic> j) {

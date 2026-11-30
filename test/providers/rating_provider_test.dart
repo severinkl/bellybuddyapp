@@ -14,6 +14,7 @@ import 'package:belly_buddy/providers/buddy_onboarding_gate_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/insights_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/providers/tutorial_provider.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
@@ -163,6 +164,44 @@ void main() {
     await pump(tester, journey: false, celebrated: false);
     await container.read(insightsProvider.future);
     expect(await due(), isFalse);
+  });
+
+  group('Muster locked (journey day 14 without Plus)', () {
+    const lockedKey = '${AppConstants.keyPatternsLockedSincePrefix}$testUserId';
+
+    testWidgets('not due on the day the lock first shows; that day is '
+        'recorded', (tester) async {
+      await pump(
+        tester,
+        unlocked: true,
+        overrides: [patternsLockedProvider.overrideWithValue(true)],
+      );
+      await container.read(insightsProvider.future);
+      expect(await due(), isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(lockedKey), '2026-11-26');
+    });
+
+    testWidgets('due again on a later day', (tester) async {
+      await pump(
+        tester,
+        unlocked: true,
+        overrides: [patternsLockedProvider.overrideWithValue(true)],
+        prefs: {lockedKey: '2026-11-25'},
+      );
+      await container.read(insightsProvider.future);
+      expect(await due(), isTrue);
+    });
+
+    testWidgets('Plus locked before day 14 (Muster open): the day-7 ask '
+        'stays', (tester) async {
+      await pump(
+        tester,
+        unlocked: true,
+        overrides: [patternsLockedProvider.overrideWithValue(false)],
+      );
+      expect(await due(), isTrue);
+    });
   });
 
   testWidgets('not due signed out, with the journey undecided, during the '

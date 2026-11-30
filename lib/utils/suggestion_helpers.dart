@@ -106,10 +106,7 @@ abstract final class SuggestionHelpers {
         title: row['title'] as String? ?? '',
         trackedAt: wallClockFromWire(row['tracked_at'] as String),
         imageUrl: row['image_url'] as String?,
-        ingredients: [
-          for (final name in row['ingredients'] as List? ?? const [])
-            if (name is String) name,
-        ],
+        ingredients: mealRowIngredients(row),
       );
     }
 

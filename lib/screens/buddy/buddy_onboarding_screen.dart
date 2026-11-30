@@ -434,16 +434,14 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
   Future<void> _remindersLater() async {
     if (!_ready(BuddyOnboardingStep.reminder)) return;
     _setBusy(true);
-    await _logErrors('Postponing reminders', () => postponeReminders(ref));
-    // postponeReminders marks the opt-in as offered first, but not when it
-    // failed before that.
+    // „Später": only offered, the opt-in stays unanswered.
     await _markRemindersAsked();
     if (!mounted) return;
     _setBusy(false);
     _advance();
   }
 
-  /// The dashboard's opt-in dialog must not ask again.
+  /// The Buddy's first-run opt-in on Home must not ask again.
   Future<void> _markRemindersAsked() => _logErrors(
     'Storing the reminder opt-in flag',
     () => markNotificationOptInOffered(ref),

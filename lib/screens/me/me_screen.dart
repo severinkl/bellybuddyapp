@@ -28,13 +28,15 @@ import '../../widgets/buddy/buddy.dart';
 import '../../widgets/buddy/streak_chip.dart';
 import '../../widgets/common/bb_settings_item.dart';
 import '../dashboard/widgets/reminders_ask_sheet.dart';
+import '../dashboard/widgets/reminders_turn_on_button.dart';
 import '../dashboard/widgets/streak_sheet.dart';
 import 'widgets/rename_buddy_dialog.dart';
 
 /// The Ich tab, without an app bar (its body sits in a [SafeArea], as
 /// Home's does; the Buddy's name is the screen's heading): the Buddy with
 /// his name („Umbenennen") and streak chip, then „Erinnerungen sind aus"
-/// while notifications are off ([remindersOffProvider]; „Einschalten"),
+/// while notifications are off ([remindersOffProvider]; „Einschalten":
+/// the notification centre when switched off in the app, else the OS),
 /// Streak & Ziel („Dein Streak"), Dein Verlauf (always), Mit Berater:in
 /// teilen, Einstellungen, Tutorial wiederholen, „Belly Buddy bewerten" and
 /// Feedback geben (the in-app form), „Freund:innen einladen" (the system
@@ -69,9 +71,6 @@ class _MeScreenState extends ConsumerState<MeScreen> {
   /// „Dein Streak" or the rename dialog is open, or what was chosen there
   /// still saves ([_oneSheet]).
   bool _sheetOpen = false;
-
-  /// „Einschalten" is on its way (the OS dialog may be up).
-  bool _turningOn = false;
 
   /// „Belly Buddy bewerten" is opening the store: further taps wait.
   bool _rating = false;
@@ -130,18 +129,6 @@ class _MeScreenState extends ConsumerState<MeScreen> {
       today: ref.read(buddyClockProvider)(),
     );
   });
-
-  /// „Erinnerungen sind aus · Einschalten": as the Buddy's ask does
-  /// ([turnOnRemindersOrSay]); one at a time.
-  Future<void> _turnOnReminders() async {
-    if (_turningOn) return;
-    _turningOn = true;
-    try {
-      await turnOnRemindersOrSay(context, ref);
-    } finally {
-      _turningOn = false;
-    }
-  }
 
   /// „Belly Buddy bewerten": the store page for a review, else the plain
   /// store page, else a message. Never counts as the Buddy's rating ask.
@@ -273,12 +260,17 @@ class _MeScreenState extends ConsumerState<MeScreen> {
 
     final rows = [
       if (remindersOff)
-        BbSettingsItem(
-          key: MeScreen.remindersKey,
-          icon: Icons.notifications_off_outlined,
-          title: 'Erinnerungen sind aus',
-          subtitle: remindersTurnOnLabel,
-          onTap: () => unawaited(_turnOnReminders()),
+        // Switched off in the app: the notification centre; else this
+        // device's OS permission, as the Buddy's ask.
+        RemindersTurnOnButton(
+          openCentreWhenOff: true,
+          builder: (context, onTurnOn) => BbSettingsItem(
+            key: MeScreen.remindersKey,
+            icon: Icons.notifications_off_outlined,
+            title: 'Erinnerungen sind aus',
+            subtitle: remindersTurnOnLabel,
+            onTap: onTurnOn,
+          ),
         ),
       if (status != null)
         BbSettingsItem(

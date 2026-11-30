@@ -106,11 +106,12 @@ class AppConstants {
   static const double borderWidthMd = 1.5;
   static const double borderWidthLg = 2.0;
 
-  // Dashed outlines; the meal photo picker's longer dashes
+  // Dashed outlines
   static const double dashLength = 6.0;
   static const double dashGap = 4.0;
-  static const double dashLengthLg = 8.0;
-  static const double dashGapLg = 5.0;
+
+  // Slider: the thumb's radius (BbSlider's knob and its hidden stand-in)
+  static const double sliderThumbRadius = 14.0;
 
   // Drag handle
   static const double dragHandleWidth = 40.0;
@@ -261,6 +262,9 @@ class AppConstants {
   // was not kept („nicht eingehalten" / „nicht gegessen")
   static const double testDayDotSize = 32.0;
   static const double testDayMarkerSize = 10.0;
+
+  // Home's test card: a test day's dot (no icon, so smaller)
+  static const double testDayHomeDotSize = 20.0;
 
   // „Beschwerden pro Woche": a symptom's bar row, the gap between its bars,
   // the hollow marker of a week without means (and its outline), the least
@@ -437,6 +441,11 @@ class AppConstants {
   static const String privacyPolicyUrl =
       'https://app.bellybuddy.at/datenschutz';
 
+  /// Public list of the service providers (Dienstleister) that process data
+  /// for Belly Buddy, the KI-Dienstleister among them.
+  static const String serviceProvidersUrl =
+      'https://app.bellybuddy.at/dienstleister';
+
   /// The text „Freund:innen einladen" shares: it describes the app, not the
   /// sender, so forwarding it reveals nothing about their health.
   static const String inviteShareText =
@@ -484,7 +493,31 @@ class AppConstants {
   /// `profiles.privacy_policy_version` differs is sent through the consent
   /// gate again. It equals core's `PRIVACY_POLICY_VERSION` (the public page's
   /// „Stand") and moves with it.
-  static const String privacyPolicyVersion = '2026-12-15';
+  static const String privacyPolicyVersion = '2027-01-01';
+
+  /// The avoid list („Meide ich gerade") is open to users whose accepted
+  /// `privacy_policy_version` is newer than this (ISO dates compare
+  /// lexically). Mirrors core `privacy.AVOID_LIST_AFTER_POLICY` and the
+  /// `avoided_foods` insert policy; inserts are refused before that.
+  static const String avoidListAfterPolicy = '2026-12-15';
+
+  /// With the paywall on, the Muster stay free for users without Plus
+  /// until this journey day (distinct days with any entry, all time).
+  /// Mirrors core `journey.PATTERNS_FREE_DAYS`.
+  static const int patternsFreeDays = 14;
+
+  /// Prefix of the day the Muster lock first showed, per user and device
+  /// (`patterns_locked_since_<userId>`, yyyy-MM-dd).
+  static const String keyPatternsLockedSincePrefix = 'patterns_locked_since_';
+
+  /// A tolerated test keeps its subject quiet („Fällt mir auf") this many
+  /// days, its end day as day 0 (ages 0–59 quiet, 60 not), as core's
+  /// `NO_RETEST_DAYS` counts a test as recent.
+  static const int toleratedQuietDays = 60;
+
+  /// From this hour on (local wall clock) a running tolerance test's day
+  /// without a Bauchgefühl nudges for one („evening nudge").
+  static const int testEveningNudgeHour = 18;
 
   /// The myfodmap blog feed behind Wissen, how long a fetched copy counts as
   /// fresh, and how long a fetch may take.
@@ -506,6 +539,28 @@ class AppConstants {
 
   // SharedPreferences keys
   static const String keyNotificationModalShown = 'notification_modal_shown';
+
+  /// „Nicht auf diesem Handy" was said to the Buddy's device ask: it never
+  /// comes again on this device (a bool; see `reminderAskProvider`).
+  static const String keyDeviceOptInDeclined = 'device_opt_in_declined';
+
+  /// The user whose opt-in counts as answered by the old build on this
+  /// device (the one signed in when this build first loaded a profile
+  /// without `notification_opt_in_at`, if the old build had offered the
+  /// opt-in here); '' for none. Taken once, on the device.
+  static const String keyNotificationOptInExistingUser =
+      'notification_opt_in_existing_user';
+
+  /// Prefix of „turn „Neue Tipps" on at the first grant", per user and
+  /// device (`push_on_at_grant_<userId>`, true): the opt-in's first answer
+  /// was a decline (R-T5-26). Cleared once applied, or by switching „Neue
+  /// Tipps" in the notification centre.
+  static const String keyPushOnAtGrantPrefix = 'push_on_at_grant_';
+
+  /// Prefix of an opt-in answer whose `notification_opt_in_at` write failed,
+  /// per user and device (`notification_opt_in_pending_<userId>`, true):
+  /// retried while the marker is still null, dropped once written.
+  static const String keyOptInPendingPrefix = 'notification_opt_in_pending_';
 
   /// Prefix of how often the Buddy asked again for reminders, per user and
   /// device (`reminder_asks_<userId>`, an int; see `reminderAskDueProvider`).
@@ -534,6 +589,10 @@ class AppConstants {
   /// (`daily_review_said_<userId>`, yyyy-MM-dd).
   static const String keyDailyReviewSaidPrefix = 'daily_review_said_';
 
+  /// Prefix of the pairs „Heute nicht" put aside on the daily review
+  /// (`daily_review_not_today_<userId>` = `{date, pairs}`).
+  static const String keyDailyReviewNotTodayPrefix = 'daily_review_not_today_';
+
   /// Until this hour (local) yesterday's review stays open.
   static const int dailyReviewCarryOverHour = 11;
 
@@ -541,7 +600,7 @@ class AppConstants {
   static const int dailyReviewRecentDays = 14;
 
   /// Default time from which the daily review shows (HH:MM).
-  static const String dailyReviewDefaultTime = '19:30';
+  static const String dailyReviewDefaultTime = '20:00';
 
   /// Bounds of the review time, in minutes since midnight (16:00 to 23:30).
   static const int dailyReviewEarliestMinutes = 16 * 60;
@@ -577,6 +636,15 @@ class AppConstants {
   /// (`buddy_announced_<userId>_<kind>_<yyyy-MM-dd | goal>`), set once an
   /// announcement was shown, so each one shows only once.
   static const String keyBuddyAnnouncedPrefix = 'buddy_announced_';
+
+  /// Prefix of the findings as last seen, per user and device
+  /// (`firmer_snapshot_<userId>`, JSON of snapshot entry to count): what a
+  /// finding firming up is compared with.
+  static const String keyFirmerSnapshotPrefix = 'firmer_snapshot_';
+
+  /// Prefix of when each firmer finding's cue was last shown, per user and
+  /// device (`firmer_shown_<userId>`, JSON of subject to `yyyy-MM-dd`).
+  static const String keyFirmerShownPrefix = 'firmer_shown_';
 
   /// Maximum length of the Buddy's name, in characters as a person sees
   /// them (grapheme clusters: an emoji is one).
@@ -634,7 +702,9 @@ class AppConstants {
 
   // Durations
   static const Duration pressScaleDuration = Duration(milliseconds: 100);
-  static const Duration successOverlayDuration = Duration(milliseconds: 1500);
+
+  /// A success page closes itself after this long (a tap closes it at once).
+  static const Duration successAutoCloseDuration = Duration(milliseconds: 2500);
   static const Duration autoAdvanceDuration = Duration(seconds: 4);
   static const Duration debounceDuration = Duration(milliseconds: 800);
 
@@ -665,9 +735,6 @@ class AppConstants {
 
   /// A slider mascot's bounce when it becomes the active end.
   static const Duration mascotBounceDuration = Duration(milliseconds: 400);
-
-  /// A paged tab switch (the Bauchgefühl/Stimmung pages).
-  static const Duration pageSwitchDuration = Duration(milliseconds: 350);
 
   // Asset paths
   static const String appIconPath = 'assets/images/app-icon.png';
@@ -738,6 +805,11 @@ class AppConstants {
   static const double drinkRowIconSize = 26;
   static const double drinkGlyphStroke = 1.8;
   static const int drinkGlassMl = 250;
+
+  /// The longest note on an entry (a 501st character is refused); the
+  /// counter shows from [entryNoteCounterFrom] on.
+  static const int entryNoteMaxLength = 500;
+  static const int entryNoteCounterFrom = 450;
   static const int glassMeterMaxGlasses = 48;
   static const Size glassMeterGlassSize = Size(22, 28);
   static const int drinkTileCount = 5;

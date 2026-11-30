@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show TimeOfDay;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
 
@@ -235,6 +236,24 @@ void main() {
     });
   });
 
+  group('isSameMinute', () {
+    test('seconds do not count', () {
+      expect(
+        isSameMinute(
+          DateTime(2026, 3, 13, 9, 5, 1),
+          DateTime(2026, 3, 13, 9, 5, 59),
+        ),
+        isTrue,
+      );
+    });
+    test('another minute, hour or day does', () {
+      final t = DateTime(2026, 3, 13, 9, 5);
+      expect(isSameMinute(t, DateTime(2026, 3, 13, 9, 6)), isFalse);
+      expect(isSameMinute(t, DateTime(2026, 3, 13, 10, 5)), isFalse);
+      expect(isSameMinute(t, DateTime(2026, 3, 14, 9, 5)), isFalse);
+    });
+  });
+
   group('isSameDay', () {
     test('same day returns true', () {
       expect(isSameDay(DateTime(2026, 3, 13), DateTime(2026, 3, 13)), true);
@@ -360,6 +379,54 @@ void main() {
     test('an earlier time stays', () {
       final t = DateTime(2026, 11, 22, 23, 30);
       expect(clampToNow(t, now), t);
+    });
+  });
+
+  group('formatDiaryDayLabel', () {
+    final today = DateTime(2026, 11, 29);
+
+    test('Heute, Gestern, then weekday and date', () {
+      expect(formatDiaryDayLabel(today, today), 'Heute');
+      expect(formatDiaryDayLabel(DateTime(2026, 11, 28), today), 'Gestern');
+      expect(
+        formatDiaryDayLabel(DateTime(2026, 11, 23), today),
+        'Mo., 23. Nov.',
+      );
+    });
+
+    test('a day of another year names the year, without the weekday', () {
+      expect(
+        formatDiaryDayLabel(DateTime(2025, 11, 24), today),
+        '24. Nov. 2025',
+      );
+      expect(
+        formatDiaryDayLabel(DateTime(2025, 9, 24), today),
+        '24. Sept. 2025',
+      );
+      // Gestern across New Year stays „Gestern".
+      expect(
+        formatDiaryDayLabel(DateTime(2025, 12, 31), DateTime(2026, 1, 1)),
+        'Gestern',
+      );
+    });
+  });
+
+  group('HH:MM helpers', () {
+    test('minutesOfHhmm: valid times; malformed or out of range is null', () {
+      expect(minutesOfHhmm('00:00'), 0);
+      expect(minutesOfHhmm('07:05'), 425);
+      expect(minutesOfHhmm('23:59'), 1439);
+      for (final bad in ['', '7', '24:00', '12:60', 'ab:cd', '1:2:3']) {
+        expect(minutesOfHhmm(bad), isNull, reason: bad);
+      }
+    });
+
+    test('formatMinutes and the TimeOfDay round trip', () {
+      expect(formatMinutes(425), '07:05');
+      expect(timeOfDayOfHhmm('18:30'), const TimeOfDay(hour: 18, minute: 30));
+      expect(timeOfDayOfHhmm('25:00'), isNull);
+      expect(formatTimeOfDay(timeOfDayOfMinutes(1290)), '21:30');
+      expect(minutesOfTimeOfDay(const TimeOfDay(hour: 1, minute: 2)), 62);
     });
   });
 }

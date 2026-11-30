@@ -41,10 +41,11 @@ class DrinkTodayCard extends ConsumerWidget {
         color: AppTheme.mutedForeground,
       ),
     );
-    final totalRow = Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
+    // Wraps rather than overflows when the „+ …" and the total don't fit
+    // side by side (large text).
+    final totalRow = Wrap(
+      spacing: AppConstants.spacingSm,
+      crossAxisAlignment: WrapCrossAlignment.end,
       children: [
         if (pending > 0) ...[
           Text(
@@ -55,7 +56,6 @@ class DrinkTodayCard extends ConsumerWidget {
               color: AppTheme.infoText,
             ),
           ),
-          const SizedBox(width: AppConstants.spacingSm),
         ],
         Text(
           total,

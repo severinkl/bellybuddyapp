@@ -18,7 +18,14 @@ class EntryRepository {
   Future<List<MealEntry>> fetchRecentMeals({
     required String userId,
     int? limit,
-  }) => _queryService.fetchRecentMeals(userId: userId, limit: limit);
+    DateTime? since,
+    String columns = '*',
+  }) => _queryService.fetchRecentMeals(
+    userId: userId,
+    limit: limit,
+    since: since,
+    columns: columns,
+  );
 
   Future<EntryQueryResult> fetchForDate({
     required String userId,
@@ -81,20 +88,20 @@ class EntryRepository {
     since: ProgressRules.windowStart(startOfDay(now.toLocal())),
   );
 
+  /// Inserts [data] under its client `id`, idempotently; with [overwrite]
+  /// a row with that id takes [data] (see [EntryCrudService.insert]).
   Future<void> insertEntry(
     String table,
     Map<String, dynamic> data, {
     required String userId,
-  }) => _crudService.insert(table, data, userId: userId);
+    bool overwrite = false,
+  }) => _crudService.insert(table, data, userId: userId, overwrite: overwrite);
 
   Future<void> updateEntry(
     String table,
     String id,
     Map<String, dynamic> data,
   ) => _crudService.update(table, id, data);
-
-  Future<void> deleteEntry(String table, String id) =>
-      _crudService.delete(table, id);
 
   Future<void> deleteByType(String type, String id) =>
       _crudService.deleteByType(type, id);

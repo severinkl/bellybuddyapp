@@ -5,7 +5,6 @@ import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../models/ingredient_search_result.dart';
 import '../../utils/error_copy.dart';
-import 'bb_icon_tap.dart';
 import 'bb_labeled_field.dart';
 import 'confirm_dialog.dart';
 import 'bb_tap_area.dart';
@@ -16,7 +15,7 @@ import 'tap_target.dart';
 /// the search) below it, above the keyboard. A name that isn't in the
 /// catalog is added only explicitly, with its „Name hinzufügen" row:
 /// Return adds an exact catalog match, never the raw text (it points to the
-/// row instead).
+/// row instead); „Fertig" adds what is typed, then closes.
 class IngredientSearch extends StatefulWidget {
   final List<String> ingredients;
   final List<IngredientSearchResult> suggestions;
@@ -40,7 +39,12 @@ class IngredientSearch extends StatefulWidget {
     required this.onRemove,
     required this.onDeleteIngredient,
     this.searchError = false,
+    this.onActiveChanged,
   });
+
+  /// Told when the search field opens (true) and closes (false), so the
+  /// screen can make room for it above the keyboard.
+  final ValueChanged<bool>? onActiveChanged;
 
   /// The row adding the typed name („Name hinzufügen").
   static const addTypedKey = Key('ingredient_search_add_typed');
@@ -157,9 +161,16 @@ class _IngredientSearchState extends State<IngredientSearch> {
     }
   }
 
+  /// Adds [name]; the field is cleared and keeps the focus for the next
+  /// one („Fertig" or leaving the empty field closes it).
   void _add(String name) {
     widget.onAdd(name);
-    _close();
+    _controller.clear();
+    _flushSearch('');
+    setState(() => _showSubmitHint = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _isAdding) _focusNode.requestFocus();
+    });
   }
 
   void _close() {
@@ -169,6 +180,18 @@ class _IngredientSearchState extends State<IngredientSearch> {
       _isAdding = false;
       _showSubmitHint = false;
     });
+    widget.onActiveChanged?.call(false);
+  }
+
+  /// „Fertig": what is typed is not dropped. It adds the exact catalog
+  /// match, else the typed name (the user ends with it, like tapping its
+  /// „hinzufügen" row), unless it is added already; then closes.
+  void _finish() {
+    final typed = _typed;
+    final name = _exactMatch?.matchedName ?? typed;
+    final isAdded = widget.ingredients.any((i) => _norm(i) == _norm(name));
+    if (name.isNotEmpty && !isAdded) widget.onAdd(name);
+    _close();
   }
 
   /// Return: adds the exact catalog match; anything else stays in the field
@@ -273,11 +296,23 @@ class _IngredientSearchState extends State<IngredientSearch> {
                           horizontal: AppConstants.spacing12,
                           vertical: AppConstants.spacingSm,
                         ),
-                        suffixIcon: BbIconTap(
-                          icon: Icons.close,
-                          iconSize: AppConstants.iconSizeSm,
-                          semanticLabel: 'Suche schließen',
-                          onTap: _close,
+                        suffixIcon: BbTapArea(
+                          label: 'Fertig',
+                          excludeChild: true,
+                          onTap: _finish,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppConstants.spacingSm,
+                            ),
+                            child: Text(
+                              'Fertig',
+                              style: TextStyle(
+                                fontSize: AppTheme.fontSizeBody,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.primaryText,
+                              ),
+                            ),
+                          ),
                         ),
                         suffixIconConstraints: const BoxConstraints(
                           minWidth: AppConstants.minTapTarget,
@@ -309,6 +344,7 @@ class _IngredientSearchState extends State<IngredientSearch> {
                     excludeChild: true,
                     onTap: () {
                       setState(() => _isAdding = true);
+                      widget.onActiveChanged?.call(true);
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         _focusNode.requestFocus();
                         // Delay to let the keyboard fully animate in before

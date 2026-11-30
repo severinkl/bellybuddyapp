@@ -4,6 +4,7 @@ import 'dart:io' show SocketException;
 // ignore_for_file: invalid_use_of_internal_member
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:belly_buddy/screens/ingredient_suggestions/widgets/alternatives_empty_note.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -823,9 +824,12 @@ void main() {
   testWidgets('no alternatives: a line, no „Alle ›"', (tester) async {
     await pump(tester);
 
+    // The look at the meals isn't faked here: being prepared, then
+    // whatever it ends in — never the old fixed line.
     expect(
-      find.text(
-        'Noch keine Alternativen – sie entstehen nach deinen Mahlzeiten.',
+      find.descendant(
+        of: find.byKey(DiscoverScreen.alternativesKey),
+        matching: find.byType(AlternativesEmptyNote),
       ),
       findsOneWidget,
     );

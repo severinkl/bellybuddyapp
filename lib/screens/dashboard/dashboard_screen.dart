@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../providers/buddy_offers_provider.dart';
@@ -15,8 +14,11 @@ import '../../providers/discover_news_provider.dart';
 import '../../providers/entries_provider.dart';
 import '../../providers/home_cover_provider.dart';
 import '../../providers/insights_provider.dart';
+import '../../providers/learned_record_provider.dart';
 import '../../providers/journey_provider.dart';
 import '../../providers/journey_rewards_provider.dart';
+import '../../providers/patterns_access_provider.dart';
+import '../../providers/meal_draft_provider.dart';
 import '../../providers/upgrade_gate_provider.dart';
 import '../../widgets/common/upgrade_available_dialog.dart';
 import '../../providers/profile_provider.dart';
@@ -25,12 +27,16 @@ import '../../router/route_names.dart';
 import '../../providers/tutorial_provider.dart';
 import 'widgets/buddy_hero.dart';
 import 'widgets/daily_review_card.dart';
+import 'widgets/draft_row.dart';
+import '../patterns/widgets/finding_next_steps.dart';
 import 'widgets/insight_card.dart';
 import 'widgets/journey_reward_line.dart';
-import 'widgets/notification_opt_in_dialog.dart';
+import 'widgets/patterns_more_link.dart';
+import 'widgets/test_day_card.dart';
 import 'widgets/tips_row.dart';
 import 'widgets/tutorial/show_dashboard_tutorial.dart';
 import 'widgets/tutorial/tutorial_keys.dart';
+import '../../utils/settled_value.dart';
 
 /// Home: the Buddy hero (the Buddy in his care ring with his streak flame
 /// and its badge, the next action), the daily review while one is open
@@ -70,9 +76,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       // onboarding comes back here.
       if (!mounted || ref.read(buddyOnboardingRequiredProvider)) return;
       _firstRunDone = true;
+      // The notification opt-in is the Buddy's cue ([BuddyHero]).
       await _maybeShowTutorial();
-      if (!mounted) return;
-      _maybeShowNotificationModal();
     });
     // The soft nudge may already be pending when the dashboard mounts (e.g.
     // the user signed in after the decision resolved). If it resolves later,
@@ -175,13 +180,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
-  Future<void> _maybeShowNotificationModal() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(AppConstants.keyNotificationModalShown) ?? false) return;
-    if (!mounted) return;
-    showNotificationOptInDialog(context);
-  }
-
   @override
   Widget build(BuildContext context) {
     // The upgrade decision usually resolves after the first frame (the
@@ -229,6 +227,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                 ),
                 AppConstants.gap16,
+                // The kept meal draft, while there is one: a tap finishes it.
+                Consumer(
+                  builder: (context, ref, _) {
+                    // Never the previous user's draft while the new
+                    // user's loads.
+                    final draft = ref.watch(mealDraftProvider).currentValue;
+                    if (draft == null) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DraftRow(
+                          trackedAt: draft.trackedAt,
+                          onTap: () => context.push(
+                            RoutePaths.mealTracker,
+                            extra: draft,
+                          ),
+                        ),
+                        AppConstants.gap16,
+                      ],
+                    );
+                  },
+                ),
+                // T4's first-week card goes here, else the running test's
+                // card (its own gap below, nothing without a test day).
+                const TestDayCard(),
                 // The daily review, while one is open; keyed by its day, so
                 // a new review starts afresh.
                 Consumer(
@@ -255,6 +278,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     key: TutorialKeys.insight,
                     insights: ref.watch(insightsProvider),
                     journey: ref.watch(journeyProvider),
+                    pick: ref.watch(learnedInsightPickProvider),
+                    nextSteps: homeNextSteps(
+                      ref.watch(learnedInsightPickProvider),
+                    ),
+                    more: PatternsMoreLink.orNull(
+                      ref.watch(patternsMoreProvider),
+                    ),
                     journeyReward:
                         ref.watch(
                           journeyRewardLineProvider.select(

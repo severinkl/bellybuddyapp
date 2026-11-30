@@ -13,7 +13,7 @@ enum DrinkVessel {
   glass('Glas', 250),
   can('Dose', 330),
   bottle('Flasche', 500),
-  large('Große', 1000);
+  large('Krug', 1000);
 
   const DrinkVessel(this.label, this.ml);
   final String label;
@@ -180,10 +180,10 @@ abstract final class DrinkHelpers {
     return tiles;
   }
 
-  /// The label of the save button.
-  static String saveLabel(Drink drink, int? amountMl) => amountMl == null
-      ? '${drink.name} eintragen'
-      : '${formatAmount(amountMl)} ${drink.name} eintragen';
+  /// The summary above the save button: „250 ml Wasser" (just the name
+  /// while there is no valid amount).
+  static String summaryLine(Drink drink, int? amountMl) =>
+      amountMl == null ? drink.name : '${formatAmount(amountMl)} ${drink.name}';
 
   /// „Heute, 14:30" / „Gestern, 14:30" / „19. Nov., 09:05".
   static String timeLabel(DateTime at, DateTime now) {

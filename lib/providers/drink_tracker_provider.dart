@@ -5,11 +5,15 @@ import '../models/drink.dart';
 import '../models/drink_entry.dart';
 import '../providers/core_providers.dart';
 import '../repositories/drink_repository.dart';
+import '../services/drink_service.dart' show RecentDrinks;
+import '../services/outbox/outbox_item.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/drink_helpers.dart';
 import '../utils/logger.dart';
+import '../utils/wall_clock.dart';
 import 'diary_provider.dart';
 import 'entries_provider.dart';
+import 'outbox_provider.dart' show WriteResult, pendingOutboxProvider;
 
 class DrinkTrackerState {
   final List<Drink> allDrinks;
@@ -25,7 +29,8 @@ class DrinkTrackerState {
   final bool isSaving;
   final bool showSuccess;
 
-  /// The ml drunk on [trackedAt]'s day (without the drink being entered).
+  /// The ml drunk on [trackedAt]'s day (without the drink being entered),
+  /// with the drinks of the day waiting in the outbox.
   final int dayTotal;
 
   /// The drink and amount of the user's latest entry; null without one.
@@ -34,6 +39,9 @@ class DrinkTrackerState {
   /// The drink search is open.
   final bool isSearchOpen;
   final DateTime trackedAt;
+
+  /// The note on the drink about to be saved; null for none.
+  final String? notes;
 
   DrinkTrackerState({
     this.allDrinks = const [],
@@ -50,6 +58,7 @@ class DrinkTrackerState {
     this.lastDrink,
     this.isSearchOpen = false,
     DateTime? trackedAt,
+    this.notes,
   }) : trackedAt = trackedAt ?? DateTime.now();
 
   static const _unset = Object();
@@ -69,6 +78,7 @@ class DrinkTrackerState {
     Object? lastDrink = _unset,
     bool? isSearchOpen,
     DateTime? trackedAt,
+    Object? notes = _unset,
   }) {
     return DrinkTrackerState(
       allDrinks: allDrinks ?? this.allDrinks,
@@ -91,19 +101,41 @@ class DrinkTrackerState {
           : lastDrink as LastDrink?,
       isSearchOpen: isSearchOpen ?? this.isSearchOpen,
       trackedAt: trackedAt ?? this.trackedAt,
+      notes: identical(notes, _unset) ? this.notes : notes as String?,
     );
   }
 }
 
 class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   static const _log = AppLogger('DrinkTracker');
+
+  /// Drink id → the amount (ml) it was entered with last, for the drinks
+  /// of the user's recent entries as loaded last ([loadDrinks]); others are
+  /// looked up ([_preselectAmount]).
+  Map<String, int?> _lastAmounts = const {};
+
+  /// The server's drinks of [_serverDay] as fetched last: id → ml.
+  Map<String, int> _serverAmounts = const {};
+  DateTime? _serverDay;
+
+  /// Starts afresh for each user: another account (signed in after a
+  /// sign-out) never sees the last one's own drinks or amounts.
   @override
-  DrinkTrackerState build() => DrinkTrackerState(trackedAt: DateTime.now());
+  DrinkTrackerState build() {
+    ref.watch(currentUserIdProvider);
+    _lastAmounts = const {};
+    _serverAmounts = const {};
+    _serverDay = null;
+    _amountIsPreselected = false;
+    return DrinkTrackerState(trackedAt: DateTime.now());
+  }
 
   /// Reset to fresh state at [trackedAt] (default: now) — call when
   /// opening the tracker screen. The search is closed, without suggestions.
-  void reset({DateTime? trackedAt}) =>
-      state = DrinkTrackerState(trackedAt: trackedAt ?? DateTime.now());
+  void reset({DateTime? trackedAt}) {
+    _amountIsPreselected = false;
+    state = DrinkTrackerState(trackedAt: trackedAt ?? DateTime.now());
+  }
 
   Future<void> loadDrinks() async {
     try {
@@ -112,6 +144,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       if (userId == null) {
         // Signed out: no history, no last entry.
         final drinks = await drinkRepo.fetchAll();
+        _lastAmounts = const {};
         state = state.copyWith(
           allDrinks: drinks,
           quickDrinks: drinks.take(AppConstants.drinkFallbackCount).toList(),
@@ -121,14 +154,17 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         );
         return;
       }
-      final (drinks, recentIds, lastEntry) = await (
+      final (drinks, recent, lastEntry) = await (
         drinkRepo.fetchAll(),
-        _fetchRecentIds(drinkRepo, userId),
+        _fetchRecent(drinkRepo, userId),
         _fetchLastEntry(drinkRepo, userId),
       ).wait;
+      // Signed out meanwhile: not for the next user.
+      if (!ref.mounted || ref.read(currentUserIdProvider) != userId) return;
+      _lastAmounts = recent.lastAmounts;
       state = state.copyWith(
         allDrinks: drinks,
-        quickDrinks: DrinkHelpers.buildQuickDrinks(drinks, recentIds),
+        quickDrinks: DrinkHelpers.buildQuickDrinks(drinks, recent.ids),
         lastDrink: _resolveLast(lastEntry, drinks),
         isLoading: false,
         loadFailed: false,
@@ -159,17 +195,14 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     return drink == null ? null : (drink: drink, amountMl: entry.amountMl);
   }
 
-  /// The ids of recently drunk drinks; empty when the fetch fails (the
-  /// catalogue and the starter tiles still show).
-  Future<List<String>> _fetchRecentIds(
-    DrinkRepository repo,
-    String userId,
-  ) async {
+  /// The recently drunk drinks; none when the fetch fails (the catalogue
+  /// and the starter tiles still show).
+  Future<RecentDrinks> _fetchRecent(DrinkRepository repo, String userId) async {
     try {
-      return await repo.fetchRecentDrinkIds(userId);
+      return await repo.fetchRecentDrinks(userId);
     } catch (e, st) {
       _log.error('failed to load recent drinks', e, st);
-      return const [];
+      return (ids: const <String>[], lastAmounts: const <String, int?>{});
     }
   }
 
@@ -188,23 +221,109 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   }
 
   /// Loads [DrinkTrackerState.dayTotal] for [DrinkTrackerState.trackedAt]'s
-  /// day. A result for a day the entry has since moved away from is dropped.
+  /// day: the server's drinks, without those deleted from the diary (still
+  /// open to „Rückgängig", [hiddenEntryIdsProvider]) or waiting to be
+  /// deleted in the outbox, with the day's drinks waiting in the outbox.
+  /// When the fetch fails, the server's drinks fetched last for the day
+  /// count (none: 0). A result for a day the entry has since moved away
+  /// from is dropped.
   Future<void> loadDayTotal() async {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) {
+      _log.debug('loadDayTotal: no user');
+      return;
+    }
+    final day = startOfDay(state.trackedAt);
+    Map<String, int>? fetched;
     try {
-      final userId = ref.read(currentUserIdProvider);
-      if (userId == null) {
-        _log.debug('loadDayTotal: no user');
-        return;
-      }
-      final day = startOfDay(state.trackedAt);
-      final total = await ref
+      fetched = await ref
           .read(drinkRepositoryProvider)
-          .fetchDayTotal(userId, day);
-      if (!ref.mounted || startOfDay(state.trackedAt) != day) return;
-      state = state.copyWith(dayTotal: total);
+          .fetchDayAmounts(userId, day);
     } catch (e, st) {
       _log.error('failed to load the day total', e, st);
     }
+    if (!ref.mounted || startOfDay(state.trackedAt) != day) return;
+    if (fetched != null) {
+      _serverAmounts = fetched;
+      _serverDay = day;
+    }
+    final pending = [
+      for (final i in ref.read(pendingOutboxProvider))
+        if (i.type == DiaryEntryType.drink) i,
+    ];
+    final deleting = {
+      ...ref.read(hiddenEntryIdsProvider),
+      for (final i in pending)
+        if (i.op == OutboxOp.delete) i.id,
+    };
+    var server = 0;
+    if (_serverDay == day) {
+      for (final MapEntry(key: id, value: ml) in _serverAmounts.entries) {
+        if (!deleting.contains(id)) server += ml;
+      }
+    }
+    state = state.copyWith(
+      dayTotal: server + _queuedMl(day, pending, deleting),
+    );
+  }
+
+  /// The ml queued in the outbox that the server's total of [day] (wall
+  /// clock) does not hold yet: new drinks of the day (minus the server's
+  /// copy of one whose insert was tried and reached it), and edits of drinks:
+  /// the new amount if the entry is now on the day, minus what the server's
+  /// total of the day holds of it (its server amount, [_serverAmounts], when
+  /// it is among the server's drinks of [day]; else nothing). Not the edit's
+  /// display snapshot: after two edits the outbox keeps the newest, the
+  /// entry as the first edit left it, not as the server has it. A field the
+  /// edit leaves alone comes from the server copy, else the snapshot; an
+  /// edit without either counts nothing. A drink in [deleting] (hidden or
+  /// queued for delete: left out of the server's drinks instead) counts
+  /// nothing. [pending] are the drinks in the outbox.
+  int _queuedMl(DateTime day, List<OutboxItem> pending, Set<String> deleting) {
+    bool onDay(Object? trackedAt) {
+      if (trackedAt is! String) return false;
+      try {
+        return startOfDay(wallClockFromWire(trackedAt)) == day;
+      } on FormatException {
+        return false; // Unreadable time: not counted.
+      }
+    }
+
+    final Map<String, int> serverOfDay = _serverDay == day
+        ? _serverAmounts
+        : const {};
+    var total = 0;
+    for (final item in pending) {
+      if (deleting.contains(item.id)) continue;
+      switch (item.op) {
+        case OutboxOp.upsert:
+          // A tried insert may be on the server already: its server copy
+          // is replaced, not added to.
+          final serverMl = serverOfDay[item.id];
+          if (serverMl != null) total -= serverMl;
+          final amount = item.row['amount_ml'];
+          if (amount is int && onDay(item.row['tracked_at'])) total += amount;
+        case OutboxOp.update:
+          final serverMl = serverOfDay[item.id];
+          final was = item.display;
+          final oldAmount = serverMl ?? was['amount_ml'];
+          if (oldAmount is! int) continue;
+          final newAmount = switch (item.row['amount_ml']) {
+            final int ml => ml,
+            _ => oldAmount,
+          };
+          if (serverMl != null) total -= serverMl;
+          final movedTo = item.row['tracked_at'];
+          final nowOnDay = movedTo != null
+              ? onDay(movedTo)
+              : serverMl != null || onDay(was['tracked_at']);
+          if (nowOnDay) total += newAmount;
+        case OutboxOp.delete:
+          // In [deleting]: skipped above.
+          break;
+      }
+    }
+    return total;
   }
 
   void searchDrinks(String query) {
@@ -212,57 +331,123 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     state = state.copyWith(suggestions: results);
   }
 
+  void setNotes(String? notes) => state = state.copyWith(notes: notes);
+
   void openSearch() => state = state.copyWith(isSearchOpen: true);
 
   void closeSearch() =>
       state = state.copyWith(isSearchOpen: false, suggestions: []);
 
-  void toggleDrink(Drink drink) {
+  /// Selects [drink] (a second tap deselects it) and, when it is selected,
+  /// preselects its amount: see [_preselectAmount]. Completes with it.
+  Future<void> toggleDrink(Drink drink) {
     if (state.selectedDrink?.id == drink.id) {
-      state = state.copyWith(
-        selectedDrink: null,
-        selectedAmount: null,
-        customAmount: '',
-        suggestions: [],
-        isSearchOpen: false,
+      _setAmount(
+        null,
+        preselected: false,
+        on: state.copyWith(
+          selectedDrink: null,
+          suggestions: [],
+          isSearchOpen: false,
+          notes: null,
+        ),
       );
-    } else {
-      state = state.copyWith(
-        selectedDrink: drink,
-        suggestions: [],
-        isSearchOpen: false,
-      );
+      return Future.value();
     }
-  }
-
-  /// Selects [drink] as picked in the search, which closes: never
-  /// deselects, and the chosen amount stays.
-  void selectDrink(Drink drink) {
     state = state.copyWith(
       selectedDrink: drink,
       suggestions: [],
       isSearchOpen: false,
     );
+    return _preselectAmount(drink);
   }
 
-  void clearSelection() {
+  /// Selects [drink] as picked in the search, which closes: never
+  /// deselects. The drink already selected keeps the chosen amount; another
+  /// one gets its amount preselected ([_preselectAmount]).
+  Future<void> selectDrink(Drink drink) {
+    final changed = state.selectedDrink?.id != drink.id;
     state = state.copyWith(
-      selectedDrink: null,
-      selectedAmount: null,
-      customAmount: '',
+      selectedDrink: drink,
+      suggestions: [],
+      isSearchOpen: false,
+    );
+    return changed ? _preselectAmount(drink) : Future.value();
+  }
+
+  /// Whether [DrinkTrackerState.selectedAmount] was set by
+  /// [_preselectAmount] and not chosen by the user.
+  bool _amountIsPreselected = false;
+
+  /// Sets the amount to [ml] (null: none) with [customAmount] in the field,
+  /// [preselected] by the tracker or chosen by the user, on [on] (default:
+  /// the current state) in one update.
+  void _setAmount(
+    int? ml, {
+    required bool preselected,
+    String customAmount = '',
+    DrinkTrackerState? on,
+  }) {
+    _amountIsPreselected = preselected;
+    state = (on ?? state).copyWith(
+      selectedAmount: ml,
+      customAmount: customAmount,
     );
   }
 
-  void selectAmount(int amount) {
-    state = state.copyWith(selectedAmount: amount, customAmount: '');
+  /// The amount to preselect: [last] (the drink's latest amount) when the
+  /// form takes it, else [AppConstants.drinkGlassMl].
+  static int _preselectionOf(int? last) =>
+      last != null && DrinkHelpers.isValidAmount(last)
+      ? last
+      : AppConstants.drinkGlassMl;
+
+  /// Selects the amount [drink] was entered with last, or
+  /// [AppConstants.drinkGlassMl] (never entered, signed out, the lookup
+  /// failed or its amount is one the form would refuse). An amount the user
+  /// chose stays; so does the state when the selection moved on meanwhile.
+  /// Only the server's entries count, not the drinks waiting in the outbox
+  /// (as with [DrinkTrackerState.lastDrink]). A drink of the recent entries
+  /// ([_lastAmounts]) needs no lookup.
+  Future<void> _preselectAmount(Drink drink) async {
+    bool canSet() =>
+        ref.mounted &&
+        state.selectedDrink?.id == drink.id &&
+        (state.selectedAmount == null || _amountIsPreselected);
+    if (!canSet()) return;
+    int? last;
+    final userId = ref.read(currentUserIdProvider);
+    if (_lastAmounts.containsKey(drink.id)) {
+      last = _lastAmounts[drink.id];
+    } else if (userId != null) {
+      try {
+        last = await ref
+            .read(drinkRepositoryProvider)
+            .fetchLastAmountFor(userId, drink.id);
+      } catch (e, st) {
+        _log.error('failed to load the last amount', e, st);
+      }
+    }
+    if (!canSet()) return;
+    final ml = _preselectionOf(last);
+    // An amount no vessel holds shows in the „Andere Menge" field.
+    final isVessel = DrinkVessel.values.any((v) => v.ml == ml);
+    _setAmount(ml, preselected: true, customAmount: isVessel ? '' : '$ml');
   }
 
-  void setCustomAmount(String value) {
-    state = state.copyWith(
-      customAmount: value,
-      selectedAmount: DrinkHelpers.parseAmount(value),
-    );
-  }
+  void clearSelection() => _setAmount(
+    null,
+    preselected: false,
+    on: state.copyWith(selectedDrink: null, notes: null),
+  );
+
+  void selectAmount(int amount) => _setAmount(amount, preselected: false);
+
+  void setCustomAmount(String value) => _setAmount(
+    DrinkHelpers.parseAmount(value),
+    preselected: false,
+    customAmount: value,
+  );
 
   /// Sets the entry's time; another day loads that day's total.
   void setTrackedAt(DateTime dt) {
@@ -273,10 +458,11 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
 
   /// Adds an own drink and selects it. A name equal (trimmed, ignoring
   /// case) to an own archived drink restores that drink instead: the server
-  /// allows one own drink per name.
-  Future<void> createDrink(String name) async {
+  /// allows one own drink per name. Returns the drink, null without a user
+  /// (nothing was created); a failed write throws.
+  Future<Drink?> createDrink(String name) async {
     final userId = ref.read(currentUserIdProvider);
-    if (userId == null) return;
+    if (userId == null) return null;
     final repo = ref.read(drinkRepositoryProvider);
     final wanted = name.trim().toLowerCase();
     Drink? archived;
@@ -303,6 +489,10 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       suggestions: [],
       isSearchOpen: false,
     );
+    // A drink without entries (or just restored): the glass.
+    final keepsAmount = state.selectedAmount != null && !_amountIsPreselected;
+    if (!keepsAmount) _setAmount(_preselectionOf(null), preselected: true);
+    return newDrink;
   }
 
   /// Takes an own [drink] off the lists; its entries stay in the diary.
@@ -339,20 +529,26 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
 
   /// Stores the last drink and its amount at [DrinkTrackerState.trackedAt];
   /// the selection stays untouched.
-  Future<void> saveLast() async {
+  /// Null when there is no last drink.
+  Future<WriteResult?> saveLast() async {
     final last = state.lastDrink;
-    if (last == null) return;
-    await _store(last.drink, last.amountMl);
+    if (last == null) return null;
+    return _store(last.drink, last.amountMl, notes: null);
   }
 
-  Future<void> save() async {
+  /// Null when no drink and amount is chosen.
+  Future<WriteResult?> save() async {
     final drink = state.selectedDrink;
     final amount = state.selectedAmount;
-    if (drink == null || amount == null) return;
-    await _store(drink, amount);
+    if (drink == null || amount == null) return null;
+    return _store(drink, amount, notes: state.notes);
   }
 
-  Future<void> _store(Drink drink, int amountMl) async {
+  Future<WriteResult> _store(
+    Drink drink,
+    int amountMl, {
+    required String? notes,
+  }) async {
     state = state.copyWith(isSaving: true);
     try {
       final entry = DrinkEntry(
@@ -361,19 +557,15 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         drinkId: drink.id,
         drinkName: drink.name,
         amountMl: amountMl,
+        notes: notes,
       );
-      await ref.read(entriesProvider.notifier).addDrinkEntry(entry);
+      final result = await ref
+          .read(entriesProvider.notifier)
+          .addDrinkEntry(entry);
       await loadDayTotal();
 
-      // Invalidate diary cache so it refetches with the new entry
-      final date = DateTime(
-        state.trackedAt.year,
-        state.trackedAt.month,
-        state.trackedAt.day,
-      );
-      ref.invalidate(diaryEntriesProvider(date));
-
       state = state.copyWith(isSaving: false, showSuccess: true);
+      return result;
     } catch (e) {
       state = state.copyWith(isSaving: false);
       rethrow;

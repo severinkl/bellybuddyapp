@@ -1,5 +1,15 @@
+import 'dart:async';
+import 'dart:ui' show SemanticsAction;
+
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/providers/core_providers.dart';
+import 'package:belly_buddy/repositories/buddy_repository.dart';
+import 'package:belly_buddy/repositories/entry_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../helpers/fakes.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
+import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:belly_buddy/widgets/buddy/need_icon.dart';
 import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +24,7 @@ Future<List<(String, Object?)>> _pump(
   WidgetTester tester, {
   required DateTime day,
   CareNeed? suggested,
+  FakeEntryRepository? entries,
 }) async {
   final pushed = <(String, Object?)>[];
   Widget stub(String name) => Scaffold(body: Text('stub $name'));
@@ -50,7 +61,18 @@ Future<List<(String, Object?)>> _pump(
         ),
     ],
   );
-  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        entryRepositoryProvider.overrideWithValue(
+          entries ?? FakeEntryRepository(),
+        ),
+        buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
+        currentUserIdProvider.overrideWithValue('test-user'),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
   await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
   return pushed;
@@ -129,4 +151,181 @@ void main() {
     await tester.pumpAndSettle();
     expect(pushed, [('/meal-tracker', null)]);
   });
+
+  group('„Alles gut" chip', () {
+    testWidgets('saves a Bauchgefühl at now without opening the tracker, '
+        'then undo removes it', (tester) async {
+      final entries = FakeEntryRepository();
+      final pushed = await _pump(tester, day: _now, entries: entries);
+      await tester.tap(find.byKey(LogSheet.allGoodChipKey));
+      await tester.pumpAndSettle();
+
+      final saved = entries.inserted.single;
+      expect(saved['bloating'], 1);
+      expect(saved['gas'], 1);
+      expect(saved['cramps'], 1);
+      expect(saved['fullness'], 1);
+      expect(saved['stress'], isNull);
+      expect(pushed, isEmpty);
+      expect(find.text('Eintragen'), findsNothing);
+      expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
+
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pumpAndSettle();
+      expect(entries.deleted, [('gutFeeling', saved['id'])]);
+    });
+
+    testWidgets('while it saves: a spinner, the options and the scrim take '
+        'no tap; then the sheet closes with the undo snack', (tester) async {
+      final entries = _GatedEntryRepository();
+      final pushed = await _pump(tester, day: _now, entries: entries);
+      await tester.tap(find.byKey(LogSheet.allGoodChipKey));
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      // An option, the chip again, the scrim: nothing happens.
+      await tester.tap(find.byKey(LogSheet.optionKey(CareNeed.food)));
+      await tester.tap(
+        find.byKey(LogSheet.allGoodChipKey),
+        warnIfMissed: false,
+      );
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump();
+      await tester.drag(find.text('Eintragen'), const Offset(0, 500));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(pushed, isEmpty);
+      expect(find.text('Eintragen'), findsOneWidget);
+
+      entries.gate.complete();
+      await tester.pumpAndSettle();
+      expect(entries.inserted, hasLength(1));
+      expect(find.text('Eintragen'), findsNothing);
+      expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
+    });
+
+    testWidgets('a failed save shows its error in the sheet; „Nochmal" '
+        'saves once and closes the sheet', (tester) async {
+      final entries = FakeEntryRepository()..insertFailures = 1;
+      final pushed = await _pump(tester, day: _now, entries: entries);
+      await tester.tap(find.byKey(LogSheet.allGoodChipKey));
+      await tester.pumpAndSettle();
+
+      final error = find.text(ErrorCopy.actionFailed('Speichern'));
+      // Above the scrim: in the sheet's own messenger, not the page's.
+      expect(
+        find.descendant(of: find.byType(BottomSheet), matching: error),
+        findsOneWidget,
+      );
+      expect(find.text('Eintragen'), findsOneWidget);
+      expect(entries.inserted, isEmpty);
+
+      await tester.tap(find.text(ErrorCopy.retryShort));
+      await tester.pumpAndSettle();
+
+      expect(entries.inserted, hasLength(1));
+      expect(pushed, isEmpty);
+      expect(find.text('Eintragen'), findsNothing);
+      // The undo snack outlasts the sheet: on the page below.
+      expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
+      // The sheet is gone: a second tap cannot log twice.
+      expect(find.byKey(LogSheet.allGoodChipKey), findsNothing);
+    });
+
+    testWidgets('the sheet keeps its own height (it does not fill the '
+        'screen)', (tester) async {
+      await _pump(tester, day: _now);
+      final sheet = tester.getSize(find.byType(LogSheet));
+      final screen = tester.getSize(find.byType(MaterialApp));
+      expect(sheet.height, lessThan(screen.height * 0.9));
+    });
+
+    testWidgets('saves at the moment of the tap, not when the sheet opened', (
+      tester,
+    ) async {
+      final entries = FakeEntryRepository();
+      await _pump(tester, day: _now, entries: entries);
+      final before = DateTime.now();
+      await tester.tap(find.byKey(LogSheet.allGoodChipKey));
+      await tester.pumpAndSettle();
+
+      final at = wallClockFromWire(
+        entries.inserted.single['tracked_at'] as String,
+      );
+      expect(at, isNot(_now));
+      expect(
+        at.difference(before).inSeconds.abs(),
+        lessThanOrEqualTo(60),
+        reason: '$at',
+      );
+    });
+
+    testWidgets('the chip is its own button inside the Bauchgefühl button: '
+        'each is read and tapped on its own', (tester) async {
+      final handle = tester.ensureSemantics();
+      final pushed = await _pump(tester, day: _now);
+      final chip = tester.getSemantics(find.byKey(LogSheet.allGoodChipKey));
+      expect(
+        chip,
+        isSemantics(
+          label: 'Alles gut, Bauchgefühl jetzt eintragen',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      final option = find.semantics.byLabel(CareNeed.gutFeeling.label);
+      final node = option.evaluate().single;
+      expect(node.flagsCollection.isButton, isTrue);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      expect(node.label, isNot(contains('Alles gut')));
+
+      tester.semantics.tap(option);
+      await tester.pumpAndSettle();
+      expect(pushed, [('/gut-feeling-tracker', null)]);
+      handle.dispose();
+    });
+
+    testWidgets('is not offered for another day', (tester) async {
+      await _pump(tester, day: DateTime(2026, 11, 18));
+      expect(find.byKey(LogSheet.allGoodChipKey), findsNothing);
+    });
+
+    testWidgets('has a semantics label and is at least 48 high', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester, day: _now);
+      expect(
+        find.bySemanticsLabel('Alles gut, Bauchgefühl jetzt eintragen'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byKey(LogSheet.allGoodChipKey)).height,
+        greaterThanOrEqualTo(48),
+      );
+      handle.dispose();
+    });
+  });
+}
+
+/// Holds every insert until [gate] completes (a slow network).
+class _GatedEntryRepository extends FakeEntryRepository {
+  final gate = Completer<void>();
+
+  @override
+  Future<void> insertEntry(
+    String table,
+    Map<String, dynamic> data, {
+    required String userId,
+    bool overwrite = false,
+  }) async {
+    await gate.future;
+    return super.insertEntry(table, data, userId: userId, overwrite: overwrite);
+  }
 }

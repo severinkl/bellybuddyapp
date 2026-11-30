@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../repositories/auth_repository.dart';
+import '../repositories/notification_repository.dart';
+import '../services/outbox/outbox.dart';
 import '../services/share_secrets_store.dart';
 import '../utils/logger.dart';
+import 'outbox_provider.dart' show outboxRootProvider;
 import 'plus_provider.dart';
 
 /// Stream of auth state changes
@@ -40,6 +43,44 @@ final isAuthenticatedProvider = Provider<bool>((ref) {
   );
 });
 
+/// Whether the session ended without the user asking (the server ended it,
+/// e.g. while the app was in the background): the sign-in screen then says
+/// so ([ErrorCopy.signedOut]). A sign-out or deletion through [AuthNotifier]
+/// says nothing ([expectSignOut]). False again once the user signs in or
+/// the message is dismissed.
+class SignedOutByServerNotifier extends Notifier<bool> {
+  /// The next sign-out was asked for; kept until the next sign-in.
+  bool _expected = false;
+
+  @override
+  bool build() {
+    ref.listen(authStateProvider, (_, next) {
+      switch (next.value?.event) {
+        case AuthChangeEvent.signedOut:
+          state = !_expected;
+        case AuthChangeEvent.signedIn:
+          _expected = false;
+          state = false;
+        default:
+      }
+    });
+    return false;
+  }
+
+  /// The user signs out (or deletes the account) now: no message.
+  void expectSignOut() => _expected = true;
+
+  /// The asked-for sign-out did not happen (still signed in).
+  void cancelExpectedSignOut() => _expected = false;
+
+  void dismiss() => state = false;
+}
+
+final signedOutByServerProvider =
+    NotifierProvider<SignedOutByServerNotifier, bool>(
+      SignedOutByServerNotifier.new,
+    );
+
 /// Centralized auth operations — screens call this instead of AuthService
 class AuthNotifier extends Notifier<AsyncValue<void>> {
   AuthRepository get _repo => ref.read(authRepositoryProvider);
@@ -58,11 +99,55 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     }
   }
 
+  /// Wipes [userId]'s outbox and meal draft on this device after a
+  /// successful deletion (a sign-out keeps them for the same user's return).
+  /// Best effort, like [_clearShareSecrets].
+  Future<void> _clearOutbox(String? userId) async {
+    if (userId == null) return;
+    try {
+      final root = await ref.read(outboxRootProvider.future);
+      if (root != null) await Outbox.forUser(root, userId).clear();
+    } catch (e) {
+      _log.warn('clearing the outbox failed (${e.runtimeType})');
+    }
+  }
+
+  /// Signs out (or deletes) through [action], announced first so the
+  /// sign-in screen shows no message ([signedOutByServerProvider]).
+  Future<void> _deliberately(Future<void> Function() action) async {
+    final notice = ref.read(signedOutByServerProvider.notifier)
+      ..expectSignOut();
+    try {
+      await action();
+    } catch (_) {
+      if (_repo.currentUser != null) notice.cancelExpectedSignOut();
+      rethrow;
+    }
+  }
+
   /// Logs the purchases SDK out after a successful deletion (R18). Never
   /// built in this run → the SDK was never configured, nothing to do.
   Future<void> _forgetPurchases() async {
     if (!ref.read(plusProvider.exists)) return;
     await ref.read(plusProvider.notifier).forgetDevice();
+  }
+
+  /// At most this long the sign-out waits for this device's push token to
+  /// go ([_clearPushToken]).
+  static const tokenClearTimeout = Duration(seconds: 5);
+
+  /// Removes this device's push token while still signed in (it needs the
+  /// session), for [tokenClearTimeout] at most: a dead network never holds
+  /// „Abmelden" back longer. Never throws.
+  Future<void> _clearPushToken() async {
+    try {
+      await ref
+          .read(notificationRepositoryProvider)
+          .clearToken()
+          .timeout(tokenClearTimeout);
+    } catch (e) {
+      _log.error('removing the push token failed', e);
+    }
   }
 
   @override
@@ -116,11 +201,16 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     }
   }
 
-  Future<void> signOut() async {
+  /// Signs out; with [discardUnsent] the user's outbox and meal draft on
+  /// this device are wiped first (otherwise they stay for the same user's
+  /// return).
+  Future<void> signOut({bool discardUnsent = false}) async {
     state = const AsyncValue.loading();
     final userId = ref.read(currentUserIdProvider);
     try {
-      await _repo.signOut();
+      if (discardUnsent) await _clearOutbox(userId);
+      await _clearPushToken();
+      await _deliberately(_repo.signOut);
       await _clearShareSecrets(userId);
       state = const AsyncValue.data(null);
     } catch (e, st) {
@@ -141,14 +231,19 @@ class AuthNotifier extends Notifier<AsyncValue<void>> {
     state = const AsyncValue.loading();
     final userId = ref.read(currentUserIdProvider);
     try {
-      await _repo.deleteAccount();
+      await _deliberately(_repo.deleteAccount);
       await _clearShareSecrets(userId);
+      await _clearOutbox(userId);
       await _forgetPurchases();
       state = const AsyncValue.data(null);
     } catch (e, st) {
       // gotrue drops the local session before its server call: signed out
       // on this device although the call failed, the secrets go too.
-      if (_repo.currentUser == null) await _clearShareSecrets(userId);
+      if (_repo.currentUser == null) {
+        await _clearShareSecrets(userId);
+        // The account may be gone already: its entries on the device too.
+        await _clearOutbox(userId);
+      }
       state = AsyncValue.error(e, st);
       rethrow;
     }

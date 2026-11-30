@@ -1,5 +1,6 @@
 // ignore_for_file: invalid_use_of_internal_member
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,10 +18,15 @@ import 'package:belly_buddy/models/buddy_state.dart';
 import 'package:belly_buddy/models/user_profile.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/screens/dashboard/dashboard_screen.dart';
+import 'package:belly_buddy/models/tolerance_test.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/test_day_card.dart';
+import 'package:belly_buddy/providers/test_day_provider.dart';
+import 'package:belly_buddy/services/insights/test_day.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/buddy_hero.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/care_ring.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/daily_review_card.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/insight_card.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/notification_opt_in_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_dots.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_reward_line.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_day_sheet.dart';
@@ -63,11 +69,14 @@ import 'package:belly_buddy/widgets/buddy/streak_badge.dart';
 import 'package:belly_buddy/widgets/buddy/streak_chip.dart';
 import 'package:belly_buddy/widgets/buddy/streak_week_row.dart';
 
+import 'package:belly_buddy/screens/patterns/widgets/finding_next_steps.dart';
+
 import '../../helpers/app_lifecycle.dart';
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/logs.dart';
+import '../../helpers/purchases_fakes.dart';
 import '../../helpers/riverpod_helpers.dart';
 import '../../helpers/widget_tester_helpers.dart';
 
@@ -120,9 +129,12 @@ class _RecordingBuddy extends FakeBuddyNotifier {
   Future<void> refresh() async {}
 
   @override
-  Future<void> markAnnouncementsShown(List<BuddyAnnouncement> announcements) {
+  Future<void> markAnnouncementsShown(
+    List<BuddyAnnouncement> announcements, {
+    Map<BuddyAnnouncement, String> keys = const {},
+  }) {
     shown.addAll(announcements);
-    return super.markAnnouncementsShown(announcements);
+    return super.markAnnouncementsShown(announcements, keys: keys);
   }
 }
 
@@ -229,7 +241,7 @@ String _markedCopy(TutorialStep step) => step.richText.map((span) {
 
 const _tourSkip = 'Überspringen';
 const _welcomeModalTitle = 'Willkommen bei Belly Buddy!';
-const _optInTitle = 'Bleib auf dem Laufenden!';
+const _optInTitle = NotificationOptInSheet.title;
 
 /// Home in the app: the real router and shell under [AppTestHost], whose
 /// root keeps the tips loaded (its sign-in load brings [tips]'s sets).
@@ -238,15 +250,26 @@ Future<ProviderContainer> _pumpHome(
   WidgetTester tester, {
   FakeRecommendationRepository? tips,
   FakeProfileRepository? profiles,
+  List<Override> extra = const [],
 }) async {
   final container = ProviderContainer.test(
-    overrides: baseOverrides(tips: tips, profiles: profiles),
+    overrides: [
+      ...baseOverrides(tips: tips, profiles: profiles),
+      ...extra,
+    ],
   );
   await tester.pumpWidget(
     UncontrolledProviderScope(container: container, child: const AppTestHost()),
   );
   await _settleFirstRun(tester);
   return container;
+}
+
+/// Lets the Buddy's first cue play: he waves, then his opt-in sheet opens.
+Future<void> _untilOptIn(WidgetTester tester) async {
+  for (var i = 0; i < 30; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 /// The rect the tour's spotlight cuts out.
@@ -270,6 +293,60 @@ void main() {
       AppConstants.keyNotificationModalShown: true,
     }),
   );
+
+  group('variant B (Review Focus 4)', () {
+    final three = unlockedInsights(
+      noticed: [
+        noticedItem('Zwiebel'),
+        noticedItem('Knoblauch'),
+        noticedItem('Lauch'),
+      ],
+    );
+    const more = '+ 2 weitere mit Belly Buddy Plus ›';
+
+    testWidgets('Muster locked: exactly the first item with its next steps '
+        'and „+ 2 weitere mit Belly Buddy Plus"', (tester) async {
+      await _pumpHome(
+        tester,
+        extra: [insightsProviderSeededWith(three), ...patternsLockedOverrides],
+      );
+      final card = find.byKey(InsightCard.cardKey, skipOffstage: false);
+      Finder inCard(Finder f) =>
+          find.descendant(of: card, matching: f, skipOffstage: false);
+      expect(
+        inCard(find.text('Zwiebel war an 4 von 5 schweren Tagen dabei.')),
+        findsOneWidget,
+      );
+      expect(inCard(find.textContaining('Knoblauch')), findsNothing);
+      expect(inCard(find.textContaining('Lauch')), findsNothing);
+      expect(
+        inCard(find.byKey(FindingNextSteps.alternativesKey('Zwiebel'))),
+        findsOneWidget,
+      );
+      expect(inCard(find.text(more)), findsOneWidget);
+    });
+
+    for (final (name, plus) in [
+      ('paywall off', plusSwitchOffOverrides),
+      ('with Plus', plusOpenOverrides),
+      ('Plus locked before journey day 14', plusLockedAtDay(13)),
+    ]) {
+      testWidgets('$name: no Plus line', (tester) async {
+        await _pumpHome(
+          tester,
+          extra: [insightsProviderSeededWith(three), ...plus],
+        );
+        expect(find.text(more, skipOffstage: false), findsNothing);
+        expect(
+          find.text(
+            'Zwiebel war an 4 von 5 schweren Tagen dabei.',
+            skipOffstage: false,
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+  });
 
   group('DashboardScreen Neue Tipps row', () {
     testWidgets('an unseen tip set shows the row under the insight card', (
@@ -368,7 +445,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('the opt-in dialog\'s ✕ is „Schließen", 48 × 48', (
+    testWidgets('the opt-in sheet\'s ✕ is „Schließen", 48 × 48', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
@@ -381,11 +458,17 @@ void main() {
         ),
       );
       await _settleFirstRun(tester);
+      await _untilOptIn(tester);
       expect(find.text(_optInTitle), findsOneWidget);
 
-      final close = find.semantics.byLabel('Schließen');
-      expect(close, findsOne);
-      final node = close.evaluate().single;
+      // The ✕, not the sheet's barrier (which dismisses).
+      final node = find.semantics
+          .byLabel('Schließen')
+          .evaluate()
+          .where(
+            (n) => !n.getSemanticsData().hasAction(SemanticsAction.dismiss),
+          )
+          .single;
       expect(
         node.getSemanticsData(),
         isSemantics(isButton: true, hasTapAction: true),
@@ -486,6 +569,49 @@ void main() {
       expect(
         tester.getRect(find.byKey(InsightCard.cardKey)).top,
         card.bottom + AppConstants.spacingMd,
+      );
+    });
+
+    testWidgets('a running test: its card under the Buddy, above the '
+        'review', (tester) async {
+      final review = DailyReview(
+        day: ReviewDay(DateTime(2026, 11, 27), yesterday: false),
+        meals: 2,
+        lastGut: null,
+        alternative: null,
+        alternativeLocked: false,
+        extras: const [],
+      );
+      await tester.pumpWithProviders(
+        const DashboardScreen(),
+        overrides: [
+          ..._overrides(),
+          dailyReviewProvider.overrideWithValue(review),
+          dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          testDayProvider.overrideWith(
+            (_) => TestDay(
+              subject: const TestSubject('ingredient', 'zwiebel', 'Zwiebel'),
+              startsOn: DateTime(2026, 11, 25),
+              dayIndex: 3,
+              totalDays: 8,
+              leaveOutDays: 5,
+              phase: TestPhase.leaveOut,
+              avoidChips: const ['Zwiebel'],
+              eveningNudge: false,
+            ),
+          ),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final testCard = tester.getRect(find.byType(TestDayCard));
+      expect(
+        testCard.top,
+        greaterThan(tester.getRect(find.byType(BuddyHero)).bottom),
+      );
+      expect(
+        tester.getRect(find.byKey(DailyReviewCard.cardKey)).top,
+        testCard.bottom,
       );
     });
 
@@ -1320,7 +1446,9 @@ void main() {
       expect(find.text(_tourSkip), findsOneWidget);
     });
 
-    testWidgets('the opt-in dialog asks while push is off', (tester) async {
+    testWidgets('the Buddy offers the opt-in (his cue) while push is off', (
+      tester,
+    ) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWithProviders(
         const DashboardScreen(),
@@ -1330,12 +1458,13 @@ void main() {
         ),
       );
       await _settleFirstRun(tester);
+      await _untilOptIn(tester);
 
       expect(find.text(_optInTitle), findsOneWidget);
     });
 
     testWidgets('push on but the opt-in never offered on this device '
-        '(reinstall): the dialog still asks', (tester) async {
+        '(reinstall, never answered): the opt-in still comes', (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWithProviders(
         const DashboardScreen(),
@@ -1345,11 +1474,12 @@ void main() {
         ),
       );
       await _settleFirstRun(tester);
+      await _untilOptIn(tester);
 
       expect(find.text(_optInTitle), findsOneWidget);
     });
 
-    testWidgets('no tour and no opt-in dialog while the Buddy onboarding '
+    testWidgets('no tour and no opt-in while the Buddy onboarding '
         'gate is about to take over', (tester) async {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWithProviders(

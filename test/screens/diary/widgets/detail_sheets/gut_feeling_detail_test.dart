@@ -42,6 +42,7 @@ GutFeelingEditState _editState(GutFeelingEntry gut) =>
       onEnergyChanged: (_) {},
       onFocusChanged: (_) {},
       onBodyFeelChanged: (_) {},
+      onNotesChanged: (_) {},
     );
 
 void main() {
@@ -81,6 +82,57 @@ void main() {
       expect(node.value, '3 von 5');
       expect(node.value, isNot(contains('%')));
       semantics.dispose();
+    });
+
+    testWidgets(
+      'one screen: no tab selector, the symptoms and a Stimmung row',
+      (tester) async {
+        final gut = _gut(bloating: 3);
+        await pumpDetail(tester, gut, editState: _editState(gut));
+
+        expect(find.text('Bauchgefühl'), findsNothing);
+        expect(find.text('Stimmung'), findsNothing);
+        expect(find.byType(Slider), findsNWidgets(4));
+        expect(find.text('Stimmung (optional)'), findsOneWidget);
+      },
+    );
+
+    testWidgets('editing an entry with a mood opens the Stimmung row', (
+      tester,
+    ) async {
+      final gut = _gut(stress: 2);
+      await pumpDetail(tester, gut, editState: _editState(gut));
+      await tester.pump();
+
+      expect(find.byType(Slider), findsNWidgets(9));
+    });
+
+    testWidgets('editing an entry without a mood keeps the Stimmung row '
+        'closed', (tester) async {
+      final gut = _gut();
+      await pumpDetail(tester, gut, editState: _editState(gut));
+      await tester.pump();
+
+      expect(find.byType(Slider), findsNWidgets(4));
+      await tester.tap(find.text('Stimmung (optional)'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(Slider), findsNWidgets(9));
+    });
+
+    testWidgets('viewing an entry with a mood shows its values', (
+      tester,
+    ) async {
+      await pumpDetail(tester, _gut(stress: 4));
+      expect(find.text('4 / 5'), findsOneWidget);
+    });
+
+    testWidgets('viewing an entry without a mood keeps the row closed', (
+      tester,
+    ) async {
+      await pumpDetail(tester, _gut());
+      await tester.pump();
+      expect(find.text('Keine Stimmungsdaten eingetragen'), findsNothing);
+      expect(find.text('Stimmung (optional)'), findsOneWidget);
     });
 
     testWidgets('shows the level and the strongest symptom, no average', (
@@ -124,17 +176,15 @@ void main() {
       expect(find.text('Stärkstes Symptom: 4 von 5'), findsOneWidget);
     });
 
-    testWidgets('while editing, an unset mood reads „nicht angegeben"', (
+    testWidgets('while editing, an unset mood reads „nicht eingestellt"', (
       tester,
     ) async {
       final stored = _gut(stress: 2);
       await pumpDetail(tester, stored, editState: _editState(stored));
-
-      await tester.tap(find.text('Stimmung'));
       await tester.pump();
 
       expect(find.text('2 / 5'), findsOneWidget);
-      expect(find.text('nicht angegeben'), findsNWidgets(4));
+      expect(find.text('nicht eingestellt'), findsNWidgets(4));
     });
 
     testWidgets('the edit rows fit the sheet of a 402 pt phone', (
@@ -148,10 +198,10 @@ void main() {
       await pumpDetail(tester, stored, editState: _editState(stored));
       expect(tester.takeException(), isNull);
 
-      await tester.tap(find.text('Stimmung'));
-      await tester.pump();
+      await tester.tap(find.text('Stimmung (optional)'));
+      await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
-      expect(find.text('nicht angegeben'), findsNWidgets(5));
+      expect(find.text('nicht eingestellt'), findsNWidgets(5));
     });
   });
 

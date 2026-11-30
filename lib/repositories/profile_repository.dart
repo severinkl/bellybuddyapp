@@ -69,8 +69,9 @@ class ProfileRepository {
     data.remove('weekly_tips_enabled');
     data.remove('meal_reminder_times');
     data.remove('mood_reminder_times');
-    // Written only by markPatternsUnlocked.
+    // Written only by markPatternsUnlocked and markNotificationOptIn.
     data.remove('patterns_unlocked_at');
+    data.remove('notification_opt_in_at');
     // Not the model's default (Europe/Berlin): the device's own zone.
     _applyDeviceTimezone(data);
     data.removeWhere((key, value) => value == null);
@@ -96,6 +97,8 @@ class ProfileRepository {
     // cleared: a profile edit leaves them alone.
     data.remove('patterns_unlocked_at');
     data.remove('registered_at');
+    // Set once (markNotificationOptIn) and never cleared.
+    data.remove('notification_opt_in_at');
     _applyDeviceTimezone(data);
     await _profileService.update(userId, data);
   }
@@ -109,6 +112,23 @@ class ProfileRepository {
       'patterns_unlocked_at': at.toIso8601String(),
     });
     return at;
+  }
+
+  /// Records that the user answered the notification opt-in, now (UTC),
+  /// only while `notification_opt_in_at` is still null: [first] says
+  /// whether this call set it (false: answered before, maybe on another
+  /// device; the server keeps that value).
+  Future<({DateTime at, bool first})> markNotificationOptIn(
+    String userId, {
+    DateTime? now,
+  }) async {
+    final at = (now ?? DateTime.now()).toUtc();
+    final first = await _profileService.setIfNull(
+      userId,
+      'notification_opt_in_at',
+      at.toIso8601String(),
+    );
+    return (at: at, first: first);
   }
 
   /// Records the user's explicit consent (GDPR Art. 9) to the processing of

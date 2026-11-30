@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
+import '../providers/meal_tracker_provider.dart' show MealTrackerState;
 import '../providers/auth_provider.dart';
 import '../providers/buddy_onboarding_gate_provider.dart';
 import '../providers/health_consent_provider.dart';
@@ -22,6 +23,8 @@ import 'route_names.dart';
 class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
     ref.listen(isAuthenticatedProvider, (_, _) => notifyListeners());
+    // Also keeps it listening from the start, for every sign-out.
+    ref.listen(signedOutByServerProvider, (_, _) => notifyListeners());
     ref.listen(hardGateActiveProvider, (_, _) => notifyListeners());
     ref.listen(registrationRequiredProvider, (_, _) => notifyListeners());
     ref.listen(registrationInProgressProvider, (_, _) => notifyListeners());
@@ -82,6 +85,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (!isAuthenticated) {
+        // Signed out by the server: straight to the sign-in, which says so
+        // (its back button dismisses the message).
+        if (ref.read(signedOutByServerProvider) &&
+            path != RoutePaths.auth &&
+            path != RoutePaths.registration) {
+          return RoutePaths.auth;
+        }
         // Allow unauthenticated users on welcome, auth, registration
         if (isAuthRoute || path == RoutePaths.registration) return null;
         return RoutePaths.welcome;
@@ -263,6 +273,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           if (extra is DateTime) {
             return MealTrackerScreen(initialDate: extra);
           }
+          // Home's draft row: the kept draft.
+          if (extra is MealTrackerState) {
+            return MealTrackerScreen(draft: extra);
+          }
           return const MealTrackerScreen();
         },
       ),
@@ -280,6 +294,19 @@ final routerProvider = Provider<GoRouter>((ref) {
           return MealTrackerScreen(
             mealId: id,
             initial: extra is MealEntry ? extra : null,
+          );
+        },
+      ),
+      GoRoute(
+        path: RoutePaths.mealTrackerRepeat,
+        name: RouteNames.mealTrackerRepeat,
+        builder: (context, state) {
+          // The diary sheet passes the MealEntry via `extra`; a deep link
+          // looks it up by id (a new empty meal when it is not loaded).
+          final extra = state.extra;
+          return MealTrackerScreen(
+            repeatOf: extra is MealEntry ? extra : null,
+            repeatMealId: state.pathParameters['id']!,
           );
         },
       ),
@@ -413,7 +440,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.ingredientSuggestions,
         name: RouteNames.ingredientSuggestions,
-        builder: (context, state) => const IngredientSuggestionsScreen(),
+        builder: (context, state) => IngredientSuggestionsScreen(
+          initialQuery:
+              state.uri.queryParameters[ingredientSuggestionsQueryParam],
+        ),
       ),
       GoRoute(
         path: RoutePaths.recipes,
@@ -445,6 +475,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           final id = state.pathParameters['id']!;
           return RecipeEditorScreen(recipeId: id);
         },
+      ),
+      // The collection over the shell, for links from root-level pages
+      // („Rezepte ohne Zwiebel" from a test's result).
+      GoRoute(
+        path: RoutePaths.collection,
+        name: RouteNames.collection,
+        builder: (context, state) => CollectionScreen(
+          without: CollectionScreen.withoutFrom(state.uri.queryParameters),
+        ),
       ),
       // A recipe of the collection, pushed over the shell (no bar).
       GoRoute(

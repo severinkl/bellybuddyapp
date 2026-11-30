@@ -32,6 +32,14 @@ abstract final class DailyReviewCopy {
 
   static const String tryIt = 'Probiere ich';
   static const String skip = 'Passt nicht für mich';
+  static const String notToday = 'Heute nicht';
+
+  /// After „Passt nicht für mich": [replacement] is not proposed instead of
+  /// [ingredient] any more.
+  static String skipped(String replacement, String ingredient) =>
+      'Okay, ich schlag dir $replacement statt $ingredient nicht mehr vor.';
+
+  static const String undo = 'Rückgängig';
   static const String saved =
       'Gemerkt! Du findest es unter Entdecken › Alternativen.';
   static const String savedOpen = 'Ansehen';
@@ -62,11 +70,4 @@ abstract final class DailyReviewCopy {
   /// The Buddy's hero line while the card waits below.
   static const String cueLine =
       'Magst du kurz auf deinen Tag schauen? Er wartet gleich unter mir. 🌙';
-
-  static String notificationBody(String? buddyName) {
-    final name = buddyName?.trim() ?? '';
-    return name.isEmpty
-        ? '🌙 Dein Tagesrückblick ist da.'
-        : '🌙 $name hat auf deinen Tag geschaut. Dein Tagesrückblick ist da.';
-  }
 }

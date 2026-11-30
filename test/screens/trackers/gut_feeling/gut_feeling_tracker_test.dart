@@ -1,4 +1,5 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'dart:async';
 import 'dart:ui' show SemanticsFlag;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:belly_buddy/screens/trackers/gut_feeling/gut_feeling_tracker_screen.dart';
-import 'package:belly_buddy/screens/trackers/gut_feeling/widgets/mood_tab_selector.dart';
 import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/care_log_provider.dart';
@@ -18,6 +18,7 @@ import 'package:belly_buddy/providers/relief_provider.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/services/relief/relief_content.dart';
 import 'package:belly_buddy/widgets/common/mood_slider_row.dart';
+import 'package:belly_buddy/widgets/common/note_field.dart';
 import 'package:belly_buddy/services/buddy/care_meters.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
@@ -31,11 +32,15 @@ import 'package:belly_buddy/widgets/common/bb_button.dart';
 import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:belly_buddy/widgets/common/mascot_image.dart';
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
+import 'package:belly_buddy/utils/wall_clock.dart';
 
 import '../../../helpers/app_host.dart';
 import '../../../helpers/fakes.dart';
 import '../../../helpers/fixtures.dart';
 import '../../../helpers/layout_checks.dart';
+import '../../../helpers/outbox_fakes.dart';
 import '../../../helpers/riverpod_helpers.dart';
 import '../../../helpers/widget_tester_helpers.dart';
 import '../../../helpers/reduce_motion.dart';
@@ -56,19 +61,23 @@ void main() {
       // Use pump with duration to let entry animations start
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('Wie geht es dir?'), findsOneWidget);
+      expect(find.text("Wie geht's deinem Bauch?"), findsOneWidget);
     });
 
-    testWidgets('renders two tab options', (tester) async {
+    testWidgets('is one screen: the sliders, no tabs, the Stimmung row '
+        'closed', (tester) async {
       await tester.pumpWithProviders(
         const GutFeelingTrackerScreen(),
         overrides: _overrides(),
       );
       await tester.pump(const Duration(milliseconds: 50));
 
-      // MoodTabSelector has "Bauchgefühl" and "Stimmung" tabs
-      expect(find.text('Bauchgefühl'), findsOneWidget);
-      expect(find.text('Stimmung'), findsOneWidget);
+      expect(find.text("Wie geht's deinem Bauch?"), findsOneWidget);
+      expect(find.text('Weiter'), findsNothing);
+      expect(find.byType(PageView), findsNothing);
+      expect(find.byType(Slider), findsNWidgets(4));
+      expect(find.text('Stimmung (optional)'), findsOneWidget);
+      expect(find.text('gestresst'), findsNothing);
     });
 
     testWidgets('the symptom sliders start at „gar nicht"', (tester) async {
@@ -107,24 +116,32 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('renders weiter button on first tab', (tester) async {
-      await tester.pumpWithProviders(
-        const GutFeelingTrackerScreen(),
-        overrides: _overrides(),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
+    testWidgets('Speichern is pinned: visible without scrolling at text '
+        'scale 1.0 and reachable at 2.0', (tester) async {
+      tester.view.physicalSize = const Size(750, 1334);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final scale in [1.0, 2.0]) {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        final errors = await collectFlutterErrors(() async {
+          await tester.pumpWithProviders(
+            const GutFeelingTrackerScreen(),
+            overrides: _overrides(),
+          );
+          await tester.pump(const Duration(seconds: 1));
+        });
+        expect(errors, isEmpty, reason: '$scale');
 
-      expect(find.text('Weiter'), findsOneWidget);
-    });
-
-    testWidgets('renders PageView with two pages', (tester) async {
-      await tester.pumpWithProviders(
-        const GutFeelingTrackerScreen(),
-        overrides: _overrides(),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(find.byType(PageView), findsOneWidget);
+        final save = find.text('Speichern');
+        expect(save, findsOneWidget, reason: '$scale');
+        expect(
+          tester.getRect(save).bottom,
+          lessThanOrEqualTo(tester.view.physicalSize.height / 2),
+          reason: '$scale',
+        );
+        expect(find.text('Weiter'), findsNothing);
+      }
     });
 
     testWidgets('successful save emits a Buddy event and shows the reaction', (
@@ -140,11 +157,6 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 50));
 
-      await tester.tap(find.text('Weiter'));
-      // Page slide (350 ms): start, finish, rebuild with the new label.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
       await tester.tap(find.text('Speichern'));
       await tester.pump();
       // The Buddy animates forever: pump past the overlay intro only.
@@ -154,7 +166,7 @@ void main() {
       expect(event?.kind, EntryKind.gutFeeling);
       // All sliders at their default 1 → spiGut → good.
       expect(event?.sentiment, LogSentiment.good);
-      expect(find.text('Eintrag gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       final view = tester.widget<BuddyReactionView>(
         find.byType(BuddyReactionView),
       );
@@ -177,10 +189,6 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 50));
 
-      await tester.tap(find.text('Weiter'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
       await tester.tap(find.text('Speichern'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
@@ -224,10 +232,6 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 700));
-      await tester.tap(find.text('Weiter'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
       await tester.tap(find.text('Speichern'));
       await tester.pump();
       await pumpPastCharge(tester);
@@ -296,23 +300,19 @@ void main() {
       await tester.pump();
     }
 
-    Future<void> goToStimmungAndSave(WidgetTester tester) async {
-      await tester.tap(find.text('Weiter'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
+    Future<void> saveUntouched(WidgetTester tester) async {
       await tester.tap(find.text('Speichern'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
     }
 
-    testWidgets('an untouched Stimmung tab saves no mood values', (
+    testWidgets('an untouched Stimmung row saves no mood values', (
       tester,
     ) async {
       final entries = FakeEntryRepository();
       await pumpTracker(tester, entries);
 
-      await goToStimmungAndSave(tester);
+      await saveUntouched(tester);
 
       final saved = entries.inserted.single;
       for (final key in ['stress', 'happiness', 'energy', 'focus']) {
@@ -325,10 +325,9 @@ void main() {
     testWidgets('a mood slider the user set is saved', (tester) async {
       final entries = FakeEntryRepository();
       await pumpTracker(tester, entries);
-      await tester.tap(find.text('Weiter'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
+      await tester.ensureVisible(find.text('Stimmung (optional)'));
+      await tester.tap(find.text('Stimmung (optional)'));
+      await tester.pumpAndSettle();
 
       await tapMascot(tester, AppConstants.mascotStressed);
       await tester.tap(find.text('Speichern'));
@@ -340,6 +339,68 @@ void main() {
       expect(saved['happiness'], isNull);
     });
 
+    testWidgets('a note typed, the Notiz row closed and reopened: the whole '
+        'note stays and is saved', (tester) async {
+      final entries = FakeEntryRepository();
+      await pumpTracker(tester, entries);
+      // The header, not the open field's label of the same text.
+      final row = find.text('Notiz (optional)').first;
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      final field = find.byKey(NoteField.fieldKey);
+      for (final text in ['S', 'St', 'Stress']) {
+        await tester.enterText(field, text);
+      }
+      await tester.pump();
+
+      for (var i = 0; i < 2; i++) {
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.widget<TextField>(field).controller!.text, 'Stress');
+      await tester.enterText(field, 'Stress!');
+      await tester.pump();
+
+      await saveUntouched(tester);
+      expect(entries.inserted.single['notes'], 'Stress!');
+    });
+
+    testWidgets('only happiness set to 1 saves happiness 1, the rest null', (
+      tester,
+    ) async {
+      final entries = FakeEntryRepository();
+      await pumpTracker(tester, entries);
+      await tester.ensureVisible(find.text('Stimmung (optional)'));
+      await tester.tap(find.text('Stimmung (optional)'));
+      await tester.pumpAndSettle();
+      expect(find.text('nicht eingestellt'), findsNWidgets(5));
+
+      // The glücklich mascot is the left one of the second (happiness) row.
+      final mascot = find
+          .byWidgetPredicate(
+            (w) => w is MascotImage && w.assetPath == AppConstants.mascotHappy,
+          )
+          .at(1);
+      await tester.ensureVisible(mascot);
+      await tester.pump();
+      await tester.tap(mascot);
+      await tester.pump();
+      expect(find.text('nicht eingestellt'), findsNWidgets(4));
+
+      await tester.tap(find.text('Speichern'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      final saved = entries.inserted.single;
+      expect(saved['happiness'], 1);
+      for (final key in ['stress', 'energy', 'focus', 'body_feel']) {
+        expect(saved[key], isNull, reason: key);
+      }
+    });
+
     testWidgets('Krämpfe 5 and Völlegefühl 5 make a hard day for the Buddy', (
       tester,
     ) async {
@@ -348,7 +409,7 @@ void main() {
 
       await tapMascot(tester, AppConstants.mascotCramp);
       await tapMascot(tester, AppConstants.mascotFullness);
-      await goToStimmungAndSave(tester);
+      await saveUntouched(tester);
 
       expect(entries.inserted.single['cramps'], 5);
       expect(entries.inserted.single['fullness'], 5);
@@ -394,7 +455,7 @@ void main() {
 
       await tapMascot(tester, AppConstants.mascotCramp);
       await tapMascot(tester, AppConstants.mascotFullness);
-      await goToStimmungAndSave(tester);
+      await saveUntouched(tester);
 
       expect(
         tester.widget<BbSuccessOverlay>(find.byType(BbSuccessOverlay)).calm,
@@ -417,7 +478,7 @@ void main() {
       final entries = FakeEntryRepository();
       await pumpTracker(tester, entries);
 
-      await goToStimmungAndSave(tester);
+      await saveUntouched(tester);
 
       final overlay = tester.widget<BbSuccessOverlay>(
         find.byType(BbSuccessOverlay),
@@ -442,7 +503,7 @@ void main() {
       await pumpTracker(tester, FakeEntryRepository());
 
       await tapMascot(tester, AppConstants.mascotCramp);
-      await goToStimmungAndSave(tester);
+      await saveUntouched(tester);
 
       expect(
         tester.widget<BbSuccessOverlay>(find.byType(BbSuccessOverlay)).calm,
@@ -463,7 +524,7 @@ void main() {
       await pumpTracker(tester, FakeEntryRepository());
 
       // All symptoms at „gar nicht".
-      await goToStimmungAndSave(tester);
+      await saveUntouched(tester);
 
       expect(
         chargingBelly(tester),
@@ -485,11 +546,9 @@ void main() {
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       await pumpTracker(tester, FakeEntryRepository());
-
-      await tester.tap(find.text('Weiter'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
+      await tester.ensureVisible(find.text('Stimmung (optional)'));
+      await tester.tap(find.text('Stimmung (optional)'));
+      await tester.pumpAndSettle();
 
       final button = find.ancestor(
         of: find.text('Speichern'),
@@ -498,7 +557,7 @@ void main() {
       expect(button, findsOneWidget);
       final buttonTop = tester.getRect(button).top;
       expect(
-        tester.getRect(find.byType(PageView)).bottom,
+        tester.getRect(find.byType(SingleChildScrollView)).bottom,
         lessThanOrEqualTo(buttonTop),
         reason: 'the content ends above the pinned button, not under it',
       );
@@ -517,10 +576,7 @@ void main() {
       );
       await tester.pump();
 
-      for (final content in [
-        find.byType(MoodTabSelector),
-        find.byType(PageView),
-      ]) {
+      for (final content in [find.byType(SingleChildScrollView)]) {
         final fade = tester.widget<FadeTransition>(
           find
               .ancestor(of: content, matching: find.byType(FadeTransition))
@@ -534,18 +590,9 @@ void main() {
         expect(fade.opacity.value, 1);
         expect(slide.position.value, Offset.zero);
       }
-
-      // „Weiter" switches the page without sliding.
-      await tester.tap(find.text('Weiter'));
-      await tester.pump();
-      expect(find.text('Speichern'), findsOneWidget);
-      expect(
-        tester.widget<PageView>(find.byType(PageView)).controller!.page,
-        1,
-      );
     });
 
-    testWidgets('the tabs are selected/unselected buttons, each ≥ 48 high', (
+    testWidgets('the Stimmung row is an expandable button ≥ 48 high', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
@@ -555,48 +602,378 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
 
-      for (final (label, selected) in [
-        ('Bauchgefühl', true),
-        ('Stimmung', false),
-      ]) {
-        final tab = find.descendant(
-          of: find.byType(MoodTabSelector),
-          matching: find.text(label),
-        );
-        final node = tester.getSemantics(tab);
-        expect(
-          node,
-          isSemantics(
-            label: label,
-            isButton: true,
-            hasSelectedState: true,
-            isSelected: selected,
-            isInMutuallyExclusiveGroup: true,
-            hasTapAction: true,
-          ),
-        );
-        expect(node.rect.height, greaterThanOrEqualTo(48), reason: label);
-      }
-
-      tester.semantics.tap(find.semantics.byLabel('Stimmung'));
-      await tester.pump(const Duration(seconds: 1));
+      final row = find.text('Stimmung (optional)');
       expect(
-        tester.getSemantics(
-          find.descendant(
-            of: find.byType(MoodTabSelector),
-            matching: find.text('Stimmung'),
-          ),
-        ),
+        tester.getSemantics(row),
         isSemantics(
-          label: 'Stimmung',
-          isSelected: true,
-          hasSelectedState: true,
-          isInMutuallyExclusiveGroup: true,
+          label: 'Stimmung (optional)',
           isButton: true,
+          hasExpandedState: true,
+          isExpanded: false,
           hasTapAction: true,
         ),
       );
+      expect(tester.getSemantics(row).rect.height, greaterThanOrEqualTo(48));
+
+      tester.semantics.tap(find.semantics.byLabel('Stimmung (optional)'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(Slider), findsNWidgets(9));
       handle.dispose();
+    });
+
+    group('„Alles gut"', () {
+      /// The tracker pushed over `page:/from`, so that closing it is visible.
+      Future<ProviderContainer> pumpRouted(
+        WidgetTester tester,
+        FakeEntryRepository entries, {
+        List<Override> extra = const [],
+      }) async {
+        SharedPreferences.setMockInitialValues({});
+        final container = ProviderContainer.test(
+          overrides: [..._overrides(entries), ...extra],
+        );
+        final router = GoRouter(
+          initialLocation: '/from',
+          routes: [
+            ...stubRoutes(['/from', RoutePaths.dashboard]),
+            GoRoute(
+              path: '/track',
+              builder: (_, _) => const GutFeelingTrackerScreen(),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: germanRouterApp(router),
+          ),
+        );
+        router.push('/track');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        return container;
+      }
+
+      testWidgets('saves all four symptoms at 1 and no mood, then closes '
+          'with the undo snack', (tester) async {
+        final entries = FakeEntryRepository();
+        final container = await pumpRouted(tester, entries);
+        // Something set first: „Alles gut" asks before it drops it.
+        await tapMascot(tester, AppConstants.mascotCramp);
+
+        await tester.ensureVisible(
+          find.byKey(GutFeelingTrackerScreen.allGoodKey),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pumpAndSettle();
+        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+        await tester.tap(find.text('Verwerfen'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+
+        final saved = entries.inserted.single;
+        for (final key in ['bloating', 'gas', 'cramps', 'fullness']) {
+          expect(saved[key], 1, reason: key);
+        }
+        for (final key in ['stress', 'happiness', 'energy', 'focus']) {
+          expect(saved[key], isNull, reason: key);
+        }
+        expect(saved['body_feel'], isNull);
+        expect(container.read(buddyEventsProvider)?.kind, EntryKind.gutFeeling);
+        // Closed: the screen below shows the undo snack, no success page.
+        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
+        expect(find.text('page:/from'), findsOneWidget);
+        expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
+        expect(find.text('Rückgängig'), findsOneWidget);
+        expect(find.text('Eingetragen!'), findsNothing);
+      });
+
+      testWidgets('with changes, „Weiter bearbeiten" saves nothing and '
+          'keeps the input', (tester) async {
+        final entries = FakeEntryRepository();
+        await pumpRouted(tester, entries);
+        await tapMascot(tester, AppConstants.mascotCramp);
+        await tester.ensureVisible(
+          find.byKey(GutFeelingTrackerScreen.allGoodKey),
+        );
+        await tester.pump();
+
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pumpAndSettle();
+        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+        expect(find.text('Deine Änderungen gehen verloren.'), findsOneWidget);
+        await tester.tap(find.text('Weiter bearbeiten'));
+        await tester.pumpAndSettle();
+
+        expect(entries.inserted, isEmpty);
+        expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
+        // Still dirty: leaving asks again.
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pumpAndSettle();
+        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+      });
+
+      testWidgets('without changes it saves at once, no question', (
+        tester,
+      ) async {
+        final entries = FakeEntryRepository();
+        await pumpRouted(tester, entries);
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        expect(find.text('Änderungen verwerfen?'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(entries.inserted, hasLength(1));
+      });
+
+      testWidgets('another time picked is no change to drop: it saves at '
+          'that time, no question', (tester) async {
+        final entries = FakeEntryRepository();
+        await pumpRouted(tester, entries);
+        final now = DateTime.now();
+        await tester.tap(find.text('vor 1 Std'));
+        await tester.pump();
+
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        expect(find.text('Änderungen verwerfen?'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 700));
+
+        final saved = wallClockFromWire(
+          entries.inserted.single['tracked_at'] as String,
+        );
+        expect(
+          saved.difference(now.subtract(const Duration(hours: 1))).abs(),
+          lessThan(const Duration(minutes: 2)),
+        );
+        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
+      });
+
+      group('a slow save', () {
+        late _GatedEntryRepository entries;
+        late GoRouter router;
+
+        Future<void> pumpSlow(WidgetTester tester) async {
+          SharedPreferences.setMockInitialValues({});
+          entries = _GatedEntryRepository();
+          final container = ProviderContainer.test(
+            overrides: _overrides(entries),
+          );
+          addTearDown(container.dispose);
+          router = GoRouter(
+            initialLocation: '/from',
+            routes: [
+              ...stubRoutes(['/from', '/other', RoutePaths.dashboard]),
+              GoRoute(
+                path: '/track',
+                builder: (_, _) => const GutFeelingTrackerScreen(),
+              ),
+            ],
+          );
+          addTearDown(router.dispose);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: germanRouterApp(router),
+            ),
+          );
+          router.push('/track');
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+          await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+          await tester.pump();
+        }
+
+        testWidgets('the time chips take no tap while it saves', (
+          tester,
+        ) async {
+          await pumpSlow(tester);
+
+          await tester.tap(find.text('vor 1 Std'), warnIfMissed: false);
+          await tester.tap(
+            find.bySemanticsLabel('Uhrzeit'),
+            warnIfMissed: false,
+          );
+          await tester.pump();
+          expect(find.byType(Dialog), findsNothing);
+
+          entries.gate.complete();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+          final saved = wallClockFromWire(
+            entries.inserted.single['tracked_at'] as String,
+          );
+          expect(
+            saved.difference(DateTime.now()).abs(),
+            lessThan(const Duration(minutes: 2)),
+          );
+        });
+
+        testWidgets('done while another page is on top: that page stays, the '
+            'tracker is usable again', (tester) async {
+          await pumpSlow(tester);
+          router.push('/other');
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+
+          entries.gate.complete();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+
+          expect(entries.inserted, hasLength(1));
+          expect(find.text('page:/other'), findsOneWidget);
+          router.pop();
+          await tester.pumpAndSettle();
+          expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
+          expect(
+            tester
+                .widget<BbButton>(
+                  find.byKey(GutFeelingTrackerScreen.allGoodKey),
+                )
+                .isLoading,
+            isFalse,
+          );
+        });
+      });
+
+      testWidgets('a failed save: „Nochmal" saves it once and closes', (
+        tester,
+      ) async {
+        final entries = FakeEntryRepository()..insertFailures = 1;
+        await pumpRouted(tester, entries);
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
+        expect(entries.inserted, isEmpty);
+
+        await tester.tap(find.text(ErrorCopy.retryShort));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+
+        expect(entries.inserted, hasLength(1));
+        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
+        expect(find.text('page:/from'), findsOneWidget);
+        expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
+      });
+
+      testWidgets('a failed save on a clean form, then a change: „Nochmal" '
+          'asks before it drops the change', (tester) async {
+        final entries = FakeEntryRepository()..insertFailures = 1;
+        await pumpRouted(tester, entries);
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
+
+        // Changed while the error shows.
+        await tapMascot(tester, AppConstants.mascotCramp);
+        await tester.tap(find.text(ErrorCopy.retryShort));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+        await tester.tap(find.text('Weiter bearbeiten'));
+        await tester.pumpAndSettle();
+        expect(entries.inserted, isEmpty);
+        expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
+      });
+
+      testWidgets('Rückgängig deletes the entry', (tester) async {
+        final entries = FakeEntryRepository();
+        await pumpRouted(tester, entries);
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+
+        await tester.tap(find.text('Rückgängig'));
+        await tester.pump();
+
+        expect(entries.deleted, [
+          ('gutFeeling', entries.inserted.single['id']),
+        ]);
+      });
+
+      testWidgets('never shows the success page while closing', (tester) async {
+        final entries = FakeEntryRepository();
+        await pumpRouted(tester, entries);
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        // Frame by frame through the save and the pop transition.
+        for (var ms = 0; ms < 1500; ms += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.byType(BbSuccessOverlay), findsNothing, reason: '$ms ms');
+        }
+        expect(entries.inserted, hasLength(1));
+        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
+      });
+
+      testWidgets('a queued save says it is on the phone, with Rückgängig', (
+        tester,
+      ) async {
+        await pumpRouted(
+          tester,
+          FakeEntryRepository(),
+          extra: [entryWriterProvider.overrideWithValue(QueuedEntryWriter())],
+        );
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+
+        expect(find.text(ErrorCopy.savedOnPhone), findsOneWidget);
+        expect(find.text('Bauchgefühl eingetragen.'), findsNothing);
+        expect(find.text('Rückgängig'), findsOneWidget);
+      });
+
+      testWidgets('a failing Rückgängig shows the error on the screen below', (
+        tester,
+      ) async {
+        final entries = FakeEntryRepository(throwOnDelete: true);
+        await pumpRouted(tester, entries);
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
+
+        await tester.tap(find.text('Rückgängig'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.text(ErrorCopy.actionFailed('Das Rückgängigmachen')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('has a semantics label and is ≥ 48 high', (tester) async {
+        final handle = tester.ensureSemantics();
+        await pumpTracker(tester, FakeEntryRepository());
+        final node = tester.getSemantics(
+          find.byKey(GutFeelingTrackerScreen.allGoodKey),
+        );
+        expect(node.label, contains('Alles gut'));
+        expect(node.rect.height, greaterThanOrEqualTo(48));
+        handle.dispose();
+      });
+
+      testWidgets('a time in the future is refused and not saved', (
+        tester,
+      ) async {
+        final entries = FakeEntryRepository();
+        SharedPreferences.setMockInitialValues({});
+        await tester.pumpWithProviders(
+          GutFeelingTrackerScreen(
+            initialDate: DateTime.now().add(const Duration(days: 2)),
+          ),
+          overrides: _overrides(entries),
+        );
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(entries.inserted, isEmpty);
+        expect(find.text('Bauchgefühl eingetragen.'), findsNothing);
+      });
     });
 
     group('Ruhe für den Bauch offer', () {
@@ -643,7 +1020,7 @@ void main() {
         final router = await pumpRouted(tester);
 
         await tapMascot(tester, AppConstants.mascotCramp);
-        await goToStimmungAndSave(tester);
+        await saveUntouched(tester);
 
         expect(offer, findsOneWidget);
         await tester.tap(offer);
@@ -670,7 +1047,7 @@ void main() {
       ) async {
         await pumpRouted(tester);
         await tapMascot(tester, AppConstants.mascotCramp);
-        await goToStimmungAndSave(tester);
+        await saveUntouched(tester);
 
         final pill = find.ancestor(of: offer, matching: find.byType(Container));
         final rect = tester.getRect(pill.first);
@@ -691,7 +1068,7 @@ void main() {
           row.onChanged(2);
         }
         await tester.pump();
-        await goToStimmungAndSave(tester);
+        await saveUntouched(tester);
 
         expect(find.byType(BbSuccessOverlay), findsOneWidget);
         expect(offer, findsNothing);
@@ -701,7 +1078,7 @@ void main() {
         await pumpRouted(tester, relief: false);
 
         await tapMascot(tester, AppConstants.mascotCramp);
-        await goToStimmungAndSave(tester);
+        await saveUntouched(tester);
 
         expect(find.byType(BbSuccessOverlay), findsOneWidget);
         expect(offer, findsNothing);
@@ -714,7 +1091,7 @@ void main() {
         );
 
         await tapMascot(tester, AppConstants.mascotCramp);
-        await goToStimmungAndSave(tester);
+        await saveUntouched(tester);
 
         expect(find.byType(BbSuccessOverlay), findsOneWidget);
         expect(offer, findsNothing);
@@ -733,7 +1110,7 @@ void main() {
           final errors = await collectFlutterErrors(() async {
             await pumpRouted(tester);
             await tapMascot(tester, AppConstants.mascotCramp);
-            await goToStimmungAndSave(tester);
+            await saveUntouched(tester);
             await pumpPastCharge(tester);
           });
 
@@ -758,7 +1135,7 @@ void main() {
         final errors = await collectFlutterErrors(() async {
           await pumpRouted(tester, textScale: 2);
           await tapMascot(tester, AppConstants.mascotCramp);
-          await goToStimmungAndSave(tester);
+          await saveUntouched(tester);
           await pumpPastCharge(tester);
         });
 
@@ -771,4 +1148,20 @@ void main() {
       });
     });
   });
+}
+
+/// Holds every insert until [gate] completes (a slow network).
+class _GatedEntryRepository extends FakeEntryRepository {
+  final gate = Completer<void>();
+
+  @override
+  Future<void> insertEntry(
+    String table,
+    Map<String, dynamic> data, {
+    required String userId,
+    bool overwrite = false,
+  }) async {
+    await gate.future;
+    return super.insertEntry(table, data, userId: userId, overwrite: overwrite);
+  }
 }

@@ -15,6 +15,7 @@ import 'package:belly_buddy/providers/for_you_provider.dart';
 import 'package:belly_buddy/providers/insights_provider.dart';
 import 'package:belly_buddy/providers/knowledge_opened_provider.dart';
 import 'package:belly_buddy/providers/knowledge_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/progress_provider.dart';
@@ -330,6 +331,7 @@ void main() {
     Future<ProviderContainer> plusContainer({
       required bool paywallOn,
       required PlusState state,
+      int journeyDays = 14,
     }) async {
       repo = FakeKnowledgeRepository(articles: [_zwiebel]);
       final c = ProviderContainer.test(
@@ -344,6 +346,7 @@ void main() {
           plusProvider.overrideWith(
             () => FakePlusNotifier.status(PlusStatus(state: state)),
           ),
+          journeyDaysProvider.overrideWithValue(journeyDays),
         ],
       );
       c.listen(forYouProvider, (_, _) {});
@@ -357,6 +360,17 @@ void main() {
       final c = await plusContainer(paywallOn: true, state: PlusState.none);
       expect(c.read(plusLockedProvider), isTrue);
       expect(c.read(forYouProvider), isEmpty);
+    });
+
+    test('Plus locked before journey day 14: the Muster item picks', () async {
+      final c = await plusContainer(
+        paywallOn: true,
+        state: PlusState.none,
+        journeyDays: 13,
+      );
+      expect(c.read(plusLockedProvider), isTrue);
+      expect(c.read(patternsLockedProvider), isFalse);
+      expect(links(c), [_zwiebel.link]);
     });
 
     test('lapsed counts as locked', () async {
@@ -393,6 +407,7 @@ void main() {
           paywallEnabledProvider.overrideWithValue(true),
           purchasesGatewayProvider.overrideWithValue(FakePurchasesGateway()),
           plusProvider.overrideWith(() => FakePlusNotifier(() => hold.future)),
+          journeyDaysProvider.overrideWithValue(14),
         ],
       );
       c.listen(forYouProvider, (_, _) {});

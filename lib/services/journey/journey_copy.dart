@@ -1,4 +1,5 @@
 import '../../utils/german_list.dart';
+import '../insights/insight_copy.dart';
 
 /// German copy for the rewards of the first 7 days: what the Buddy gives,
 /// never a health claim. A matched ingredient is an observation from the
@@ -89,10 +90,14 @@ abstract final class JourneyCopy {
       'Tag 5! Hier ist noch ein Rezept, das zu dir passt.';
 
   /// No „Morgen" promise: day 7 may need more Bauchgefühl entries too.
-  static String day6Line(int gutFeelingsLeft) => gutFeelingsLeft > 0
-      ? 'Noch ein Tag und $gutFeelingsLeft× Bauchgefühl, dann schau ich nach '
-            'deinen ersten Mustern.'
-      : 'Noch ein Tag, dann schau ich nach deinen ersten Mustern.';
+  /// Opened on a day without entry yet ([loggedToday] false), today's entry
+  /// is the missing day ([InsightCopy.lastDayLine]).
+  static String day6Line(int gutFeelingsLeft, {required bool loggedToday}) =>
+      InsightCopy.lastDayLine(
+        gutFeelingsLeft,
+        loggedToday: loggedToday,
+        soon: 'dann schau ich nach deinen ersten Mustern.',
+      );
 
   static const day6Body =
       'So sieht die Muster-Seite dann aus, hier mit ausgedachten Werten:';

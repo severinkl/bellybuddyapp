@@ -391,6 +391,7 @@ void main() {
           replacementName: 'Mandelmilch',
           kind: AlternativeChoiceKind.skip,
           createdAt: DateTime.utc(2026, 11, 6),
+          chosenAt: DateTime.utc(2026, 11, 6),
         ),
         AlternativeChoice(
           id: 'c2',
@@ -400,6 +401,7 @@ void main() {
           replacementName: 'Hafermilch',
           kind: AlternativeChoiceKind.fits,
           createdAt: DateTime.utc(2026, 11, 13),
+          chosenAt: DateTime.utc(2026, 11, 13),
         ),
         // Another pairing: no verdict for this group.
         AlternativeChoice(
@@ -410,6 +412,7 @@ void main() {
           replacementName: 'Reismilch',
           kind: AlternativeChoiceKind.fits,
           createdAt: DateTime.utc(2026, 11, 13),
+          chosenAt: DateTime.utc(2026, 11, 13),
         ),
       ]);
 

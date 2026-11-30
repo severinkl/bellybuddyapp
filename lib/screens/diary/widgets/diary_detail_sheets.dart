@@ -33,7 +33,6 @@ void showDiaryDetailSheet(
               MealDiaryData() => MealDetailSheet(
                 entry: entry,
                 data: entry.data as MealDiaryData,
-                parentRef: ref,
                 scrollController: scrollController,
               ),
               ToiletDiaryData() => ToiletDetailSheet(

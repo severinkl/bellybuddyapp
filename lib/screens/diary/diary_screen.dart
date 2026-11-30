@@ -5,6 +5,7 @@ import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../providers/buddy_provider.dart';
 import '../../providers/diary_provider.dart';
+import '../../providers/outbox_provider.dart';
 import '../../services/haptic_service.dart';
 import '../../utils/date_format_utils.dart';
 import '../../utils/diary_helpers.dart';
@@ -20,7 +21,9 @@ class DiaryScreen extends ConsumerStatefulWidget {
 
   static const previousDayKey = Key('diary_previous_day');
   static const nextDayKey = Key('diary_next_day');
+  static const dayLabelKey = Key('diary_day_label');
   static const totalsKey = Key('diary_day_totals');
+  static const loadFailedKey = Key('diary_load_failed');
 
   @override
   ConsumerState<DiaryScreen> createState() => _DiaryScreenState();
@@ -104,36 +107,55 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
         automaticallyImplyLeading: false,
         titleSpacing: AppConstants.spacingMd,
         title: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            if (isFirstDay)
-              const SizedBox(width: AppConstants.iconBadgeLg)
-            else
-              CircleIconButton(
-                tapKey: DiaryScreen.previousDayKey,
-                icon: Icons.chevron_left,
-                semanticLabel: 'Vorheriger Tag',
-                onPressed: () {
-                  HapticService.light();
-                  ref
-                      .read(diaryDateProvider.notifier)
-                      .set(_dateAt(currentIndex - 1));
-                },
+            CircleIconButton(
+              tapKey: DiaryScreen.previousDayKey,
+              icon: Icons.chevron_left,
+              semanticLabel: 'Vorheriger Tag',
+              onPressed: isFirstDay
+                  ? null
+                  : () {
+                      HapticService.light();
+                      ref
+                          .read(diaryDateProvider.notifier)
+                          .set(_dateAt(currentIndex - 1));
+                    },
+            ),
+            Expanded(
+              child: Semantics(
+                header: true,
+                // A day of another year shows short (no weekday, so it fits
+                // at larger text); read out, it is the full date.
+                label: date.year == _today.year
+                    ? null
+                    : formatDateWeekdayLong(date),
+                excludeSemantics: date.year != _today.year,
+                child: Text(
+                  formatDiaryDayLabel(date, _today),
+                  key: DiaryScreen.dayLabelKey,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: AppTheme.fontSizeTitle,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.foreground,
+                  ),
+                ),
               ),
-            if (isToday)
-              const SizedBox(width: AppConstants.iconBadgeLg)
-            else
-              CircleIconButton(
-                tapKey: DiaryScreen.nextDayKey,
-                icon: Icons.chevron_right,
-                semanticLabel: 'Nächster Tag',
-                onPressed: () {
-                  HapticService.light();
-                  ref
-                      .read(diaryDateProvider.notifier)
-                      .set(_dateAt(currentIndex + 1));
-                },
-              ),
+            ),
+            CircleIconButton(
+              tapKey: DiaryScreen.nextDayKey,
+              icon: Icons.chevron_right,
+              semanticLabel: 'Nächster Tag',
+              onPressed: isToday
+                  ? null
+                  : () {
+                      HapticService.light();
+                      ref
+                          .read(diaryDateProvider.notifier)
+                          .set(_dateAt(currentIndex + 1));
+                    },
+            ),
           ],
         ),
       ),
@@ -221,15 +243,22 @@ class _DiaryBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entriesAsync = ref.watch(diaryEntriesProvider(date));
+    final pending = ref.watch(pendingEntryIdsProvider);
+    // Only the entries waiting on the phone show: the day did not load.
+    final loadFailed = ref
+        .watch(diaryEntriesProvider(date).notifier)
+        .loadFailed;
+    final loadFailedMessage = ErrorCopy.loadFailed(
+      'Deine Einträge',
+      plural: true,
+    );
 
     return RefreshIndicator(
       color: AppTheme.primary,
       onRefresh: () async => ref.invalidate(diaryEntriesProvider(date)),
       child: entriesAsync.when(
         loading: () => const BbLoadingState(message: 'Einträge laden...'),
-        error: (e, _) => BbErrorState(
-          message: ErrorCopy.loadFailed('Deine Einträge', plural: true),
-        ),
+        error: (e, _) => BbErrorState(message: loadFailedMessage),
         data: (entries) {
           if (entries.isEmpty) {
             return Center(
@@ -265,14 +294,37 @@ class _DiaryBody extends ConsumerWidget {
               ),
             );
           }
-          // The totals head the list, when there is something to count.
+          // The totals head the list, when there is something to count;
+          // above them the note that the day did not load.
           final totals = DiaryHelpers.dayTotals(entries);
-          final head = totals == null ? 0 : 1;
+          final note = loadFailed ? 1 : 0;
+          final head = note + (totals == null ? 0 : 1);
           return ListView.builder(
             padding: AppConstants.paddingMd,
             itemCount: entries.length + head,
             itemBuilder: (context, index) {
-              if (totals != null && index == 0) {
+              if (loadFailed && index == 0) {
+                return Row(
+                  key: DiaryScreen.loadFailedKey,
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          loadFailedMessage,
+                          style: AppTheme.captionMutedStyle,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          ref.invalidate(diaryEntriesProvider(date)),
+                      child: const Text(ErrorCopy.retry),
+                    ),
+                  ],
+                );
+              }
+              if (totals != null && index == note) {
                 return Padding(
                   padding: const EdgeInsets.only(
                     bottom: AppConstants.spacingSm,
@@ -287,6 +339,7 @@ class _DiaryBody extends ConsumerWidget {
               final entry = entries[index - head];
               return DiaryEntryCard(
                 entry: entry,
+                pending: pending.contains(entry.id),
                 onTap: () => showDiaryDetailSheet(context, ref, entry),
               );
             },

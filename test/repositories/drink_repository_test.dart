@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:belly_buddy/repositories/drink_repository.dart';
+import 'package:belly_buddy/services/drink_service.dart' show RecentDrinks;
 
 import '../helpers/mocks.dart';
 import '../helpers/fixtures.dart';
@@ -27,17 +28,17 @@ void main() {
     });
   });
 
-  group('fetchDayTotal', () {
-    test('delegates to drinkService.fetchDayTotal', () async {
+  group('fetchDayAmounts', () {
+    test('delegates to drinkService.fetchDayAmounts', () async {
       final day = DateTime(2026, 11, 22);
       when(
-        () => drinkService.fetchDayTotal(any(), any()),
-      ).thenAnswer((_) async => 750);
+        () => drinkService.fetchDayAmounts(any(), any()),
+      ).thenAnswer((_) async => {'d1': 750});
 
-      final result = await repo.fetchDayTotal('user-123', day);
+      final result = await repo.fetchDayAmounts('user-123', day);
 
-      expect(result, equals(750));
-      verify(() => drinkService.fetchDayTotal('user-123', day)).called(1);
+      expect(result, equals({'d1': 750}));
+      verify(() => drinkService.fetchDayAmounts('user-123', day)).called(1);
     });
   });
 
@@ -52,6 +53,19 @@ void main() {
 
       expect(result, equals(entry));
       verify(() => drinkService.fetchLastEntry('user-123')).called(1);
+    });
+  });
+
+  group('fetchLastAmountFor', () {
+    test('delegates to drinkService.fetchLastAmountFor', () async {
+      when(
+        () => drinkService.fetchLastAmountFor(any(), any()),
+      ).thenAnswer((_) async => 330);
+
+      expect(await repo.fetchLastAmountFor('user-123', 'tee-id'), 330);
+      verify(
+        () => drinkService.fetchLastAmountFor('user-123', 'tee-id'),
+      ).called(1);
     });
   });
 
@@ -89,17 +103,20 @@ void main() {
     });
   });
 
-  group('fetchRecentDrinkIds', () {
-    test('delegates to drinkService.fetchRecentDrinkIds', () async {
-      final ids = ['water-id', 'juice-id'];
+  group('fetchRecentDrinks', () {
+    test('delegates to drinkService.fetchRecentDrinks', () async {
+      final RecentDrinks recent = (
+        ids: ['water-id', 'juice-id'],
+        lastAmounts: {'water-id': 250, 'juice-id': 200},
+      );
       when(
-        () => drinkService.fetchRecentDrinkIds(any()),
-      ).thenAnswer((_) async => ids);
+        () => drinkService.fetchRecentDrinks(any()),
+      ).thenAnswer((_) async => recent);
 
-      final result = await repo.fetchRecentDrinkIds('user-123');
+      final result = await repo.fetchRecentDrinks('user-123');
 
-      expect(result, equals(ids));
-      verify(() => drinkService.fetchRecentDrinkIds('user-123')).called(1);
+      expect(result, equals(recent));
+      verify(() => drinkService.fetchRecentDrinks('user-123')).called(1);
     });
   });
 }

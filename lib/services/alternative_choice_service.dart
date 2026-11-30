@@ -12,8 +12,12 @@ class AlternativeChoiceService {
 
   static const _log = AppLogger('AlternativeChoiceService');
 
+  /// `*` rather than a column list: it carries `chosen_at` where core has
+  /// it (migration 0036) and still reads a core without it (a named
+  /// missing column would fail the whole read during the rollout).
+  /// `AlternativeChoice.fromRow` falls back to `created_at`.
   static const _columns =
-      'id, ingredient_id, replacement_ingredient_id, choice, created_at, '
+      '*, '
       'ingredient:ingredients!alternative_choices_ingredient_id_fkey(name), '
       'replacement:ingredients!alternative_choices_replacement_ingredient_id_fkey(name)';
 
@@ -32,6 +36,7 @@ class AlternativeChoiceService {
   }
 
   /// Stores the choice; a second one for the same pair replaces the first.
+  /// Never sends `chosen_at`: core's trigger sets it.
   Future<Map<String, dynamic>> upsert({
     required String userId,
     required String ingredientId,

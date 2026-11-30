@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart' show TimeOfDay;
 
 import '../config/constants.dart';
 
@@ -104,6 +105,38 @@ String formatDateLong(DateTime dt) {
 String formatHourMinute(int hour, int minute) =>
     '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
 
+/// [minutes] of the day as „HH:MM" (e.g., 425 → "07:05").
+String formatMinutes(int minutes) =>
+    formatHourMinute(minutes ~/ 60, minutes % 60);
+
+/// [t] as „HH:MM".
+String formatTimeOfDay(TimeOfDay t) => formatHourMinute(t.hour, t.minute);
+
+/// „HH:MM" as minutes of the day; null when malformed or out of range.
+int? minutesOfHhmm(String hhmm) {
+  final parts = hhmm.split(':');
+  if (parts.length != 2) return null;
+  final h = int.tryParse(parts[0]);
+  final m = int.tryParse(parts[1]);
+  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+    return null;
+  }
+  return h * 60 + m;
+}
+
+/// [minutes] of the day as a [TimeOfDay].
+TimeOfDay timeOfDayOfMinutes(int minutes) =>
+    TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
+
+/// [t] as minutes of the day.
+int minutesOfTimeOfDay(TimeOfDay t) => t.hour * 60 + t.minute;
+
+/// „HH:MM" as a [TimeOfDay]; null when malformed ([minutesOfHhmm]).
+TimeOfDay? timeOfDayOfHhmm(String hhmm) {
+  final minutes = minutesOfHhmm(hhmm);
+  return minutes == null ? null : timeOfDayOfMinutes(minutes);
+}
+
 /// Formats a DateTime as "HH:mm" (e.g., "14:30")
 String formatTime(DateTime dt) {
   return DateFormat('HH:mm', 'de_DE').format(dt);
@@ -141,6 +174,11 @@ String formatDateShort(DateTime dt) {
 /// Returns true if [a] and [b] fall on the same calendar day.
 bool isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Whether [a] and [b] fall in the same clock minute (seconds do not
+/// count: a time picked again, or „Jetzt" tapped, is no change).
+bool isSameMinute(DateTime a, DateTime b) =>
+    isSameDay(a, b) && a.hour == b.hour && a.minute == b.minute;
 
 /// The moment an entry for [initialDate] is logged at: [now] when null; on
 /// today the current clock time (h:m of [now]); on any other day 12:00.
@@ -187,13 +225,33 @@ String formatDayMonthYear(DateTime d) =>
 /// „19. Nov., 09:12", by calendar days back from [now] (by date, so a
 /// 23-hour DST day is still one day).
 String formatRecentDayTime(DateTime at, DateTime now) {
-  final day = isSameDay(at, now)
-      ? 'heute'
-      : isSameDay(at, addDays(now, -1))
-      ? 'gestern'
-      : DateFormat('d. MMM', 'de_DE').format(at);
+  final day =
+      _relativeDayWord(at, now)?.toLowerCase() ??
+      DateFormat('d. MMM', 'de_DE').format(at);
   return '$day, ${formatTime(at)}';
 }
+
+/// „Heute" or „Gestern" for [date] by calendar days back from [today];
+/// null for any other day.
+String? _relativeDayWord(DateTime date, DateTime today) =>
+    isSameDay(date, today)
+    ? 'Heute'
+    : isSameDay(date, addDays(today, -1))
+    ? 'Gestern'
+    : null;
+
+/// The diary's day switcher label: „Heute", „Gestern" or „Mo., 23. Nov."
+/// (by calendar days back from [today]); a day of another year than
+/// [today]'s names the year instead of the weekday („24. Nov. 2025"), so
+/// the label stays short (a screen reader gets the full date elsewhere).
+String formatDiaryDayLabel(DateTime date, DateTime today) =>
+    _relativeDayWord(date, today) ??
+    (date.year == today.year ? _diaryDayFormat : _diaryDayYearFormat).format(
+      date,
+    );
+
+final _diaryDayFormat = DateFormat('E, d. MMM', 'de_DE');
+final _diaryDayYearFormat = DateFormat('d. MMM y', 'de_DE');
 
 /// Said when an entry's time is later than now.
 const futureTimeMessage =

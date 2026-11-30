@@ -6,6 +6,7 @@ import '../../../models/recipe.dart';
 import '../../../services/recipes/recipe_fit.dart';
 import '../../../widgets/common/bb_card.dart';
 import 'fit_badge_view.dart';
+import 'recipe_collection_card.dart';
 import 'recipe_image.dart';
 
 /// A collection recipe as a list row: thumbnail, title, time and meal
@@ -15,11 +16,15 @@ class RecipeListTile extends StatelessWidget {
     super.key,
     required this.recipe,
     this.badge,
+    this.why,
     required this.onTap,
   });
 
   final Recipe recipe;
   final FitBadge? badge;
+
+  /// The „Weil …" line under the badge ([recipeWhy]); none when null.
+  final String? why;
   final VoidCallback onTap;
 
   @override
@@ -82,6 +87,7 @@ class RecipeListTile extends StatelessWidget {
                   AppConstants.gap6,
                   FitBadgeView(badge, small: true),
                 ],
+                if (why case final why?) RecipeWhyLine(why),
               ],
             ),
           ),

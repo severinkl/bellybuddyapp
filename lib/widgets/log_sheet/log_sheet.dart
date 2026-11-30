@@ -1,13 +1,17 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../router/tracker_routes.dart';
+import '../../screens/trackers/entry_logger.dart';
 import '../../services/buddy/daily_care.dart';
 import '../../services/haptic_service.dart';
 import '../../utils/date_format_utils.dart';
 import '../buddy/need_icon.dart';
 import '../common/bb_drag_handle.dart';
+import '../common/bb_pill_chip.dart';
+import '../common/bb_sheet_messenger.dart';
 
 /// Opens the „Eintragen" sheet for [day]: pick what to log, then its tracker
 /// opens. [now] is the current moment; [suggested] is highlighted.
@@ -21,11 +25,14 @@ Future<void> showLogSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: false,
-    builder: (_) => LogSheet(day: day, now: now, suggested: suggested),
+    // Its own messenger: a failed save's SnackBar shows above the scrim.
+    builder: (_) => BbSheetMessenger.fitContent(
+      child: LogSheet(day: day, now: now, suggested: suggested),
+    ),
   );
 }
 
-class LogSheet extends StatelessWidget {
+class LogSheet extends ConsumerStatefulWidget {
   const LogSheet({
     super.key,
     required this.day,
@@ -36,13 +43,58 @@ class LogSheet extends StatelessWidget {
   /// An option's button: `log_sheet_<need>`.
   static Key optionKey(CareNeed need) => ValueKey('log_sheet_${need.name}');
 
+  /// The one-tap Alles-gut chip in the Bauchgefühl option (today only).
+  static const allGoodChipKey = ValueKey('log_sheet_all_good');
+
   final DateTime day;
   final DateTime now;
   final CareNeed? suggested;
 
   @override
+  ConsumerState<LogSheet> createState() => _LogSheetState();
+}
+
+class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
+  bool _saving = false;
+
+  /// „Alles gut" at the moment of the tap (the sheet may have been open a
+  /// while since [LogSheet.now]); the sheet closes once it is saved (the
+  /// undo SnackBar shows on the screen below).
+  ///
+  /// While it saves the chip spins, the options take no tap and the sheet
+  /// stays (no back, no tap on the scrim): the undo SnackBar needs it until
+  /// the save is done. It closes only while it is on top.
+  Future<void> _allGood() async {
+    if (_saving) return;
+    HapticService.selection();
+    // Taken now: the page's messenger for the undo SnackBar.
+    _pageMessenger = BbSheetMessenger.pageOf(context);
+    setState(() => _saving = true);
+    final navigator = Navigator.of(context);
+    final logged = await logAllGood(buildTrackedAt(null), onRetry: _allGood);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (logged && ModalRoute.of(context)?.isCurrent == true) navigator.pop();
+  }
+
+  ScaffoldMessengerState? _pageMessenger;
+
+  @override
   Widget build(BuildContext context) {
-    final today = isSameDay(day, now);
+    final today = isSameDay(widget.day, widget.now);
+    return PopScope(
+      canPop: !_saving,
+      // Saving, a drag on the sheet does not close it either: this takes
+      // the drag from the sheet's own.
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragStart: _saving ? (_) {} : null,
+        child: _content(today),
+      ),
+    );
+  }
+
+  Widget _content(bool today) {
     return SafeArea(
       child: SingleChildScrollView(
         padding: AppConstants.paddingLg,
@@ -64,8 +116,8 @@ class LogSheet extends StatelessWidget {
             AppConstants.gap4,
             Text(
               today
-                  ? 'Heute · ${formatTime(now)}'
-                  : 'Für ${formatLogTargetDay(day)}',
+                  ? 'Heute · ${formatTime(widget.now)}'
+                  : 'Für ${formatLogTargetDay(widget.day)}',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: AppTheme.fontSizeBody,
@@ -94,20 +146,32 @@ class LogSheet extends StatelessWidget {
     );
   }
 
+  /// The undo SnackBar outlasts the sheet: on the page below.
+  @override
+  ScaffoldMessengerState pageMessenger() =>
+      _pageMessenger ?? BbSheetMessenger.pageOf(context);
+
   Widget _option(BuildContext context, CareNeed need, bool today) {
     return Expanded(
       child: _LogOption(
-        key: optionKey(need),
+        key: LogSheet.optionKey(need),
         need: need,
-        selected: need == suggested,
-        onTap: () {
-          HapticService.selection();
-          final at = today ? null : buildTrackedAt(day, now: now);
-          // Grab the root-level handles before the sheet's context is gone.
-          final navigator = Navigator.of(context);
-          navigator.pop();
-          openTracker(navigator.context, need, at: at);
-        },
+        selected: need == widget.suggested,
+        footer: need == CareNeed.gutFeeling && today
+            ? _AllGoodChip(onTap: _allGood, saving: _saving)
+            : null,
+        onTap: _saving
+            ? null
+            : () {
+                HapticService.selection();
+                final at = today
+                    ? null
+                    : buildTrackedAt(widget.day, now: widget.now);
+                // Grab the root-level handles before the sheet's context is gone.
+                final navigator = Navigator.of(context);
+                navigator.pop();
+                openTracker(navigator.context, need, at: at);
+              },
       ),
     );
   }
@@ -119,11 +183,17 @@ class _LogOption extends StatelessWidget {
     required this.need,
     required this.selected,
     required this.onTap,
+    this.footer,
   });
 
   final CareNeed need;
   final bool selected;
-  final VoidCallback onTap;
+
+  /// Null: takes no tap (a save from the sheet is running).
+  final VoidCallback? onTap;
+
+  /// Shown under the label, with its own tap.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -165,6 +235,7 @@ class _LogOption extends StatelessWidget {
                       color: AppTheme.foreground,
                     ),
                   ),
+                  if (footer != null) ...[AppConstants.gap8, footer!],
                 ],
               ),
             ),
@@ -173,4 +244,23 @@ class _LogOption extends StatelessWidget {
       ),
     );
   }
+}
+
+/// „Alles gut": saves a Bauchgefühl at now with every symptom at 1.
+class _AllGoodChip extends StatelessWidget {
+  const _AllGoodChip({required this.onTap, required this.saving});
+
+  final VoidCallback onTap;
+  final bool saving;
+
+  @override
+  Widget build(BuildContext context) => BbPillChip(
+    tapKey: LogSheet.allGoodChipKey,
+    label: 'Alles gut',
+    semanticLabel: 'Alles gut, Bauchgefühl jetzt eintragen',
+    color: AppTheme.primary,
+    bold: true,
+    isLoading: saving,
+    onTap: onTap,
+  );
 }

@@ -126,7 +126,7 @@ Insights computeInsights(
     goodDays: goodDays,
     hardDays: hardDays,
     noticed: List.unmodifiable(noticed),
-    pick: _pick(noticed, goodDays),
+    pick: insightPick(noticed, goodDays),
     journey: List.unmodifiable([
       for (final day in journeyDays)
         JourneyDay(day, gutFeeling: entriesByDay.containsKey(day)),
@@ -141,9 +141,10 @@ Insights computeInsights(
   );
 }
 
-/// Home's card: the top shown „Fällt mir auf" item, else the good days when
-/// their column has items, else nothing yet.
-InsightPick _pick(List<Noticed> noticed, DayColumn goodDays) {
+/// Home's card: the top shown „Fällt mir auf" item of [noticed] (never an
+/// uncertain one), else the good days when their column has items, else
+/// nothing yet.
+InsightPick insightPick(List<Noticed> noticed, DayColumn goodDays) {
   if (noticed.isNotEmpty && !noticed.first.uncertain) {
     return NoticedPick(noticed.first);
   }

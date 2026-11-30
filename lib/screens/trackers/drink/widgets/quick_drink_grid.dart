@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../config/app_theme.dart';
@@ -51,7 +53,7 @@ class QuickDrinkGrid extends ConsumerWidget {
               ? null
               : () {
                   HapticService.selection();
-                  notifier.toggleDrink(drink);
+                  unawaited(notifier.toggleDrink(drink));
                 },
         ),
       _SearchTile(
