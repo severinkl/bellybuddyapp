@@ -104,7 +104,7 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
       // A test started before the lock may finish; nothing new starts.
       body = _list(
         current != null && _shows(current, widget.extra)
-            ? _testView(current, canOffer: false, locked: true)
+            ? _testView(current, canOffer: false)
             : [const PatternsPlusLocked()],
       );
     } else if (stats != null) {
@@ -228,23 +228,14 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
 
   // -- Running test or result -------------------------------------------------
 
-  /// [locked]: the Muster are locked, the test comes from the user's own
-  /// rows (no days, no result: core computes those only for open Muster).
-  List<Widget> _testView(
-    ToleranceTestView t, {
-    required bool canOffer,
-    bool locked = false,
-  }) {
+  List<Widget> _testView(ToleranceTestView t, {required bool canOffer}) {
     final s = t.subject;
     final result = t.result;
     // Over without its result yet: never „Tag 9 von 8".
     if (t.phase == TestPhase.done && result == null) {
       return [
         _Title(TestCopy.title(s)),
-        if (locked)
-          const Text(TestCopy.resultUnavailable, style: AppTheme.bodyStyle)
-        else
-          const BbLoadingState(message: TestCopy.evaluating),
+        const BbLoadingState(message: TestCopy.evaluating),
       ];
     }
     final header = [

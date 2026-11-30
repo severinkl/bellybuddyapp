@@ -62,6 +62,16 @@ class _FakeService implements PatternStatsService {
     if (gate != null) await gate;
     return answer(call);
   }
+
+  /// What `tolerance-tests` answers (read while the Muster are locked).
+  ToleranceTests? tests;
+  int testsCalls = 0;
+
+  @override
+  Future<ToleranceTests?> fetchTests() async {
+    testsCalls++;
+    return tests;
+  }
 }
 
 class _FakeRepo implements ToleranceTestRepository {
@@ -84,15 +94,6 @@ class _FakeRepo implements ToleranceTestRepository {
 
   @override
   Future<void> stop(String id) async => stops.add(id);
-
-  /// The user's own rows (read while the Muster are locked).
-  List<Map<String, dynamic>> own = const [];
-
-  @override
-  Future<List<Map<String, dynamic>>> fetchOwn({
-    int days = 180,
-    int limit = 20,
-  }) async => own;
 
   @override
   Future<void> complete(String id) async {
@@ -302,29 +303,21 @@ void main() {
   });
 
   test('while Plus is locked the completer completes a test from the free '
-      'days past its end, from the user\'s own rows (no stats load)', () async {
+      'days past its end, from tolerance-tests (no stats load)', () async {
     service.answer = (_) => _stats(
       test: _view(id: 'x', phase: TestPhase.done),
     );
-    repo.own = [
-      {
-        'id': 'own',
-        'subject_kind': 'ingredient',
-        'subject_key': 'zwiebel',
-        'subject_name': 'Zwiebel',
-        'origin': 'picked',
-        'status': 'active',
-        'starts_on': '2026-11-20',
-        'leave_out_days': 5,
-        'reintro_days': 3,
-      },
-    ];
+    service.tests = ToleranceTests(
+      test: _view(id: 'own', phase: TestPhase.done),
+    );
     final c = make(plusLocked: true);
     c.listen(toleranceTestCompleterProvider, (_, _) {});
     await settle();
 
     expect(repo.completes, ['own']);
     expect(service.calls, 0);
+    // Fetched again after the completion.
+    expect(service.testsCalls, 2);
   });
 
   test('the completer completes a test the stale stats still show running '

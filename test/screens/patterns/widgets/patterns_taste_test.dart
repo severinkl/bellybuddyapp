@@ -103,21 +103,17 @@ Future<void> _pump(
         insightsProviderSeededWith(insights),
         learnedFoodsProvider.overrideWithValue(LearnedFoods.none),
         patternStatsProvider.overrideWith(() => _Stats(_stats)),
-        // Locked: core answers 402, the tests come from the user's rows.
-        ownTestsProvider.overrideWith(
-          (_) async => [
-            toleranceTestFromRow(const {
-              'id': 't0',
-              'subject_kind': 'group',
-              'subject_key': 'lactose',
-              'subject_name': 'Laktose',
-              'origin': 'picked',
-              'status': 'completed',
-              'starts_on': '2026-11-01',
-              'leave_out_days': 5,
-              'reintro_days': 3,
-            }, today: DateTime(2026, 11, 29)),
-          ],
+        // Locked: core answers 402, the tests come from tolerance-tests.
+        lockedTestsProvider.overrideWith(
+          (_) async => ToleranceTests(
+            tested: [
+              TestedItem(
+                subject: const TestSubject('group', 'lactose', 'Laktose'),
+                outcome: TestOutcome.better,
+                endedOn: DateTime(2026, 11, 10),
+              ),
+            ],
+          ),
         ),
         avoidListAvailableProvider.overrideWithValue(true),
         profileProviderSeededWith(
@@ -169,8 +165,10 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _three);
-    // Locked: the user's own finished test, name and days, no result badge.
+    // Locked: the finished test from tolerance-tests, with its result
+    // badge (never the pattern stats' one).
     expect(find.text('Laktose'), findsWidgets);
+    expect(find.text(TestCopy.badge(TestOutcome.better)), findsOneWidget);
     expect(find.text(TestCopy.badge(TestOutcome.worse)), findsNothing);
     expect(find.textContaining('Kaffee'), findsWidgets);
   });

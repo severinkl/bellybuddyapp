@@ -130,15 +130,6 @@ class _FakeRepo implements ToleranceTestRepository {
 
   @override
   Future<void> complete(String id) async {}
-
-  /// The user's own rows (read while the Muster are locked).
-  List<Map<String, dynamic>> own = const [];
-
-  @override
-  Future<List<Map<String, dynamic>>> fetchOwn({
-    int days = 180,
-    int limit = 20,
-  }) async => own;
 }
 
 /// The avoid list in memory: records [avoid] calls; [ok] false = not
@@ -213,15 +204,17 @@ Future<_FakeRepo> _pump(
   bool avoidAvailable = false,
   _FakeAvoided? avoided,
   Size viewSize = const Size(402, 2400),
-  List<Map<String, dynamic>> own = const [],
+  ToleranceTests? tests,
 }) async {
   tester.view
     ..physicalSize = viewSize
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final svc = service ?? FakePatternStatsService(stats: stats);
-  svc.stats = stats;
-  final repo = _FakeRepo(svc)..own = own;
+  svc
+    ..stats = stats
+    ..tests = tests;
+  final repo = _FakeRepo(svc);
   final router = GoRouter(
     initialLocation: RoutePaths.toleranceTest,
     initialExtra: extra,
@@ -681,50 +674,60 @@ void main() {
     expect(find.text(TestCopy.title(_zwiebel)), findsNothing);
   });
 
-  Map<String, dynamic> ownRow({
-    String status = 'active',
-    String startsOn = '2026-11-25',
-  }) => {
-    'id': 'own',
-    'subject_kind': 'ingredient',
-    'subject_key': 'zwiebel',
-    'subject_name': 'Zwiebel',
-    'origin': 'picked',
-    'status': status,
-    'starts_on': startsOn,
-    'leave_out_days': 5,
-    'reintro_days': 3,
-  };
-
   testWidgets('Muster locked with a test from the free days running: it may '
-      'finish (its day, phase and stop), no Plus card', (tester) async {
+      'finish (its day, phase, days and stop), no Plus card', (tester) async {
     final repo = await _pump(
       tester,
       _stats(proposal: _zwiebel),
       plusLocked: true,
-      own: [ownRow()],
+      tests: ToleranceTests(
+        test: _test(
+          days: [
+            TestDayView(
+              day: DateTime(2026, 11, 25),
+              phase: TestPhase.leaveOut,
+              dayClass: DayClass.good,
+              exposed: true,
+            ),
+          ],
+        ),
+      ),
     );
     expect(find.byType(PlusLockedCard), findsNothing);
     expect(find.text(TestCopy.title(_zwiebel)), findsOneWidget);
     expect(find.text('Tag 3 von 5 ohne Zwiebel'), findsOneWidget);
+    // Its days, from tolerance-tests.
+    expect(find.text(TestCopy.notKept(1, _zwiebel)), findsOneWidget);
     await tester.tap(find.byKey(ToleranceTestScreen.stopKey));
     await tester.pumpAndSettle();
     await tester.tap(find.text(TestCopy.stopConfirm));
     await tester.pumpAndSettle();
-    expect(repo.stops, ['own']);
+    expect(repo.stops, ['t1']);
   });
 
-  testWidgets('Muster locked, the test from the free days over: a neutral '
-      'line (only core computes results), no start', (tester) async {
+  testWidgets('Muster locked, the test from the free days over: its result '
+      'from tolerance-tests, no start', (tester) async {
+    const result = TestResult(
+      goodWithout: 4,
+      countedWithout: 5,
+      goodWith: 1,
+      countedWith: 3,
+      outcome: TestOutcome.worse,
+    );
     await _pump(
       tester,
       _stats(proposal: _zwiebel),
       plusLocked: true,
-      own: [ownRow(status: 'completed', startsOn: '2026-11-19')],
+      tests: ToleranceTests(
+        test: _test(status: 'completed', phase: TestPhase.done, result: result),
+      ),
     );
-    expect(find.text(TestCopy.resultUnavailable), findsOneWidget);
+    for (final line in TestCopy.resultLines(_zwiebel, result)) {
+      expect(find.text(line), findsOneWidget);
+    }
     expect(find.byType(PlusLockedCard), findsNothing);
     expect(_start, findsNothing);
+    expect(find.byKey(ToleranceTestScreen.retestKey), findsNothing);
   });
 
   testWidgets('Plus locked before journey day 14: the test is free', (

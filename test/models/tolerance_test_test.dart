@@ -238,4 +238,19 @@ void main() {
     expect(stats.proposal?.key, 'fructans');
     expect(stats.ready, isTrue);
   });
+
+  test('ToleranceTests reads only test and tested, as PatternStats does', () {
+    final tests = ToleranceTests.fromJson({
+      'test': {'id': 't1', 'phase': 'later'},
+      'tested': [
+        _tested('zwiebel', 'worse', '2026-12-10'),
+        _tested('lauch', 'mystery', '2026-12-01'),
+      ],
+    });
+    expect(tests.test, isNull);
+    expect(tests.hasUnreadableTest, isTrue);
+    expect(tests.tested.single.subject.key, 'zwiebel');
+    expect(ToleranceTests.fromJson(const {}).tested, isEmpty);
+    expect(ToleranceTests.fromJson(const {}).hasUnreadableTest, isFalse);
+  });
 }

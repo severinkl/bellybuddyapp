@@ -48,10 +48,10 @@ class ToleranceTestActions {
       _ref.read(patternStatsProvider).isLocked;
 
   /// Fetches the test's source again: the stats while the Muster are open,
-  /// else the user's own rows ([ownTestsProvider]).
+  /// else core's `tolerance-tests` ([lockedTestsProvider]).
   Future<void> _refresh() async {
     if (_locked) {
-      _ref.invalidate(ownTestsProvider);
+      _ref.invalidate(lockedTestsProvider);
       return;
     }
     await _ref.read(patternStatsProvider.notifier).refresh();

@@ -16,8 +16,8 @@ import 'tolerance_test_card.dart';
 
 /// „Deine Tests" on the Muster page: the finished tests of the last 180
 /// days ([testHistoryProvider], newest first), each with its name, its days
-/// and the result badge when known (the pattern stats carry results; while
-/// the Muster are locked the user's own rows list name and days only). The
+/// and its result badge (from the pattern stats, or core's
+/// `tolerance-tests` while the Muster are locked). The
 /// one whose result the test page can show ([currentTestProvider], done
 /// with a result) opens it; the others do not tap. Nothing while there are
 /// none or they load.
@@ -64,7 +64,7 @@ class YourTestsSection extends ConsumerWidget {
 
   /// The index in [tested] of the test [shown] is with its result (the
   /// newest of its subject), else -1.
-  static int _openable(List<TestHistoryItem> tested, ToleranceTestView? shown) {
+  static int _openable(List<TestedItem> tested, ToleranceTestView? shown) {
     if (shown == null ||
         shown.phase != TestPhase.done ||
         shown.result == null) {
@@ -76,7 +76,7 @@ class YourTestsSection extends ConsumerWidget {
   /// Its first and last day when [shown] is this test; else only its last
   /// day (`tested` carries just `ended_on`, the day after the last test
   /// day).
-  static String _range(TestHistoryItem t, ToleranceTestView? shown) {
+  static String _range(TestedItem t, ToleranceTestView? shown) {
     final same =
         shown != null &&
         shown.subject.sameAs(t.subject) &&
@@ -99,7 +99,7 @@ class _TestedRow extends StatelessWidget {
     required this.onTap,
   });
 
-  final TestHistoryItem item;
+  final TestedItem item;
   final String range;
   final VoidCallback? onTap;
 
@@ -116,15 +116,13 @@ class _TestedRow extends StatelessWidget {
             ],
           ),
         ),
-        if (item.outcome case final o?) ...[
-          const SizedBox(width: AppConstants.spacingSm),
-          Flexible(
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TestedBadge(o),
-            ),
+        const SizedBox(width: AppConstants.spacingSm),
+        Flexible(
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TestedBadge(item.outcome),
           ),
-        ],
+        ),
         if (onTap != null)
           const Icon(Icons.chevron_right, color: AppTheme.mutedForeground),
       ],

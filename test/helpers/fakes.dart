@@ -1438,12 +1438,28 @@ class FakePatternStatsService implements PatternStatsService {
   Object? error;
   int calls = 0;
 
+  /// What `tolerance-tests` answers; by default [stats]' test and tested,
+  /// null with [noConsent] (403).
+  ToleranceTests? tests;
+  bool noConsent = false;
+  Object? testsError;
+  int testsCalls = 0;
+
   @override
   Future<PatternStats> fetch() async {
     calls++;
     final e = error;
     if (e != null) throw e;
     return stats;
+  }
+
+  @override
+  Future<ToleranceTests?> fetchTests() async {
+    testsCalls++;
+    final e = testsError;
+    if (e != null) throw e;
+    if (noConsent) return null;
+    return tests ?? ToleranceTests(test: stats.test, tested: stats.tested);
   }
 }
 
