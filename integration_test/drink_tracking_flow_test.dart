@@ -33,30 +33,4 @@ void main() {
     expect(find.byType(DrinkTrackerScreen), findsOneWidget);
     expect(find.byType(MealTrackerScreen), findsNothing);
   });
-
-  testWidgets('the meal tracker hands over with „Trinken eintragen"', (
-    tester,
-  ) async {
-    await tester.pumpWidget(buildTestApp());
-    await tester.pumpAndSettle();
-
-    await _logVia(tester, CareNeed.food);
-    expect(find.byType(MealTrackerScreen), findsOneWidget);
-
-    final drinkButton = find.byKey(MealTrackerScreen.drinkTrackerButtonKey);
-    expect(drinkButton, findsOneWidget);
-    expect(
-      find.descendant(
-        of: drinkButton,
-        matching: find.text('Trinken eintragen'),
-      ),
-      findsOneWidget,
-    );
-    await tester.ensureVisible(drinkButton);
-    await tester.pumpAndSettle();
-    await tester.tap(drinkButton);
-    await tester.pumpAndSettle();
-
-    expect(find.byType(DrinkTrackerScreen), findsOneWidget);
-  });
 }

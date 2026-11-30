@@ -81,14 +81,14 @@ void main() {
       expect(find.text('Speichern'), findsOneWidget);
     });
 
-    testWidgets('renders Trinken eintragen button', (tester) async {
+    testWidgets('the form has no Trinken eintragen button', (tester) async {
       await tester.pumpWithProviders(
         const MealTrackerScreen(),
         overrides: _overrides(),
       );
       await tester.pump();
 
-      expect(find.text('Trinken eintragen'), findsOneWidget);
+      expect(find.text('Trinken eintragen'), findsNothing);
     });
 
     testWidgets('renders edit icon next to title', (tester) async {
