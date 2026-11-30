@@ -6,6 +6,12 @@ import '../../utils/error_copy.dart';
 /// German copy for how a collection recipe fits the user: observations
 /// from their intolerances, never a diagnosis or a health claim.
 abstract final class RecipeCopy {
+  /// The collection's filter chip „Rezepte ohne ${name}".
+  static String without(String name) => 'ohne $name';
+
+  /// The chip's clear button, read by screen readers.
+  static String clearWithout(String name) => 'Filter „ohne $name" entfernen';
+
   /// The badge of a recipe without kritisch ingredients.
   static const fits = 'Passt zu dir';
 

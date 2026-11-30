@@ -158,8 +158,14 @@ class _TestResultActionsState extends ConsumerState<TestResultActions> {
             _Link(
               tapKey: TestResultActions.recipesKey,
               label: TestCopy.recipesLink(s),
-              // „Passt zu dir" on; back returns to the result.
-              onTap: () => context.push(RoutePaths.discoverRecipesFitting),
+              // Over the shell; back returns to the result.
+              onTap: () => context.push(
+                RoutePaths.collectionWithout(
+                  kind: s.kind,
+                  key: s.key,
+                  name: s.name,
+                ),
+              ),
             ),
           ],
         ),

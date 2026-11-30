@@ -234,11 +234,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'recipes',
                     name: RouteNames.discoverRecipes,
-                    builder: (context, state) => CollectionScreen(
-                      fitsOnly: CollectionScreen.fitsOnlyFrom(
-                        state.uri.queryParameters,
-                      ),
-                    ),
+                    builder: (context, state) => const CollectionScreen(),
                   ),
                 ],
               ),
@@ -466,6 +462,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           final id = state.pathParameters['id']!;
           return RecipeEditorScreen(recipeId: id);
         },
+      ),
+      // The collection over the shell, for links from root-level pages
+      // („Rezepte ohne Zwiebel" from a test's result).
+      GoRoute(
+        path: RoutePaths.collection,
+        name: RouteNames.collection,
+        builder: (context, state) => CollectionScreen(
+          without: CollectionScreen.withoutFrom(state.uri.queryParameters),
+        ),
       ),
       // A recipe of the collection, pushed over the shell (no bar).
       GoRoute(

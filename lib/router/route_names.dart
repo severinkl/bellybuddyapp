@@ -36,6 +36,7 @@ class RouteNames {
   static const String recipeNew = 'recipe_new';
   static const String recipeDetail = 'recipe_detail';
   static const String recipeEdit = 'recipe_edit';
+  static const String collection = 'collection';
   static const String collectionRecipe = 'collection-recipe';
   static const String collectionRecipeAdapt = 'collection-recipe-adapt';
   static const String plus = 'plus';
@@ -62,10 +63,6 @@ class RoutePaths {
   static const String discover = '/discover';
   static const String knowledge = '/discover/knowledge';
   static const String discoverRecipes = '/discover/recipes';
-
-  /// The collection with „Passt zu dir" switched on.
-  static const String discoverRecipesFitting =
-      '$discoverRecipes?$collectionFitsParam=1';
   static const String me = '/me';
   static const String feedback = '/me/feedback';
   static const String settings = '/settings';
@@ -104,6 +101,25 @@ class RoutePaths {
   static String recipeDetailFor(String id) => '/recipe/$id';
   static String recipeEditFor(String id) => '/recipe/$id/edit';
 
+  /// The collection over the bottom bar, for links from pages outside the
+  /// shell (a root-level page can't push a shell branch's route).
+  static const String collection = '/collection';
+
+  /// [collection] without the recipes that have the subject ([kind] `group`
+  /// or `ingredient`, its [key] and display [name]): „Rezepte ohne Zwiebel".
+  static String collectionWithout({
+    required String kind,
+    required String key,
+    required String name,
+  }) => Uri(
+    path: collection,
+    queryParameters: {
+      collectionWithoutParam: name,
+      collectionWithoutKindParam: kind,
+      collectionWithoutKeyParam: key,
+    },
+  ).toString();
+
   /// A recipe of the collection; `/recipe/:id` is an own recipe.
   static const String collectionRecipe = '/collection/:id';
   static const String collectionRecipeAdapt = '/collection/:id/adapt';
@@ -118,9 +134,11 @@ class RoutePaths {
   static const String loading = '/loading';
 }
 
-/// The query parameter of [RoutePaths.discoverRecipes] (`=1`) that opens
-/// the collection with „Passt zu dir" on.
-const collectionFitsParam = 'passt';
+/// The query parameters of [RoutePaths.collectionWithout]: the subject's
+/// display name, kind and key.
+const collectionWithoutParam = 'ohne';
+const collectionWithoutKindParam = 'ohne_art';
+const collectionWithoutKeyParam = 'ohne_key';
 
 /// The query parameter of [RoutePaths.ingredientSuggestions] that fills in
 /// its search.

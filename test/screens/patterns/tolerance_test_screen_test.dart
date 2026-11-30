@@ -220,7 +220,7 @@ Future<_FakeRepo> _pump(
         RoutePaths.patterns,
         RoutePaths.plus,
         RoutePaths.ingredientSuggestions,
-        RoutePaths.discoverRecipes,
+        RoutePaths.collection,
       ]),
     ],
   );
@@ -940,12 +940,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(recipes);
       await tester.pumpAndSettle();
-      final page = find.text('page:${RoutePaths.discoverRecipes}');
+      final page = find.text('page:${RoutePaths.collection}');
       expect(page, findsOne);
-      // „Passt zu dir" on, pushed: back returns to the result.
+      // Without the subject, pushed: back returns to the result.
       expect(
         GoRouter.of(tester.element(page)).state.uri.toString(),
-        RoutePaths.discoverRecipesFitting,
+        RoutePaths.collectionWithout(
+          kind: 'ingredient',
+          key: _zwiebel.key,
+          name: _zwiebel.name,
+        ),
       );
       GoRouter.of(tester.element(page)).pop();
       await tester.pumpAndSettle();

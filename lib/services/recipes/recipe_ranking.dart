@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../config/constants.dart';
 import '../../models/insights.dart';
 import '../../models/recipe.dart';
+import '../../models/tolerance_test.dart';
 import '../../utils/food_words.dart';
 import '../../utils/german_list.dart';
 import '../../utils/ingredient_key.dart';
@@ -170,16 +171,18 @@ List<RecipeFit> pickForYou(
 }
 
 /// [ranked] in order, kept when [mealType] (if set) is one of the recipe's,
-/// it passes „Passt zu dir" (if [fitsOnly]), and [query] (trimmed, case
-/// ignored; blank matches all) is in its title, a line's name or an older
-/// recipe's line.
+/// it passes „Passt zu dir" (if [fitsOnly]), it is without [without] (if
+/// set, [hasSubject]), and [query] (trimmed, case ignored; blank matches
+/// all) is in its title, a line's name or an older recipe's line.
 List<RecipeFit> filterRecipes(
   List<RecipeFit> ranked, {
   String query = '',
   MealType? mealType,
   bool fitsOnly = false,
+  TestSubject? without,
 }) {
   final q = query.trim().toLowerCase();
+  final food = without?.kind == 'ingredient' ? FoodName(without!.name) : null;
   bool matches(Recipe r) =>
       q.isEmpty ||
       r.title.toLowerCase().contains(q) ||
@@ -189,7 +192,26 @@ List<RecipeFit> filterRecipes(
     for (final fit in ranked)
       if ((mealType == null || fit.recipe.mealTypes.contains(mealType)) &&
           (!fitsOnly || fit.passtZuMir) &&
+          (without == null || !hasSubject(fit.recipe, without, food: food)) &&
           matches(fit.recipe))
         fit,
   ];
+}
+
+/// Whether [r] has [s] („Rezepte ohne ${s.name}" hides it): for an
+/// ingredient a line (or an older recipe's line) that is the same food
+/// ([food], [FoodName] of its name, as core finds a food); for a FODMAP
+/// group a line with the group's flag while not low at its amount, or no
+/// catalogued lines at all (an older recipe can't be judged, so it is not
+/// shown as „ohne").
+bool hasSubject(Recipe r, TestSubject s, {FoodName? food}) {
+  if (s.kind == 'ingredient') {
+    final f = food ?? FoodName(s.name);
+    return r.ingredients.any((l) => l.isFood(f)) ||
+        r.legacyIngredients.any((l) => FoodName(l).isSame(f));
+  }
+  if (r.ingredients.isEmpty) return true;
+  return r.ingredients.any(
+    (l) => !l.lowAtAmount && (l.fodmaps?.has(s.key) ?? false),
+  );
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:belly_buddy/models/fodmap_flags.dart';
 import 'package:belly_buddy/models/recipe.dart';
+import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
@@ -50,7 +51,7 @@ void main() {
         GoRoute(
           path: '/',
           builder: (_, state) => CollectionScreen(
-            fitsOnly: CollectionScreen.fitsOnlyFrom(state.uri.queryParameters),
+            without: CollectionScreen.withoutFrom(state.uri.queryParameters),
           ),
         ),
         GoRoute(
@@ -137,40 +138,89 @@ void main() {
     expect(tile('Altes Rezept'), findsNothing);
   });
 
-  testWidgets('opened with „Passt zu dir" on (`?passt=1`): filtered, the '
-      'toggle on and still switchable', (tester) async {
+  testWidgets('opened „ohne Zwiebel": recipes with Zwiebel hidden (also '
+      'an older one), a chip „ohne Zwiebel" that clears the filter', (
+    tester,
+  ) async {
     repo.collection = [
       dinner('Reisbowl'),
-      dinner('Milchreis', lines: [milch]),
+      dinner('Zwiebelsuppe', lines: [testLine('rote Zwiebeln')]),
+      const Recipe(
+        id: 'old',
+        title: 'Altes Rezept',
+        legacyIngredients: ['Zwiebel'],
+      ),
     ];
     await pump(
       tester,
-      intolerances: const ['Laktose'],
-      location: RoutePaths.discoverRecipesFitting.replaceFirst(
-        RoutePaths.discoverRecipes,
-        '/',
-      ),
+      location: RoutePaths.collectionWithout(
+        kind: 'ingredient',
+        key: 'zwiebel',
+        name: 'Zwiebel',
+      ).replaceFirst(RoutePaths.collection, '/'),
     );
     expect(tile('Reisbowl'), findsOneWidget);
-    expect(tile('Milchreis'), findsNothing);
-    expect(
-      tester
-          .widget<SwitchListTile>(find.byKey(CollectionScreen.fitToggleKey))
-          .value,
-      isTrue,
+    expect(tile('Zwiebelsuppe'), findsNothing);
+    expect(tile('Altes Rezept'), findsNothing);
+    expect(find.text('ohne Zwiebel'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(CollectionScreen.withoutChipKey),
+        matching: find.byIcon(Icons.cancel),
+      ),
     );
-    await tester.tap(find.byKey(CollectionScreen.fitToggleKey));
     await tester.pumpAndSettle();
-    expect(tile('Milchreis'), findsOneWidget);
+    expect(find.byKey(CollectionScreen.withoutChipKey), findsNothing);
+    expect(find.byType(RecipeListTile), findsNWidgets(3));
   });
 
-  test('fitsOnlyFrom reads `passt=1` only', () {
-    expect(CollectionScreen.fitsOnlyFrom({'passt': '1'}), isTrue);
-    expect(CollectionScreen.fitsOnlyFrom({'passt': '0'}), isFalse);
-    expect(CollectionScreen.fitsOnlyFrom({}), isFalse);
-    expect(Uri.parse(RoutePaths.discoverRecipesFitting).queryParameters, {
-      'passt': '1',
-    });
+  testWidgets('opened „ohne Laktose" (a group): recipes with a lactose '
+      'line not low at its amount hidden, also without the intolerance', (
+    tester,
+  ) async {
+    repo.collection = [
+      dinner('Reisbowl', lines: [testLine('Reis')]),
+      dinner('Milchreis', lines: [milch]),
+      dinner(
+        'Wenig Milch',
+        lines: [
+          testLine(
+            'Milch',
+            fodmaps: const FodmapFlags(lactose: true),
+            lowAtAmount: true,
+          ),
+        ],
+      ),
+    ];
+    await pump(
+      tester,
+      location: RoutePaths.collectionWithout(
+        kind: 'group',
+        key: 'lactose',
+        name: 'Laktose',
+      ).replaceFirst(RoutePaths.collection, '/'),
+    );
+    expect(tile('Reisbowl'), findsOneWidget);
+    expect(tile('Wenig Milch'), findsOneWidget);
+    expect(tile('Milchreis'), findsNothing);
+  });
+
+  test('withoutFrom reads all three parts, else null', () {
+    final q = Uri.parse(
+      RoutePaths.collectionWithout(
+        kind: 'group',
+        key: 'fructans',
+        name: 'Fruktane',
+      ),
+    ).queryParameters;
+    expect(
+      CollectionScreen.withoutFrom(q),
+      const TestSubject('group', 'fructans', 'Fruktane'),
+    );
+    expect(CollectionScreen.withoutFrom({...q, 'ohne_art': 'x'}), isNull);
+    expect(CollectionScreen.withoutFrom({...q}..remove('ohne')), isNull);
+    expect(CollectionScreen.withoutFrom({}), isNull);
   });
 
   testWidgets('Histamin line under the toggle', (tester) async {
