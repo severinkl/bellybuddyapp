@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/constants.dart';
-import '../models/pattern_stats.dart';
 import '../models/tolerance_test.dart';
 import '../services/insights/firmer_finding.dart';
 import '../utils/date_format_utils.dart';
@@ -14,7 +13,6 @@ import '../utils/settled_value.dart';
 import 'auth_provider.dart';
 import 'buddy_provider.dart';
 import 'learned_record_provider.dart';
-import 'pattern_stats_provider.dart';
 import 'patterns_access_provider.dart';
 import 'today_provider.dart';
 
@@ -45,11 +43,7 @@ final firmerFindingDueProvider = FutureProvider<DueFirmerFinding?>((ref) async {
   if (userId == null) return null;
   final insights = ref.watch(shownInsightsProvider);
   if (insights == null || !insights.unlocked) return null;
-  PatternStats? stats;
-  if (!ref.watch(patternsLockedProvider)) {
-    final async = ref.watch(patternStatsProvider);
-    stats = async.isLocked ? null : async.settledValue;
-  }
+  final stats = ref.watch(shownPatternStatsProvider)?.settledValue;
   final learned = ref.watch(learnedFoodsProvider);
   bool quiet(TestSubject s) =>
       s.kind == 'group' ? learned.groupQuiet(s.key) : learned.quiet(s.name);

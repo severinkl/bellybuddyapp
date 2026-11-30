@@ -434,6 +434,7 @@ void main() {
     }) => UserIntolerances(withRules ? _rules : null, intolerances).fit(
       testRecipe(ingredients: lines, dietTags: dietTags),
       diet: diet,
+      learned: RecipeLearned.none,
     );
 
     test('against the diet: no „Passt zu dir", no ✓, not „Passt zu dir"', () {
@@ -495,6 +496,7 @@ void main() {
       recipe: testRecipe(),
       checked: true,
       judged: true,
+      learned: RecipeLearned.none,
       lines: [
         LineFit(_honig, LineMark.kritisch, because: const ['Fruktose']),
         LineFit(_reis, LineMark.fits),

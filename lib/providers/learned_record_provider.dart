@@ -12,22 +12,20 @@ import 'auth_provider.dart';
 import 'avoided_foods_provider.dart';
 import 'ingredient_suggestion_provider.dart';
 import 'insights_provider.dart';
-import 'pattern_stats_provider.dart';
+import 'patterns_access_provider.dart';
 import 'recipe_collection_provider.dart';
 import 'today_provider.dart';
 
-/// What the user learned: finished tests ([patternStatsProvider]; empty
-/// while locked, loading or failed), the avoid list ([avoidedFoodsProvider];
+/// What the user learned: finished tests ([shownPatternStatsProvider];
+/// empty while the Muster or the stats are locked, loading or failed), the avoid list ([avoidedFoodsProvider];
 /// empty while unavailable) and the profile's intolerances (mapped to FODMAP groups by the loaded intolerance rules; none
 /// while those are unknown). Never loading
 /// or failing itself: a missing source just contributes nothing.
 final learnedRecordProvider = Provider<LearnedRecord>((ref) {
-  final stats = ref.watch(patternStatsProvider);
-  final tested = stats.isLocked
-      ? const <TestedItem>[]
-      : (stats.value?.tested ?? const <TestedItem>[]);
   return buildLearnedRecord(
-    tested: tested,
+    tested:
+        ref.watch(shownPatternStatsProvider)?.value?.tested ??
+        const <TestedItem>[],
     avoided: ref.watch(avoidedFoodsProvider).value ?? const [],
     // Equal intolerances notify nobody: a profile write that keeps them
     // builds no new record (and re-ranks no recipes).
@@ -74,15 +72,14 @@ final catalogGroupsProvider = FutureProvider.autoDispose
 
 /// [learnedRecordProvider] read for food names ([LearnedFoods.of]): high
 /// groups from the catalogue ([catalogGroupsProvider]; none while it loads
-/// or failed) and the pattern stats (none while locked, loading or
-/// failed), the running test from the stats, the quiet days counted to
+/// or failed) and the pattern stats ([shownPatternStatsProvider]; none
+/// while locked, loading or failed), the running test from the stats, the quiet days counted to
 /// [todayProvider]. Equal content notifies nobody.
 final learnedFoodsProvider = Provider<LearnedFoods>((ref) {
-  final stats = ref.watch(patternStatsProvider);
   final names = ref.watch(learnedFoodNamesProvider);
   return LearnedFoods.of(
     ref.watch(learnedRecordProvider),
-    stats: stats.isLocked ? null : stats.value,
+    stats: ref.watch(shownPatternStatsProvider)?.value,
     today: ref.watch(todayProvider),
     catalogGroups: ref.watch(catalogGroupsProvider(names)).value ?? const {},
   );

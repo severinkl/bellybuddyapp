@@ -20,7 +20,6 @@ import 'entries_provider.dart';
 import 'ingredient_suggestion_provider.dart';
 import 'learned_record_provider.dart';
 import 'minute_provider.dart';
-import 'pattern_stats_provider.dart';
 import 'patterns_access_provider.dart';
 import 'plus_provider.dart';
 import 'profile_provider.dart';
@@ -47,10 +46,7 @@ final dailyReviewUpsellRouteProvider = Provider<String?>(
 /// page); none otherwise, also while the stats load for another user or are
 /// locked.
 final dailyReviewExtrasProvider = Provider<List<DailyReviewLine>>((ref) {
-  if (ref.watch(patternsLockedProvider)) return const [];
-  final stats = ref.watch(patternStatsProvider);
-  if (stats.isLocked) return const [];
-  final test = stats.currentValue?.test;
+  final test = ref.watch(shownPatternStatsProvider)?.currentValue?.test;
   if (test == null || !test.isActive) return const [];
   if (test.dayIndex < 1 || test.dayIndex > test.totalDays) return const [];
   final line = TestCopy.dailyReviewLine(test);

@@ -6,6 +6,7 @@ import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/providers/insights_provider.dart';
 import 'package:belly_buddy/providers/learned_record_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/recipe_collection_provider.dart';
 import 'package:belly_buddy/providers/why_line_provider.dart';
 import 'package:belly_buddy/services/learned/learned_foods.dart';
@@ -32,9 +33,11 @@ Future<String? Function(String)> _whyOf({
   required LearnedFoods learned,
   List<String> intolerances = const [],
   List<Noticed> noticed = const [],
+  bool patternsLocked = false,
 }) async {
   final container = ProviderContainer(
     overrides: [
+      patternsLockedProvider.overrideWithValue(patternsLocked),
       learnedFoodsProvider.overrideWithValue(learned),
       userIntolerancesProvider.overrideWithValue(
         UserIntolerances(testIntoleranceRules(), intolerances),
@@ -80,5 +83,15 @@ void main() {
     );
     expect(whyOf('Zwiebeln'), 'Weil Zwiebeln bei dir auffällt');
     expect(whyOf('Reis'), isNull);
+  });
+
+  test('Muster locked: only the taste item stands out', () async {
+    final whyOf = await _whyOf(
+      learned: learnedFoods(),
+      noticed: [learnedNoticed('Zwiebel'), learnedNoticed('Knoblauch')],
+      patternsLocked: true,
+    );
+    expect(whyOf('Zwiebel'), 'Weil Zwiebel bei dir auffällt');
+    expect(whyOf('Knoblauch'), isNull);
   });
 }

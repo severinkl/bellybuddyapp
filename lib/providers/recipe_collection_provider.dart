@@ -13,7 +13,6 @@ import '../utils/settled_value.dart';
 import 'auth_provider.dart';
 import 'patterns_access_provider.dart';
 import 'learned_record_provider.dart';
-import 'pattern_stats_provider.dart';
 import 'profile_provider.dart';
 import 'user_scoped_refresh.dart';
 import 'user_recipes_provider.dart';
@@ -165,12 +164,10 @@ final rankingSignalsProvider = Provider<RankingSignals>(
 /// (settled insights, only the taste while the Muster are locked; pattern
 /// stats unless locked).
 final recipeLearnedProvider = Provider<RecipeLearned>((ref) {
-  final stats = ref.watch(patternStatsProvider);
-  final locked = stats.isLocked || ref.watch(patternsLockedProvider);
   return RecipeLearned.of(
     ref.watch(learnedFoodsProvider),
     insights: ref.watch(shownInsightsProvider),
-    stats: locked ? null : stats.value,
+    stats: ref.watch(shownPatternStatsProvider)?.value,
   );
 });
 

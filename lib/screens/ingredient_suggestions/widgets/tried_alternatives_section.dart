@@ -7,9 +7,9 @@ import '../../../models/alternative_choice.dart';
 import '../../../models/replacement_ingredient.dart';
 import '../../../providers/alternative_choices_provider.dart';
 import '../../../services/daily_review/daily_review_copy.dart';
+import '../../../utils/error_copy.dart';
 import '../../../widgets/common/bb_button.dart';
 import 'alternative_feedback_sheet.dart';
-import '../../../utils/error_copy.dart';
 
 /// „Probiere ich": the alternatives the user saved to try, newest first,
 /// each with its answers „Passt für mich" / „Passt nicht für mich" (the

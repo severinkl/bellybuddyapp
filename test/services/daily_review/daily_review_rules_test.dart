@@ -120,6 +120,7 @@ void main() {
       gutFeelings: guts,
       groups: const [],
       chosen: const {},
+      learned: LearnedFoods.none,
     );
 
     test('no meal that day → null; 1 meal → meals 1', () {
@@ -168,6 +169,7 @@ void main() {
       alternativeLocked: locked,
       alternativePending: pending,
       extras: extras,
+      learned: LearnedFoods.none,
     )!;
 
     test('only the review day\'s meals count and pick', () {
@@ -219,7 +221,7 @@ void main() {
       dayMealIds: ids,
       chosen: chosen,
       day: _day,
-      learned: learned,
+      learned: learned ?? LearnedFoods.none,
       notToday: notToday,
     );
 

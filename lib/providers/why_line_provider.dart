@@ -5,11 +5,9 @@ import '../models/pattern_stats.dart';
 import '../services/learned/why_line.dart';
 import '../services/recipes/recipe_fit.dart';
 import '../utils/food_words.dart';
-import '../utils/settled_value.dart';
 import 'alternative_choices_provider.dart';
-import 'insights_provider.dart';
 import 'learned_record_provider.dart';
-import 'pattern_stats_provider.dart';
+import 'patterns_access_provider.dart';
 import 'recipe_collection_provider.dart';
 
 /// The names of the „Passt für mich" alternatives, each once, newest
@@ -23,18 +21,19 @@ final fitAlternativeNamesProvider = Provider<List<String>>((ref) {
 });
 
 /// The foods that stand out for the user: the shown „Fällt mir auf" items
-/// (settled, unlocked insights) and the strong or noticed ingredients of
-/// the pattern stats (unless locked); none a tolerated test quiets.
+/// (settled, unlocked insights; only the taste while the Muster are
+/// locked, [shownInsightsProvider]) and the strong or noticed ingredients
+/// of the pattern stats (none while locked, [shownPatternStatsProvider]);
+/// none a tolerated test quiets. The same sources as [recipeLearnedProvider].
 final _standingOutProvider = Provider<List<FoodName>>((ref) {
-  final insights = ref.watch(insightsProvider).settledValue;
-  final stats = ref.watch(patternStatsProvider);
+  final insights = ref.watch(shownInsightsProvider);
+  final stats = ref.watch(shownPatternStatsProvider)?.value;
   final learned = ref.watch(learnedFoodsProvider);
   final names = [
     if (insights != null && insights.unlocked && insights.showNoticed)
       for (final n in insights.noticed) n.name,
-    if (!stats.isLocked)
-      for (final i in stats.value?.ingredients ?? const <StatItem>[])
-        if (i.level == StatLevel.strong || i.level == StatLevel.noticed) i.name,
+    for (final i in stats?.ingredients ?? const <StatItem>[])
+      if (i.level == StatLevel.strong || i.level == StatLevel.noticed) i.name,
   ];
   return [
     for (final n in names)

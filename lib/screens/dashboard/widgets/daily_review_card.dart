@@ -15,10 +15,10 @@ import '../../../router/tracker_routes.dart';
 import '../../../services/buddy/daily_care.dart';
 import '../../../services/daily_review/daily_review_copy.dart';
 import '../../../services/daily_review/daily_review_rules.dart';
+import '../../../utils/error_copy.dart';
 import '../../../utils/gut_feeling_rating.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_card.dart';
-import '../../../utils/error_copy.dart';
 
 /// Home's daily review ([dailyReviewProvider]), spec §4.3: the title with
 /// „×", the day (meals, the last gut feeling or the ask to log one), the

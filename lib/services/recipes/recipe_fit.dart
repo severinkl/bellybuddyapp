@@ -119,8 +119,8 @@ class RecipeFit {
     this.selfCheck = const [],
     this.judged = false,
     this.offDiet,
-    RecipeLearned? learned,
-  }) : _learned = learned ?? RecipeLearned.none,
+    required RecipeLearned learned,
+  }) : _learned = learned,
        kritischCount = lines.where((l) => l.mark == LineMark.kritisch).length;
 
   final Recipe recipe;
@@ -207,13 +207,17 @@ class RecipeFit {
 }
 
 /// How [recipe] fits a user with [intolerances] (profile values) by
-/// [rules]; unchecked while either is unknown.
+/// [rules], nothing learned ([RecipeLearned.none]); unchecked while either
+/// is unknown.
 RecipeFit fitOf(
   Recipe recipe, {
   required IntoleranceRules? rules,
   required List<String>? intolerances,
   String? diet,
-}) => UserIntolerances(rules, intolerances).fit(recipe, diet: diet);
+}) => UserIntolerances(
+  rules,
+  intolerances,
+).fit(recipe, diet: diet, learned: RecipeLearned.none);
 
 /// The user's intolerances resolved against the table, once for many
 /// recipes ([fit] is [fitOf]).
@@ -282,17 +286,21 @@ class UserIntolerances {
   /// How [recipe] fits; against the profile's [diet], no line gets a ✓
   /// ([RecipeFit.offDiet]). [learned] marks avoided lines kritisch and
   /// takes the ✓ of flagged ones (only once [checked]).
-  RecipeFit fit(Recipe recipe, {String? diet, RecipeLearned? learned}) {
+  RecipeFit fit(Recipe recipe, {String? diet, required RecipeLearned learned}) {
     final offDiet = fitsDiet(recipe, diet) ? null : diet;
     if (!checked) {
-      return RecipeFit(recipe: recipe, checked: false, offDiet: offDiet);
+      return RecipeFit(
+        recipe: recipe,
+        checked: false,
+        offDiet: offDiet,
+        learned: learned,
+      );
     }
-    final known = learned ?? RecipeLearned.none;
     final clean = selfCheck.isEmpty && offDiet == null
         ? LineMark.fits
         : LineMark.neutral;
     final lines = [
-      for (final line in recipe.ingredients) _lineFit(line, clean, known),
+      for (final line in recipe.ingredients) _lineFit(line, clean, learned),
     ];
     final judged =
         !lines.any((l) => l.mark == LineMark.unknown) &&
@@ -304,7 +312,7 @@ class UserIntolerances {
       selfCheck: selfCheck,
       judged: judged,
       offDiet: offDiet,
-      learned: known,
+      learned: learned,
     );
   }
 

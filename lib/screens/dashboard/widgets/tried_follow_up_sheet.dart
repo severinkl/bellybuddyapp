@@ -6,10 +6,10 @@ import '../../../config/constants.dart';
 import '../../../models/alternative_choice.dart';
 import '../../../models/replacement_ingredient.dart';
 import '../../../providers/alternative_choices_provider.dart';
+import '../../../utils/error_copy.dart';
 import '../../../widgets/buddy/buddy_ask_sheet.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../ingredient_suggestions/widgets/alternative_feedback_sheet.dart';
-import '../../../utils/error_copy.dart';
 
 /// The Buddy's follow-up words (spec §9).
 abstract final class TriedFollowUpCopy {

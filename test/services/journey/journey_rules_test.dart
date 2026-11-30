@@ -9,6 +9,7 @@ import 'package:belly_buddy/services/insights/insights_engine.dart';
 import 'package:belly_buddy/services/journey/journey_copy.dart';
 import 'package:belly_buddy/services/journey/journey_rules.dart';
 import 'package:belly_buddy/services/recipes/recipe_fit.dart';
+import 'package:belly_buddy/services/recipes/recipe_learned.dart';
 import 'package:belly_buddy/services/recipes/recipe_ranking.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
 
@@ -29,6 +30,7 @@ RankedRecipes _rank(
   diet: null,
   user: UserIntolerances(checked ? _rules : null, ['Fruktose']),
   signals: RankingSignals(good: good),
+  learned: RecipeLearned.none,
 );
 
 Recipe _recipe(String id, List<String> lines, {String? title}) => testRecipe(

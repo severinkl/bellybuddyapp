@@ -5,12 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/constants.dart';
 import '../models/insights.dart';
+import '../models/pattern_stats.dart';
 import '../services/journey_days_service.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/settled_value.dart';
 import 'auth_provider.dart';
 import 'insights_provider.dart';
 import 'learned_record_provider.dart';
+import 'pattern_stats_provider.dart';
 import 'plus_provider.dart';
 import 'today_provider.dart';
 
@@ -59,6 +61,16 @@ final patternsLockedProvider = Provider<bool>((ref) {
   if (!ref.watch(plusLockedProvider)) return false;
   final days = ref.watch(journeyDaysProvider);
   return days != null && days >= AppConstants.patternsFreeDays;
+});
+
+/// The pattern stats as the Muster may be used for this user: null while
+/// the Muster are locked ([patternsLockedProvider]) or the server locked
+/// them ([PatternStatsStateX.isLocked]), else [patternStatsProvider]'s
+/// state, read as each consumer needs it (settled, current, any value).
+final shownPatternStatsProvider = Provider<AsyncValue<PatternStats?>?>((ref) {
+  if (ref.watch(patternsLockedProvider)) return null;
+  final stats = ref.watch(patternStatsProvider);
+  return stats.isLocked ? null : stats;
 });
 
 /// The settled insights as the Muster may be used for this user: while

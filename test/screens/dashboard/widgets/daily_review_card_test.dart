@@ -7,22 +7,23 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 
-import 'package:belly_buddy/models/ranked_replacement.dart';
 import 'package:belly_buddy/models/alternative_choice.dart';
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
 import 'package:belly_buddy/models/plus_status.dart';
+import 'package:belly_buddy/models/ranked_replacement.dart';
 import 'package:belly_buddy/models/replacement_ingredient.dart';
 import 'package:belly_buddy/providers/alternative_choices_provider.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/daily_review_provider.dart';
 import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
-import 'package:belly_buddy/services/purchases/purchases_gateway.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/daily_review_card.dart';
 import 'package:belly_buddy/services/alternative_choice_service.dart';
 import 'package:belly_buddy/services/daily_review/daily_review_copy.dart';
 import 'package:belly_buddy/services/daily_review/daily_review_rules.dart';
+import 'package:belly_buddy/services/learned/learned_foods.dart';
+import 'package:belly_buddy/services/purchases/purchases_gateway.dart';
 import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 
@@ -200,6 +201,7 @@ class _Harness {
                 chosen: ref.watch(chosenAlternativesProvider),
                 notToday: ref.watch(notTodayAlternativesProvider),
                 day: _day,
+                learned: LearnedFoods.none,
               ),
         alternativeLocked: plus == null
             ? locked

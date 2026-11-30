@@ -20,7 +20,10 @@ class RankingSignals {
   /// nothing down. Unlocked: the shown good days' „oft dabei" rank up, the
   /// shown certain „Fällt mir auf" items down, except those [learned]
   /// quiets (a tolerated test: no penalty).
-  factory RankingSignals.of(Insights? insights, {LearnedFoods? learned}) {
+  factory RankingSignals.of(
+    Insights? insights, {
+    required LearnedFoods learned,
+  }) {
     if (insights == null) return const RankingSignals();
     if (!insights.unlocked) {
       return RankingSignals(good: insights.calmDayIngredients);
@@ -33,8 +36,7 @@ class RankingSignals {
       noticed: {
         if (insights.showNoticed)
           for (final n in insights.noticed)
-            if (!n.uncertain && !(learned?.quiet(n.name) ?? false))
-              ingredientKey(n.name),
+            if (!n.uncertain && !learned.quiet(n.name)) ingredientKey(n.name),
       },
     );
   }
@@ -116,7 +118,7 @@ RankedRecipes rankRecipes(
   required String? diet,
   required UserIntolerances user,
   required RankingSignals signals,
-  RecipeLearned? learned,
+  required RecipeLearned learned,
 }) {
   final kept = recipes.where((r) => fitsDiet(r, diet)).toList();
   final foods = _SignalFoods(signals);

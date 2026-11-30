@@ -13,7 +13,6 @@ import 'buddy_provider.dart';
 import 'entries_provider.dart';
 import 'learned_record_provider.dart';
 import 'minute_provider.dart';
-import 'pattern_stats_provider.dart';
 import 'patterns_access_provider.dart';
 import 'today_provider.dart';
 
@@ -48,10 +47,7 @@ final testDayMealsProvider = FutureProvider.autoDispose<List<MealEntry>>((
 /// from Home's entries (unknown reads „yes": no nudge). Rebuilt at
 /// [AppConstants.testEveningNudgeHour] for the evening nudge.
 final testDayProvider = Provider.autoDispose<TestDay?>((ref) {
-  if (ref.watch(patternsLockedProvider)) return null;
-  final stats = ref.watch(patternStatsProvider);
-  if (stats.isLocked) return null;
-  final value = stats.currentValue;
+  final value = ref.watch(shownPatternStatsProvider)?.currentValue;
   final test = value?.test;
   if (test == null) return null;
   final today = ref.watch(todayProvider);
