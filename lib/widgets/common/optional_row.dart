@@ -7,7 +7,7 @@ import 'bb_tap_area.dart';
 
 /// A collapsible block for something optional („Stimmung (optional)",
 /// „Notiz (optional)"): closed it is one 48-high row, tapped it shows
-/// [child] below. It starts open with [initiallyOpen], and opens when that
+/// [child] below (kept mounted while closed). It starts open with [initiallyOpen], and opens when that
 /// turns true later.
 class OptionalRow extends StatefulWidget {
   const OptionalRow({
@@ -71,12 +71,26 @@ class _OptionalRowState extends State<OptionalRow> {
             ),
           ),
         ),
-        AnimatedSize(
-          duration: ReducedMotion.duration(context, AppConstants.animFast),
-          alignment: Alignment.topCenter,
-          child: _open ? widget.child : const SizedBox(width: double.infinity),
-        ),
+        _body(context),
       ],
+    );
+  }
+
+  /// [OptionalRow.child], kept mounted while closed (offstage), so what it
+  /// holds (a half-typed note) survives closing and reopening. With motion
+  /// reduced it shows and hides at once (no zero-length [AnimatedSize]).
+  Widget _body(BuildContext context) {
+    // Closed it also gives up the focus: no keyboard for a hidden field.
+    final body = Visibility(
+      visible: _open,
+      maintainState: true,
+      child: ExcludeFocus(excluding: !_open, child: widget.child),
+    );
+    if (ReducedMotion.of(context)) return body;
+    return AnimatedSize(
+      duration: AppConstants.animFast,
+      alignment: Alignment.topCenter,
+      child: body,
     );
   }
 }

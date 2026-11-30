@@ -17,6 +17,7 @@ import 'package:belly_buddy/providers/relief_provider.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/services/relief/relief_content.dart';
 import 'package:belly_buddy/widgets/common/mood_slider_row.dart';
+import 'package:belly_buddy/widgets/common/note_field.dart';
 import 'package:belly_buddy/services/buddy/care_meters.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
@@ -334,6 +335,35 @@ void main() {
       final saved = entries.inserted.single;
       expect(saved['stress'], 5);
       expect(saved['happiness'], isNull);
+    });
+
+    testWidgets('a note typed, the Notiz row closed and reopened: the whole '
+        'note stays and is saved', (tester) async {
+      final entries = FakeEntryRepository();
+      await pumpTracker(tester, entries);
+      // The header, not the open field's label of the same text.
+      final row = find.text('Notiz (optional)').first;
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      final field = find.byKey(NoteField.fieldKey);
+      for (final text in ['S', 'St', 'Stress']) {
+        await tester.enterText(field, text);
+      }
+      await tester.pump();
+
+      for (var i = 0; i < 2; i++) {
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.widget<TextField>(field).controller!.text, 'Stress');
+      await tester.enterText(field, 'Stress!');
+      await tester.pump();
+
+      await saveUntouched(tester);
+      expect(entries.inserted.single['notes'], 'Stress!');
     });
 
     testWidgets('only happiness set to 1 saves happiness 1, the rest null', (
