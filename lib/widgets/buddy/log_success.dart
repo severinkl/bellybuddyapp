@@ -44,8 +44,9 @@ class LogSuccess {
       message: SuccessCopy.headline(calm),
       subMessage: savedOnPhoneNote ?? SuccessCopy.sub(kind),
       calm: calm,
-      // The first flame of the day has more to show: no auto-close.
-      autoClose: moment?.ignitesDay == null,
+      // The first flame of the day has more to show: no auto-close. The
+      // calm page lights none (LogSuccessHero), so it closes as usual.
+      autoClose: calm || moment?.ignitesDay == null,
       illustration: moment == null
           ? null
           : LogSuccessHero(moment: moment, foodImageBytes: foodImageBytes),
