@@ -259,20 +259,34 @@ class EntriesNotifier extends Notifier<EntriesState> {
   /// log event already refreshes him. Such a write, or one that [movesLatest]
   /// (an insert dated before the loaded day), also fetches the latest
   /// entries before the day again.
+  ///
+  /// [touched]: the entry and the day it is dated on now, for
+  /// [EntriesRevision.touched].
   Future<WriteResult> _write(
     Future<WriteResult> Function(EntryWriter writer) write, {
+    required EntriesTouch touched,
     bool refreshesBuddy = false,
     bool movesLatest = false,
   }) async {
     final result = await write(ref.read(entryWriterProvider));
     if (!ref.mounted) return result;
-    _announce(refreshesBuddy: refreshesBuddy, movesLatest: movesLatest);
+    _announce(
+      refreshesBuddy: refreshesBuddy,
+      movesLatest: movesLatest,
+      touched: touched,
+    );
     return result;
   }
 
-  void _announce({required bool refreshesBuddy, required bool movesLatest}) {
+  /// [touched]: null when the write's entries are not known (the outbox's
+  /// replay): any day may have changed.
+  void _announce({
+    required bool refreshesBuddy,
+    required bool movesLatest,
+    EntriesTouch? touched,
+  }) {
     if (refreshesBuddy || movesLatest) _latestCurrent = false;
-    ref.read(entriesRevisionProvider.notifier)._bump();
+    ref.read(entriesRevisionProvider.notifier)._bump(touched);
     if (refreshesBuddy && ref.read(buddyProvider.exists)) {
       unawaited(ref.read(buddyProvider.notifier).reload());
     }
@@ -298,6 +312,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     final day = state.day;
     final trackedAt = data['tracked_at'];
     return _write(
+      touched: _touch(data['id'], data),
       (w) => w.upsert(
         type,
         data,
@@ -325,6 +340,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
     void Function(String url)? onUploaded,
     Map<String, dynamic> display = const {},
   }) => _write(
+    touched: _touch(id, data),
     (w) => w.update(
       type,
       id,
@@ -337,8 +353,22 @@ class EntriesNotifier extends Notifier<EntriesState> {
     refreshesBuddy: true,
   );
 
-  Future<WriteResult> _delete(DiaryEntryType type, String id) =>
-      _write((w) => w.delete(type, id), refreshesBuddy: true);
+  Future<WriteResult> _delete(DiaryEntryType type, String id) => _write(
+    (w) => w.delete(type, id),
+    touched: (ids: {id}, days: const {}),
+    refreshesBuddy: true,
+  );
+
+  /// Entry [id] (none when not a String), on the local day of [data]'s
+  /// `tracked_at` (none when it has none).
+  static EntriesTouch _touch(Object? id, Map<String, dynamic> data) {
+    final trackedAt = data['tracked_at'];
+    final at = trackedAt is String ? wallClockFromWire(trackedAt) : null;
+    return (
+      ids: {if (id is String) id},
+      days: {if (at != null) DateTime(at.year, at.month, at.day)},
+    );
+  }
 
   // -- Meal CRUD --
 
@@ -674,6 +704,8 @@ class HiddenEntryIds extends Notifier<Set<String>> {
 /// ```
 ///
 /// Only the value's change means something; it starts at 0 each session.
+/// What the write touched is [EntriesRevision.touched], for a view of one
+/// day that refetches only when the write concerns it.
 final entriesRevisionProvider = NotifierProvider<EntriesRevision, int>(
   EntriesRevision.new,
 );
@@ -681,8 +713,24 @@ final entriesRevisionProvider = NotifierProvider<EntriesRevision, int>(
 /// The count behind [entriesRevisionProvider]; only [EntriesNotifier]
 /// raises it.
 class EntriesRevision extends Notifier<int> {
-  @override
-  int build() => 0;
+  EntriesTouch? _touched;
 
-  void _bump() => state++;
+  @override
+  int build() {
+    _touched = null;
+    return 0;
+  }
+
+  /// What the latest write touched: its entries' ids and the local days
+  /// they are dated on now (a moved entry's old day is the one showing its
+  /// id). Null: not known (sent from the outbox), any day may have changed.
+  EntriesTouch? get touched => _touched;
+
+  void _bump(EntriesTouch? touched) {
+    _touched = touched;
+    state++;
+  }
 }
+
+/// What an entry write touched ([EntriesRevision.touched]).
+typedef EntriesTouch = ({Set<String> ids, Set<DateTime> days});

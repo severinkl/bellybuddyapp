@@ -461,7 +461,10 @@ void main() {
     test(
       'save in edit mode invalidates both the old and new diary dates when the day changes',
       () async {
-        final container = makeEditContainer();
+        // The original day shows the meal (the fake answers every day so).
+        final entries = FakeEntryRepository()
+          ..seedResult(testEntryQueryResult(meals: [existing]));
+        final container = makeEditContainer(entries: entries);
         addTearDown(container.dispose);
 
         final originalDay = DateTime(2026, 4, 10);

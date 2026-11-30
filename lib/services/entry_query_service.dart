@@ -33,17 +33,20 @@ class EntryQueryResult {
     drinks: [],
   );
 
+  /// Whether one of these entries has its id in [ids].
+  bool containsAny(Set<String> ids) {
+    bool hit(Iterable<String> entryIds) => entryIds.any(ids.contains);
+    return ids.isNotEmpty &&
+        (hit(meals.map((e) => e.id)) ||
+            hit(toiletEntries.map((e) => e.id)) ||
+            hit(gutFeelings.map((e) => e.id)) ||
+            hit(drinks.map((e) => e.id)));
+  }
+
   /// These entries without the ones whose id is in [ids].
   /// Itself when none of them is here.
   EntryQueryResult without(Set<String> ids) {
-    bool hit(Iterable<String> entryIds) => entryIds.any(ids.contains);
-    if (ids.isEmpty ||
-        !(hit(meals.map((e) => e.id)) ||
-            hit(toiletEntries.map((e) => e.id)) ||
-            hit(gutFeelings.map((e) => e.id)) ||
-            hit(drinks.map((e) => e.id)))) {
-      return this;
-    }
+    if (!containsAny(ids)) return this;
     List<T> drop<T>(List<T> entries, String Function(T) idOf) => [
       for (final e in entries)
         if (!ids.contains(idOf(e))) e,
