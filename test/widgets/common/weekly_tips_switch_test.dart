@@ -84,7 +84,7 @@ void main() {
       find.text(
         'Dafür schicke ich deine Einträge der letzten Wochen, die Muster '
         'daraus, deine Tests, die Alternativen, die nicht zu dir passen, was '
-        'du gerade meidest, deine Altersgruppe und dein Geschlecht und deine '
+        'du gerade meidest, deine Altersgruppe, dein Geschlecht und deine '
         'Bewertungen meiner Tipps an unseren KI-Dienst.',
       ),
       findsOneWidget,

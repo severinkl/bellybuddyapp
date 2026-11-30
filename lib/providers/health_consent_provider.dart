@@ -4,13 +4,18 @@ import '../models/user_profile.dart';
 import 'profile_provider.dart';
 
 /// Whether [profile] lacks a GDPR Art. 9 health-data consent for the current
-/// privacy policy version. A missing profile row (signed out) needs no
-/// consent; an account still in the registration wizard gets asked there
-/// (the router's consent gate leaves the running wizard alone).
+/// privacy policy version or a later one (versions are ISO dates, so they
+/// compare as strings: a consent a newer build stored on another device
+/// counts, and is never overwritten with this build's older version). A
+/// missing profile row (signed out) needs no consent; an account still in
+/// the registration wizard gets asked there (the router's consent gate
+/// leaves the running wizard alone).
 bool needsHealthConsent(UserProfile? profile) {
   if (profile == null) return false;
+  final version = profile.privacyPolicyVersion;
   return profile.healthConsentAt == null ||
-      profile.privacyPolicyVersion != AppConstants.privacyPolicyVersion;
+      version == null ||
+      version.compareTo(AppConstants.privacyPolicyVersion) < 0;
 }
 
 /// Whether [profile] consented to an older privacy policy version than the

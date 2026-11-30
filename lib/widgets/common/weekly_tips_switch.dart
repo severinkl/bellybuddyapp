@@ -23,7 +23,7 @@ class WeeklyTipsSwitch extends ConsumerStatefulWidget {
   static const sentence =
       'Dafür schicke ich deine Einträge der letzten Wochen, die Muster daraus, '
       'deine Tests, die Alternativen, die nicht zu dir passen, was du gerade '
-      'meidest, deine Altersgruppe und dein Geschlecht und deine Bewertungen '
+      'meidest, deine Altersgruppe, dein Geschlecht und deine Bewertungen '
       'meiner Tipps an unseren KI-Dienst.';
   static final failure = ErrorCopy.actionFailed('Speichern');
   static const switchKey = Key('weekly_tips_switch');

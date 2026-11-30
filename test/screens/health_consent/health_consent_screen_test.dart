@@ -20,8 +20,9 @@ const _policyUpdated =
 const _aiParagraph =
     'Fotos und Beschreibungen deiner Mahlzeiten wertet ein KI-Dienstleister '
     'für uns aus. Für die wöchentlichen Tipps und „Für mich anpassen“ bekommt '
-    'er nur die dafür nötigen Einträge – erst, wenn du das einschaltest bzw. '
-    'antippst.';
+    'er nur die dafür nötigen Einträge und Angaben (bei den Tipps auch, was du '
+    'gerade meidest, deine Altersgruppe und dein Geschlecht) – erst, wenn du '
+    'das einschaltest bzw. antippst.';
 
 void main() {
   late FakeProfileRepository profiles;

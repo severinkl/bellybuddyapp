@@ -51,6 +51,14 @@ void main() {
       );
     });
 
+    test('false for a later version a newer build stored', () {
+      // Never asked again, so this build never writes its older version back.
+      expect(
+        needsHealthConsent(testUserProfile(privacyPolicyVersion: '2099-01-01')),
+        isFalse,
+      );
+    });
+
     test('true for an outdated policy version', () {
       expect(
         needsHealthConsent(testUserProfile(privacyPolicyVersion: '2020-01-01')),

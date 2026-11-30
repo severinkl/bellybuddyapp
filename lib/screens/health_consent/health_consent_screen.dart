@@ -28,7 +28,7 @@ class HealthConsentScreen extends ConsumerStatefulWidget {
   /// Under [policyUpdated]: what the policy versions after the user's
   /// consented one add ([newsSince]). Keyed by version (ISO dates, so they
   /// compare as strings); a bump adds its entry here.
-  static const policyNewHeading = 'Neu in dieser Fassung:';
+  static const policyNewHeading = 'Neu seit deiner letzten Zustimmung:';
   static const policyNews = <String, List<String>>{
     '2026-12-15': [
       'Muster über 90 Tage und Verträglichkeits-Tests',
@@ -51,7 +51,8 @@ class HealthConsentScreen extends ConsumerStatefulWidget {
   /// The [policyNews] of every version after [consented] up to the current
   /// one, newest first.
   static List<String> newsSince(String? consented) => [
-    for (final version in policyNews.keys.toList().reversed)
+    for (final version
+        in policyNews.keys.toList()..sort((a, b) => b.compareTo(a)))
       if (version.compareTo(AppConstants.privacyPolicyVersion) <= 0 &&
           (consented == null || version.compareTo(consented) > 0))
         ...policyNews[version]!,
@@ -152,7 +153,7 @@ class _HealthConsentScreenState extends ConsumerState<HealthConsentScreen> {
                   ),
                 ),
                 AppConstants.gap16,
-                if (_policyUpdated) ...[
+                if (_policyUpdated && _news.isNotEmpty) ...[
                   Text(
                     HealthConsentScreen.policyUpdated,
                     style: const TextStyle(

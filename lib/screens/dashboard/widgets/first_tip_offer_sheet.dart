@@ -26,8 +26,8 @@ Future<FirstTipAnswer?> showFirstTipOfferSheet(BuildContext context) =>
 /// and the profile's diet and intolerances ([bodyLocked]; also while a reload
 /// leaves the state unknown: the offer opens only with the tips off, so the
 /// text does not jump); with them already on (from earlier) also the
-/// patterns, tests, rejected Alternativen and ratings, as
-/// [WeeklyTipsSwitch.sentence] says ([bodyLockedTipsOn]).
+/// patterns, tests, rejected Alternativen, the avoid list, age band, sex and
+/// ratings, as [WeeklyTipsSwitch.sentence] says ([bodyLockedTipsOn]).
 /// Nothing is sent from here: the answer is the caller's.
 class FirstTipOfferSheet extends ConsumerWidget {
   const FirstTipOfferSheet({super.key});
