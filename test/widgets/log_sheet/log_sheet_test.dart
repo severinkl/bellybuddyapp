@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:belly_buddy/config/constants.dart';
@@ -174,6 +175,41 @@ void main() {
       expect(entries.deleted, [('gutFeeling', saved['id'])]);
     });
 
+    testWidgets('while it saves: a spinner, the options and the scrim take '
+        'no tap; then the sheet closes with the undo snack', (tester) async {
+      final entries = _GatedEntryRepository();
+      final pushed = await _pump(tester, day: _now, entries: entries);
+      await tester.tap(find.byKey(LogSheet.allGoodChipKey));
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      // An option, the chip again, the scrim: nothing happens.
+      await tester.tap(find.byKey(LogSheet.optionKey(CareNeed.food)));
+      await tester.tap(
+        find.byKey(LogSheet.allGoodChipKey),
+        warnIfMissed: false,
+      );
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump();
+      await tester.drag(find.text('Eintragen'), const Offset(0, 500));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(pushed, isEmpty);
+      expect(find.text('Eintragen'), findsOneWidget);
+
+      entries.gate.complete();
+      await tester.pumpAndSettle();
+      expect(entries.inserted, hasLength(1));
+      expect(find.text('Eintragen'), findsNothing);
+      expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
+    });
+
     testWidgets('a failed save shows its error in the sheet; „Nochmal" '
         'saves once and closes the sheet', (tester) async {
       final entries = FakeEntryRepository()..insertFailures = 1;
@@ -276,4 +312,20 @@ void main() {
       handle.dispose();
     });
   });
+}
+
+/// Holds every insert until [gate] completes (a slow network).
+class _GatedEntryRepository extends FakeEntryRepository {
+  final gate = Completer<void>();
+
+  @override
+  Future<void> insertEntry(
+    String table,
+    Map<String, dynamic> data, {
+    required String userId,
+    bool overwrite = false,
+  }) async {
+    await gate.future;
+    return super.insertEntry(table, data, userId: userId, overwrite: overwrite);
+  }
 }

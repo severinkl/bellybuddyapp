@@ -60,20 +60,41 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
   /// „Alles gut" at the moment of the tap (the sheet may have been open a
   /// while since [LogSheet.now]); the sheet closes once it is saved (the
   /// undo SnackBar shows on the screen below).
+  ///
+  /// While it saves the chip spins, the options take no tap and the sheet
+  /// stays (no back, no tap on the scrim): the undo SnackBar needs it until
+  /// the save is done. It closes only while it is on top.
   Future<void> _allGood() async {
     if (_saving) return;
     HapticService.selection();
-    _saving = true;
+    // Taken now: the page's messenger for the undo SnackBar.
+    _pageMessenger = BbSheetMessenger.pageOf(context);
+    setState(() => _saving = true);
     final navigator = Navigator.of(context);
     final logged = await logAllGood(buildTrackedAt(null), onRetry: _allGood);
     if (!mounted) return;
-    _saving = false;
-    if (logged) navigator.pop();
+    setState(() => _saving = false);
+    if (logged && ModalRoute.of(context)?.isCurrent == true) navigator.pop();
   }
+
+  ScaffoldMessengerState? _pageMessenger;
 
   @override
   Widget build(BuildContext context) {
     final today = isSameDay(widget.day, widget.now);
+    return PopScope(
+      canPop: !_saving,
+      // Saving, a drag on the sheet does not close it either: this takes
+      // the drag from the sheet's own.
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragStart: _saving ? (_) {} : null,
+        child: _content(today),
+      ),
+    );
+  }
+
+  Widget _content(bool today) {
     return SafeArea(
       child: SingleChildScrollView(
         padding: AppConstants.paddingLg,
@@ -127,7 +148,8 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
 
   /// The undo SnackBar outlasts the sheet: on the page below.
   @override
-  ScaffoldMessengerState pageMessenger() => BbSheetMessenger.pageOf(context);
+  ScaffoldMessengerState pageMessenger() =>
+      _pageMessenger ?? BbSheetMessenger.pageOf(context);
 
   Widget _option(BuildContext context, CareNeed need, bool today) {
     return Expanded(
@@ -136,16 +158,20 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
         need: need,
         selected: need == widget.suggested,
         footer: need == CareNeed.gutFeeling && today
-            ? _AllGoodChip(onTap: _allGood)
+            ? _AllGoodChip(onTap: _allGood, saving: _saving)
             : null,
-        onTap: () {
-          HapticService.selection();
-          final at = today ? null : buildTrackedAt(widget.day, now: widget.now);
-          // Grab the root-level handles before the sheet's context is gone.
-          final navigator = Navigator.of(context);
-          navigator.pop();
-          openTracker(navigator.context, need, at: at);
-        },
+        onTap: _saving
+            ? null
+            : () {
+                HapticService.selection();
+                final at = today
+                    ? null
+                    : buildTrackedAt(widget.day, now: widget.now);
+                // Grab the root-level handles before the sheet's context is gone.
+                final navigator = Navigator.of(context);
+                navigator.pop();
+                openTracker(navigator.context, need, at: at);
+              },
       ),
     );
   }
@@ -162,7 +188,9 @@ class _LogOption extends StatelessWidget {
 
   final CareNeed need;
   final bool selected;
-  final VoidCallback onTap;
+
+  /// Null: takes no tap (a save from the sheet is running).
+  final VoidCallback? onTap;
 
   /// Shown under the label, with its own tap.
   final Widget? footer;
@@ -220,9 +248,10 @@ class _LogOption extends StatelessWidget {
 
 /// „Alles gut": saves a Bauchgefühl at now with every symptom at 1.
 class _AllGoodChip extends StatelessWidget {
-  const _AllGoodChip({required this.onTap});
+  const _AllGoodChip({required this.onTap, required this.saving});
 
   final VoidCallback onTap;
+  final bool saving;
 
   @override
   Widget build(BuildContext context) => BbPillChip(
@@ -231,6 +260,7 @@ class _AllGoodChip extends StatelessWidget {
     semanticLabel: 'Alles gut, Bauchgefühl jetzt eintragen',
     color: AppTheme.primary,
     bold: true,
+    isLoading: saving,
     onTap: onTap,
   );
 }

@@ -17,7 +17,11 @@ class BbPillChip extends StatelessWidget {
     this.selected,
     this.color = AppTheme.background,
     this.bold = false,
+    this.isLoading = false,
   });
+
+  /// What it started is running: a spinner before [label], no tap.
+  final bool isLoading;
 
   final String label;
   final VoidCallback onTap;
@@ -33,12 +37,20 @@ class BbPillChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final text = Text(
+      label,
+      style: TextStyle(
+        fontSize: AppTheme.fontSizeBody,
+        fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+        color: AppTheme.foreground,
+      ),
+    );
     return BbTapArea(
       tapKey: tapKey,
       label: semanticLabel ?? label,
       selected: selected,
       excludeChild: true,
-      onTap: onTap,
+      onTap: isLoading ? null : onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: AppConstants.spacingMd,
@@ -48,14 +60,23 @@ class BbPillChip extends StatelessWidget {
           color: color,
           borderRadius: BorderRadius.circular(AppConstants.radiusXl),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: AppTheme.fontSizeBody,
-            fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-            color: AppTheme.foreground,
-          ),
-        ),
+        child: isLoading
+            // Bounded width needed (the label wraps beside the spinner).
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox.square(
+                    dimension: AppConstants.iconSizeXs,
+                    child: CircularProgressIndicator(
+                      strokeWidth: AppConstants.borderWidthLg,
+                      color: AppTheme.foreground,
+                    ),
+                  ),
+                  const SizedBox(width: AppConstants.spacingSm),
+                  Flexible(child: text),
+                ],
+              )
+            : text,
       ),
     );
   }
