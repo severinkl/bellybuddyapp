@@ -23,12 +23,20 @@ class _FakeAvoided extends AvoidedFoodsNotifier {
   _FakeAvoided(this.initial);
 
   final List<AvoidedFood> initial;
+
+  /// The next loads fail (each counted in [loads]).
+  bool failLoad = false;
+  int loads = 0;
   final added = <({TestSubject s, AvoidSource source})>[];
   final removed = <String>[];
   bool ok = true;
 
   @override
-  Future<List<AvoidedFood>> build() async => initial;
+  Future<List<AvoidedFood>> build() async {
+    loads++;
+    if (failLoad) throw Exception('offline');
+    return initial;
+  }
 
   @override
   Future<bool> avoid(
@@ -108,8 +116,9 @@ Future<(_FakeAvoided, _FakeSearch)> _pump(
   bool available = true,
   List<AvoidedFood> list = const [],
   Widget section = const AvoidListSection(),
+  bool failLoad = false,
 }) async {
-  final avoided = _FakeAvoided(list);
+  final avoided = _FakeAvoided(list)..failLoad = failLoad;
   final search = _FakeSearch();
   final router = GoRouter(
     routes: [
@@ -139,6 +148,31 @@ Future<(_FakeAvoided, _FakeSearch)> _pump(
 }
 
 void main() {
+  testWidgets('a row being stored has no × (no id to remove by yet)', (
+    tester,
+  ) async {
+    await _pump(tester, list: [_food('local-0', _zwiebel)]);
+    expect(find.textContaining('Zwiebel · seit'), findsOneWidget);
+    expect(find.byKey(AvoidListSection.removeKey('local-0')), findsNothing);
+  });
+
+  testWidgets('a failed load: the error line and a retry that loads again', (
+    tester,
+  ) async {
+    final (avoided, _) = await _pump(
+      tester,
+      list: [_food('a', _zwiebel)],
+      failLoad: true,
+    );
+    expect(find.text(ErrorCopy.loadFailed('Deine Liste')), findsOneWidget);
+    avoided.failLoad = false;
+    await tester.tap(find.byKey(AvoidListSection.retryKey));
+    await tester.pumpAndSettle();
+    expect(find.text(ErrorCopy.loadFailed('Deine Liste')), findsNothing);
+    expect(find.text('Zwiebel · seit 28. Nov'), findsOneWidget);
+    expect(avoided.loads, 2);
+  });
+
   testWidgets('list not open (policy): nothing at all', (tester) async {
     await _pump(tester, available: false, list: [_food('a', _zwiebel)]);
     expect(find.text('MEIDE ICH GERADE'), findsNothing);

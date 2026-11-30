@@ -905,6 +905,24 @@ void main() {
       );
     });
 
+    testWidgets('removed from the list meanwhile (e.g. in Profil): the '
+        'confirmation goes, the buttons come back', (tester) async {
+      final avoided = _FakeAvoided();
+      await _pump(
+        tester,
+        finished(TestOutcome.worse),
+        avoidAvailable: true,
+        avoided: avoided,
+      );
+      await tester.tap(avoidBtn);
+      await tester.pumpAndSettle();
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsOneWidget);
+      avoided.state = const AsyncData([]);
+      await tester.pumpAndSettle();
+      expect(find.text(TestCopy.avoided(_zwiebel)), findsNothing);
+      expect(avoidBtn, findsOneWidget);
+    });
+
     testWidgets('a failed avoid brings the buttons back and says so', (
       tester,
     ) async {

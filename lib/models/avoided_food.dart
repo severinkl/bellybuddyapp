@@ -33,7 +33,13 @@ class AvoidedFood {
     this.testId,
   });
 
+  /// The id prefix of an entry shown at once while it is being stored.
+  static const pendingIdPrefix = 'local-';
+
   final String id;
+
+  /// Shown at once, not stored yet: it has no server id (no remove).
+  bool get isPending => id.startsWith(pendingIdPrefix);
   final TestSubject subject;
   final AvoidSource source;
 

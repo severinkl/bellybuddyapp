@@ -28,6 +28,7 @@ class AvoidListSection extends ConsumerWidget {
   final bool inCard;
 
   static const addKey = Key('avoid_list_add');
+  static const retryKey = Key('avoid_list_retry');
   static Key removeKey(String id) => ValueKey('avoid_list_remove_$id');
 
   Future<void> _add(BuildContext context, WidgetRef ref) async {
@@ -68,12 +69,22 @@ class AvoidListSection extends ConsumerWidget {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (state.hasError && !state.hasValue)
+        if (state.hasError && !state.isLoading) ...[
           Text(
             ErrorCopy.loadFailed('Deine Liste'),
             style: AppTheme.bodyMutedStyle,
           ),
-        for (final f in list)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: retryKey,
+              onPressed: () => ref.invalidate(avoidedFoodsProvider),
+              style: TextButton.styleFrom(minimumSize: AppConstants.minTapSize),
+              child: const Text(ErrorCopy.retry),
+            ),
+          ),
+        ],
+        for (final f in avoidListLoaded(state) ? list : const <AvoidedFood>[])
           _AvoidRow(food: f, onRemove: () => _remove(context, ref, f)),
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -122,12 +133,23 @@ class _AvoidRow extends StatelessWidget {
             style: AppTheme.bodyStyle,
           ),
         ),
-        BbIconTap(
-          tapKey: AvoidListSection.removeKey(food.id),
-          icon: Icons.close,
-          semanticLabel: TestCopy.stopAvoidingSemantics(name),
-          onTap: onRemove,
-        ),
+        // Not stored yet: no id to remove by; the × comes once it is.
+        if (food.isPending)
+          const SizedBox.square(
+            dimension: AppConstants.minTapTarget,
+            child: Icon(
+              Icons.schedule,
+              size: AppConstants.iconSizeSm,
+              color: AppTheme.mutedForeground,
+            ),
+          )
+        else
+          BbIconTap(
+            tapKey: AvoidListSection.removeKey(food.id),
+            icon: Icons.close,
+            semanticLabel: TestCopy.stopAvoidingSemantics(name),
+            onTap: onRemove,
+          ),
       ],
     );
   }

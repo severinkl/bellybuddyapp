@@ -98,17 +98,22 @@ class _TestResultActionsState extends ConsumerState<TestResultActions> {
       return const SizedBox.shrink();
     }
     final available = ref.watch(avoidListAvailableProvider);
+    final list = ref.watch(avoidedFoodsProvider);
+    final loaded = avoidListLoaded(list);
     final listed =
-        ref
-            .watch(avoidedFoodsProvider)
-            .value
-            ?.any((f) => f.subject.sameAs(s)) ??
-        false;
+        loaded && (list.value?.any((f) => f.subject.sameAs(s)) ?? false);
+    // „Okay, ich markiere …" only while it is still on the list (removed
+    // meanwhile, e.g. in Profil: the buttons come back).
+    final avoided = _avoided && listed;
     // Until the list has loaded the buttons wait (no offer for a subject
-    // avoided already).
-    final loaded = ref.watch(avoidedFoodsProvider).hasValue;
+    // avoided already); a failed load offers them (avoid loads it again,
+    // and the server ignores a duplicate).
     final offer =
-        available && loaded && (!listed || _busy) && !_declined && !_avoided;
+        available &&
+        (loaded || (list.hasError && !list.isLoading)) &&
+        (!listed || _busy) &&
+        !_declined &&
+        !avoided;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppConstants.spacing12,
@@ -137,7 +142,7 @@ class _TestResultActionsState extends ConsumerState<TestResultActions> {
               ),
             ],
           ),
-        if (available && _avoided)
+        if (available && avoided)
           Semantics(
             liveRegion: true,
             child: Text(TestCopy.avoided(s), style: AppTheme.bodyStyle),

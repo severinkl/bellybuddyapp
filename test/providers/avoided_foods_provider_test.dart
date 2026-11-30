@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -18,6 +20,11 @@ class _Profile extends ProfileNotifier {
 
   @override
   AsyncValue<UserProfile?> build() => AsyncData(_profile);
+
+  /// What fetchProfile does: plain loading (no previous value), then data.
+  void startFetch() => state = const AsyncLoading();
+  void finishFetch() => state = AsyncData(_profile);
+  void set(UserProfile p) => state = AsyncData(p);
 }
 
 Map<String, dynamic> row(
@@ -42,13 +49,17 @@ class FakeService implements AvoidedFoodService {
   Future<void> Function(String id) onDelete = (_) async {};
   int fetches = 0;
   int adds = 0;
+  bool failFetch = false;
   final deleted = <String>[];
 
   @override
   Future<List<Map<String, dynamic>>> fetch(String userId) async {
     fetches++;
+    if (failFetch) throw Exception('offline');
     return stored;
   }
+
+  Future<void>? addGate;
 
   @override
   Future<Map<String, dynamic>?> add({
@@ -58,6 +69,7 @@ class FakeService implements AvoidedFoodService {
     String? testId,
   }) async {
     adds++;
+    if (addGate != null) await addGate;
     return onAdd();
   }
 
@@ -142,13 +154,16 @@ void main() {
       expect(f.testId, 't1');
     });
 
-    test('duplicate already in the list: no server call', () async {
-      service.stored = [row('a')];
+    test('duplicate already in the list: the server ignores it, the list '
+        'keeps one row', () async {
+      service
+        ..stored = [row('a')]
+        ..onAdd = () => null;
       final c = make();
       await c.read(avoidedFoodsProvider.future);
       expect(await c.read(avoidedFoodsProvider.notifier).avoid(onion), isTrue);
-      expect(service.adds, 0);
-      expect(c.read(avoidedFoodsProvider).value, hasLength(1));
+      expect(service.adds, 1);
+      expect(c.read(avoidedFoodsProvider).value!.single.id, 'a');
     });
 
     test('duplicate on the server only: list reloaded, not doubled', () async {
@@ -242,6 +257,118 @@ void main() {
       isTrue,
     );
     expect(service.deleted, ['a']);
+  });
+
+  test(
+    'a profile reload keeps the list: still available, no refetch',
+    () async {
+      service.stored = [row('a')];
+      final c = make();
+      c.listen(avoidedFoodsProvider, (_, _) {});
+      await c.read(avoidedFoodsProvider.future);
+      final profile = c.read(profileProvider.notifier) as _Profile;
+      profile.startFetch();
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(avoidListAvailableProvider), isTrue);
+      expect(c.read(avoidedFoodsProvider).value, hasLength(1));
+      profile.finishFetch();
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(avoidedFoodsProvider).value, hasLength(1));
+      expect(service.fetches, 1);
+    },
+  );
+
+  test('a failed load is an error, never an empty list; avoid loads it '
+      'again first', () async {
+    service
+      ..stored = [row('a')]
+      ..failFetch = true;
+    final c = make();
+    c.listen(avoidedFoodsProvider, (_, _) {});
+    await expectLater(c.read(avoidedFoodsProvider.future), throwsException);
+    expect(c.read(avoidedFoodsProvider).hasError, isTrue);
+    expect(avoidListLoaded(c.read(avoidedFoodsProvider)), isFalse);
+
+    service
+      ..failFetch = false
+      ..onAdd = () => row('srv', key: 'laktose', name: 'Laktose');
+    expect(
+      await c
+          .read(avoidedFoodsProvider.notifier)
+          .avoid(const TestSubject('ingredient', 'laktose', 'Laktose')),
+      isTrue,
+    );
+    expect(
+      c.read(avoidedFoodsProvider).value!.map((f) => f.subject.name),
+      unorderedEquals(['Zwiebel', 'Laktose']),
+    );
+  });
+
+  test('a failed load after the list opened (consent given) is an error, '
+      'not the earlier placeholder []; avoid loads it again', () async {
+    service
+      ..stored = [row('a')]
+      ..failFetch = true;
+    final c = make(consent: false);
+    c.listen(avoidedFoodsProvider, (_, _) {});
+    expect(await c.read(avoidedFoodsProvider.future), isEmpty);
+    (c.read(profileProvider.notifier) as _Profile).set(
+      testUserProfile(
+        hasHealthConsent: true,
+        privacyPolicyVersion: '2026-12-16',
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    final failed = c.read(avoidedFoodsProvider);
+    expect(failed.hasError, isTrue);
+    expect(avoidListLoaded(failed), isFalse);
+
+    service
+      ..failFetch = false
+      ..onAdd = () => row('srv', key: 'laktose', name: 'Laktose');
+    await c
+        .read(avoidedFoodsProvider.notifier)
+        .avoid(const TestSubject('ingredient', 'laktose', 'Laktose'));
+    expect(
+      c.read(avoidedFoodsProvider).value!.map((f) => f.subject.name),
+      unorderedEquals(['Zwiebel', 'Laktose']),
+    );
+  });
+
+  test('avoid relies on the server\'s ignore-duplicates upsert, not on a '
+      'stale list', () async {
+    service.stored = [row('a')];
+    final c = make();
+    await c.read(avoidedFoodsProvider.future);
+    // Removed on another device; the list here is stale.
+    service
+      ..stored = []
+      ..onAdd = () => row('new');
+    expect(await c.read(avoidedFoodsProvider.notifier).avoid(onion), isTrue);
+    expect(service.adds, 1);
+    expect(c.read(avoidedFoodsProvider).value!.single.id, 'new');
+  });
+
+  test('a pending row (not stored yet) can\'t be removed: no non-uuid '
+      'delete', () async {
+    final gate = Completer<void>();
+    service.onAdd = () => row('srv');
+    final c = make();
+    await c.read(avoidedFoodsProvider.future);
+    service.addGate = gate.future;
+    final adding = c.read(avoidedFoodsProvider.notifier).avoid(onion);
+    await Future<void>.delayed(Duration.zero);
+    final pending = c.read(avoidedFoodsProvider).value!.single;
+    expect(pending.isPending, isTrue);
+    expect(
+      await c.read(avoidedFoodsProvider.notifier).stopAvoiding(pending.id),
+      isFalse,
+    );
+    expect(service.deleted, isEmpty);
+    gate.complete();
+    await adding;
+    expect(c.read(avoidedFoodsProvider).value!.single.isPending, isFalse);
   });
 
   test('unknown source reads as manual, list still loads', () async {
