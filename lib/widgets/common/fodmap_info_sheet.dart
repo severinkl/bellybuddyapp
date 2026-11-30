@@ -5,6 +5,7 @@ import '../../config/constants.dart';
 import '../../models/pattern_stats.dart';
 import '../../services/insights/stats_copy.dart';
 import '../../services/insights/test_copy.dart';
+import '../../utils/partition_first.dart';
 import 'bb_drag_handle.dart';
 
 /// Opens „Was heißt das?" ([FodmapInfoSheet]): the six FODMAP groups and
@@ -45,19 +46,14 @@ class FodmapInfoSheet extends StatelessWidget {
   /// The badge [level]'s line.
   static Key levelKeyOf(StatLevel level) => Key('fodmap_info_level_$level');
 
-  static List<T> _first<T>(List<T> items, bool Function(T) asked) => [
-    ...items.where(asked),
-    ...items.where((i) => !asked(i)),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final asked = switch (level) {
       StatLevel.strong => StatLevel.noticed,
       final l => l,
     };
-    final groups = _first(TestCopy.groups, (g) => g.key == groupKey);
-    final levels = _first(StatsCopy.explainedLevels, (l) => l == asked);
+    final groups = partitionFirst(TestCopy.groups, (g) => g.key == groupKey);
+    final levels = partitionFirst(StatsCopy.explainedLevels, (l) => l == asked);
     return SafeArea(
       top: false,
       child: SingleChildScrollView(

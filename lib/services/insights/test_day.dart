@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+
+import '../../config/constants.dart';
 import '../../models/meal_entry.dart';
 import '../../models/tolerance_test.dart';
 import '../../utils/date_format_utils.dart';
@@ -34,7 +37,8 @@ class TestDay {
   /// ingredient's name, a group's foods; empty on the result day.
   final List<String> avoidChips;
 
-  /// After 18:00 without a Bauchgefühl today, while the test runs.
+  /// From [AppConstants.testEveningNudgeHour] without a Bauchgefühl today,
+  /// while the test runs.
   final bool eveningNudge;
 
   int get reintroDays => totalDays - leaveOutDays;
@@ -63,7 +67,7 @@ class TestDay {
       other.leaveOutDays == leaveOutDays &&
       other.phase == phase &&
       other.eveningNudge == eveningNudge &&
-      _sameList(other.avoidChips, avoidChips);
+      listEquals(other.avoidChips, avoidChips);
 
   @override
   int get hashCode => Object.hash(
@@ -76,14 +80,6 @@ class TestDay {
     eveningNudge,
     Object.hashAll(avoidChips),
   );
-
-  static bool _sameList(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
 }
 
 /// The most foods a group's chips show.
@@ -130,7 +126,9 @@ TestDay? testDayFor(
     phase: t.phase,
     avoidChips: chips,
     eveningNudge:
-        now.hour >= 18 && !gutFeelingToday && t.phase != TestPhase.done,
+        now.hour >= AppConstants.testEveningNudgeHour &&
+        !gutFeelingToday &&
+        t.phase != TestPhase.done,
   );
 }
 

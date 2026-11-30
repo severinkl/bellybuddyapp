@@ -9,6 +9,7 @@ import '../../../providers/alternative_choices_provider.dart';
 import '../../../widgets/buddy/buddy_ask_sheet.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../ingredient_suggestions/widgets/alternative_feedback_sheet.dart';
+import '../../../utils/error_copy.dart';
 
 /// The Buddy's follow-up words (spec §9).
 abstract final class TriedFollowUpCopy {
@@ -54,10 +55,8 @@ Future<void> followUpTried(
     ),
     kind: kind,
   );
-  if (!ok) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(AlternativeVerdictCopy.failed)),
-    );
+  if (!ok && messenger != null) {
+    showErrorSnackOn(messenger, AlternativeVerdictCopy.failed);
   }
 }
 

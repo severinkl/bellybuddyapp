@@ -166,13 +166,6 @@ bool _sameGroups(Map<String, Set<String>> a, Map<String, Set<String>> b) =>
     a.length == b.length &&
     a.entries.every((e) => setEquals(b[e.key], e.value));
 
-/// [items] with those [first] holds moved to the front, each part in its
-/// order.
-List<T> partitionFirst<T>(Iterable<T> items, bool Function(T) first) {
-  final list = items.toList();
-  return [...list.where(first), ...list.where((i) => !first(i))];
-}
-
 /// Home's card ([Insights.pick]) with what was learned: the first shown
 /// „Fällt mir auf" item that is not [LearnedFoods.quiet] (never an
 /// uncertain one), else the good days when their column has items, else

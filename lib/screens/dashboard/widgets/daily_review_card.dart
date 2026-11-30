@@ -18,6 +18,7 @@ import '../../../services/daily_review/daily_review_rules.dart';
 import '../../../utils/gut_feeling_rating.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_card.dart';
+import '../../../utils/error_copy.dart';
 
 /// Home's daily review ([dailyReviewProvider]), spec §4.3: the title with
 /// „×", the day (meals, the last gut feeling or the ask to log one), the
@@ -112,9 +113,7 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
     });
     final messenger = ScaffoldMessenger.of(context);
     if (!ok) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text(DailyReviewCopy.failed)),
-      );
+      showErrorSnackOn(messenger, DailyReviewCopy.failed);
     } else if (kind == AlternativeChoiceKind.skip) {
       final stored = ref.read(
         alternativeChoiceForPairProvider((
@@ -140,9 +139,7 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
                 final removed =
                     stored != null && await choices.remove(stored.id);
                 if (!removed) {
-                  messenger.showSnackBar(
-                    const SnackBar(content: Text(DailyReviewCopy.failed)),
-                  );
+                  showErrorSnackOn(messenger, DailyReviewCopy.failed);
                 }
               },
             ),

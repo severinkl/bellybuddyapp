@@ -1,3 +1,4 @@
+import '../utils/json_values.dart';
 import '../utils/logger.dart';
 import 'tolerance_test.dart';
 
@@ -14,9 +15,8 @@ enum AvoidSource {
   /// An unknown wire value (a newer server) reads as [manual], so one row
   /// never breaks the whole list.
   static AvoidSource fromDb(String value) {
-    for (final s in values) {
-      if (s.db == value) return s;
-    }
+    final known = lookupWire(values, (s) => s.db, value);
+    if (known != null) return known;
     const AppLogger('AvoidSource').warn('unknown source, read as manual');
     return manual;
   }

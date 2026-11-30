@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/constants.dart';
 import '../models/meal_entry.dart';
 import '../repositories/entry_repository.dart';
 import '../services/insights/test_day.dart';
@@ -13,6 +12,7 @@ import 'auth_provider.dart';
 import 'buddy_provider.dart';
 import 'entries_provider.dart';
 import 'learned_record_provider.dart';
+import 'minute_provider.dart';
 import 'pattern_stats_provider.dart';
 import 'patterns_access_provider.dart';
 import 'today_provider.dart';
@@ -44,8 +44,8 @@ final testDayMealsProvider = FutureProvider.autoDispose<List<MealEntry>>((
 /// ([testDayMealsProvider]; the catalogue examples while they load or
 /// failed), their high groups from the stats' rows and the catalogue
 /// ([catalogGroupsProvider]). Whether there is a Bauchgefühl today comes
-/// from Home's entries (unknown reads „yes": no nudge). Rebuilt at 18:00
-/// for the evening nudge.
+/// from Home's entries (unknown reads „yes": no nudge). Rebuilt at
+/// [AppConstants.testEveningNudgeHour] for the evening nudge.
 final testDayProvider = Provider.autoDispose<TestDay?>((ref) {
   if (ref.watch(patternsLockedProvider)) return null;
   final stats = ref.watch(patternStatsProvider);
@@ -73,12 +73,10 @@ final testDayProvider = Provider.autoDispose<TestDay?>((ref) {
     }),
   );
 
-  // The nudge starts at 18:00: rebuilt then.
-  if (now.hour < 18) {
-    final evening = DateTime(now.year, now.month, now.day, 18);
-    final timer = Timer(evening.difference(now), ref.invalidateSelf);
-    ref.onDispose(timer.cancel);
-  }
+  // The nudge starts in the evening: rebuilt then.
+  ref.watch(
+    minuteProvider.select((m) => m.hour >= AppConstants.testEveningNudgeHour),
+  );
 
   return testDayFor(
     test,

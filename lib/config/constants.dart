@@ -508,6 +508,10 @@ class AppConstants {
   /// days, counted from the test's end day inclusive (60 → quiet, 61 → not).
   static const int toleratedQuietDays = 60;
 
+  /// From this hour on (local wall clock) a running tolerance test's day
+  /// without a Bauchgefühl nudges for one („evening nudge").
+  static const int testEveningNudgeHour = 18;
+
   /// The myfodmap blog feed behind Wissen, how long a fetched copy counts as
   /// fresh, and how long a fetch may take.
   static const String knowledgeFeedUrl =

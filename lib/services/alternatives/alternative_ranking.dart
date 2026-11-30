@@ -3,6 +3,7 @@ import '../../models/ingredient_suggestion_group.dart';
 import '../../models/ranked_replacement.dart';
 import '../../models/replacement_ingredient.dart';
 import '../../utils/date_format_utils.dart';
+import '../../utils/partition_first.dart';
 import '../../utils/wall_clock.dart';
 import '../learned/learned_foods.dart';
 
