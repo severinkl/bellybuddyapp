@@ -10,6 +10,7 @@ import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/providers/journey_rewards_provider.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/insight_card.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/patterns_more_link.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_dots.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_reward_line.dart';
 import 'package:belly_buddy/widgets/common/insight_progress_row.dart';
@@ -28,11 +29,17 @@ Future<GoRouter> _pump(
   Widget? journeyReward,
   String? line,
   bool scrolling = true,
+  InsightPick? pick,
+  Widget? nextSteps,
+  Widget? more,
 }) async {
   final card = InsightCard(
     insights: insights,
     journey: journey,
     journeyReward: journeyReward,
+    pick: pick,
+    nextSteps: nextSteps,
+    more: more,
   );
   const padding = EdgeInsets.all(AppConstants.spacingLg);
   final router = GoRouter(
@@ -48,7 +55,7 @@ Future<GoRouter> _pump(
                 ),
         ),
       ),
-      ...stubRoutes([RoutePaths.patterns]),
+      ...stubRoutes([RoutePaths.patterns, RoutePaths.plus]),
     ],
   );
   addTearDown(router.dispose);
@@ -114,6 +121,11 @@ const _nothingYetLine =
     'mehr.';
 
 final _card = find.byKey(InsightCard.cardKey);
+
+/// The card's „Muster ansehen" button (its tappable part).
+final _button = find
+    .descendant(of: _card, matching: find.byType(InkWell))
+    .first;
 
 /// The whole card lies on the 375×667 screen.
 void _expectOnScreen(WidgetTester tester) {
@@ -336,7 +348,7 @@ void main() {
       );
       expect(find.byIcon(Icons.lock_outline), findsOneWidget);
       expect(
-        find.text('Noch 5 Tage, dann zeig ich dir erste Muster.'),
+        find.text('Noch 5 Tage mit Einträgen, dann zeig ich dir erste Muster.'),
         findsOneWidget,
       );
       expect(find.text('Tage mit Einträgen'), findsOneWidget);
@@ -350,11 +362,41 @@ void main() {
       await _expectOpensPatterns(tester);
     });
 
-    testWidgets('locked: singular', (tester) async {
+    testWidgets('locked: the last day missing and none today (W2)', (
+      tester,
+    ) async {
       await _pump(tester, _locked(6, 3));
 
       expect(
-        find.text('Noch 1 Tag, dann zeig ich dir erste Muster.'),
+        find.text('Trag heute noch etwas ein, dann zeig ich dir erste Muster.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('locked: the last day missing, today counted already', (
+      tester,
+    ) async {
+      final today = DateTime(2026, 11, 29);
+      await _pump(
+        tester,
+        AsyncData(
+          Insights(
+            progress: const InsightProgress(
+              activeDays: 6,
+              gutFeelingEntries: 3,
+            ),
+            calendar: [InsightDay(day: today, dayClass: DayClass.none)],
+            goodDays: const DayColumn(days: 0),
+            hardDays: const DayColumn(days: 0),
+            noticed: const [],
+            pick: const NothingYetPick(),
+            journey: [JourneyDay(today, gutFeeling: false)],
+          ),
+        ),
+      );
+
+      expect(
+        find.text('Noch 1 Tag mit Einträgen, dann zeig ich dir erste Muster.'),
         findsOneWidget,
       );
     });
@@ -385,7 +427,7 @@ void main() {
 
       expect(find.text('FÄLLT MIR AUF'), findsOneWidget);
       expect(
-        tester.getSemantics(_card).label,
+        tester.getSemantics(_button).label,
         contains('Fällt mir auf'),
         reason: 'the header is read as written, not spelled in capitals',
       );
@@ -564,7 +606,7 @@ void main() {
         await _pump(tester, _noticed());
 
         expect(
-          tester.getSemantics(_card),
+          tester.getSemantics(_button),
           isSemantics(
             label:
                 'Muster ansehen\n'
@@ -584,12 +626,12 @@ void main() {
         await _pump(tester, _locked(2, 1));
 
         expect(
-          tester.getSemantics(_card),
+          tester.getSemantics(_button),
           isSemantics(
             label:
                 'Muster ansehen\n'
                 'Was ich über deinen Bauch lerne\n'
-                'Noch 5 Tage, dann zeig ich dir erste Muster.\n'
+                'Noch 5 Tage mit Einträgen, dann zeig ich dir erste Muster.\n'
                 'Tage mit Einträgen: 2 von 7\n'
                 'Bauchgefühl-Einträge: 1 von 3',
             isButton: true,
@@ -611,4 +653,92 @@ void main() {
       });
     });
   });
+
+  testWidgets('a learned pick replaces the insights\' (quiet item skipped)', (
+    tester,
+  ) async {
+    const garlic = Noticed(
+      name: 'Knoblauch',
+      hard: 3,
+      hardDays: 5,
+      good: 0,
+      goodDays: 6,
+    );
+    await _pump(tester, _noticed(), pick: const NoticedPick(garlic));
+    expect(
+      find.text('Knoblauch war an 3 von 5 schweren Tagen dabei.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Zwiebel'), findsNothing);
+  });
+
+  group('next steps', () {
+    const steps = Key('steps');
+    Widget stepsButton() => TextButton(
+      key: steps,
+      onPressed: () {},
+      child: const Text('Alternativen'),
+    );
+
+    testWidgets('unlocked: under the pick, its own button (a tap on it does '
+        'not open Muster)', (tester) async {
+      final router = await _pump(tester, _noticed(), nextSteps: stepsButton());
+      expect(find.byKey(steps), findsOneWidget);
+      await tester.tap(find.byKey(steps));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/');
+      // The pick itself still opens Muster.
+      await tester.tap(find.text(InsightCopyProbe.zwiebelHeadline));
+      await tester.pumpAndSettle();
+      expect(find.text('page:${RoutePaths.patterns}'), findsOneWidget);
+    });
+
+    testWidgets('locked: never shown', (tester) async {
+      await _pump(tester, _locked(3, 1), nextSteps: stepsButton());
+      expect(find.byKey(steps), findsNothing);
+    });
+  });
+
+  group('variant B (Muster locked from journey day 14)', () {
+    testWidgets('the taste with its next steps and „+ 2 weitere mit Belly '
+        'Buddy Plus" opening /plus', (tester) async {
+      final router = await _pump(
+        tester,
+        _noticed(),
+        nextSteps: const Text('steps'),
+        more: const PatternsMoreLink(count: 2),
+      );
+      expect(find.text(InsightCopyProbe.zwiebelHeadline), findsOneWidget);
+      expect(find.text('steps'), findsOneWidget);
+      final more = find.text('+ 2 weitere mit Belly Buddy Plus ›');
+      expect(more, findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(PatternsMoreLink.tapKey)).height,
+        greaterThanOrEqualTo(48),
+      );
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, RoutePaths.plus);
+    });
+
+    testWidgets('never under a locked (pre-day-7) card', (tester) async {
+      await _pump(
+        tester,
+        _locked(3, 1),
+        more: const PatternsMoreLink(count: 2),
+      );
+      expect(find.byKey(PatternsMoreLink.tapKey), findsNothing);
+    });
+
+    test('orNull: none without hidden items', () {
+      expect(PatternsMoreLink.orNull(null), isNull);
+      expect(PatternsMoreLink.orNull(0), isNull);
+      expect(PatternsMoreLink.orNull(2), isA<PatternsMoreLink>());
+    });
+  });
+}
+
+/// The Zwiebel pick's headline as the card says it.
+abstract final class InsightCopyProbe {
+  static const zwiebelHeadline = 'Zwiebel war an 4 von 5 schweren Tagen dabei.';
 }

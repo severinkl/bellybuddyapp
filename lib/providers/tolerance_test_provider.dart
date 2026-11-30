@@ -8,8 +8,9 @@ import '../repositories/tolerance_test_repository.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import 'auth_provider.dart';
+import 'current_test_provider.dart';
 import 'pattern_stats_provider.dart';
-import 'plus_provider.dart';
+import 'patterns_access_provider.dart';
 import 'today_provider.dart';
 
 export '../repositories/tolerance_test_repository.dart'
@@ -28,9 +29,11 @@ enum StartOutcome {
   failed,
 }
 
-/// Starts, stops and completes the signed-in user's tolerance test. Every
-/// action does nothing while Plus ([plusLockedProvider]) or the stats
-/// ([PatternStatsStateX.isLocked]) are locked.
+/// Starts, stops and completes the signed-in user's tolerance test.
+/// Starting does nothing while the Muster ([patternsLockedProvider]) or the
+/// stats ([PatternStatsStateX.isLocked]) are locked; a test that already
+/// runs may still be stopped and completed then (it may finish: only new
+/// tests are Plus-gated).
 class ToleranceTestActions {
   ToleranceTestActions(this._ref);
 
@@ -41,9 +44,18 @@ class ToleranceTestActions {
   final _completions = <String, Future<bool>>{};
 
   bool get _locked =>
-      _ref.read(plusLockedProvider) || _ref.read(patternStatsProvider).isLocked;
+      _ref.read(patternsLockedProvider) ||
+      _ref.read(patternStatsProvider).isLocked;
 
-  Future<void> _refresh() => _ref.read(patternStatsProvider.notifier).refresh();
+  /// Fetches the test's source again: the stats while the Muster are open,
+  /// else core's `tolerance-tests` ([lockedTestsProvider]).
+  Future<void> _refresh() async {
+    if (_locked) {
+      _ref.invalidate(lockedTestsProvider);
+      return;
+    }
+    await _ref.read(patternStatsProvider.notifier).refresh();
+  }
 
   /// Starts a test of [s] tomorrow (the wall-clock date after
   /// [todayProvider]'s day) and refreshes the stats (its reminders follow
@@ -55,7 +67,9 @@ class ToleranceTestActions {
     if (stats?.restrictive ?? false) return StartOutcome.failed;
     final userId = _ref.read(currentUserIdProvider);
     if (userId == null) return StartOutcome.failed;
-    if (!await completeIfDone(stats?.test)) return StartOutcome.failed;
+    if (!await completeIfDone(stats?.test?.asOf(_ref.read(todayProvider)))) {
+      return StartOutcome.failed;
+    }
 
     final startsOn = addDays(_ref.read(todayProvider), 1);
     try {
@@ -80,7 +94,6 @@ class ToleranceTestActions {
   /// that changed no row ([TestNotEnded]: ended elsewhere) refreshes the
   /// stats first, so they show how it ended.
   Future<void> stop(String id) async {
-    if (_locked) return;
     try {
       await _ref.read(toleranceTestRepositoryProvider).stop(id);
     } on TestNotEnded {
@@ -97,7 +110,6 @@ class ToleranceTestActions {
     if (test == null || !test.isActive || test.phase != TestPhase.done) {
       return Future.value(true);
     }
-    if (_locked) return Future.value(false);
     return _completions[test.id] ??= _complete(test.id);
   }
 
@@ -131,19 +143,14 @@ Future<StartOutcome> startToleranceTest(
 Future<void> stopToleranceTest(WidgetRef ref, String id) =>
     ref.read(toleranceTestActionsProvider).stop(id);
 
-/// Listens to [patternStatsProvider]: the first time a test arrives with
-/// phase done and status active, completes it. Watched from the app shell;
-/// while Plus is locked it does not listen (no stats load for it). The
-/// test's reminders come from the plan (`notificationSyncProvider`).
+/// Listens to [currentTestProvider] (as of today; also a test started
+/// before the Muster locked): the first time its test is active and done,
+/// completes it. Watched from the app shell. The test's reminders come from
+/// the plan (`notificationSyncProvider`).
 final toleranceTestCompleterProvider = Provider<void>((ref) {
   ref.watch(currentUserIdProvider);
   final actions = ref.read(toleranceTestActionsProvider);
-  // Known locked (an unknown status reads open).
-  if (ref.watch(plusLockedProvider)) return;
-  ref.listen<AsyncValue<PatternStats?>>(patternStatsProvider, (_, next) {
-    // While loading (a user change) the value may be the previous user's.
-    if (next.isLoading || next.isLocked) return;
-    final test = next.value?.test;
+  ref.listen<ToleranceTestView?>(currentTestProvider, (_, test) {
     if (test == null) return;
     unawaited(actions.completeIfDone(test));
   }, fireImmediately: true);
@@ -165,10 +172,10 @@ bool canOfferTest(AsyncValue<PatternStats?> stats) {
   return !(s.test?.isActive ?? false);
 }
 
-/// [canOfferTest] for the current state, with Plus open.
+/// [canOfferTest] for the current state, with the Muster open.
 final canOfferTestProvider = Provider.autoDispose<bool>((ref) {
   // Both watched, locked or not (as before the split).
-  final plusLocked = ref.watch(plusLockedProvider);
+  final plusLocked = ref.watch(patternsLockedProvider);
   final stats = ref.watch(patternStatsProvider);
   return !plusLocked && canOfferTest(stats);
 });

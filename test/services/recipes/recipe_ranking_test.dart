@@ -4,10 +4,14 @@ import 'package:belly_buddy/models/fodmap_flags.dart';
 import 'package:belly_buddy/models/insight_progress.dart';
 import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/models/recipe.dart';
+import 'package:belly_buddy/models/tolerance_test.dart';
+import 'package:belly_buddy/services/learned/learned_foods.dart';
 import 'package:belly_buddy/services/recipes/recipe_fit.dart';
+import 'package:belly_buddy/services/recipes/recipe_learned.dart';
 import 'package:belly_buddy/services/recipes/recipe_ranking.dart';
 
 import '../../helpers/fixtures.dart';
+import '../../helpers/learned_fixtures.dart';
 
 final _rules = testIntoleranceRules();
 
@@ -22,6 +26,7 @@ RankedRecipes _rank(
   diet: null,
   user: UserIntolerances(_rules, ['Fruktose']),
   signals: signals,
+  learned: RecipeLearned.none,
 );
 
 List<String> _ids(List<RecipeFit> fits) => [for (final f in fits) f.recipe.id];
@@ -89,6 +94,7 @@ void main() {
         diet: 'vegan',
         user: UserIntolerances(_rules, const []),
         signals: const RankingSignals(),
+        learned: RecipeLearned.none,
       );
 
       expect(_ids(ranked.fits), ['vegan']);
@@ -252,6 +258,7 @@ void main() {
         diet: null,
         user: UserIntolerances(_rules, ['Histamin', 'Fruktose']),
         signals: const RankingSignals(),
+        learned: RecipeLearned.none,
       );
       expect(histamin.checked, isTrue);
       expect(histamin.selfCheck, ['Histamin']);
@@ -262,6 +269,7 @@ void main() {
         diet: null,
         user: UserIntolerances(null, ['Histamin']),
         signals: const RankingSignals(),
+        learned: RecipeLearned.none,
       );
       expect(unknown.checked, isFalse);
       expect(unknown.selfCheck, isEmpty);
@@ -271,7 +279,7 @@ void main() {
 
   group('RankingSignals.of', () {
     test('no insights: no signals', () {
-      final signals = RankingSignals.of(null);
+      final signals = RankingSignals.of(null, learned: LearnedFoods.none);
       expect(signals.good, isEmpty);
       expect(signals.noticed, isEmpty);
     });
@@ -284,6 +292,7 @@ void main() {
           noticed: [_noticed('Zwiebel')],
           calmDayIngredients: {'reis', 'karotte'},
         ),
+        learned: LearnedFoods.none,
       );
       expect(signals.good, {'reis', 'karotte'});
       expect(signals.noticed, isEmpty);
@@ -305,6 +314,7 @@ void main() {
           noticed: [_noticed('Zwiebel '), _noticed('Lauch', uncertain: true)],
           calmDayIngredients: {'brot'},
         ),
+        learned: LearnedFoods.none,
       );
       expect(signals.good, {'reis', 'haferflocken'});
       expect(signals.noticed, {'zwiebel'});
@@ -321,6 +331,7 @@ void main() {
           hardDays: const DayColumn(days: 2),
           noticed: [_noticed('Zwiebel')],
         ),
+        learned: LearnedFoods.none,
       );
       expect(signals.good, isEmpty);
       expect(signals.noticed, isEmpty);
@@ -339,7 +350,10 @@ void main() {
         a,
         isNot(const RankingSignals(good: {'zwiebel'}, noticed: {'reis'})),
       );
-      expect(RankingSignals.of(null), const RankingSignals());
+      expect(
+        RankingSignals.of(null, learned: LearnedFoods.none),
+        const RankingSignals(),
+      );
     });
   });
 
@@ -472,6 +486,75 @@ void main() {
         ),
         ['pfanne'],
       );
+    });
+  });
+
+  group('what was learned', () {
+    final zwiebel = testRecipe(
+      id: 'zwiebel',
+      title: 'A',
+      ingredients: [testLine('Zwiebel')],
+    );
+    final reis = testRecipe(id: 'reis', title: 'B');
+    final noticed = _insights(
+      unlocked: true,
+      hardDays: const DayColumn(days: 3),
+      noticed: [_noticed('Zwiebel')],
+    );
+
+    test('a quiet „Fällt mir auf" item ranks nothing down', () {
+      final quiet = learnedFoods(
+        tested: [learnedTest(learnedOnion, TestOutcome.better)],
+      );
+      expect(RankingSignals.of(noticed, learned: quiet).noticed, isEmpty);
+      expect(RankingSignals.of(noticed, learned: learnedFoods()).noticed, {
+        'zwiebel',
+      });
+      expect(
+        _ids(
+          _rank([
+            zwiebel,
+            reis,
+          ], signals: RankingSignals.of(noticed, learned: quiet)).fits,
+        ),
+        ['zwiebel', 'reis'],
+      );
+      expect(
+        _ids(
+          _rank(
+            [zwiebel, reis],
+            signals: RankingSignals.of(noticed, learned: LearnedFoods.none),
+          ).fits,
+        ),
+        ['reis', 'zwiebel'],
+      );
+    });
+
+    test('an avoided food ranks down like an intolerance, out of „Passt"', () {
+      final ranked = rankRecipes(
+        [zwiebel, reis],
+        diet: null,
+        user: UserIntolerances(_rules, const []),
+        signals: const RankingSignals(),
+        learned: RecipeLearned.of(
+          learnedFoods(avoided: [learnedAvoid(learnedOnion)]),
+        ),
+      );
+      expect(_ids(ranked.fits), ['reis', 'zwiebel']);
+      expect(ranked.fits.last.kritischCount, 1);
+      expect(_ids(filterRecipes(ranked.fits, fitsOnly: true)), ['reis']);
+      // Without the avoid list both pass, by title.
+      final open = rankRecipes(
+        [zwiebel, reis],
+        diet: null,
+        user: UserIntolerances(_rules, const []),
+        signals: const RankingSignals(),
+        learned: RecipeLearned.none,
+      );
+      expect(_ids(filterRecipes(open.fits, fitsOnly: true)), [
+        'zwiebel',
+        'reis',
+      ]);
     });
   });
 }

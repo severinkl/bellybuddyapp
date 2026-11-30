@@ -54,7 +54,12 @@ final buddyClockProvider = Provider<DateTime Function()>(
 /// - `testReintro` once per test (`<id>_reintro`): his line on the first
 ///   reintroduction day;
 /// - `testDone` once per test (`<id>_done`): his line once the result is
-///   there.
+///   there;
+/// - `findingFirmed` once per subject and rest
+///   (`<kind>_<key>_<yyyy-MM-dd | new>`, the day it was last shown): his
+///   calm note that a finding firmed up, in a sheet;
+/// - `triedFollowUp` once per pair (`<ingredientId>_<replacementId>`): his
+///   question how a „Probiere ich" alternative went, in a sheet.
 enum BuddyAnnouncement {
   saverUsed,
   streakBroken,
@@ -69,6 +74,8 @@ enum BuddyAnnouncement {
   testOffer,
   testReintro,
   testDone,
+  findingFirmed,
+  triedFollowUp,
 }
 
 /// The signed-in user's Buddy after today's streak evaluation.
@@ -259,7 +266,15 @@ class BuddyNotifier extends AsyncNotifier<BuddyStatus?> {
   /// announcements and sets their flags, so they never come again. Also
   /// works while the Buddy reloads for the same user. A failing flag write
   /// is logged (the message may then repeat after a restart).
-  Future<void> markAnnouncementsShown(List<BuddyAnnouncement> shown) async {
+  ///
+  /// [keys] names the flag an announcement played under (captured as its
+  /// cue started); a newer offer of the same kind may have taken the
+  /// pending place meanwhile ([offerAnnouncement]): that one stays pending
+  /// and its flag unset. Without a key, the pending one's flag.
+  Future<void> markAnnouncementsShown(
+    List<BuddyAnnouncement> shown, {
+    Map<BuddyAnnouncement, String> keys = const {},
+  }) async {
     final current = state;
     final status = current.value;
     if (status == null || shown.isEmpty) return;
@@ -268,28 +283,55 @@ class BuddyNotifier extends AsyncNotifier<BuddyStatus?> {
         status.state.userId != ref.read(currentUserIdProvider)) {
       return;
     }
-    final keys = [for (final a in shown) ?status.announcementKeys[a]];
-    _shownKeys.addAll(keys);
-    if (status.announcements.any(shown.contains)) {
-      final rest = status.announcements.where((a) => !shown.contains(a));
-      state = AsyncData(
-        status.copyWith(
-          announcements: rest.toList(),
-          announcementKeys: {
-            for (final a in rest) a: ?status.announcementKeys[a],
-          },
-        ),
-      );
-    }
-    if (keys.isEmpty) return;
+    final flagKeys = [
+      for (final a in shown) ?(keys[a] ?? status.announcementKeys[a]),
+    ];
+    _shownKeys.addAll(flagKeys);
+    // Dropped from pending unless a newer offer replaced its flag.
+    bool played(BuddyAnnouncement a) =>
+        shown.contains(a) &&
+        (keys[a] == null || keys[a] == status.announcementKeys[a]);
+    _dropPending(status, played);
+    if (flagKeys.isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      for (final key in keys) {
+      for (final key in flagKeys) {
         await prefs.setBool(key, true);
       }
     } catch (e, st) {
       _log.error('Storing the announcement flags failed', e, st);
     }
+  }
+
+  /// Drops [withdrawn] from the pending announcements without setting
+  /// their flags (never shown: it may be offered again once it applies).
+  /// Only while [keys] (the flag each played under) is still the pending
+  /// one.
+  void dropAnnouncements(
+    List<BuddyAnnouncement> withdrawn, {
+    Map<BuddyAnnouncement, String> keys = const {},
+  }) {
+    final status = state.value;
+    if (status == null) return;
+    _dropPending(
+      status,
+      (a) =>
+          withdrawn.contains(a) &&
+          (keys[a] == null || keys[a] == status.announcementKeys[a]),
+    );
+  }
+
+  void _dropPending(BuddyStatus status, bool Function(BuddyAnnouncement) drop) {
+    if (!status.announcements.any(drop)) return;
+    final rest = status.announcements.where((a) => !drop(a));
+    state = AsyncData(
+      status.copyWith(
+        announcements: rest.toList(),
+        announcementKeys: {
+          for (final a in rest) a: ?status.announcementKeys[a],
+        },
+      ),
+    );
   }
 
   /// Queues [kind], an announcement offered from outside the streak

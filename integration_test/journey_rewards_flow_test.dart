@@ -375,9 +375,9 @@ void main() {
     expect(_inRow(4, find.byIcon(Icons.lock_outline)), findsOneWidget);
   });
 
-  testWidgets('day 7 with the day-3 offer still open: „Muster frei!" → '
-      '„Muster ansehen" → the Muster page, unlocked; back on Home the offer '
-      'follows', (tester) async {
+  testWidgets('day 7 with the day-3 offer still open: „Tag 7 geschafft!" → '
+      '„Übersicht ansehen" → the Muster page, unlocked; back on Home the '
+      'offer follows', (tester) async {
     final prefs = await SharedPreferences.getInstance();
     // On the journey since before: with 7 days it wouldn't start now.
     await prefs.setBool(
@@ -398,12 +398,17 @@ void main() {
     // He celebrates first; the page follows on a timer, before the offer.
     await pumpUntilFound(tester, find.byType(PatternsUnlockedScreen));
     await tester.pumpAndSettle();
-    expect(find.text('Muster frei!'), findsOneWidget);
+    // Nothing stands out yet in these entries: day 7 and the first
+    // overview, not „Muster frei!".
+    expect(find.text(PatternsUnlockedScreen.overviewTitle), findsOneWidget);
     expect(find.byType(FirstTipOfferSheet), findsNothing);
 
     final open = find.byKey(PatternsUnlockedScreen.openKey);
     expect(
-      find.descendant(of: open, matching: find.text('Muster ansehen')),
+      find.descendant(
+        of: open,
+        matching: find.text(PatternsUnlockedScreen.overviewOpen),
+      ),
       findsOneWidget,
     );
     await tester.tapVisible(open);

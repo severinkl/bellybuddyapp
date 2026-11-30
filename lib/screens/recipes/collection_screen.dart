@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../models/recipe.dart';
+import '../../models/tolerance_test.dart';
 import '../../providers/recipe_collection_provider.dart';
+import '../../providers/why_line_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../router/route_names.dart';
 import '../../services/recipes/recipe_copy.dart';
@@ -20,10 +22,26 @@ import 'widgets/recipe_list_tile.dart';
 /// Rezepte: the whole collection, ranked for the user, with a meal filter,
 /// „Passt zu dir" and a search.
 class CollectionScreen extends ConsumerStatefulWidget {
-  const CollectionScreen({super.key});
+  const CollectionScreen({super.key, this.without});
+
+  /// Opens without the recipes that have this subject („Rezepte ohne
+  /// Zwiebel"), shown as a chip „ohne Zwiebel" the user can clear.
+  final TestSubject? without;
+
+  /// [without] from the route's query ([RoutePaths.collectionWithout]);
+  /// null unless all three parts are there.
+  static TestSubject? withoutFrom(Map<String, String> query) {
+    final name = query[collectionWithoutParam]?.trim() ?? '';
+    final kind = query[collectionWithoutKindParam];
+    final key = query[collectionWithoutKeyParam]?.trim() ?? '';
+    if (name.isEmpty || key.isEmpty) return null;
+    if (kind != 'group' && kind != 'ingredient') return null;
+    return TestSubject(kind!, key, name);
+  }
 
   static const searchKey = Key('collection_search');
   static const fitToggleKey = Key('collection_fit');
+  static const withoutChipKey = Key('collection_without');
   static Key chipKey(MealType t) => ValueKey('collection_chip_${t.key}');
 
   static const empty =
@@ -40,6 +58,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   String _query = '';
   MealType? _mealType;
   bool _fitsOnly = false;
+  late TestSubject? _without = widget.without;
 
   @override
   void dispose() {
@@ -73,6 +92,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
   }
 
   Widget _buildList(RankedRecipes ranked) {
+    final whyOf = ref.watch(recipeWhyProvider);
     // Without the table there is nothing to filter by.
     final fitsOnly = _fitsOnly && ranked.checked;
     final fits = filterRecipes(
@@ -80,6 +100,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
       query: _query,
       mealType: _mealType,
       fitsOnly: fitsOnly,
+      without: _without,
     );
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -125,6 +146,18 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
               ],
             ),
           ),
+          if (_without case final w?) ...[
+            AppConstants.gap8,
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Chip(
+                key: CollectionScreen.withoutChipKey,
+                label: Text(RecipeCopy.without(w.name)),
+                deleteButtonTooltipMessage: RecipeCopy.clearWithout(w.name),
+                onDeleted: () => setState(() => _without = null),
+              ),
+            ),
+          ],
           if (ranked.checked) ...[
             SwitchListTile(
               key: CollectionScreen.fitToggleKey,
@@ -165,6 +198,7 @@ class _CollectionScreenState extends ConsumerState<CollectionScreen> {
               child: RecipeListTile(
                 recipe: fit.recipe,
                 badge: fit.badge,
+                why: whyOf(fit),
                 onTap: () => unawaited(context.openRecipe(fit.recipe.id)),
               ),
             ),

@@ -31,6 +31,21 @@ class PatternStatsService {
       rethrow;
     }
   }
+
+  /// Core's `tolerance-tests`: the test and the finished tests alone, also
+  /// while the Muster are locked (no Plus gate). Null on 403 (no health
+  /// consent for the current policy: nothing to show); any other failure is
+  /// rethrown.
+  Future<ToleranceTests?> fetchTests() async {
+    try {
+      return ToleranceTests.fromJson(
+        await _functions.invoke('tolerance-tests'),
+      );
+    } on FunctionException catch (e) {
+      if (e.status == 403) return null;
+      rethrow;
+    }
+  }
 }
 
 final patternStatsServiceProvider = Provider<PatternStatsService>(

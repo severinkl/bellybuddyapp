@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:belly_buddy/providers/avoided_foods_provider.dart';
 import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/models/insight_progress.dart';
 import 'package:belly_buddy/models/insight_rules.dart';
@@ -11,6 +12,8 @@ import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/providers/insights_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
 import 'package:belly_buddy/screens/patterns/patterns_screen.dart';
+import 'package:belly_buddy/screens/patterns/widgets/first_overview_card.dart';
+import 'package:belly_buddy/screens/patterns/widgets/insight_calendar.dart';
 import 'package:belly_buddy/services/insights/insight_copy.dart';
 
 import '../../helpers/app_host.dart';
@@ -63,6 +66,8 @@ Future<void> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        // The avoid list's section stays out (it needs a signed-in profile).
+        avoidListAvailableProvider.overrideWithValue(false),
         insightsProvider.overrideWith(() => _FixedInsights(insights)),
         patternStatsProvider.overrideWith(() => _FixedStats(stats)),
       ],
@@ -111,13 +116,14 @@ Insights _insights({
   ),
   DayColumn hardDays = const DayColumn(days: 2),
   List<Noticed> noticed = const [],
+  InsightPick pick = const NothingYetPick(),
 }) => Insights(
   progress: const InsightProgress(activeDays: 24, gutFeelingEntries: 25),
   calendar: calendar ?? _calendar(_mixed),
   goodDays: goodDays,
   hardDays: hardDays,
   noticed: noticed,
-  pick: const NothingYetPick(),
+  pick: pick,
 );
 
 /// Every day cell, by its semantics („25. Okt: schwer").
@@ -151,6 +157,38 @@ StatItem _stat(
 );
 
 void main() {
+  group('W1: the first overview', () {
+    testWidgets('nothing stands out yet: on top, what is there and how far '
+        'the good and hard days are', (tester) async {
+      await _pump(
+        tester,
+        _insights(
+          goodDays: const DayColumn(days: 2),
+          hardDays: const DayColumn(days: 2),
+        ),
+      );
+      expect(find.byKey(FirstOverviewCard.cardKey), findsOneWidget);
+      expect(find.text('Deine erste Übersicht'), findsOneWidget);
+      expect(find.text('Bisher: 2 gute und 2 schwere Tage.'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(FirstOverviewCard.cardKey)).dy,
+        lessThan(tester.getTopLeft(find.byType(InsightCalendar)).dy),
+      );
+    });
+
+    testWidgets('with a finding: no overview card', (tester) async {
+      await _pump(
+        tester,
+        _insights(
+          hardDays: const DayColumn(days: 5),
+          noticed: const [_zwiebel],
+          pick: const NoticedPick(_zwiebel),
+        ),
+      );
+      expect(find.byKey(FirstOverviewCard.cardKey), findsNothing);
+    });
+  });
+
   group('calendar', () {
     testWidgets('each day reads its date and class, e.g. „23. Nov: gut"', (
       tester,
@@ -169,7 +207,7 @@ void main() {
       ]) {
         expect(find.bySemanticsLabel(label), findsOneWidget);
       }
-      expect(find.bySemanticsLabel('1. Nov: kein Eintrag'), findsOneWidget);
+      expect(find.bySemanticsLabel('1. Nov: kein Bauchgefühl'), findsOneWidget);
     });
 
     testWidgets('has 30 day cells aligned to weekdays', (tester) async {
@@ -197,7 +235,7 @@ void main() {
       );
       // Today, the last day, is a Monday again.
       expect(
-        tester.getCenter(find.bySemanticsLabel('23. Nov: kein Eintrag')).dx,
+        tester.getCenter(find.bySemanticsLabel('23. Nov: kein Bauchgefühl')).dx,
         moreOrLessEquals(tester.getCenter(find.text('Mo')).dx),
       );
     });
@@ -231,7 +269,7 @@ void main() {
         expect(iconIn(label, icon), findsOneWidget);
         expect(tester.widget<Icon>(iconIn(label, icon)).color, color);
       }
-      final none = find.bySemanticsLabel('1. Nov: kein Eintrag');
+      final none = find.bySemanticsLabel('1. Nov: kein Bauchgefühl');
       expect(none, findsOneWidget);
       expect(
         find.descendant(of: none, matching: find.byType(Icon)),
@@ -261,7 +299,7 @@ void main() {
           findsOneWidget,
         );
       }
-      expect(find.text('kein Eintrag'), findsOneWidget);
+      expect(find.text('kein Bauchgefühl'), findsOneWidget);
     });
 
     testWidgets('header counts gut-feeling days', (tester) async {

@@ -71,7 +71,10 @@ class AlternativeChoicesNotifier
     final existing = before.indexWhere(
       (c) => _samePair(c, ingredientId, replacement.id),
     );
-    // A stored row keeps its created_at when the choice changes.
+    // A stored row keeps its created_at when the choice changes; chosen_at
+    // moves only with a changed choice (as core's trigger sets it).
+    final now = DateTime.now().toUtc();
+    final previous = existing < 0 ? null : before[existing];
     final provisional = AlternativeChoice(
       id: '$_localIdPrefix${_localIds++}',
       ingredientId: ingredientId,
@@ -79,9 +82,10 @@ class AlternativeChoicesNotifier
       replacementId: replacement.id,
       replacementName: replacement.name,
       kind: kind,
-      createdAt: existing < 0
-          ? DateTime.now().toUtc()
-          : before[existing].createdAt,
+      createdAt: previous?.createdAt ?? now,
+      chosenAt: previous != null && previous.kind == kind
+          ? previous.chosenAt
+          : now,
     );
     state = AsyncData(
       existing < 0
@@ -187,12 +191,12 @@ final alternativeChoiceForPairProvider = Provider.autoDispose
       return null;
     });
 
-/// The „Probiere ich" rows, newest first („Passt für mich" is not among
-/// them).
+/// The „Probiere ich" rows, the latest verdict first ([AlternativeChoice.chosenAt];
+/// „Passt für mich" is not among them).
 final triedAlternativesProvider = Provider<List<AlternativeChoice>>((ref) {
   final choices = ref.watch(alternativeChoicesProvider).value ?? const [];
   return [
     for (final c in choices)
       if (c.kind == AlternativeChoiceKind.tryIt) c,
-  ];
+  ]..sort((a, b) => b.chosenAt.compareTo(a.chosenAt));
 });

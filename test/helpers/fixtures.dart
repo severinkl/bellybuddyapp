@@ -384,6 +384,35 @@ Insights lockedInsights({
   journey: journey,
 );
 
+/// Unlocked insights (12 days, 11 Bauchgefühl) with [noticed] as „Fällt
+/// mir auf" (5 hard days, so shown) and [pick] (default: the first item,
+/// else nothing yet).
+Insights unlockedInsights({
+  List<Noticed> noticed = const [],
+  InsightPick? pick,
+  DayColumn goodDays = const DayColumn(days: 6),
+  DayColumn hardDays = const DayColumn(days: 5),
+}) => Insights(
+  progress: const InsightProgress(activeDays: 12, gutFeelingEntries: 11),
+  calendar: const [],
+  goodDays: goodDays,
+  hardDays: hardDays,
+  noticed: noticed,
+  pick:
+      pick ??
+      (noticed.isEmpty ? const NothingYetPick() : NoticedPick(noticed.first)),
+);
+
+/// A shown „Fällt mir auf" item: [name] on 4 of 5 hard days, 1 of 6 good.
+Noticed noticedItem(String name, {bool uncertain = false}) => Noticed(
+  name: name,
+  hard: uncertain ? 2 : 4,
+  hardDays: 5,
+  good: 1,
+  goodDays: 6,
+  uncertain: uncertain,
+);
+
 /// Every notification type off (the master as it is), as a user switching
 /// them off one by one.
 extension EveryNotificationTypeOff on UserProfile {

@@ -24,41 +24,53 @@ void main() {
   group('journey copy', () {
     test('journeyLine by days, the last two with Bauchgefühl', () {
       expect(
-        InsightCopy.journeyLine(_progress(0, 0)),
+        InsightCopy.journeyLine(_progress(0, 0), loggedToday: true),
         'Mit deinem ersten Eintrag fang ich an zu lernen.',
       );
       expect(
-        InsightCopy.journeyLine(_progress(1, 0)),
+        InsightCopy.journeyLine(_progress(1, 0), loggedToday: true),
         'Tag 1! Ich lerne gerade, was du so isst.',
       );
       expect(
-        InsightCopy.journeyLine(_progress(2, 1)),
+        InsightCopy.journeyLine(_progress(2, 1), loggedToday: true),
         'Ich sammle, was du isst und wie’s deinem Bauch danach geht.',
       );
       expect(
-        InsightCopy.journeyLine(_progress(3, 0)),
+        InsightCopy.journeyLine(_progress(3, 0), loggedToday: true),
         'Ich lerne gerade, was dir guttut.',
       );
       expect(
-        InsightCopy.journeyLine(_progress(4, 0)),
+        InsightCopy.journeyLine(_progress(4, 0), loggedToday: true),
         'Mehr als die Hälfte. Jeder Tag macht das Bild klarer.',
       );
       expect(
-        InsightCopy.journeyLine(_progress(5, 0)),
+        InsightCopy.journeyLine(_progress(5, 0), loggedToday: true),
         'Jetzt hab ich schon ein paar Tage zum Vergleichen.',
       );
       expect(
-        InsightCopy.journeyLine(_progress(6, 3)),
-        'Noch ein Tag, dann schau ich nach ersten Mustern.',
+        InsightCopy.journeyLine(_progress(6, 3), loggedToday: true),
+        'Noch ein Tag mit Einträgen, dann schau ich nach ersten Mustern.',
       );
       expect(
-        InsightCopy.journeyLine(_progress(6, 1)),
-        'Noch ein Tag und 2× Bauchgefühl, dann schau ich nach ersten '
-        'Mustern.',
+        InsightCopy.journeyLine(_progress(6, 1), loggedToday: true),
+        'Noch ein Tag mit Einträgen und 2× Bauchgefühl, dann schau ich nach '
+        'ersten Mustern.',
       );
       expect(
-        InsightCopy.journeyLine(_progress(9, 1)),
+        InsightCopy.journeyLine(_progress(9, 1), loggedToday: true),
         'Noch 2× Bauchgefühl, dann schau ich nach ersten Mustern.',
+      );
+    });
+
+    test('W2: day 6 without an entry today: today\'s entry unlocks', () {
+      expect(
+        InsightCopy.journeyLine(_progress(6, 3), loggedToday: false),
+        'Trag heute noch etwas ein, dann schau ich nach ersten Mustern.',
+      );
+      expect(
+        InsightCopy.journeyLine(_progress(6, 1), loggedToday: false),
+        'Trag heute noch 2× dein Bauchgefühl ein, dann schau ich nach ersten '
+        'Mustern.',
       );
     });
 
@@ -115,29 +127,45 @@ void main() {
   group('lockedLine', () {
     test('days left first, plural and singular', () {
       expect(
-        InsightCopy.lockedLine(_progress(2, 1)),
-        'Noch 5 Tage, dann zeig ich dir erste Muster.',
+        InsightCopy.lockedLine(_progress(2, 1), loggedToday: true),
+        'Noch 5 Tage mit Einträgen, dann zeig ich dir erste Muster.',
       );
       expect(
-        InsightCopy.lockedLine(_progress(6, 3)),
-        'Noch 1 Tag, dann zeig ich dir erste Muster.',
+        InsightCopy.lockedLine(_progress(2, 1), loggedToday: false),
+        'Noch 5 Tage mit Einträgen, dann zeig ich dir erste Muster.',
+      );
+      expect(
+        InsightCopy.lockedLine(_progress(6, 3), loggedToday: true),
+        'Noch 1 Tag mit Einträgen, dann zeig ich dir erste Muster.',
+      );
+    });
+
+    test('W2: the last day missing and none today: today\'s entry is it', () {
+      expect(
+        InsightCopy.lockedLine(_progress(6, 3), loggedToday: false),
+        'Trag heute noch etwas ein, dann zeig ich dir erste Muster.',
+      );
+      expect(
+        InsightCopy.lockedLine(_progress(6, 2), loggedToday: false),
+        'Trag heute noch 1× dein Bauchgefühl ein, dann zeig ich dir erste '
+        'Muster.',
       );
     });
 
     test('then gut-feeling entries, plural and singular', () {
       expect(
-        InsightCopy.lockedLine(_progress(9, 1)),
+        InsightCopy.lockedLine(_progress(9, 1), loggedToday: true),
         'Noch 2 Bauchgefühl-Einträge, dann zeig ich dir erste Muster.',
       );
       expect(
-        InsightCopy.lockedLine(_progress(7, 2)),
+        InsightCopy.lockedLine(_progress(7, 2), loggedToday: true),
         'Noch 1 Bauchgefühl-Eintrag, dann zeig ich dir erste Muster.',
       );
     });
 
     test('never for unlocked progress (the insights show instead)', () {
       expect(
-        () => InsightCopy.lockedLine(_progress(7, 3)),
+        () => InsightCopy.lockedLine(_progress(7, 3), loggedToday: true),
         throwsAssertionError,
       );
     });
@@ -242,7 +270,7 @@ void main() {
       );
       expect(
         InsightCopy.daySemantics(day(11, 1, DayClass.none)),
-        '1. Nov: kein Eintrag',
+        '1. Nov: kein Bauchgefühl',
       );
     });
 
@@ -295,6 +323,13 @@ void main() {
         'Einträgen in den letzten 30 Tagen. Je mehr du einträgst, desto '
         'genauer werden sie.',
       );
+      expect(
+        InsightCopy.thinBanner(1),
+        startsWith(
+          'Deine Muster stützen sich gerade auf wenige Einträge: 1 Tag mit '
+          'Einträgen',
+        ),
+      );
     });
 
     test('lastEntryAgo', () {
@@ -302,6 +337,42 @@ void main() {
         InsightCopy.lastEntryAgo(12),
         'Dein letzter Eintrag ist 12 Tage her.',
       );
+    });
+  });
+
+  group('first overview (W1)', () {
+    test('how far the good and hard days are, singular and plural', () {
+      expect(
+        InsightCopy.overviewProgress(
+          const DayColumn(days: 2),
+          const DayColumn(days: 1),
+        ),
+        'Bisher: 2 gute und 1 schwerer Tag.',
+      );
+      expect(
+        InsightCopy.overviewProgress(
+          const DayColumn(days: 1),
+          const DayColumn(days: 0),
+        ),
+        'Bisher: 1 guter und 0 schwere Tage.',
+      );
+    });
+
+    test('both columns full: nothing stands out yet, keep going', () {
+      expect(
+        InsightCopy.overviewProgress(
+          const DayColumn(days: 4),
+          const DayColumn(days: 3),
+        ),
+        startsWith('Genug Tage zum Vergleichen'),
+      );
+    });
+
+    test('the Muster calendar says „kein Bauchgefühl", others „kein '
+        'Eintrag"', () {
+      expect(InsightCopy.calendarDayLabel(DayClass.none), 'kein Bauchgefühl');
+      expect(InsightCopy.calendarDayLabel(DayClass.hard), 'schwer');
+      expect(InsightCopy.dayClassLabel(DayClass.none), 'kein Eintrag');
     });
   });
 }

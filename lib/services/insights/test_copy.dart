@@ -52,16 +52,99 @@ class TestCopy {
   static const notMedical =
       'ⓘ Beobachtung aus deinen Einträgen, kein medizinischer Befund.';
 
-  /// „Phase 1: ohne Zwiebel" / „Phase 2: wieder mit Zwiebel"; none once
-  /// the test is over.
-  static String? phaseLine(TestPhase p, TestSubject s) => switch (p) {
-    TestPhase.leaveOut => 'Phase 1: ohne ${s.name}',
-    TestPhase.reintro => 'Phase 2: wieder mit ${_mit(s)}',
+  /// The running test's status by phase (test day [dayIndex], 1-based):
+  /// „Tag 3 von 5 ohne Zwiebel" / „Tag 1 von 3 wieder mit Zwiebel"; none
+  /// once the test is over.
+  static String? phaseStatus(
+    TestSubject s,
+    TestPhase p,
+    int dayIndex,
+    int leaveOut,
+    int reintro,
+  ) => switch (p) {
+    TestPhase.leaveOut => 'Tag $dayIndex von $leaveOut ohne ${s.name}',
+    TestPhase.reintro =>
+      'Tag ${dayIndex - leaveOut} von $reintro wieder mit ${_mit(s)}',
     TestPhase.done => null,
   };
 
-  /// „Tag 2 von 8".
-  static String dayOf(int i, int total) => 'Tag $i von $total';
+  /// A test's status, the one wording of the test screen, the Muster card
+  /// and Home's test card: „Los geht's am …" before its first day
+  /// ([from]), then [phaseStatus]; none once it is over.
+  static String? status(
+    TestSubject s,
+    TestPhase p,
+    DateTime from,
+    int dayIndex,
+    int leaveOut,
+    int reintro,
+  ) => dayIndex < 1
+      ? startsOn(from)
+      : phaseStatus(s, p, dayIndex, leaveOut, reintro);
+
+  /// [status] of [t].
+  static String? statusOf(ToleranceTestView t) => status(
+    t.subject,
+    t.phase,
+    t.startsOn,
+    t.dayIndex,
+    t.leaveOutDays,
+    t.reintroDays,
+  );
+
+  // --- The guided test day (Home card, running test; spec §9) --------------
+
+  static const todayWithout = 'Heute ohne:';
+
+  /// „Heute wieder mit: Zwiebel".
+  static String todayWith(TestSubject s) => 'Heute wieder mit: ${_mit(s)}';
+
+  /// The heading with its chips to a screen reader: „Heute ohne: Zwiebel,
+  /// Lauch" / „Heute wieder mit: Fruktanen, zum Beispiel Weizenbrot,
+  /// Zwiebel" (only a group has chips then).
+  static String chipsSemantics(String heading, List<String> chips) {
+    if (chips.isEmpty) return heading;
+    final lead = heading.endsWith(':') ? heading : '$heading, zum Beispiel';
+    return '$lead ${chips.join(', ')}';
+  }
+
+  static const insteadAction = 'Was kann ich stattdessen essen?';
+
+  static const eveningNudge =
+      'Trag heute Abend noch dein Bauchgefühl ein, dann zählt der Tag.';
+  static const eveningNudgeAction = 'Bauchgefühl eintragen';
+
+  /// The Home card on the result day.
+  static const doneCard = resultNotification;
+  static const doneAction = 'Ergebnis ansehen';
+
+  /// The Home card's title row to a screen reader.
+  static String openTestSemantics(TestSubject s) => '${title(s)}, öffnen';
+
+  /// The captions under the two groups of dots.
+  static String leaveOutGroup(int n) => '$n Tage weglassen';
+  static String reintroGroup(int n) => '$n Tage wieder essen';
+
+  /// „25. Nov – 29. Nov" under a group; one day reads „25. Nov".
+  static String groupRange(DateTime first, DateTime last) =>
+      isSameDay(first, last) ? day(first) : '${day(first)} – ${day(last)}';
+
+  /// The dots to a screen reader (one node): the status and both phases'
+  /// dates.
+  static String dotsSemantics(String status, String dates) => '$status. $dates';
+
+  /// Today's dot on the running test screen: „27. Nov: kein Eintrag, heute".
+  static String todaySemantics(String daySemantics) => '$daySemantics, heute';
+
+  /// A group's foods when the user's own meals have none (Susi).
+  static const groupExamples = {
+    'fructans': ['Weizenbrot', 'Zwiebel', 'Knoblauch'],
+    'gos': ['Linsen', 'Kichererbsen'],
+    'lactose': ['Milch', 'Joghurt'],
+    'fructose': ['Apfel', 'Honig'],
+    'sorbitol': ['Steinobst', 'zuckerfreier Kaugummi'],
+    'mannitol': ['Pilze', 'Blumenkohl'],
+  };
 
   /// Before the first day: „Los geht's am 28. Nov."
   static String startsOn(DateTime d) => 'Los geht\'s am ${day(d)}.';
@@ -168,6 +251,58 @@ class TestCopy {
 
   static const retest = 'Nochmal testen';
 
+  // --- Acting on a result (spec §9) -----------------------------------------
+
+  /// The user's choice after a „schlechter" result; never a verdict.
+  static const avoidAction = 'Erstmal meiden';
+  static const dontAvoidAction = 'Nicht meiden';
+
+  /// After „Erstmal meiden".
+  static String avoided(TestSubject s) =>
+      'Okay. Ich markiere ${s.name} jetzt in Rezepten und zeig dir '
+      'Alternativen.';
+
+  /// „Alternativen zu Zwiebel" / „Alternativen zu Fruktanen".
+  static String alternativesLink(TestSubject s) => 'Alternativen zu ${_mit(s)}';
+
+  /// „Rezepte ohne Zwiebel".
+  static String recipesLink(TestSubject s) => 'Rezepte ohne ${s.name}';
+
+  // --- „Meide ich gerade" ---------------------------------------------------
+
+  static const avoidListTitle = 'Meide ich gerade';
+
+  /// „Zwiebel · seit 28. Nov" (+ „ · nach deinem Test").
+  static String avoidRow(
+    String name,
+    DateTime since, {
+    required bool fromTest,
+  }) => '$name · seit ${day(since)}${fromTest ? ' · nach deinem Test' : ''}';
+
+  /// The row's × to a screen reader.
+  static String stopAvoidingSemantics(String name) => '$name nicht mehr meiden';
+
+  static const avoidAdd = 'Etwas hinzufügen';
+  static const avoidPickerTitle = 'Was möchtest du gerade meiden?';
+  static const avoidPickerGroups = 'FODMAP-Gruppen';
+  static const avoidPickerSearch = 'Zutat suchen';
+  static const avoidPickerHint = 'z. B. Zwiebel';
+
+  // --- „Deine Tests" (Muster) -----------------------------------------------
+
+  static const yourTestsTitle = 'Deine Tests';
+
+  /// „25. Nov – 2. Dez".
+  static String testRange(DateTime first, DateTime last) =>
+      '${day(first)} – ${day(last)}';
+
+  /// „bis 2. Dez": a finished test whose first day is not known.
+  static String testUntil(DateTime last) => 'bis ${day(last)}';
+
+  /// A finished test's row to a screen reader.
+  static String testedSemantics(String name, String range, TestOutcome o) =>
+      '$name, $range, ${badge(o)}';
+
   /// The Muster card's proposal.
   static String proposal(TestSubject s) => 'Magst du ${s.name} testen?';
 
@@ -243,16 +378,19 @@ class TestCopy {
   /// The Buddy's line once the result is there.
   static const doneLine = 'Dein Test ist fertig – schau mal in die Muster.';
 
-  /// The daily review's line while a test runs: „Verträglichkeits-Test:
-  /// heute ohne Zwiebel (Tag 2 von 8)"; none once it is over.
+  /// The daily review's line while a test runs, with the phase as Home's
+  /// test card says it: „Verträglichkeits-Test: Tag 2 von 5 ohne Zwiebel";
+  /// none once it is over (or before its first day).
   static String? dailyReviewLine(ToleranceTestView t) {
-    final what = switch (t.phase) {
-      TestPhase.leaveOut => 'ohne ${t.subject.name}',
-      TestPhase.reintro => 'wieder mit ${_mit(t.subject)}',
-      TestPhase.done => null,
-    };
-    if (what == null) return null;
-    return '$pageTitle: heute $what (Tag ${t.dayIndex} von ${t.totalDays})';
+    if (t.dayIndex < 1) return null;
+    final status = phaseStatus(
+      t.subject,
+      t.phase,
+      t.dayIndex,
+      t.leaveOutDays,
+      t.reintroDays,
+    );
+    return status == null ? null : '$pageTitle: $status';
   }
 
   /// The six FODMAP groups, in the catalog's order, with their short names.
@@ -264,6 +402,27 @@ class TestCopy {
     TestSubject('group', 'sorbitol', 'Sorbit'),
     TestSubject('group', 'mannitol', 'Mannit'),
   ];
+
+  /// What each FODMAP group is, in plain words, after its name („Fruktane
+  /// stecken z. B. …"), by FODMAP key (spec §9; Susi to confirm).
+  static const groupExplain = {
+    'fructans': 'stecken z. B. in Weizen, Roggen, Zwiebel und Knoblauch.',
+    'gos':
+        'stecken vor allem in Hülsenfrüchten wie Linsen, Kichererbsen und '
+        'Bohnen.',
+    'lactose': 'ist Milchzucker, z. B. in Milch, Joghurt und Frischkäse.',
+    'fructose': 'ist Fruchtzucker, z. B. in Äpfeln, Mango und Honig.',
+    'sorbitol':
+        'ist ein Zuckeralkohol, z. B. in Steinobst und zuckerfreiem '
+        'Kaugummi.',
+    'mannitol': 'ist ein Zuckeralkohol, z. B. in Pilzen und Blumenkohl.',
+  };
+
+  /// The „Was heißt das?" sheet's title and its button's label.
+  static const whatMeans = 'Was heißt das?';
+
+  /// The sheet's heading over the six groups.
+  static const groupsHeading = 'Die FODMAP-Gruppen';
 
   static bool _isGroup(TestSubject s) => s.kind == 'group';
 

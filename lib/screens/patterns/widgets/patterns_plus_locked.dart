@@ -7,9 +7,9 @@ import '../../../widgets/common/plus_locked_card.dart';
 import '../../registration/widgets/step_field_label.dart';
 import 'patterns_preview.dart';
 
-/// The Muster page once the patterns unlocked, while Belly Buddy Plus is
-/// locked: the card with the way to Plus and the blurred sample
-/// ([PatternsPreview]).
+/// A Muster-made page while the Muster are locked (the Verträglichkeits-Test
+/// page): the card with the way to Plus and the blurred sample
+/// ([PatternsPreview]). The Muster page itself shows [PatternsTaste].
 class PatternsPlusLocked extends StatelessWidget {
   const PatternsPlusLocked({super.key});
 

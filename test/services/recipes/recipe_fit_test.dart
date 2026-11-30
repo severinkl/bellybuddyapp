@@ -5,9 +5,13 @@ import 'package:belly_buddy/models/fodmap_flags.dart';
 import 'package:belly_buddy/models/intolerance_rules.dart';
 import 'package:belly_buddy/models/recipe.dart';
 import 'package:belly_buddy/services/recipes/recipe_copy.dart';
+import 'package:belly_buddy/models/pattern_stats.dart';
+import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/services/recipes/recipe_fit.dart';
+import 'package:belly_buddy/services/recipes/recipe_learned.dart';
 
 import '../../helpers/fixtures.dart';
+import '../../helpers/learned_fixtures.dart';
 
 final _rules = testIntoleranceRules();
 
@@ -430,6 +434,7 @@ void main() {
     }) => UserIntolerances(withRules ? _rules : null, intolerances).fit(
       testRecipe(ingredients: lines, dietTags: dietTags),
       diet: diet,
+      learned: RecipeLearned.none,
     );
 
     test('against the diet: no „Passt zu dir", no ✓, not „Passt zu dir"', () {
@@ -491,6 +496,7 @@ void main() {
       recipe: testRecipe(),
       checked: true,
       judged: true,
+      learned: RecipeLearned.none,
       lines: [
         LineFit(_honig, LineMark.kritisch, because: const ['Fruktose']),
         LineFit(_reis, LineMark.fits),
@@ -591,6 +597,266 @@ void main() {
       expect(RecipeCopy.fits, 'Passt zu dir');
       expect(RecipeCopy.meidestSuffix, '— meidest du');
       expect(RecipeCopy.notInCatalog, 'nicht im Katalog');
+    });
+  });
+
+  group('what was learned (avoid list, findings)', () {
+    final zwiebel = testLine(
+      'rote Zwiebel',
+      fodmaps: const FodmapFlags(fructans: true),
+    );
+    // As core's catalogue has it: an oil, no FODMAP flag.
+    final zwiebeloel = testLine('Zwiebelöl', lowAtAmount: true);
+    final lines = [_reis, zwiebel, zwiebeloel, _knoblauch, _honig];
+
+    RecipeFit fitWith(
+      RecipeLearned learned, {
+      List<String> intolerances = const [],
+    }) => UserIntolerances(
+      _rules,
+      intolerances,
+    ).fit(testRecipe(ingredients: lines), learned: learned);
+
+    StatItem item(String kind, String key, String name, StatLevel level) =>
+        StatItem(
+          kind: kind,
+          key: key,
+          name: name,
+          level: level,
+          exposed: 4,
+          exposedHard: 3,
+          unexposed: 6,
+          unexposedHard: 1,
+        );
+
+    test('W13: a Zwiebel finding takes the ✓ of Zwiebel lines only', () {
+      final learned = RecipeLearned.of(
+        learnedFoods(),
+        insights: learnedInsights(noticed: [learnedNoticed('Zwiebel')]),
+      );
+      final fit = fitWith(learned);
+      expect(_marks(fit), {
+        'Reis': LineMark.fits,
+        'rote Zwiebel': LineMark.neutral,
+        // Not „Zwiebel" by the app's matching (an oil is no processing
+        // end) and without a FODMAP flag in the catalogue: keeps its ✓.
+        'Zwiebelöl': LineMark.fits,
+        'Knoblauch': LineMark.fits,
+        'Honig': LineMark.fits,
+      });
+      // Flagged only: no warning, still „Passt zu dir".
+      expect(fit.kritischCount, 0);
+      expect(fit.passtZuMir, isTrue);
+    });
+
+    test('W13: an uncertain item and a stats ingredient flag too', () {
+      final learned = RecipeLearned.of(
+        learnedFoods(),
+        insights: learnedInsights(
+          noticed: [learnedNoticed('Honig', uncertain: true)],
+        ),
+        stats: PatternStats(
+          windowDays: 90,
+          ratedDays: 10,
+          hardDays: 3,
+          ready: true,
+          ingredients: [
+            item('ingredient', 'knoblauch', 'Knoblauch', StatLevel.strong),
+            item('ingredient', 'reis', 'Reis', StatLevel.calm),
+          ],
+        ),
+      );
+      expect(_marks(fitWith(learned)), {
+        'Reis': LineMark.fits,
+        'rote Zwiebel': LineMark.fits,
+        'Zwiebelöl': LineMark.fits,
+        'Knoblauch': LineMark.neutral,
+        'Honig': LineMark.neutral,
+      });
+    });
+
+    test('W13: a group finding flags its lines, never a low amount', () {
+      final learned = RecipeLearned.of(
+        learnedFoods(),
+        stats: PatternStats(
+          windowDays: 90,
+          ratedDays: 10,
+          hardDays: 3,
+          ready: true,
+          groups: [item('group', 'fructans', 'Fruktane', StatLevel.noticed)],
+        ),
+      );
+      final marks = _marks(
+        UserIntolerances(_rules, const []).fit(
+          testRecipe(ingredients: [zwiebel, _dinkelmehl, _honig]),
+          learned: learned,
+        ),
+      );
+      expect(marks, {
+        'rote Zwiebel': LineMark.neutral,
+        'Dinkelmehl': LineMark.fits,
+        'Honig': LineMark.fits,
+      });
+    });
+
+    test('Review Focus 1: a tolerated Fruktane test clears Zwiebel '
+        '(Fruktane only), not Knoblauch (Fruktane + Fruktose)', () {
+      final knoblauch = testLine(
+        'Knoblauch',
+        fodmaps: const FodmapFlags(fructans: true, fructose: true),
+      );
+      final learned = RecipeLearned.of(
+        learnedFoods(
+          tested: [learnedTest(learnedFructans, TestOutcome.better)],
+        ),
+        stats: PatternStats(
+          windowDays: 90,
+          ratedDays: 10,
+          hardDays: 3,
+          ready: true,
+          groups: [item('group', 'fructans', 'Fruktane', StatLevel.strong)],
+        ),
+      );
+      final marks = _marks(
+        UserIntolerances(
+          _rules,
+          const [],
+        ).fit(testRecipe(ingredients: [zwiebel, knoblauch]), learned: learned),
+      );
+      expect(marks, {
+        'rote Zwiebel': LineMark.fits,
+        'Knoblauch': LineMark.neutral,
+      });
+    });
+
+    test('W13: findings on a locked Muster page (no insights) flag none', () {
+      final learned = RecipeLearned.of(learnedFoods());
+      expect(_marks(fitWith(learned)).values.toSet(), {LineMark.fits});
+    });
+
+    test('a tolerated test keeps the ✓ (not flagged for 60 days)', () {
+      final learned = RecipeLearned.of(
+        learnedFoods(tested: [learnedTest(learnedOnion, TestOutcome.better)]),
+        insights: learnedInsights(noticed: [learnedNoticed('Zwiebel')]),
+      );
+      expect(_marks(fitWith(learned))['rote Zwiebel'], LineMark.fits);
+    });
+
+    test('avoided ingredient: „meidest du" wegen its name, not „Passt"', () {
+      final fit = fitWith(
+        RecipeLearned.of(learnedFoods(avoided: [learnedAvoid(learnedOnion)])),
+      );
+      expect(_marks(fit)['rote Zwiebel'], LineMark.kritisch);
+      expect(_marks(fit)['Zwiebelöl'], LineMark.fits);
+      expect(fit.kritisch.single.because, ['Zwiebel']);
+      expect(fit.badge, const KritischBadge(1));
+      expect(fit.passtZuMir, isFalse);
+    });
+
+    test('avoided group: every line with it, not at a low amount', () {
+      final fit = UserIntolerances(_rules, const []).fit(
+        testRecipe(ingredients: [zwiebel, _knoblauch, _dinkelmehl, _honig]),
+        learned: RecipeLearned.of(
+          learnedFoods(avoided: [learnedAvoid(learnedFructans)]),
+        ),
+      );
+      expect(_marks(fit), {
+        'rote Zwiebel': LineMark.kritisch,
+        'Knoblauch': LineMark.kritisch,
+        'Dinkelmehl': LineMark.fits,
+        'Honig': LineMark.fits,
+      });
+      expect(fit.kritisch.first.because, ['Fruktane']);
+    });
+
+    test('avoided and an intolerance: both named once', () {
+      final fit = fitWith(
+        RecipeLearned.of(learnedFoods(avoided: [learnedAvoid(learnedGarlic)])),
+        intolerances: ['Fructane'],
+      );
+      final garlic = fit.lines.firstWhere((l) => l.line.name == 'Knoblauch');
+      expect(garlic.because, ['Fructane', 'Knoblauch']);
+    });
+
+    test('an unmapped avoided line is kritisch, not „nicht im Katalog"', () {
+      final fit = UserIntolerances(_rules, ['Fruktose']).fit(
+        testRecipe(ingredients: [testLine('Zwiebeln', mapped: false)]),
+        learned: RecipeLearned.of(
+          learnedFoods(avoided: [learnedAvoid(learnedOnion)]),
+        ),
+      );
+      expect(fit.lines.single.mark, LineMark.kritisch);
+    });
+
+    test('unchecked (no table) stays unjudged, avoid list or not', () {
+      final fit = UserIntolerances(null, const []).fit(
+        testRecipe(ingredients: lines),
+        learned: RecipeLearned.of(
+          learnedFoods(avoided: [learnedAvoid(learnedOnion)]),
+        ),
+      );
+      expect(fit.lines, isEmpty);
+      expect(fit.badge, isNull);
+    });
+
+    test('adaptedMark: the same food keeps the original line\'s verdict', () {
+      final fit = fitWith(
+        RecipeLearned.of(
+          learnedFoods(avoided: [learnedAvoid(learnedGarlic)]),
+          insights: learnedInsights(noticed: [learnedNoticed('Zwiebel')]),
+        ),
+      );
+      expect(fit.adaptedMark('Reis').mark, LineMark.fits);
+      // Flagged by the Zwiebel finding: no ✓.
+      expect(fit.adaptedMark('Zwiebeln').mark, LineMark.neutral);
+      // Avoided: still „meidest du", with why.
+      final garlic = fit.adaptedMark('Knoblauchzehen');
+      expect(garlic.mark, LineMark.kritisch);
+      expect(garlic.because, ['Knoblauch']);
+      expect(fit.adaptedMark('Zwiebelöl').mark, LineMark.fits);
+      // A new food, named by nothing, no group active: ✓.
+      expect(fit.adaptedMark('Quinoa').mark, LineMark.fits);
+    });
+
+    test('adaptedMark: a group avoided or flagged, a new food gets no ✓', () {
+      final avoided = fitWith(
+        RecipeLearned.of(
+          learnedFoods(avoided: [learnedAvoid(learnedFructans)]),
+        ),
+      );
+      expect(avoided.adaptedMark('Knoblauch').mark, LineMark.kritisch);
+      expect(avoided.adaptedMark('Zwiebel').mark, LineMark.kritisch);
+      expect(avoided.adaptedMark('Reis').mark, LineMark.fits);
+      // No flags for it here: it may carry the group.
+      expect(avoided.adaptedMark('Lauch').mark, LineMark.neutral);
+      final flagged = fitWith(
+        RecipeLearned.of(
+          learnedFoods(),
+          stats: PatternStats(
+            windowDays: 90,
+            ratedDays: 10,
+            hardDays: 3,
+            ready: true,
+            groups: [item('group', 'fructans', 'Fruktane', StatLevel.strong)],
+          ),
+        ),
+      );
+      expect(flagged.adaptedMark('Knoblauch').mark, LineMark.neutral);
+      expect(flagged.adaptedMark('Lauch').mark, LineMark.neutral);
+      expect(flagged.adaptedMark('Reis').mark, LineMark.fits);
+    });
+
+    test('RecipeLearned: equal content is equal', () {
+      RecipeLearned make() => RecipeLearned.of(
+        learnedFoods(
+          avoided: [learnedAvoid(learnedOnion)],
+          tested: [learnedTest(learnedFructans, TestOutcome.better)],
+        ),
+        insights: learnedInsights(noticed: [learnedNoticed('Knoblauch')]),
+      );
+      expect(make(), make());
+      expect(make().hashCode, make().hashCode);
+      expect(make(), isNot(RecipeLearned.of(learnedFoods())));
     });
   });
 }

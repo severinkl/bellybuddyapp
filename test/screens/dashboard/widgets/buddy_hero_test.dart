@@ -55,6 +55,14 @@ import 'package:belly_buddy/screens/dashboard/widgets/streak_sheet.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/test_offer_sheet.dart';
 import 'package:belly_buddy/screens/patterns/tolerance_test_screen.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/weekly_tips_offer_sheet.dart';
+import 'package:belly_buddy/models/alternative_choice.dart';
+import 'package:belly_buddy/models/replacement_ingredient.dart';
+import 'package:belly_buddy/providers/alternative_choices_provider.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/tried_follow_up_sheet.dart';
+import 'package:belly_buddy/providers/firmer_finding_provider.dart';
+import 'package:belly_buddy/providers/tolerance_test_provider.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/firmer_finding_sheet.dart';
+import 'package:belly_buddy/services/insights/firmer_finding.dart';
 import 'package:belly_buddy/services/app_version_service.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
 import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
@@ -101,6 +109,10 @@ class _FakeBuddy extends FakeBuddyNotifier {
 
   /// Every announcement the hero marked as shown, in order.
   final List<BuddyAnnouncement> shown = [];
+
+  /// The flags the hero named for them (the cue's own, captured as it
+  /// started).
+  final Map<BuddyAnnouncement, String> shownKeys = {};
   int refreshCalls = 0;
 
   /// How long [refresh] takes, then it publishes [afterRefresh] (if set):
@@ -117,9 +129,13 @@ class _FakeBuddy extends FakeBuddyNotifier {
   }
 
   @override
-  Future<void> markAnnouncementsShown(List<BuddyAnnouncement> announcements) {
+  Future<void> markAnnouncementsShown(
+    List<BuddyAnnouncement> announcements, {
+    Map<BuddyAnnouncement, String> keys = const {},
+  }) {
     shown.addAll(announcements);
-    return super.markAnnouncementsShown(announcements);
+    shownKeys.addAll(keys);
+    return super.markAnnouncementsShown(announcements, keys: keys);
   }
 
   /// Whether [setStreakGoal] publishes the new goal, as the real one does
@@ -5061,6 +5077,303 @@ void main() {
       expect(find.byType(BottomSheet), findsNothing);
     });
   });
+
+  group('the „Probiere ich" follow-up', () {
+    final kiwi = AlternativeChoice(
+      id: 'c1',
+      ingredientId: 'i-banane',
+      ingredientName: 'Banane',
+      replacementId: 'r-kiwi',
+      replacementName: 'Kiwi',
+      kind: AlternativeChoiceKind.tryIt,
+      createdAt: DateTime.utc(2026, 11, 18, 9),
+      chosenAt: DateTime.utc(2026, 11, 18, 9),
+    );
+
+    String key(BuddyAnnouncement kind, String suffix) =>
+        '${AppConstants.keyBuddyAnnouncedPrefix}u1_${kind.name}_$suffix';
+
+    BuddyStatus pending({List<BuddyAnnouncement> before = const []}) => _status(
+      announcements: [...before, BuddyAnnouncement.triedFollowUp],
+      announcementKeys: {
+        for (final a in before) a: key(a, 'x'),
+        BuddyAnnouncement.triedFollowUp: key(
+          BuddyAnnouncement.triedFollowUp,
+          'i-banane_r-kiwi',
+        ),
+      },
+    );
+
+    late _RecordingChoices choices;
+
+    Future<void> pumpFollowUp(WidgetTester tester) async {
+      choices = _RecordingChoices([kiwi]);
+      await pumpHero(
+        tester,
+        extra: [
+          plusLockedProvider.overrideWithValue(false),
+          alternativeChoicesProvider.overrideWith(() => choices),
+        ],
+      );
+      await tick(tester);
+    }
+
+    testWidgets('plays as a sheet: „Du hast Kiwi statt Banane probiert. Wie '
+        'war\'s?"; „Passt für mich" stores it', (tester) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFollowUp(tester);
+
+      expect(controller(tester).currentAction, BuddyAction.wave);
+      await afterWave(tester);
+      expect(find.byType(TriedFollowUpSheet), findsOneWidget);
+      expect(
+        find.text('Du hast Kiwi statt Banane probiert. Wie war\'s?'),
+        findsWidgets,
+      );
+
+      await closeOffer(tester, TriedFollowUpSheet.fitsKey);
+      expect(find.byType(TriedFollowUpSheet), findsNothing);
+      expect(choices.chosen, [
+        ('i-banane', 'r-kiwi', AlternativeChoiceKind.fits),
+      ]);
+      expect(buddy.shown, [BuddyAnnouncement.triedFollowUp]);
+    });
+
+    testWidgets('a newer pair offered while the sheet is open: answering '
+        'marks this pair\'s flag, the newer one stays pending', (tester) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFollowUp(tester);
+      await afterWave(tester);
+      expect(find.byType(TriedFollowUpSheet), findsOneWidget);
+
+      final s = buddy.state.value!;
+      final newer = key(BuddyAnnouncement.triedFollowUp, 'i-apfel_r-birne');
+      buddy.push(
+        BuddyStatus(
+          state: s.state,
+          hasRow: true,
+          streak: s.streak,
+          todayCounted: s.todayCounted,
+          weekDays: s.weekDays,
+          announcements: const [BuddyAnnouncement.triedFollowUp],
+          announcementKeys: {BuddyAnnouncement.triedFollowUp: newer},
+        ),
+      );
+      await tester.pump();
+
+      await closeOffer(tester, TriedFollowUpSheet.notYetKey);
+      expect(buddy.shownKeys, {
+        BuddyAnnouncement.triedFollowUp: key(
+          BuddyAnnouncement.triedFollowUp,
+          'i-banane_r-kiwi',
+        ),
+      });
+      expect(
+        buddy.state.value!.announcementKeys[BuddyAnnouncement.triedFollowUp],
+        newer,
+      );
+    });
+
+    testWidgets('„Weiß noch nicht" stores nothing and counts as asked', (
+      tester,
+    ) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFollowUp(tester);
+      await afterWave(tester);
+
+      await closeOffer(tester, TriedFollowUpSheet.notYetKey);
+      expect(find.byType(TriedFollowUpSheet), findsNothing);
+      expect(choices.chosen, isEmpty);
+      expect(buddy.shown, [BuddyAnnouncement.triedFollowUp]);
+    });
+
+    testWidgets('after another sheet this visit it waits for the next visit '
+        '(one sheet per visit)', (tester) async {
+      journey = true;
+      rewards = const JourneyRewards(
+        earnedDay: 1,
+        picks: {1: RecipePick(id: 'r1', title: 'Apfel-Reis')},
+      );
+      buddy = _FakeBuddy(
+        () => pending(before: const [BuddyAnnouncement.journeyReward]),
+      );
+      await pumpFollowUp(tester);
+
+      await afterCelebration(tester);
+      expect(find.byType(JourneyDaySheet), findsOneWidget);
+      await closeOffer(tester, JourneyDaySheet.laterKey);
+      await advance(tester, const Duration(seconds: 6));
+      expect(find.byType(TriedFollowUpSheet), findsNothing);
+      expect(buddy.shown, [BuddyAnnouncement.journeyReward]);
+
+      // Status updates this visit don't take it up again.
+      buddy.push(buddy.state.value!.copyWith());
+      await tester.pump();
+      await advance(tester, const Duration(seconds: 3));
+      expect(find.byType(TriedFollowUpSheet), findsNothing);
+
+      visible.value = false;
+      await tester.pump();
+      visible.value = true;
+      await tester.pump();
+      await tick(tester);
+      await afterWave(tester);
+      expect(find.byType(TriedFollowUpSheet), findsOneWidget);
+    });
+
+    testWidgets('answered meanwhile (no longer „Probiere ich"): withdrawn, '
+        'no sheet', (tester) async {
+      buddy = _FakeBuddy(pending);
+      choices = _RecordingChoices([
+        AlternativeChoice(
+          id: 'c1',
+          ingredientId: 'i-banane',
+          ingredientName: 'Banane',
+          replacementId: 'r-kiwi',
+          replacementName: 'Kiwi',
+          kind: AlternativeChoiceKind.fits,
+          createdAt: DateTime.utc(2026, 11, 18, 9),
+          chosenAt: DateTime.utc(2026, 11, 18, 9),
+        ),
+      ]);
+      await pumpHero(
+        tester,
+        extra: [
+          plusLockedProvider.overrideWithValue(false),
+          alternativeChoicesProvider.overrideWith(() => choices),
+        ],
+      );
+      await tick(tester);
+      await afterWave(tester);
+      expect(find.byType(TriedFollowUpSheet), findsNothing);
+    });
+  });
+
+  group('a finding that firmed up', () {
+    const zwiebel = FirmerFinding(
+      subject: TestSubject('ingredient', 'zwiebel', 'Zwiebel'),
+      hard: 3,
+      hardDays: 5,
+    );
+    const suffix = 'ingredient_zwiebel_new';
+    const line =
+        'Bei Zwiebel bin ich mir jetzt sicherer: Es war an 3 von 5 schweren '
+        'Tagen dabei.';
+
+    String key(BuddyAnnouncement kind, String suffix) =>
+        '${AppConstants.keyBuddyAnnouncedPrefix}u1_${kind.name}_$suffix';
+
+    BuddyStatus pending({List<BuddyAnnouncement> before = const []}) => _status(
+      announcements: [...before, BuddyAnnouncement.findingFirmed],
+      announcementKeys: {
+        for (final a in before) a: key(a, 'x'),
+        BuddyAnnouncement.findingFirmed: key(
+          BuddyAnnouncement.findingFirmed,
+          suffix,
+        ),
+      },
+    );
+
+    Future<void> pumpFirmed(WidgetTester tester, {bool canTest = true}) async {
+      await pumpHero(
+        tester,
+        extra: [
+          firmerFindingDueProvider.overrideWith(
+            (ref) async => (finding: zwiebel, suffix: suffix),
+          ),
+          canOfferTestProvider.overrideWithValue(canTest),
+        ],
+      );
+      await tick(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    testWidgets('a calm sheet (no celebration): „Ansehen" opens the Muster', (
+      tester,
+    ) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFirmed(tester);
+
+      // The hero's Buddy (the sheet has its own): no celebration.
+      expect(
+        tester
+            .widget<AnimatedBuddy>(find.byType(AnimatedBuddy).first)
+            .controller
+            .currentAction,
+        isNot(BuddyAction.celebrate),
+      );
+      expect(find.byType(FirmerFindingSheet), findsOneWidget);
+      expect(find.text(line), findsWidgets);
+      expect(find.byKey(FirmerFindingSheet.testKey), findsOneWidget);
+
+      await closeOffer(tester, FirmerFindingSheet.openKey);
+      expect(find.byType(FirmerFindingSheet), findsNothing);
+      expect(location(), RoutePaths.patterns);
+      expect(buddy.shown, [BuddyAnnouncement.findingFirmed]);
+    });
+
+    testWidgets('„Testen" opens the test\'s intro for the subject', (
+      tester,
+    ) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFirmed(tester);
+
+      await closeOffer(tester, FirmerFindingSheet.testKey);
+      expect(location(), RoutePaths.toleranceTest);
+      expect(testPageExtra, zwiebel.subject);
+      expect(buddy.shown, [BuddyAnnouncement.findingFirmed]);
+    });
+
+    testWidgets('no „Testen" while a test may not be offered', (tester) async {
+      buddy = _FakeBuddy(pending);
+      await pumpFirmed(tester, canTest: false);
+
+      expect(find.byType(FirmerFindingSheet), findsOneWidget);
+      expect(find.byKey(FirmerFindingSheet.testKey), findsNothing);
+    });
+
+    testWidgets('after another sheet this visit it waits for the next visit', (
+      tester,
+    ) async {
+      journey = true;
+      rewards = const JourneyRewards(
+        earnedDay: 1,
+        picks: {1: RecipePick(id: 'r1', title: 'Apfel-Reis')},
+      );
+      buddy = _FakeBuddy(
+        () => pending(before: const [BuddyAnnouncement.journeyReward]),
+      );
+      await pumpFirmed(tester);
+
+      await afterCelebration(tester);
+      expect(find.byType(JourneyDaySheet), findsOneWidget);
+      await closeOffer(tester, JourneyDaySheet.laterKey);
+      await advance(tester, const Duration(seconds: 6));
+      expect(find.byType(FirmerFindingSheet), findsNothing);
+      expect(buddy.shown, [BuddyAnnouncement.journeyReward]);
+
+      visible.value = false;
+      await tester.pump();
+      visible.value = true;
+      await tester.pump();
+      await tick(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(FirmerFindingSheet), findsOneWidget);
+    });
+
+    testWidgets('no longer due: withdrawn, no sheet', (tester) async {
+      buddy = _FakeBuddy(pending);
+      await pumpHero(
+        tester,
+        extra: [firmerFindingDueProvider.overrideWith((ref) async => null)],
+      );
+      await tick(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(FirmerFindingSheet), findsNothing);
+      // Never shown: not marked (it may come again once it applies).
+      expect(buddy.shown, isEmpty);
+    });
+  });
 }
 
 /// Preferences whose first read waits for [gate] (a slow device).
@@ -5091,4 +5404,27 @@ class _SeededStats extends PatternStatsNotifier {
 
   @override
   Future<PatternStats?> build() async => _value;
+}
+
+/// The choices [initial]; [choose] records and stores (a „Probiere ich"
+/// answered leaves the list as kind changes).
+class _RecordingChoices extends AlternativeChoicesNotifier {
+  _RecordingChoices(this.initial);
+
+  final List<AlternativeChoice> initial;
+  final chosen = <(String, String, AlternativeChoiceKind)>[];
+
+  @override
+  Future<List<AlternativeChoice>> build() async => initial;
+
+  @override
+  Future<bool> choose({
+    required String ingredientId,
+    required String ingredientName,
+    required ReplacementIngredient replacement,
+    required AlternativeChoiceKind kind,
+  }) async {
+    chosen.add((ingredientId, replacement.id, kind));
+    return true;
+  }
 }

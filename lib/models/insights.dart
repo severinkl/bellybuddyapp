@@ -17,7 +17,8 @@ enum DayClass {
   /// „Schlecht": above 3.5.
   hard,
 
-  /// No gut-feeling entry that day („kein Eintrag").
+  /// No gut-feeling entry that day („kein Bauchgefühl" in the Muster
+  /// calendar, „kein Eintrag" elsewhere).
   none,
 }
 
@@ -308,6 +309,32 @@ class Insights {
   /// local days without a „Schlecht" gut-feeling entry (days without any
   /// count): what ranks recipes up while [unlocked] is false.
   final Set<String> calmDayIngredients;
+
+  /// Whether today (the last [calendar] day) has an entry already: today's
+  /// entry then no longer moves the [progress] on, the next day does.
+  bool get loggedToday {
+    final last = journey.lastOrNull;
+    return last != null &&
+        calendar.isNotEmpty &&
+        isSameDay(last.day, calendar.last.day);
+  }
+
+  /// These insights with only [taste] as a finding (Belly Buddy Plus
+  /// locked, variant B): „Fällt mir auf" holds just a [NoticedPick]'s item,
+  /// the good days' „oft dabei" only for a [GoodDaysPick], the hard days'
+  /// never; the day counts stay.
+  Insights tasteOnly(InsightPick taste) => Insights(
+    progress: progress,
+    calendar: calendar,
+    goodDays: taste is GoodDaysPick ? goodDays : DayColumn(days: goodDays.days),
+    hardDays: DayColumn(days: hardDays.days),
+    noticed: [if (taste case NoticedPick(:final noticed)) noticed],
+    pick: taste,
+    journey: journey,
+    calmDayIngredients: calmDayIngredients,
+    everUnlocked: everUnlocked,
+    lastEntryDay: lastEntryDay,
+  );
 
   @override
   bool operator ==(Object other) =>

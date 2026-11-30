@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:belly_buddy/providers/avoided_foods_provider.dart';
 import 'package:belly_buddy/models/insight_progress.dart';
 import 'package:belly_buddy/models/insight_rules.dart';
 import 'package:belly_buddy/models/insights.dart';
@@ -11,6 +12,7 @@ import 'package:belly_buddy/providers/insights_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
 import 'package:belly_buddy/screens/patterns/patterns_screen.dart';
 import 'package:belly_buddy/screens/patterns/widgets/stats_section.dart';
+import 'package:belly_buddy/widgets/common/fodmap_info_sheet.dart';
 import 'package:belly_buddy/services/insights/insight_copy.dart';
 import 'package:belly_buddy/services/insights/stats_copy.dart';
 import 'package:belly_buddy/services/pattern_stats_service.dart';
@@ -149,6 +151,8 @@ Future<_FakeStats> _pump(WidgetTester tester, Object stats) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        // The avoid list's section stays out (it needs a signed-in profile).
+        avoidListAvailableProvider.overrideWithValue(false),
         insightsProvider.overrideWith(() => _FixedInsights(_insights)),
         patternStatsProvider.overrideWith(() => fake),
       ],
@@ -368,6 +372,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          // The avoid list's section stays out (it needs a signed-in profile).
+          avoidListAvailableProvider.overrideWithValue(false),
           patternStatsProvider.overrideWith(() => _FakeStats(_ready())),
         ],
         child: MaterialApp(
@@ -388,5 +394,26 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('TRAIL'), findsOneWidget);
+  });
+
+  testWidgets('every row has „Was heißt das?": a group row opens its group '
+      'and badge first', (tester) async {
+    await _pump(tester, _ready());
+    expect(
+      find.byKey(StatsSection.infoKey('ingredient', 'zwiebel')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(StatsSection.infoKey('group', 'lactose')));
+    await tester.pumpAndSettle();
+    expect(find.byType(FodmapInfoSheet), findsOneWidget);
+    double top(Key key) => tester.getTopLeft(find.byKey(key)).dy;
+    expect(
+      top(FodmapInfoSheet.groupKeyOf('lactose')),
+      lessThan(top(FodmapInfoSheet.groupKeyOf('fructans'))),
+    );
+    expect(
+      top(FodmapInfoSheet.levelKeyOf(StatLevel.unsure)),
+      lessThan(top(FodmapInfoSheet.levelKeyOf(StatLevel.noticed))),
+    );
   });
 }

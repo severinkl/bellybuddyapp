@@ -9,6 +9,7 @@ import 'package:belly_buddy/models/alternative_choice.dart';
 import 'package:belly_buddy/models/ranked_replacement.dart';
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
 import 'package:belly_buddy/models/replacement_ingredient.dart';
+import 'package:belly_buddy/providers/why_line_provider.dart';
 import 'package:belly_buddy/screens/ingredient_suggestions/widgets/suggestion_card.dart';
 import 'package:belly_buddy/screens/ingredient_suggestions/widgets/suggestion_detail_modal.dart';
 import '../../../helpers/purchases_fakes.dart';
@@ -49,6 +50,45 @@ void main() {
 
     expect(find.text('\u{1F96C}'), findsNothing);
     expect(find.byIcon(Icons.restaurant), findsOneWidget);
+  });
+
+  testWidgets('the card says why: its „Weil …" line', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SuggestionCard(
+            group: tofu,
+            why: 'Weil du Tofu meidest',
+            onTap: () {},
+            onDismiss: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Weil du Tofu meidest'), findsOneWidget);
+  });
+
+  testWidgets('the detail sheet says why under the name; none without a '
+      'reason', (tester) async {
+    for (final why in ['Weil Tofu bei dir auffällt', null]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            ...plusOpenOverrides,
+            alternativeWhyProvider.overrideWithValue((_) => why),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: SuggestionDetailModal(group: tofu)),
+          ),
+        ),
+      );
+      expect(
+        find.byKey(SuggestionDetailModal.whyKey),
+        why == null ? findsNothing : findsOneWidget,
+      );
+      if (why != null) expect(find.text(why), findsOneWidget);
+    }
   });
 
   testWidgets('an Alternativen card offers „Ausblenden", which dismisses it '

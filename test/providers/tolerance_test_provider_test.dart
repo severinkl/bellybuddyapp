@@ -7,7 +7,7 @@ import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
-import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/today_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_provider.dart';
 import 'package:belly_buddy/repositories/tolerance_test_repository.dart';
@@ -29,7 +29,12 @@ ToleranceTestView _view({
   origin: 'picked',
   status: status,
   phase: phase,
-  startsOn: DateTime(2026, 12, 1),
+  // As of today (30 Nov): starting tomorrow, on day 7, or over.
+  startsOn: switch (phase) {
+    TestPhase.leaveOut => DateTime(2026, 12, 1),
+    TestPhase.reintro => DateTime(2026, 11, 24),
+    TestPhase.done => DateTime(2026, 11, 20),
+  },
   leaveOutDays: 5,
   reintroDays: 3,
   dayIndex: 0,
@@ -56,6 +61,16 @@ class _FakeService implements PatternStatsService {
     final call = ++calls;
     if (gate != null) await gate;
     return answer(call);
+  }
+
+  /// What `tolerance-tests` answers (read while the Muster are locked).
+  ToleranceTests? tests;
+  int testsCalls = 0;
+
+  @override
+  Future<ToleranceTests?> fetchTests() async {
+    testsCalls++;
+    return tests;
   }
 }
 
@@ -124,7 +139,7 @@ void main() {
       patternStatsServiceProvider.overrideWithValue(service),
       toleranceTestRepositoryProvider.overrideWithValue(repo),
       entriesRevisionProvider.overrideWith(_Revision.new),
-      plusLockedProvider.overrideWithValue(plusLocked),
+      patternsLockedProvider.overrideWithValue(plusLocked),
       todayProvider.overrideWith(() => _Today(today ?? DateTime(2026, 11, 30))),
       (user ?? SwitchableUserId('u1')).override,
     ],
@@ -244,10 +259,12 @@ void main() {
     expect(service.calls, 2);
   });
 
-  test('stop does nothing while Plus is locked', () async {
-    final c = await loaded(plusLocked: true);
+  test('stop works while Plus is locked (a test from the free days may '
+      'finish), without a stats load', () async {
+    final c = make(plusLocked: true);
     await c.read(toleranceTestActionsProvider).stop('t1');
-    expect(repo.stops, isEmpty);
+    expect(repo.stops, ['t1']);
+    expect(service.calls, 0);
   });
 
   test(
@@ -285,14 +302,46 @@ void main() {
     expect(repo.completes, isEmpty);
   });
 
-  test('the completer does nothing while Plus is locked', () async {
-    service.answer = (_) => _stats(test: _view(phase: TestPhase.done));
+  test('while Plus is locked the completer completes a test from the free '
+      'days past its end, from tolerance-tests (no stats load)', () async {
+    service.answer = (_) => _stats(
+      test: _view(id: 'x', phase: TestPhase.done),
+    );
+    service.tests = ToleranceTests(
+      test: _view(id: 'own', phase: TestPhase.done),
+    );
     final c = make(plusLocked: true);
     c.listen(toleranceTestCompleterProvider, (_, _) {});
     await settle();
 
-    expect(repo.completes, isEmpty);
+    expect(repo.completes, ['own']);
     expect(service.calls, 0);
+    // Fetched again after the completion.
+    expect(service.testsCalls, 2);
+  });
+
+  test('the completer completes a test the stale stats still show running '
+      'once today is past its end', () async {
+    // Fetched on its last day; today is after it.
+    service.answer = (_) => _stats(
+      test: ToleranceTestView(
+        id: 'stale',
+        subject: _zwiebel,
+        origin: 'picked',
+        status: 'active',
+        phase: TestPhase.reintro,
+        startsOn: DateTime(2026, 11, 22),
+        leaveOutDays: 5,
+        reintroDays: 3,
+        dayIndex: 8,
+        days: const [],
+      ),
+    );
+    final c = make();
+    c.listen(toleranceTestCompleterProvider, (_, _) {});
+    await settle();
+
+    expect(repo.completes, ['stale']);
   });
 
   test('the completer does nothing while the stats are locked', () async {

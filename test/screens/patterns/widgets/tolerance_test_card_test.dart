@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:belly_buddy/providers/avoided_foods_provider.dart';
 import 'package:belly_buddy/models/insight_progress.dart';
 import 'package:belly_buddy/models/insight_rules.dart';
 import 'package:belly_buddy/models/insights.dart';
@@ -12,6 +13,7 @@ import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/insights_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_provider.dart';
@@ -149,6 +151,7 @@ Future<void> _pump(
   WidgetTester tester,
   PatternStats stats, {
   bool plusLocked = false,
+  int? journeyDays = 14,
   bool reloadable = false,
 }) async {
   _openedWith = 'unopened';
@@ -172,6 +175,8 @@ Future<void> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        // The avoid list's section stays out (it needs a signed-in profile).
+        avoidListAvailableProvider.overrideWithValue(false),
         insightsProvider.overrideWith(() => _FixedInsights(_insights)),
         patternStatsProvider.overrideWith(
           () => reloadable ? _ReloadingStats(stats) : _FakeStats(stats),
@@ -180,6 +185,7 @@ Future<void> _pump(
         plusAccessProvider.overrideWithValue(
           plusLocked ? PlusAccess.locked : PlusAccess.open,
         ),
+        journeyDaysProvider.overrideWithValue(journeyDays),
       ],
       child: germanRouterApp(router),
     ),
@@ -193,6 +199,12 @@ void _flipUser(WidgetTester tester) => ProviderScope.containerOf(
 ).read(_userChange.notifier).flip();
 
 final _card = find.byKey(ToleranceTestCard.tapKey);
+
+/// [text] in „Genauer hingeschaut" („Deine Tests" shows badges too).
+Finder _inStats(String text) => find.descendant(
+  of: find.byType(StatsSectionWithTests),
+  matching: find.text(text),
+);
 final _testen = find.text(TestCopy.testAction);
 Finder _rowTest(StatItem i) =>
     find.byKey(StatsSectionWithTests.testKey(i.kind, i.key));
@@ -210,8 +222,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Tag 2 von 8'), findsOneWidget);
-      expect(find.text('Phase 1: ohne Zwiebel'), findsOneWidget);
+      expect(find.text('Tag 2 von 5 ohne Zwiebel'), findsOneWidget);
+      expect(find.text('Tag 2 von 8'), findsNothing);
       // Above „Genauer hingeschaut".
       expect(
         tester.getTopLeft(_card).dy,
@@ -222,6 +234,22 @@ void main() {
       await tester.tap(_card);
       await tester.pumpAndSettle();
       expect(_openedWith, 'none');
+    });
+
+    testWidgets('Plus locked before journey day 14: the card (tests are '
+        'free until then)', (tester) async {
+      await _pump(
+        tester,
+        _stats(test: _test()),
+        plusLocked: true,
+        journeyDays: 13,
+      );
+      expect(_card, findsOneWidget);
+    });
+
+    testWidgets('Muster locked from journey day 14: no card', (tester) async {
+      await _pump(tester, _stats(test: _test()), plusLocked: true);
+      expect(_card, findsNothing);
     });
 
     testWidgets('reloading after a user change: no card (the test may be '
@@ -369,7 +397,7 @@ void main() {
       expect(
         find.descendant(
           of: row,
-          matching: find.text('getestet: deutlich schlechter'),
+          matching: _inStats('getestet: deutlich schlechter'),
         ),
         findsOneWidget,
       );
@@ -393,11 +421,11 @@ void main() {
         ),
         reloadable: true,
       );
-      expect(find.text('getestet: deutlich schlechter'), findsOneWidget);
+      expect(_inStats('getestet: deutlich schlechter'), findsOneWidget);
 
       _flipUser(tester);
       await tester.pump();
-      expect(find.text('getestet: deutlich schlechter'), findsNothing);
+      expect(_inStats('getestet: deutlich schlechter'), findsNothing);
     });
 
     testWidgets('a test of more than 60 days ago gives „Testen" back', (
@@ -415,7 +443,7 @@ void main() {
           ],
         ),
       );
-      expect(find.text('getestet: deutlich schlechter'), findsNothing);
+      expect(_inStats('getestet: deutlich schlechter'), findsNothing);
       expect(_rowTest(_zwiebel), findsOneWidget);
     });
 

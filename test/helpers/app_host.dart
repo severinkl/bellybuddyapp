@@ -25,6 +25,7 @@ import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
 import 'package:belly_buddy/router/app_router.dart';
+import 'package:belly_buddy/services/journey_days_service.dart';
 import 'package:belly_buddy/services/pattern_stats_service.dart';
 
 import 'fakes.dart';
@@ -90,6 +91,7 @@ List<Override> baseOverrides({
   FakeUserRecipeRepository? userRecipes,
   FakePatternStatsService? patternStats,
   FakeNotificationRepository? notifications,
+  FakeJourneyDaysService? journeyDays,
   UpgradeDecision decision = UpgradeDecision.ok,
 }) => [
   authRepositoryProvider.overrideWithValue(auth ?? FakeAuthRepository()),
@@ -118,6 +120,9 @@ List<Override> baseOverrides({
   knowledgeRepositoryProvider.overrideWithValue(FakeKnowledgeRepository()),
   patternStatsServiceProvider.overrideWithValue(
     patternStats ?? FakePatternStatsService(),
+  ),
+  journeyDaysServiceProvider.overrideWithValue(
+    journeyDays ?? FakeJourneyDaysService(),
   ),
   upgradeDecisionProvider.overrideWith((_) => Future.value(decision)),
   // Tests run as debug builds, whose preview would show „Ruhe für den

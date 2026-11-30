@@ -37,6 +37,7 @@ class RouteNames {
   static const String recipeNew = 'recipe_new';
   static const String recipeDetail = 'recipe_detail';
   static const String recipeEdit = 'recipe_edit';
+  static const String collection = 'collection';
   static const String collectionRecipe = 'collection-recipe';
   static const String collectionRecipeAdapt = 'collection-recipe-adapt';
   static const String plus = 'plus';
@@ -93,12 +94,37 @@ class RoutePaths {
   static const String reliefExercise = '/relief/:id';
   static String reliefExerciseFor(String id) => '/relief/$id';
   static const String ingredientSuggestions = '/ingredient-suggestions';
+
+  /// Alternativen with the search filled in with [name] (an ingredient).
+  static String ingredientSuggestionsFor(String name) => Uri(
+    path: ingredientSuggestions,
+    queryParameters: {ingredientSuggestionsQueryParam: name},
+  ).toString();
   static const String recipes = '/recipes';
   static const String recipeNew = '/recipe/new';
   static const String recipeDetail = '/recipe/:id';
   static const String recipeEdit = '/recipe/:id/edit';
   static String recipeDetailFor(String id) => '/recipe/$id';
   static String recipeEditFor(String id) => '/recipe/$id/edit';
+
+  /// The collection over the bottom bar, for links from pages outside the
+  /// shell (a root-level page can't push a shell branch's route).
+  static const String collection = '/collection';
+
+  /// [collection] without the recipes that have the subject ([kind] `group`
+  /// or `ingredient`, its [key] and display [name]): „Rezepte ohne Zwiebel".
+  static String collectionWithout({
+    required String kind,
+    required String key,
+    required String name,
+  }) => Uri(
+    path: collection,
+    queryParameters: {
+      collectionWithoutParam: name,
+      collectionWithoutKindParam: kind,
+      collectionWithoutKeyParam: key,
+    },
+  ).toString();
 
   /// A recipe of the collection; `/recipe/:id` is an own recipe.
   static const String collectionRecipe = '/collection/:id';
@@ -113,6 +139,16 @@ class RoutePaths {
   static const String buddyOnboarding = '/buddy-onboarding';
   static const String loading = '/loading';
 }
+
+/// The query parameters of [RoutePaths.collectionWithout]: the subject's
+/// display name, kind and key.
+const collectionWithoutParam = 'ohne';
+const collectionWithoutKindParam = 'ohne_art';
+const collectionWithoutKeyParam = 'ohne_key';
+
+/// The query parameter of [RoutePaths.ingredientSuggestions] that fills in
+/// its search.
+const ingredientSuggestionsQueryParam = 'suche';
 
 /// The query parameter of [RoutePaths.registration] (`=1`) that resumes the
 /// wizard for a signed-in account: no sign-up steps.

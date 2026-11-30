@@ -7,7 +7,7 @@ import '../utils/settled_value.dart';
 import 'insights_provider.dart';
 import 'knowledge_opened_provider.dart';
 import 'knowledge_provider.dart';
-import 'plus_provider.dart';
+import 'patterns_access_provider.dart';
 import 'profile_provider.dart';
 import 'progress_provider.dart';
 
@@ -24,8 +24,8 @@ import 'progress_provider.dart';
 /// after a user change) or failed.
 ///
 /// The Muster are a Belly Buddy Plus feature: they shape the picks only
-/// while Plus is not locked ([plusLockedProvider]; switch off or status
-/// unknown counts as open), so a locked user's reason line never leaks the
+/// while they are not locked ([patternsLockedProvider]: switch off, status
+/// unknown or before journey day 14 counts as open), so a locked user's reason line never leaks the
 /// paid Muster result. Knowledge itself stays free.
 final forYouProvider = Provider<List<ForYouPick>>((ref) {
   final feed = ref.watch(knowledgeFeedProvider).value;
@@ -35,7 +35,7 @@ final forYouProvider = Provider<List<ForYouPick>>((ref) {
     return const [];
   }
   // Watched only once the rest is there, so they load only when needed.
-  final includePatterns = !ref.watch(plusLockedProvider);
+  final includePatterns = !ref.watch(patternsLockedProvider);
   final insights = includePatterns
       ? ref.watch(insightsProvider).currentValue
       : null;

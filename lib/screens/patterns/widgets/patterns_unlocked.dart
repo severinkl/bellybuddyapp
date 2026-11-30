@@ -6,13 +6,17 @@ import '../../../models/insights.dart';
 import '../../../services/insights/insight_copy.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../registration/widgets/step_field_label.dart';
+import 'avoid_list_section.dart';
 import 'day_columns.dart';
+import 'first_overview_card.dart';
 import 'insight_calendar.dart';
 import 'noticed_list.dart';
 import 'stats_section.dart';
 import 'tolerance_test_card.dart';
+import 'your_tests_section.dart';
 
-/// The Muster page once the first patterns unlock: while they rest on few
+/// The Muster page once the first patterns unlock: while nothing stands out
+/// yet, the first overview ([FirstOverviewCard]); while they rest on few
 /// entries ([Insights.thin]), a banner saying so (and how long ago the last
 /// entry was, after a week); the last 30 days as a calendar, the good and
 /// the hard days with what was often there, and
@@ -30,6 +34,10 @@ class PatternsUnlocked extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (insights.pick is NothingYetPick) ...[
+          FirstOverviewCard(insights: insights),
+          AppConstants.gap16,
+        ],
         if (insights.thin) ...[
           BbCard(
             color: AppTheme.beige,
@@ -77,6 +85,8 @@ class PatternsUnlocked extends StatelessWidget {
         AppConstants.gap24,
         const ToleranceTestCard(),
         const StatsSectionWithTests(),
+        const YourTestsSection(),
+        const AvoidListSection(),
       ],
     );
   }

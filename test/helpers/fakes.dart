@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show AsyncData;
+import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart'
+    show AlternativesGeneration, AlternativesGenerationNotifier;
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/adapted_recipe.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
@@ -33,6 +35,7 @@ import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/knowledge_repository.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
+import 'package:belly_buddy/services/journey_days_service.dart';
 import 'package:belly_buddy/services/notifications/reminder_planner.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
@@ -1419,6 +1422,21 @@ class FakeAppVersionService extends AppVersionService {
   }
 }
 
+/// Core's `journey_days` RPC, faked: answers [days] (null: unknown, as
+/// before migration 0035 is deployed). Counts [calls].
+class FakeJourneyDaysService implements JourneyDaysService {
+  FakeJourneyDaysService([this.days]);
+
+  int? days;
+  int calls = 0;
+
+  @override
+  Future<int?> fetch() async {
+    calls++;
+    return days;
+  }
+}
+
 /// Core's `pattern-stats` route, faked: answers [stats] (by default not
 /// ready, 0 rated days), or throws [error] when set. Counts [calls].
 class FakePatternStatsService implements PatternStatsService {
@@ -1436,11 +1454,46 @@ class FakePatternStatsService implements PatternStatsService {
   Object? error;
   int calls = 0;
 
+  /// What `tolerance-tests` answers; by default [stats]' test and tested,
+  /// null with [noConsent] (403).
+  ToleranceTests? tests;
+  bool noConsent = false;
+  Object? testsError;
+  int testsCalls = 0;
+
   @override
   Future<PatternStats> fetch() async {
     calls++;
     final e = error;
     if (e != null) throw e;
     return stats;
+  }
+
+  @override
+  Future<ToleranceTests?> fetchTests() async {
+    testsCalls++;
+    final e = testsError;
+    if (e != null) throw e;
+    if (noConsent) return null;
+    return tests ?? ToleranceTests(test: stats.test, tested: stats.tested);
+  }
+}
+
+/// Where the Alternativen generation stands, fixed at [initial]; [run]
+/// only counts (and sets [afterRun] when given).
+class FixedAlternativesGeneration extends AlternativesGenerationNotifier {
+  FixedAlternativesGeneration(this.initial, {this.afterRun});
+
+  final AlternativesGeneration initial;
+  final AlternativesGeneration? afterRun;
+  int runs = 0;
+
+  @override
+  AlternativesGeneration build() => initial;
+
+  @override
+  Future<void> run() async {
+    runs++;
+    if (afterRun case final next?) state = next;
   }
 }

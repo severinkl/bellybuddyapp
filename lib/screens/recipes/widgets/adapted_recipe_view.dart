@@ -72,7 +72,9 @@ class AdaptedRecipeView extends StatelessWidget {
           _IngredientsCard(
             adapted: adapted,
             servings: original?.servingsLabel,
-            clean: fit?.cleanMark ?? LineMark.neutral,
+            clean: (name) =>
+                fit?.adaptedMark(name) ??
+                (mark: LineMark.neutral, because: const <String>[]),
           ),
           if (steps.isNotEmpty) ...[
             AppConstants.gap16,
@@ -167,8 +169,9 @@ class _IngredientsCard extends StatelessWidget {
   final AdaptedRecipe adapted;
   final String? servings;
 
-  /// The mark of a line in the catalog ([RecipeFit.cleanMark]).
-  final LineMark clean;
+  /// The mark of a line in the catalog, by its name
+  /// ([RecipeFit.adaptedMark]).
+  final ({LineMark mark, List<String> because}) Function(String name) clean;
 
   @override
   Widget build(BuildContext context) {
@@ -177,11 +180,14 @@ class _IngredientsCard extends StatelessWidget {
       title: 'Zutaten',
       servings: servings,
       children: [
-        for (final i in adapted.ingredients)
+        for (final (i, fit) in [
+          for (final i in adapted.ingredients) (i, clean(i.name)),
+        ])
           IngredientLineView(
             amount: i.amount,
             name: i.name,
-            mark: i.unknown ? LineMark.unknown : clean,
+            mark: i.unknown ? LineMark.unknown : fit.mark,
+            because: fit.because,
             replaces: i.replaces,
             // The line says „nicht im Katalog" itself, except for a swap.
             note: i.unknown && i.replaces != null

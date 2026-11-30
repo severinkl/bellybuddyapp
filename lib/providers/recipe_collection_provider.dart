@@ -5,12 +5,14 @@ import '../models/my_recipe_item.dart';
 import '../models/recipe.dart';
 import '../repositories/recipe_repository.dart';
 import '../services/recipes/recipe_fit.dart';
+import '../services/recipes/recipe_learned.dart';
 import '../services/recipes/recipe_ranking.dart';
 import '../utils/logger.dart';
 import '../utils/retry_helper.dart';
 import '../utils/settled_value.dart';
 import 'auth_provider.dart';
-import 'insights_provider.dart';
+import 'patterns_access_provider.dart';
+import 'learned_record_provider.dart';
 import 'profile_provider.dart';
 import 'user_scoped_refresh.dart';
 import 'user_recipes_provider.dart';
@@ -149,9 +151,25 @@ final recipeFavoritesProvider =
     );
 
 /// What the entries say about ingredients; none until the insights settled.
+/// A quiet item (tolerated test) ranks nothing down. While the Muster are
+/// locked only the taste counts ([shownInsightsProvider]).
 final rankingSignalsProvider = Provider<RankingSignals>(
-  (ref) => RankingSignals.of(ref.watch(insightsProvider).settledValue),
+  (ref) => RankingSignals.of(
+    ref.watch(shownInsightsProvider),
+    learned: ref.watch(learnedFoodsProvider),
+  ),
 );
+
+/// What was learned, for recipe lines: the avoid list and the findings
+/// (settled insights, only the taste while the Muster are locked; pattern
+/// stats unless locked).
+final recipeLearnedProvider = Provider<RecipeLearned>((ref) {
+  return RecipeLearned.of(
+    ref.watch(learnedFoodsProvider),
+    insights: ref.watch(shownInsightsProvider),
+    stats: ref.watch(shownPatternStatsProvider)?.currentValue,
+  );
+});
 
 /// The collection, as loading while it (re)loads (e.g. for another user)
 /// and as the bare error after a failure: the data either may still hold
@@ -181,8 +199,15 @@ final rankedRecipesProvider = Provider<AsyncValue<RankedRecipes>>((ref) {
   final diet = ref.watch(profileProvider.select((p) => p.value?.diet));
   final user = ref.watch(userIntolerancesProvider);
   final signals = ref.watch(rankingSignalsProvider);
+  final learned = ref.watch(recipeLearnedProvider);
   return _settledCollection(ref).whenData(
-    (recipes) => rankRecipes(recipes, diet: diet, user: user, signals: signals),
+    (recipes) => rankRecipes(
+      recipes,
+      diet: diet,
+      user: user,
+      signals: signals,
+      learned: learned,
+    ),
   );
 });
 
@@ -204,10 +229,13 @@ final recipeFitProvider = Provider.autoDispose
     .family<AsyncValue<RecipeFit?>, String>((ref, id) {
       final diet = ref.watch(profileProvider.select((p) => p.value?.diet));
       final user = ref.watch(userIntolerancesProvider);
+      final learned = ref.watch(recipeLearnedProvider);
       return ref
           .watch(collectionRecipeProvider(id))
           .whenData(
-            (recipe) => recipe == null ? null : user.fit(recipe, diet: diet),
+            (recipe) => recipe == null
+                ? null
+                : user.fit(recipe, diet: diet, learned: learned),
           );
     });
 

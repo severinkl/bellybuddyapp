@@ -78,6 +78,7 @@ class JourneyDaySheet extends ConsumerWidget {
         // The last known count, also while the insights reload.
         line: JourneyCopy.day6Line(
           ref.watch(insightsProvider).value?.progress.gutFeelingsLeft ?? 0,
+          loggedToday: ref.watch(insightsProvider).value?.loggedToday ?? true,
         ),
         content: const _PatternsSample(),
         primary: JourneyCopy.okay,

@@ -5,6 +5,8 @@ import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
 import 'package:belly_buddy/models/replacement_ingredient.dart';
 import 'package:belly_buddy/services/alternatives/alternative_ranking.dart';
 
+import '../../helpers/learned_fixtures.dart';
+
 ReplacementIngredient _r(String id, [String? name]) =>
     ReplacementIngredient(id: id, name: name ?? id);
 
@@ -24,6 +26,7 @@ AlternativeChoice _choice(
   replacementName: replacementName,
   kind: kind,
   createdAt: DateTime.utc(2026, 11, 1),
+  chosenAt: DateTime.utc(2026, 11, 1),
 );
 
 List<String> _ids(List<RankedReplacement> ranked) => [
@@ -266,6 +269,50 @@ void main() {
 
       final reset = rerankGroups([skipped], const []).single;
       expect(_ids(reset.replacements), ['c', 'a', 'b']);
+    });
+  });
+
+  group('avoidedFirst (Alternativen)', () {
+    IngredientSuggestionGroup g(String name) => IngredientSuggestionGroup(
+      ingredientId: name,
+      ingredientName: name,
+      mealCount: 1,
+      isNew: false,
+      suggestionIds: const [],
+    );
+    List<String> names(List<IngredientSuggestionGroup> gs) => [
+      for (final x in gs) x.ingredientName,
+    ];
+    final groups = [g('Reis'), g('Zwiebeln'), g('Honig'), g('Knoblauch')];
+
+    test('the avoided foods first, each part in its order', () {
+      expect(
+        names(
+          avoidedFirst(
+            groups,
+            learnedFoods(
+              avoided: [
+                learnedAvoid(learnedGarlic),
+                learnedAvoid(learnedOnion),
+              ],
+            ),
+          ),
+        ),
+        ['Zwiebeln', 'Knoblauch', 'Reis', 'Honig'],
+      );
+    });
+
+    test('an intolerance group counts as avoided', () {
+      expect(
+        names(
+          avoidedFirst(groups, learnedFoods(intoleranceGroups: {'fructose'})),
+        ),
+        ['Knoblauch', 'Reis', 'Zwiebeln', 'Honig'],
+      );
+    });
+
+    test('an empty avoid list (until the policy bump) keeps the order', () {
+      expect(names(avoidedFirst(groups, learnedFoods())), names(groups));
     });
   });
 }

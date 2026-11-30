@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,15 +11,15 @@ import '../services/daily_review/daily_review_rules.dart';
 import '../services/insights/test_copy.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
-import '../utils/settled_value.dart';
 import 'alternative_choices_provider.dart';
 import 'auth_provider.dart';
 import 'buddy_onboarding_gate_provider.dart';
+import 'current_test_provider.dart';
 import 'diary_provider.dart';
 import 'entries_provider.dart';
 import 'ingredient_suggestion_provider.dart';
+import 'learned_record_provider.dart';
 import 'minute_provider.dart';
-import 'pattern_stats_provider.dart';
 import 'plus_provider.dart';
 import 'profile_provider.dart';
 
@@ -38,14 +40,11 @@ final dailyReviewUpsellRouteProvider = Provider<String?>(
 );
 
 /// Lines of other tracks on the card (Insights v2): one while a
-/// Verträglichkeits-Test runs and Plus is open
-/// ([TestCopy.dailyReviewLine], to the test page); none otherwise, also
-/// while the stats load for another user or are locked.
+/// Verträglichkeits-Test runs ([currentTestProvider], as of today; also one
+/// started before the Muster locked; [TestCopy.dailyReviewLine], to the
+/// test page); none otherwise, also while it is unknown.
 final dailyReviewExtrasProvider = Provider<List<DailyReviewLine>>((ref) {
-  if (ref.watch(plusLockedProvider)) return const [];
-  final stats = ref.watch(patternStatsProvider);
-  if (stats.isLocked) return const [];
-  final test = stats.currentValue?.test;
+  final test = ref.watch(currentTestProvider);
   if (test == null || !test.isActive) return const [];
   if (test.dayIndex < 1 || test.dayIndex > test.totalDays) return const [];
   final line = TestCopy.dailyReviewLine(test);
@@ -59,6 +58,90 @@ String _closedKey(String userId) =>
 
 String _saidKey(String userId) =>
     '${AppConstants.keyDailyReviewSaidPrefix}$userId';
+
+String _notTodayKey(String userId) =>
+    '${AppConstants.keyDailyReviewNotTodayPrefix}$userId';
+
+/// The pairs „Heute nicht" put aside, with the day they were put aside on.
+typedef NotTodayPairs = ({String date, Set<(String, String)> pairs});
+
+/// „Heute nicht" on the review: (ingredientId, replacementId) pairs not
+/// proposed again on the calendar day they were put aside on, kept per user
+/// and device under `daily_review_not_today_<userId>`
+/// (`{date: yyyy-MM-dd, pairs: ["ingredientId|replacementId"]}`). Unreadable
+/// or malformed preferences: empty (logged); failed writes live in memory.
+class DailyReviewNotTodayNotifier extends AsyncNotifier<NotTodayPairs> {
+  Future<void> _writes = Future.value();
+
+  @override
+  Future<NotTodayPairs> build() async {
+    const empty = (date: '', pairs: <(String, String)>{});
+    final userId = ref.watch(currentUserIdProvider);
+    if (userId == null) return empty;
+    await _writes;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getString(_notTodayKey(userId));
+      if (stored == null) return empty;
+      final json = jsonDecode(stored) as Map<String, dynamic>;
+      final pairs = <(String, String)>{};
+      for (final p in json['pairs'] as List<dynamic>) {
+        final parts = (p as String).split('|');
+        if (parts.length == 2) pairs.add((parts[0], parts[1]));
+      }
+      return (date: json['date'] as String, pairs: pairs);
+    } catch (e, st) {
+      _log.error('Reading the „Heute nicht" pairs failed', e, st);
+      return empty;
+    }
+  }
+
+  /// Puts [pair] aside for today (the app's local day): at once, then stored.
+  /// Pairs of an earlier day are dropped.
+  Future<void> add((String, String) pair) async {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return;
+    final today = formatIsoDate(ref.read(minuteProvider));
+    final current = state.value;
+    final next = (
+      date: today,
+      pairs: {
+        if (current != null && current.date == today) ...current.pairs,
+        pair,
+      },
+    );
+    state = AsyncData(next);
+    final key = _notTodayKey(userId);
+    await (_writes = _writes.then((_) async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          key,
+          jsonEncode({
+            'date': next.date,
+            'pairs': [for (final p in next.pairs) '${p.$1}|${p.$2}'],
+          }),
+        );
+      } catch (e, st) {
+        _log.error('Storing the „Heute nicht" pairs failed', e, st);
+      }
+    }));
+  }
+}
+
+final dailyReviewNotTodayProvider =
+    AsyncNotifierProvider<DailyReviewNotTodayNotifier, NotTodayPairs>(
+      DailyReviewNotTodayNotifier.new,
+    );
+
+/// The pairs put aside for today; a stored day that is not today (wall
+/// clock, [minuteProvider]) counts as none.
+final notTodayAlternativesProvider = Provider<Set<(String, String)>>((ref) {
+  final stored = ref.watch(dailyReviewNotTodayProvider).value;
+  if (stored == null) return const {};
+  final today = formatIsoDate(ref.watch(minuteProvider));
+  return stored.date == today ? stored.pairs : const {};
+});
 
 /// The day (local midnight) whose review the signed-in user closed last,
 /// kept per user and device under `daily_review_closed_<userId>`
@@ -174,6 +257,9 @@ final dailyReviewProvider = Provider<DailyReview?>((ref) {
   final choicesPending = ref.watch(
     alternativeChoicesProvider.select((v) => !v.hasValue),
   );
+  final notTodayPending = ref.watch(
+    dailyReviewNotTodayProvider.select((v) => !v.hasValue),
+  );
   return buildDailyReview(
     day: day,
     meals: meals,
@@ -181,8 +267,15 @@ final dailyReviewProvider = Provider<DailyReview?>((ref) {
     groups: suggestions.value ?? const [],
     chosen: ref.watch(chosenAlternativesProvider),
     alternativeLocked: ref.watch(dailyReviewAlternativeLockedProvider),
-    alternativePending: _firstLoad(suggestions) || choicesPending,
+    // What was learned decides which pair may be proposed: wait for it.
+    alternativePending:
+        _firstLoad(suggestions) ||
+        choicesPending ||
+        notTodayPending ||
+        ref.watch(learnedSourcesPendingProvider),
     extras: ref.watch(dailyReviewExtrasProvider),
+    learned: ref.watch(learnedFoodsProvider),
+    notToday: ref.watch(notTodayAlternativesProvider),
   );
 });
 

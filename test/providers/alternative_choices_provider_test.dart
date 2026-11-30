@@ -17,12 +17,14 @@ Map<String, dynamic> row(
   String rep = 'r1',
   String choice = 'try',
   String at = '2026-11-27T10:00:00+00:00',
+  String? chosenAt,
 }) => {
   'id': id,
   'ingredient_id': ing,
   'replacement_ingredient_id': rep,
   'choice': choice,
   'created_at': at,
+  'chosen_at': chosenAt ?? at,
   'ingredient': {'name': 'Zwiebel'},
   'replacement': {'name': 'Lauch'},
 };
@@ -123,6 +125,44 @@ void main() {
     final list = c.read(alternativeChoicesProvider).value!;
     expect(list, hasLength(1));
     expect(list.single.kind, AlternativeChoiceKind.tryIt);
+  });
+
+  test('choose: a changed verdict is chosen now at once, the same one '
+      'again keeps its time; the row keeps its created_at', () async {
+    const at = '2026-11-01T10:00:00+00:00';
+    service.onFetch = (_) async => [row('old', choice: 'skip', at: at)];
+    final c = make();
+    await c.read(alternativeChoicesProvider.future);
+    final held = Completer<Map<String, dynamic>>();
+    service.onUpsert = () => held.future;
+    final notifier = c.read(alternativeChoicesProvider.notifier);
+
+    final before = DateTime.now().toUtc();
+    final result = notifier.choose(
+      ingredientId: 'i1',
+      ingredientName: 'Zwiebel',
+      replacement: rep,
+      kind: AlternativeChoiceKind.tryIt,
+    );
+    final during = c.read(alternativeChoicesProvider).value!.single;
+    expect(during.createdAt, DateTime.parse(at));
+    expect(during.chosenAt.isBefore(before), isFalse);
+    held.complete(row('old', at: at, chosenAt: '2026-11-30T10:00:00+00:00'));
+    await result;
+
+    service.onUpsert = () => Completer<Map<String, dynamic>>().future;
+    unawaited(
+      notifier.choose(
+        ingredientId: 'i1',
+        ingredientName: 'Zwiebel',
+        replacement: rep,
+        kind: AlternativeChoiceKind.tryIt,
+      ),
+    );
+    expect(
+      c.read(alternativeChoicesProvider).value!.single.chosenAt,
+      DateTime.utc(2026, 11, 30, 10),
+    );
   });
 
   test('choose fails: state as before, returns false', () async {
@@ -352,17 +392,31 @@ void main() {
     expect(c.read(alternativeChoicesProvider).value!.map((e) => e.id), ['b1']);
   });
 
-  test('triedAlternatives lists only tryIt rows, newest first', () async {
-    service.onFetch = (_) async => [
-      row('new', ing: 'i1', at: '2026-11-27T12:00:00+00:00'),
-      row('skip', ing: 'i2', choice: 'skip'),
-      row('old', ing: 'i3', at: '2026-11-26T12:00:00+00:00'),
-    ];
-    final c = make();
-    await c.read(alternativeChoicesProvider.future);
-    expect(c.read(triedAlternativesProvider).map((e) => e.id), ['new', 'old']);
-    expect(c.read(chosenAlternativesProvider), hasLength(3));
-  });
+  test(
+    'triedAlternatives lists only tryIt rows, newest verdict first',
+    () async {
+      service.onFetch = (_) async => [
+        row('new', ing: 'i1', at: '2026-11-27T12:00:00+00:00'),
+        row('skip', ing: 'i2', choice: 'skip'),
+        row('old', ing: 'i3', at: '2026-11-26T12:00:00+00:00'),
+        // Created first, „Probiere ich" given last.
+        row(
+          'changed',
+          ing: 'i4',
+          at: '2026-11-20T12:00:00+00:00',
+          chosenAt: '2026-11-28T12:00:00+00:00',
+        ),
+      ];
+      final c = make();
+      await c.read(alternativeChoicesProvider.future);
+      expect(c.read(triedAlternativesProvider).map((e) => e.id), [
+        'changed',
+        'new',
+        'old',
+      ]);
+      expect(c.read(chosenAlternativesProvider), hasLength(4));
+    },
+  );
 
   test('a „Passt für mich" is chosen (the review offers it no more) but not '
       '„Probiere ich"', () async {

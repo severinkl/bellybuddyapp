@@ -54,7 +54,7 @@ class InsightCalendar extends StatelessWidget {
               day == null ? const SizedBox.shrink() : _DayCell(day),
           ]),
         AppConstants.gap8,
-        const DayClassLegend(),
+        const DayClassLegend(noneLabel: InsightCopy.noGutFeeling),
       ],
     );
   }
@@ -119,17 +119,21 @@ typedef DayClassLegendItem = ({Widget mark, String label});
 /// „gut · mittel · schwer · kein Eintrag", each with its cell's mark;
 /// [withNoGutFeeling] adds „ohne Bauchgefühl" with its dot before „kein
 /// Eintrag" („Dein Verlauf"). [noneMark] replaces the „kein Eintrag" mark
-/// and [extra] follows it (the test page's own marks).
+/// and [extra] follows it (the test page's own marks). [noneLabel]
+/// replaces „kein Eintrag" (the Muster calendar: „kein Bauchgefühl", true
+/// also for days with other entries).
 class DayClassLegend extends StatelessWidget {
   const DayClassLegend({
     super.key,
     this.withNoGutFeeling = false,
     this.noneMark,
+    this.noneLabel,
     this.extra = const [],
   });
 
   final bool withNoGutFeeling;
   final Widget? noneMark;
+  final String? noneLabel;
   final List<DayClassLegendItem> extra;
 
   @override
@@ -147,25 +151,30 @@ class DayClassLegend extends StatelessWidget {
               ),
               ProgressCopy.noGutFeelingLegend,
             ),
-          _item(switch (dayClassLook(c)) {
-            final look? => Icon(
-              look.icon,
-              size: AppConstants.iconSizeXs,
-              color: look.color,
-            ),
-            null =>
-              noneMark ??
-                  Container(
-                    width: AppConstants.iconSizeXs,
-                    height: AppConstants.iconSizeXs,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(
-                        AppConstants.radiusXs,
+          _item(
+            switch (dayClassLook(c)) {
+              final look? => Icon(
+                look.icon,
+                size: AppConstants.iconSizeXs,
+                color: look.color,
+              ),
+              null =>
+                noneMark ??
+                    Container(
+                      width: AppConstants.iconSizeXs,
+                      height: AppConstants.iconSizeXs,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(
+                          AppConstants.radiusXs,
+                        ),
+                        border: dayNoneBorder,
                       ),
-                      border: dayNoneBorder,
                     ),
-                  ),
-          }, InsightCopy.dayClassLabel(c)),
+            },
+            c == DayClass.none
+                ? noneLabel ?? InsightCopy.dayClassLabel(c)
+                : InsightCopy.dayClassLabel(c),
+          ),
         ],
         for (final e in extra) _item(e.mark, e.label),
       ],

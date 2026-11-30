@@ -15,6 +15,7 @@ import '../../../router/tracker_routes.dart';
 import '../../../services/buddy/daily_care.dart';
 import '../../../services/daily_review/daily_review_copy.dart';
 import '../../../services/daily_review/daily_review_rules.dart';
+import '../../../utils/error_copy.dart';
 import '../../../utils/gut_feeling_rating.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_card.dart';
@@ -36,6 +37,7 @@ class DailyReviewCard extends ConsumerStatefulWidget {
   static const closeKey = Key('daily_review_close');
   static const tryKey = Key('daily_review_try');
   static const skipKey = Key('daily_review_skip');
+  static const notTodayKey = Key('daily_review_not_today');
   static const savedOpenKey = Key('daily_review_saved_open');
   static const gutAskKey = Key('daily_review_gut_ask');
   static const upsellKey = Key('daily_review_upsell');
@@ -109,12 +111,67 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
       _pending = null;
       if (ok && kind == AlternativeChoiceKind.tryIt) _saved = true;
     });
+    final messenger = ScaffoldMessenger.of(context);
     if (!ok) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text(DailyReviewCopy.failed)));
+      showErrorSnackOn(messenger, DailyReviewCopy.failed);
+    } else if (kind == AlternativeChoiceKind.skip) {
+      final stored = ref.read(
+        alternativeChoiceForPairProvider((
+          pick.group.ingredientId,
+          pick.replacement.id,
+        )),
+      );
+      // Captured now: the card may be gone when „Rückgängig" is tapped.
+      final container = ProviderScope.containerOf(context, listen: false);
+      final pair = (pick.group.ingredientId, pick.replacement.id);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              DailyReviewCopy.skipped(
+                pick.replacement.name,
+                pick.group.ingredientName,
+              ),
+            ),
+            // An action would keep it until dismissed.
+            persist: false,
+            action: SnackBarAction(
+              label: DailyReviewCopy.undo,
+              onPressed: () async {
+                // Only the skip it created: chosen otherwise meanwhile (also
+                // skipped again since: a later chosen_at) or gone, there is
+                // nothing to undo.
+                final now = container.read(
+                  alternativeChoiceForPairProvider(pair),
+                );
+                if (stored == null ||
+                    now == null ||
+                    now.id != stored.id ||
+                    now.kind != AlternativeChoiceKind.skip ||
+                    now.chosenAt != stored.chosenAt) {
+                  return;
+                }
+                final removed = await container
+                    .read(alternativeChoicesProvider.notifier)
+                    .remove(stored.id);
+                if (!removed) {
+                  showErrorSnackOn(messenger, DailyReviewCopy.failed);
+                }
+              },
+            ),
+          ),
+        );
     }
   }
+
+  /// „Heute nicht": this pair not again today, on this device only.
+  void _notToday(AlternativePick pick) => unawaited(
+    ref.read(dailyReviewNotTodayProvider.notifier).add((
+      pick.group.ingredientId,
+      pick.replacement.id,
+    )),
+  );
 
   Widget line(String text, {TextStyle style = _lineStyle}) =>
       Text(text, style: style);
@@ -274,6 +331,13 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
         onPressed: busy
             ? null
             : () => _choose(pick, AlternativeChoiceKind.tryIt),
+      ),
+      Center(
+        child: TextButton(
+          key: DailyReviewCard.notTodayKey,
+          onPressed: busy ? null : () => _notToday(pick),
+          child: const Text(DailyReviewCopy.notToday),
+        ),
       ),
       Center(
         child: TextButton(

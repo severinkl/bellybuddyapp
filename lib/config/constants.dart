@@ -263,6 +263,9 @@ class AppConstants {
   static const double testDayDotSize = 32.0;
   static const double testDayMarkerSize = 10.0;
 
+  // Home's test card: a test day's dot (no icon, so smaller)
+  static const double testDayHomeDotSize = 20.0;
+
   // „Beschwerden pro Woche": a symptom's bar row, the gap between its bars,
   // the hollow marker of a week without means (and its outline), the least
   // height of a bar so a mean of 1 stays visible
@@ -492,6 +495,30 @@ class AppConstants {
   /// „Stand") and moves with it.
   static const String privacyPolicyVersion = '2026-12-15';
 
+  /// The avoid list („Meide ich gerade") is open to users whose accepted
+  /// `privacy_policy_version` is newer than this (ISO dates compare
+  /// lexically). Mirrors core `privacy.AVOID_LIST_AFTER_POLICY` and the
+  /// `avoided_foods` insert policy; inserts are refused before that.
+  static const String avoidListAfterPolicy = '2026-12-15';
+
+  /// With the paywall on, the Muster stay free for users without Plus
+  /// until this journey day (distinct days with any entry, all time).
+  /// Mirrors core `journey.PATTERNS_FREE_DAYS`.
+  static const int patternsFreeDays = 14;
+
+  /// Prefix of the day the Muster lock first showed, per user and device
+  /// (`patterns_locked_since_<userId>`, yyyy-MM-dd).
+  static const String keyPatternsLockedSincePrefix = 'patterns_locked_since_';
+
+  /// A tolerated test keeps its subject quiet („Fällt mir auf") this many
+  /// days, its end day as day 0 (ages 0–59 quiet, 60 not), as core's
+  /// `NO_RETEST_DAYS` counts a test as recent.
+  static const int toleratedQuietDays = 60;
+
+  /// From this hour on (local wall clock) a running tolerance test's day
+  /// without a Bauchgefühl nudges for one („evening nudge").
+  static const int testEveningNudgeHour = 18;
+
   /// The myfodmap blog feed behind Wissen, how long a fetched copy counts as
   /// fresh, and how long a fetch may take.
   static const String knowledgeFeedUrl =
@@ -562,6 +589,10 @@ class AppConstants {
   /// (`daily_review_said_<userId>`, yyyy-MM-dd).
   static const String keyDailyReviewSaidPrefix = 'daily_review_said_';
 
+  /// Prefix of the pairs „Heute nicht" put aside on the daily review
+  /// (`daily_review_not_today_<userId>` = `{date, pairs}`).
+  static const String keyDailyReviewNotTodayPrefix = 'daily_review_not_today_';
+
   /// Until this hour (local) yesterday's review stays open.
   static const int dailyReviewCarryOverHour = 11;
 
@@ -605,6 +636,15 @@ class AppConstants {
   /// (`buddy_announced_<userId>_<kind>_<yyyy-MM-dd | goal>`), set once an
   /// announcement was shown, so each one shows only once.
   static const String keyBuddyAnnouncedPrefix = 'buddy_announced_';
+
+  /// Prefix of the findings as last seen, per user and device
+  /// (`firmer_snapshot_<userId>`, JSON of snapshot entry to count): what a
+  /// finding firming up is compared with.
+  static const String keyFirmerSnapshotPrefix = 'firmer_snapshot_';
+
+  /// Prefix of when each firmer finding's cue was last shown, per user and
+  /// device (`firmer_shown_<userId>`, JSON of subject to `yyyy-MM-dd`).
+  static const String keyFirmerShownPrefix = 'firmer_shown_';
 
   /// Maximum length of the Buddy's name, in characters as a person sees
   /// them (grapheme clusters: an emoji is one).

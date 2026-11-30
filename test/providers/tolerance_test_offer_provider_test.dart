@@ -16,7 +16,7 @@ import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/daily_review_provider.dart';
 import 'package:belly_buddy/providers/notification_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
-import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/providers/patterns_access_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_offer_provider.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/services/insights/test_copy.dart';
@@ -107,7 +107,7 @@ void main() {
     final c = ProviderContainer.test(
       overrides: [
         patternStatsProvider.overrideWith(() => stats),
-        plusLockedProvider.overrideWithValue(plusLocked),
+        patternsLockedProvider.overrideWithValue(plusLocked),
         insightsProviderSeededWith(
           unlocked
               ? lockedInsights(activeDays: 7, gutFeelings: 3)
@@ -396,11 +396,30 @@ void main() {
   });
 
   group('dailyReviewExtrasProvider', () {
+    // 2 Dec: the test from 1 Dec is on day 2.
+    final clockAt2Dec = buddyClockProvider.overrideWithValue(
+      () => DateTime(2026, 12, 2, 12),
+    );
+    ToleranceTestView onDay(int day, {TestPhase phase = TestPhase.leaveOut}) =>
+        ToleranceTestView(
+          id: 't1',
+          subject: _zwiebel,
+          origin: 'proposed',
+          status: 'active',
+          phase: phase,
+          startsOn: DateTime(2026, 12, 3 - day),
+          leaveOutDays: 5,
+          reintroDays: 3,
+          dayIndex: day,
+          days: const [],
+        );
+
     List<String> lines(PatternStats s, {bool plusLocked = false}) {
       final c = ProviderContainer.test(
         overrides: [
           patternStatsProvider.overrideWith(() => _Stats(AsyncData(s))),
-          plusLockedProvider.overrideWithValue(plusLocked),
+          patternsLockedProvider.overrideWithValue(plusLocked),
+          clockAt2Dec,
         ],
       );
       c.listen(patternStatsProvider, (_, _) {});
@@ -413,9 +432,10 @@ void main() {
         final c = ProviderContainer.test(
           overrides: [
             patternStatsProvider.overrideWith(
-              () => _Stats(AsyncData(_stats(test: _test(dayIndex: 2)))),
+              () => _Stats(AsyncData(_stats(test: onDay(2)))),
             ),
-            plusLockedProvider.overrideWithValue(false),
+            patternsLockedProvider.overrideWithValue(false),
+            clockAt2Dec,
           ],
         );
         c.listen(patternStatsProvider, (_, _) {});
@@ -424,7 +444,7 @@ void main() {
         expect(extras, hasLength(1));
         expect(
           extras.single.text,
-          'Verträglichkeits-Test: heute ohne Zwiebel (Tag 2 von 8)',
+          'Verträglichkeits-Test: Tag 2 von 5 ohne Zwiebel',
         );
         expect(extras.single.route, RoutePaths.toleranceTest);
       },
@@ -436,7 +456,8 @@ void main() {
         final c = ProviderContainer.test(
           overrides: [
             patternStatsProvider.overrideWith(() => _Stats(AsyncData(s))),
-            plusLockedProvider.overrideWithValue(locked),
+            patternsLockedProvider.overrideWithValue(locked),
+            clockAt2Dec,
           ],
         );
         c.listen(patternStatsProvider, (_, _) {});
@@ -444,15 +465,46 @@ void main() {
         return [for (final l in c.read(dailyReviewExtrasProvider)) l.text];
       }
 
-      expect(
-        await after(_stats(test: _test(phase: TestPhase.reintro, dayIndex: 7))),
-        ['Verträglichkeits-Test: heute wieder mit Zwiebel (Tag 7 von 8)'],
-      );
-      expect(await after(_stats(test: _test(dayIndex: 0))), isEmpty);
+      expect(await after(_stats(test: onDay(7, phase: TestPhase.reintro))), [
+        'Verträglichkeits-Test: Tag 2 von 3 wieder mit Zwiebel',
+      ]);
+      expect(await after(_stats(test: onDay(0))), isEmpty);
+      // A snapshot of leave-out day 5 on day 6: „wieder mit" (as of today).
       expect(
         await after(
           _stats(
-            test: _test(phase: TestPhase.done, dayIndex: 9, result: _result),
+            test: ToleranceTestView(
+              id: 't1',
+              subject: _zwiebel,
+              origin: 'proposed',
+              status: 'active',
+              phase: TestPhase.leaveOut,
+              startsOn: DateTime(2026, 11, 27),
+              leaveOutDays: 5,
+              reintroDays: 3,
+              dayIndex: 5,
+              days: const [],
+            ),
+          ),
+        ),
+        ['Verträglichkeits-Test: Tag 1 von 3 wieder mit Zwiebel'],
+      );
+      expect(
+        await after(
+          _stats(
+            test: ToleranceTestView(
+              id: 't1',
+              subject: _zwiebel,
+              origin: 'proposed',
+              status: 'active',
+              phase: TestPhase.done,
+              startsOn: DateTime(2026, 11, 20),
+              leaveOutDays: 5,
+              reintroDays: 3,
+              dayIndex: 8,
+              days: const [],
+              result: _result,
+            ),
           ),
         ),
         isEmpty,

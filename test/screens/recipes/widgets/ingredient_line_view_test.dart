@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:belly_buddy/widgets/common/fodmap_info_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:belly_buddy/config/app_theme.dart';
@@ -204,7 +205,17 @@ void main() {
     final handle = tester.ensureSemantics();
     Future<String> label(IngredientLineView v) async {
       await pump(tester, v);
-      return tester.getSemantics(find.byType(IngredientLineView)).label;
+      // The line's own node (a FODMAP line has „Was heißt das?" beside it).
+      return tester
+          .getSemantics(
+            find
+                .descendant(
+                  of: find.byType(IngredientLineView),
+                  matching: find.byType(ExcludeSemantics),
+                )
+                .first,
+          )
+          .label;
     }
 
     expect(
@@ -245,5 +256,36 @@ void main() {
       '200 g Reis',
     );
     handle.dispose();
+  });
+
+  testWidgets('kritisch because of a FODMAP group: „Was heißt das?" opens '
+      'the sheet', (tester) async {
+    await pump(
+      tester,
+      const IngredientLineView(
+        name: 'Quark',
+        mark: LineMark.kritisch,
+        because: ['Laktose'],
+      ),
+    );
+    final info = find.byKey(IngredientLineView.infoKey);
+    expect(tester.getSize(info).height, greaterThanOrEqualTo(48));
+    await tester.tap(info);
+    await tester.pumpAndSettle();
+    expect(find.byType(FodmapInfoSheet), findsOneWidget);
+  });
+
+  testWidgets('kritisch for an allergen only: no „Was heißt das?"', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const IngredientLineView(
+        name: 'Butter',
+        mark: LineMark.kritisch,
+        because: ['Milch'],
+      ),
+    );
+    expect(find.byKey(IngredientLineView.infoKey), findsNothing);
   });
 }

@@ -170,7 +170,11 @@ class BuddyCopy {
     // The test's cues name their subject: the hero says them.
     BuddyAnnouncement.testOffer ||
     BuddyAnnouncement.testReintro ||
-    BuddyAnnouncement.testDone => null,
+    BuddyAnnouncement.testDone ||
+    // In its own sheet, naming the finding.
+    BuddyAnnouncement.findingFirmed ||
+    // In its own sheet, naming the pair.
+    BuddyAnnouncement.triedFollowUp => null,
   };
 
   static const saverUsed = 'Puh! Dein Streak-Saver hat uns gestern gerettet 🛡';

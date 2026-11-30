@@ -1,12 +1,15 @@
 // ignore_for_file: invalid_use_of_internal_member
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:belly_buddy/models/ranked_replacement.dart';
+import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:belly_buddy/screens/ingredient_suggestions/ingredient_suggestions_screen.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
+import 'package:belly_buddy/screens/ingredient_suggestions/widgets/alternatives_empty_note.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
 
@@ -149,6 +152,9 @@ void main() {
       return [
         ingredientRepositoryProvider.overrideWithValue(repo),
         currentUserIdProvider.overrideWithValue('test-user'),
+        alternativesGenerationProvider.overrideWith(
+          () => FixedAlternativesGeneration(AlternativesGeneration.done),
+        ),
         plus,
       ];
     }
@@ -164,29 +170,28 @@ void main() {
 
       expect(find.text(note), findsOneWidget);
       expect(find.byKey(PlusLink.openKey), findsOneWidget);
-      expect(find.text('Noch keine Alternativen.'), findsNothing);
+      expect(find.text(AlternativesEmptyCopy.none), findsNothing);
     });
 
     for (final (name, plus) in [
       ('open', plusOpenOverrides.single),
       ('switch off', plusSwitchOffOverrides.single),
     ]) {
-      testWidgets('$name: today\'s empty line', (tester) async {
+      testWidgets('$name: the empty line after the look', (tester) async {
         await tester.pumpWithProviders(
           const IngredientSuggestionsScreen(),
           overrides: none(plus),
         );
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(find.text('Noch keine Alternativen.'), findsOneWidget);
+        expect(find.text(AlternativesEmptyCopy.none), findsOneWidget);
         expect(find.text(note), findsNothing);
         expect(find.byKey(PlusLink.openKey), findsNothing);
       });
     }
 
-    testWidgets('locked with groups, a search with no match: the empty line', (
-      tester,
-    ) async {
+    testWidgets('locked with groups, a search with no match: says so for '
+        'the search', (tester) async {
       await tester.pumpWithProviders(
         const IngredientSuggestionsScreen(),
         overrides: [..._overrides(), ...plusLockedOverrides],
@@ -195,8 +200,73 @@ void main() {
       await tester.enterText(find.byType(TextField), 'xyz');
       await tester.pump();
 
-      expect(find.text('Noch keine Alternativen.'), findsOneWidget);
+      expect(find.text(AlternativesEmptyCopy.noMatch('xyz')), findsOneWidget);
+      expect(find.text(AlternativesEmptyCopy.none), findsNothing);
       expect(find.text(note), findsNothing);
+    });
+
+    testWidgets('a search with no match while a look runs: being prepared, '
+        'not „none"', (tester) async {
+      await tester.pumpWithProviders(
+        const IngredientSuggestionsScreen(initialQuery: 'xyz'),
+        overrides: [
+          ..._overrides(),
+          ...plusOpenOverrides,
+          alternativesGenerationProvider.overrideWith(
+            () => FixedAlternativesGeneration(AlternativesGeneration.running),
+          ),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text(AlternativesEmptyCopy.preparingMore), findsOneWidget);
+      expect(find.text(AlternativesEmptyCopy.noMatch('xyz')), findsNothing);
+    });
+
+    testWidgets('opened for an ingredient: the search is filled in and '
+        'filters', (tester) async {
+      await tester.pumpWithProviders(
+        const IngredientSuggestionsScreen(initialQuery: 'xyz'),
+        overrides: _overrides(),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.widgetWithText(TextField, 'xyz'), findsOneWidget);
+      expect(find.text('Zwiebel'), findsNothing);
+    });
+  });
+
+  group('filterSuggestionGroups', () {
+    IngredientSuggestionGroup g(String name) => IngredientSuggestionGroup(
+      ingredientId: name,
+      ingredientName: name,
+      mealCount: 1,
+      isNew: false,
+      suggestionIds: const [],
+      meals: const [],
+      replacements: RankedReplacement.inOrder(const []),
+    );
+    final groups = [g('Ei'), g('Weizen'), g('Eier')];
+    List<String> names(List<IngredientSuggestionGroup> l) => [
+      for (final x in l) x.ingredientName,
+    ];
+
+    test('opened for „Ei": only Ei, not Weizen (case and spaces ignored)', () {
+      expect(names(filterSuggestionGroups(groups, ' ei', exact: true)), ['Ei']);
+    });
+
+    test('opened for a name without a group of its own: the part match', () {
+      expect(names(filterSuggestionGroups(groups, 'Eie', exact: true)), [
+        'Eier',
+      ]);
+    });
+
+    test('typed: by part of the name; blank: all', () {
+      expect(names(filterSuggestionGroups(groups, 'ei')), [
+        'Ei',
+        'Weizen',
+        'Eier',
+      ]);
+      expect(filterSuggestionGroups(groups, ' '), groups);
     });
   });
 }

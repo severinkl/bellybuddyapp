@@ -9,6 +9,7 @@ import '../../../models/alternative_choice.dart';
 import '../../../models/ranked_replacement.dart';
 import '../../../providers/ingredient_suggestion_provider.dart';
 import '../../../providers/plus_provider.dart';
+import '../../../providers/why_line_provider.dart';
 import '../../../repositories/meal_media_repository.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/url_utils.dart';
@@ -27,6 +28,9 @@ class SuggestionDetailModal extends ConsumerWidget {
 
   /// The row of the alternatives that are not skipped.
   static const mainRowKey = Key('suggestion_detail_alternatives');
+
+  /// The „Weil …" line under the name.
+  static const whyKey = Key('suggestion_detail_why');
 
   /// The row under „Passt nicht für mich".
   static const skippedRowKey = Key('suggestion_detail_skipped');
@@ -48,6 +52,7 @@ class SuggestionDetailModal extends ConsumerWidget {
         if (r.skipped) r,
     ];
     final canRate = !ref.watch(plusLockedProvider);
+    final why = ref.watch(alternativeWhyProvider)(live.ingredientName);
     return DraggableScrollableSheet(
       initialChildSize: 0.7,
       minChildSize: 0.4,
@@ -62,6 +67,7 @@ class SuggestionDetailModal extends ConsumerWidget {
           skipped,
           canRate,
           scrollController,
+          why,
         ),
       ),
     );
@@ -74,6 +80,7 @@ class SuggestionDetailModal extends ConsumerWidget {
     List<RankedReplacement> skipped,
     bool canRate,
     ScrollController scrollController,
+    String? why,
   ) {
     return SingleChildScrollView(
       controller: scrollController,
@@ -92,13 +99,26 @@ class SuggestionDetailModal extends ConsumerWidget {
               _IngredientImage(imageUrl: live.ingredientImageUrl),
               const SizedBox(width: AppConstants.spacingMd),
               Expanded(
-                child: Text(
-                  live.ingredientName,
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeTitleLG,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.foreground,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      live.ingredientName,
+                      style: const TextStyle(
+                        fontSize: AppTheme.fontSizeTitleLG,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.foreground,
+                      ),
+                    ),
+                    if (why != null) ...[
+                      AppConstants.gap4,
+                      Text(
+                        why,
+                        key: SuggestionDetailModal.whyKey,
+                        style: AppTheme.bodyMutedStyle,
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],

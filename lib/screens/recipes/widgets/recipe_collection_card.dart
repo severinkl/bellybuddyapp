@@ -69,6 +69,7 @@ class RecipeCardShell extends StatelessWidget {
     required this.title,
     this.subtitle = '',
     this.badge,
+    this.why,
     required this.onTap,
   });
 
@@ -79,6 +80,9 @@ class RecipeCardShell extends StatelessWidget {
   /// Nothing when blank.
   final String subtitle;
   final FitBadge? badge;
+
+  /// The „Weil …" line under the badge ([recipeWhy]); none when null.
+  final String? why;
   final VoidCallback onTap;
 
   @override
@@ -143,6 +147,7 @@ class RecipeCardShell extends StatelessWidget {
                     AppConstants.gap6,
                     FitBadgeView(badge, small: true),
                   ],
+                  if (why case final why?) RecipeWhyLine(why),
                 ],
               ),
             ),
@@ -153,6 +158,27 @@ class RecipeCardShell extends StatelessWidget {
   }
 }
 
+/// A recipe's „Weil …" line ([recipeWhy]), muted, under its badge.
+class RecipeWhyLine extends StatelessWidget {
+  const RecipeWhyLine(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppConstants.spacingXs),
+    child: Text(
+      text,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontSize: AppTheme.fontSizeCaption,
+        color: AppTheme.mutedForeground,
+      ),
+    ),
+  );
+}
+
 /// A collection recipe as a card: picture with an optional tag, title,
 /// „35 Min · Mittag" and how it fits the user.
 class RecipeCollectionCard extends StatelessWidget {
@@ -161,12 +187,16 @@ class RecipeCollectionCard extends StatelessWidget {
     required this.recipe,
     this.badge,
     this.tag,
+    this.why,
     required this.onTap,
   });
 
   final Recipe recipe;
   final FitBadge? badge;
   final RecipeCardTag? tag;
+
+  /// [RecipeCardShell.why].
+  final String? why;
   final VoidCallback onTap;
 
   @override
@@ -176,6 +206,7 @@ class RecipeCollectionCard extends StatelessWidget {
     title: recipe.title,
     subtitle: recipe.listMeta,
     badge: badge,
+    why: why,
     onTap: onTap,
   );
 }

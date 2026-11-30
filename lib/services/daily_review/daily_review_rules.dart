@@ -5,6 +5,7 @@ import '../../models/meal_entry.dart';
 import '../../models/replacement_ingredient.dart';
 import '../../utils/date_format_utils.dart';
 import '../../utils/gut_feeling_rating.dart';
+import '../learned/learned_foods.dart';
 
 /// The day a review is about; [yesterday] when it is the carried-over one.
 class ReviewDay {
@@ -100,20 +101,32 @@ const _neverPickedTier = 3;
 
 /// The alternative for the review of [day]: spec §4.2. Never one whose base
 /// name the user skipped on any pairing ([RankedReplacement.tier] ≥ 3; the
-/// groups are ranked with the choices).
+/// groups are ranked with the choices). [learned] (spec §9): never for
+/// a food a tolerated test quiets or the running test's food; the
+/// alternatives of avoided foods come first. [notToday]: pairs put aside
+/// for today („Heute nicht"), skipped like [chosen].
 AlternativePick? pickAlternative({
   required List<IngredientSuggestionGroup> groups,
   required Set<String> dayMealIds,
   required Set<(String, String)> chosen,
   required DateTime day,
+  required LearnedFoods learned,
+  Set<(String, String)> notToday = const {},
 }) {
   final candidates = [
     for (final g in groups)
       if (g.replacements.isNotEmpty &&
-          g.meals.any((m) => dayMealIds.contains(m.id)))
-        (group: g, recent: _recentMeals(g, day)),
+          g.meals.any((m) => dayMealIds.contains(m.id)) &&
+          !learned.quiet(g.ingredientName) &&
+          !learned.inRunningTest(g.ingredientName))
+        (
+          group: g,
+          recent: _recentMeals(g, day),
+          avoided: learned.avoided(g.ingredientName),
+        ),
   ];
   candidates.sort((a, b) {
+    if (a.avoided != b.avoided) return a.avoided ? -1 : 1;
     if (a.recent != b.recent) return b.recent.compareTo(a.recent);
     final la = a.group.latestMeal;
     final lb = b.group.latestMeal;
@@ -129,7 +142,8 @@ AlternativePick? pickAlternative({
   for (final c in candidates) {
     for (final r in c.group.replacements) {
       if (r.tier < _neverPickedTier &&
-          !chosen.contains((c.group.ingredientId, r.id))) {
+          !chosen.contains((c.group.ingredientId, r.id)) &&
+          !notToday.contains((c.group.ingredientId, r.id))) {
         return AlternativePick(
           group: c.group,
           replacement: r.replacement,
@@ -185,6 +199,8 @@ DailyReview? buildDailyReview({
   bool alternativeLocked = false,
   bool alternativePending = false,
   List<DailyReviewLine> extras = const [],
+  required LearnedFoods learned,
+  Set<(String, String)> notToday = const {},
 }) {
   final dayMeals = meals.where((m) => onWallClockDay(m.trackedAt, day.day));
   if (dayMeals.isEmpty) return null;
@@ -204,6 +220,8 @@ DailyReview? buildDailyReview({
             dayMealIds: {for (final m in dayMeals) m.id},
             chosen: chosen,
             day: day.day,
+            learned: learned,
+            notToday: notToday,
           ),
     alternativeLocked: alternativeLocked,
     alternativePending: alternativePending,

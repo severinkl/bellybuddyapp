@@ -21,6 +21,9 @@ class _FakeService implements PatternStatsService {
 
   @override
   Future<PatternStats> fetch() => answer(++calls);
+
+  @override
+  Future<ToleranceTests?> fetchTests() => throw UnimplementedError();
 }
 
 class _Revision extends EntriesRevision {
