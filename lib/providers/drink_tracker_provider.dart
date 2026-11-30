@@ -5,6 +5,7 @@ import '../models/drink.dart';
 import '../models/drink_entry.dart';
 import '../providers/core_providers.dart';
 import '../repositories/drink_repository.dart';
+import '../services/drink_service.dart' show RecentDrinks;
 import '../services/outbox/outbox_item.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/drink_helpers.dart';
@@ -108,6 +109,11 @@ class DrinkTrackerState {
 class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   static const _log = AppLogger('DrinkTracker');
 
+  /// Drink id → the amount (ml) it was entered with last, for the drinks
+  /// of the user's recent entries as loaded last ([loadDrinks]); others are
+  /// looked up ([_preselectAmount]).
+  Map<String, int?> _lastAmounts = const {};
+
   /// The server's drinks of [_serverDay] as fetched last: id → ml.
   Map<String, int> _serverAmounts = const {};
   DateTime? _serverDay;
@@ -129,6 +135,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       if (userId == null) {
         // Signed out: no history, no last entry.
         final drinks = await drinkRepo.fetchAll();
+        _lastAmounts = const {};
         state = state.copyWith(
           allDrinks: drinks,
           quickDrinks: drinks.take(AppConstants.drinkFallbackCount).toList(),
@@ -138,14 +145,15 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
         );
         return;
       }
-      final (drinks, recentIds, lastEntry) = await (
+      final (drinks, recent, lastEntry) = await (
         drinkRepo.fetchAll(),
-        _fetchRecentIds(drinkRepo, userId),
+        _fetchRecent(drinkRepo, userId),
         _fetchLastEntry(drinkRepo, userId),
       ).wait;
+      _lastAmounts = recent.lastAmounts;
       state = state.copyWith(
         allDrinks: drinks,
-        quickDrinks: DrinkHelpers.buildQuickDrinks(drinks, recentIds),
+        quickDrinks: DrinkHelpers.buildQuickDrinks(drinks, recent.ids),
         lastDrink: _resolveLast(lastEntry, drinks),
         isLoading: false,
         loadFailed: false,
@@ -176,17 +184,14 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     return drink == null ? null : (drink: drink, amountMl: entry.amountMl);
   }
 
-  /// The ids of recently drunk drinks; empty when the fetch fails (the
-  /// catalogue and the starter tiles still show).
-  Future<List<String>> _fetchRecentIds(
-    DrinkRepository repo,
-    String userId,
-  ) async {
+  /// The recently drunk drinks; none when the fetch fails (the catalogue
+  /// and the starter tiles still show).
+  Future<RecentDrinks> _fetchRecent(DrinkRepository repo, String userId) async {
     try {
-      return await repo.fetchRecentDrinkIds(userId);
+      return await repo.fetchRecentDrinks(userId);
     } catch (e, st) {
       _log.error('failed to load recent drinks', e, st);
-      return const [];
+      return (ids: const <String>[], lastAmounts: const <String, int?>{});
     }
   }
 
@@ -386,7 +391,8 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   /// failed or its amount is one the form would refuse). An amount the user
   /// chose stays; so does the state when the selection moved on meanwhile.
   /// Only the server's entries count, not the drinks waiting in the outbox
-  /// (as with [DrinkTrackerState.lastDrink]).
+  /// (as with [DrinkTrackerState.lastDrink]). A drink of the recent entries
+  /// ([_lastAmounts]) needs no lookup.
   Future<void> _preselectAmount(Drink drink) async {
     bool canSet() =>
         ref.mounted &&
@@ -395,7 +401,9 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     if (!canSet()) return;
     int? last;
     final userId = ref.read(currentUserIdProvider);
-    if (userId != null) {
+    if (_lastAmounts.containsKey(drink.id)) {
+      last = _lastAmounts[drink.id];
+    } else if (userId != null) {
       try {
         last = await ref
             .read(drinkRepositoryProvider)

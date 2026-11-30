@@ -12,8 +12,8 @@ class DrinkRepository {
   Future<Map<String, int>> fetchDayAmounts(String userId, DateTime day) =>
       _drinkService.fetchDayAmounts(userId, day);
 
-  Future<List<String>> fetchRecentDrinkIds(String userId) =>
-      _drinkService.fetchRecentDrinkIds(userId);
+  Future<RecentDrinks> fetchRecentDrinks(String userId) =>
+      _drinkService.fetchRecentDrinks(userId);
 
   Future<DrinkEntry?> fetchLastEntry(String userId) =>
       _drinkService.fetchLastEntry(userId);

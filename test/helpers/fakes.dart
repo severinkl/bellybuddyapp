@@ -27,6 +27,7 @@ import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/drink_repository.dart';
+import 'package:belly_buddy/services/drink_service.dart' show RecentDrinks;
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/knowledge_repository.dart';
@@ -580,7 +581,7 @@ class FakeDrinkRepository implements DrinkRepository {
 
   void seedDrinks(List<Drink> drinks) => _drinks = drinks;
 
-  /// The ids [fetchRecentDrinkIds] returns; null: every seeded drink.
+  /// The ids [fetchRecentDrinks] returns; null: every seeded drink.
   List<String>? recentDrinkIds;
 
   @override
@@ -611,8 +612,11 @@ class FakeDrinkRepository implements DrinkRepository {
   /// The day of every [fetchDayAmounts] call, in order.
   final List<DateTime> dayTotalFetches = [];
   @override
-  Future<List<String>> fetchRecentDrinkIds(String userId) async =>
-      recentDrinkIds ?? _drinks.map((d) => d.id).toList();
+  Future<RecentDrinks> fetchRecentDrinks(String userId) async => (
+    ids: recentDrinkIds ?? _drinks.map((d) => d.id).toList(),
+    // None known: the amount is looked up ([fetchLastAmountFor]).
+    lastAmounts: const <String, int?>{},
+  );
   @override
   Future<Drink> insertDrink(String name, {required String userId}) async {
     final drink = testDrink(id: 'new-drink', name: name, addedByUserId: userId);

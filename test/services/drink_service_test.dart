@@ -157,7 +157,7 @@ void main() {
     });
   });
 
-  group('DrinkService.fetchRecentDrinkIds', () {
+  group('DrinkService.fetchRecentDrinks', () {
     test('deduplicates drink_ids and limits to 10', () async {
       // Provide 12 rows: first 10 unique IDs + 2 duplicates of id-1 and id-2
       final rows = [
@@ -172,7 +172,7 @@ void main() {
       ).thenAnswer((_) => fb);
       when(() => fb.limit(any())).thenAnswer((_) => fb);
 
-      final result = await service.fetchRecentDrinkIds(testUserId);
+      final result = (await service.fetchRecentDrinks(testUserId)).ids;
 
       expect(result, hasLength(10));
       // duplicates removed — still only 10 unique IDs
@@ -198,11 +198,32 @@ void main() {
         ).thenAnswer((_) => fb);
         when(() => fb.limit(any())).thenAnswer((_) => fb);
 
-        final result = await service.fetchRecentDrinkIds(testUserId);
+        final result = (await service.fetchRecentDrinks(testUserId)).ids;
 
         expect(result, ['water-id', 'juice-id', 'tea-id']);
       },
     );
+
+    test('keeps each drink\'s newest amount', () async {
+      final fb = mockSelectRows(
+        client,
+        table: 'drink_entries',
+        rows: [
+          {'drink_id': 'water-id', 'amount_ml': 500},
+          {'drink_id': 'tea-id', 'amount_ml': 330},
+          {'drink_id': 'water-id', 'amount_ml': 250},
+        ],
+      );
+      when(() => fb.eq(any(), any())).thenAnswer((_) => fb);
+      when(
+        () => fb.order(any(), ascending: any(named: 'ascending')),
+      ).thenAnswer((_) => fb);
+      when(() => fb.limit(any())).thenAnswer((_) => fb);
+
+      final result = await service.fetchRecentDrinks(testUserId);
+
+      expect(result.lastAmounts, {'water-id': 500, 'tea-id': 330});
+    });
 
     test('fetches with limit 20 before deduplication', () async {
       final fb = mockSelectRows(client, table: 'drink_entries', rows: []);
@@ -212,7 +233,7 @@ void main() {
       ).thenAnswer((_) => fb);
       when(() => fb.limit(any())).thenAnswer((_) => fb);
 
-      await service.fetchRecentDrinkIds(testUserId);
+      await service.fetchRecentDrinks(testUserId);
 
       verify(() => fb.limit(20)).called(1);
     });

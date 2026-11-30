@@ -54,9 +54,9 @@ void main() {
 
   void stubLoad(List<Drink> drinks, {DrinkEntry? lastEntry}) {
     when(() => mockDrinkRepo.fetchAll()).thenAnswer((_) async => drinks);
-    when(
-      () => mockDrinkRepo.fetchRecentDrinkIds(any()),
-    ).thenAnswer((_) async => []);
+    when(() => mockDrinkRepo.fetchRecentDrinks(any())).thenAnswer(
+      (_) async => (ids: <String>[], lastAmounts: const <String, int?>{}),
+    );
     when(
       () => mockDrinkRepo.fetchLastEntry(any()),
     ).thenAnswer((_) async => lastEntry);
@@ -66,9 +66,9 @@ void main() {
     test('populates allDrinks and quickDrinks', () async {
       final drinks = [testDrink(id: 'd-1', name: 'Wasser')];
       when(() => mockDrinkRepo.fetchAll()).thenAnswer((_) async => drinks);
-      when(
-        () => mockDrinkRepo.fetchRecentDrinkIds(any()),
-      ).thenAnswer((_) async => []);
+      when(() => mockDrinkRepo.fetchRecentDrinks(any())).thenAnswer(
+        (_) async => (ids: <String>[], lastAmounts: const <String, int?>{}),
+      );
 
       final container = makeContainer();
       await container.read(drinkTrackerProvider.notifier).loadDrinks();
@@ -149,7 +149,7 @@ void main() {
       final mate = testDrink(id: 'mate-id', name: 'Mate');
       stubLoad([kaffee, mate, wasser]);
       when(
-        () => mockDrinkRepo.fetchRecentDrinkIds(any()),
+        () => mockDrinkRepo.fetchRecentDrinks(any()),
       ).thenAnswer((_) async => throw Exception('db error'));
       final logs = <String>[];
       final print = debugPrint;
@@ -238,6 +238,22 @@ void main() {
       await notifier.toggleDrink(tee);
 
       expect(container.read(drinkTrackerProvider).selectedAmount, 330);
+    });
+
+    test('a drink of the recent entries gets its last amount without a '
+        'lookup', () async {
+      stubLoad([tee]);
+      when(() => mockDrinkRepo.fetchRecentDrinks(any())).thenAnswer(
+        (_) async => (ids: ['tee-id'], lastAmounts: {'tee-id': 330}),
+      );
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+      await notifier.loadDrinks();
+
+      await notifier.toggleDrink(tee);
+
+      expect(container.read(drinkTrackerProvider).selectedAmount, 330);
+      verifyNever(() => mockDrinkRepo.fetchLastAmountFor(any(), any()));
     });
 
     test('a drink never entered gets 250 ml', () async {
@@ -961,9 +977,12 @@ void main() {
         mate,
         tee,
       ], lastEntry: testDrinkEntry(drinkId: 'mate-id', amountMl: 250));
-      when(
-        () => mockDrinkRepo.fetchRecentDrinkIds(any()),
-      ).thenAnswer((_) async => ['mate-id', 'tee-id']);
+      when(() => mockDrinkRepo.fetchRecentDrinks(any())).thenAnswer(
+        (_) async => (
+          ids: <String>['mate-id', 'tee-id'],
+          lastAmounts: const <String, int?>{},
+        ),
+      );
       when(() => mockDrinkRepo.archiveDrink(any())).thenAnswer((_) async {});
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier);
