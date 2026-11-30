@@ -2,7 +2,12 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart'
-    show MediaQuery, ScaffoldMessenger, ScaffoldMessengerState, VoidCallback;
+    show
+        MediaQuery,
+        ModalRoute,
+        ScaffoldMessenger,
+        ScaffoldMessengerState,
+        VoidCallback;
 import 'package:uuid/uuid.dart';
 
 import '../../providers/buddy_events_provider.dart';
@@ -193,7 +198,8 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// [setSaving] (true) shows the tap's progress and [log] runs, told
   /// whether the form is being dropped (its retry passes that on as
   /// [confirmed]). Logged, [onClosing] marks the tracker as closing and it
-  /// closes; otherwise [setSaving] (false).
+  /// closes; otherwise, or when another page is on top by then (closing
+  /// would pop that one), [setSaving] (false).
   Future<void> logOneTapAndClose({
     required bool confirmed,
     required bool Function() busy,
@@ -211,7 +217,11 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     setSaving(true);
     final logged = await log(discarding);
     if (!mounted) return;
-    if (!logged) return setSaving(false);
+    // Another page came on top meanwhile: closing would pop that one. The
+    // tracker stays (its undo SnackBar shows) and is usable again.
+    if (!logged || ModalRoute.of(context)?.isCurrent == false) {
+      return setSaving(false);
+    }
     onClosing();
     context.popOrGoDashboard();
   }

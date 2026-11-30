@@ -507,7 +507,12 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DateTimeChips(value: state.trackedAt, onChanged: notifier.setTrackedAt),
+        DateTimeChips(
+          value: state.trackedAt,
+          onChanged: notifier.setTrackedAt,
+          // The time is being saved („Nochmal" uses it too).
+          enabled: !state.isSaving && _repeating == null,
+        ),
         AppConstants.gap16,
         if (widget.mealId == null) _buildRecentMeals(state),
         Consumer(
@@ -587,8 +592,13 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         // "Trinken eintragen" button
         OutlinedButton.icon(
           key: MealTrackerScreen.drinkTrackerButtonKey,
-          onPressed: () =>
-              context.push(RoutePaths.drinkTracker, extra: state.trackedAt),
+          // Not over a „Nochmal" that closes this screen once saved.
+          onPressed: _repeating != null
+              ? null
+              : () => context.push(
+                  RoutePaths.drinkTracker,
+                  extra: state.trackedAt,
+                ),
           icon: const Icon(Icons.water_drop_outlined),
           label: const Text('Trinken eintragen'),
           style: OutlinedButton.styleFrom(

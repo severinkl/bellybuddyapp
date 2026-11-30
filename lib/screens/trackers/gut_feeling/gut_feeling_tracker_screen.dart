@@ -224,6 +224,8 @@ class _GutFeelingTrackerScreenState
             DateTimeChips(
               value: _trackedAt,
               onChanged: (dt) => setState(() => _trackedAt = dt),
+              // The time is being saved.
+              enabled: !_isSaving && !_isSavingAllGood,
             ),
             AppConstants.gap16,
             BbButton(

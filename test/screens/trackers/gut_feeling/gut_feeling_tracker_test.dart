@@ -1,4 +1,5 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'dart:async';
 import 'dart:ui' show SemanticsFlag;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -749,6 +750,93 @@ void main() {
         expect(find.byType(GutFeelingTrackerScreen), findsNothing);
       });
 
+      group('a slow save', () {
+        late _GatedEntryRepository entries;
+        late GoRouter router;
+
+        Future<void> pumpSlow(WidgetTester tester) async {
+          SharedPreferences.setMockInitialValues({});
+          entries = _GatedEntryRepository();
+          final container = ProviderContainer.test(
+            overrides: _overrides(entries),
+          );
+          addTearDown(container.dispose);
+          router = GoRouter(
+            initialLocation: '/from',
+            routes: [
+              ...stubRoutes(['/from', '/other', RoutePaths.dashboard]),
+              GoRoute(
+                path: '/track',
+                builder: (_, _) => const GutFeelingTrackerScreen(),
+              ),
+            ],
+          );
+          addTearDown(router.dispose);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: germanRouterApp(router),
+            ),
+          );
+          router.push('/track');
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+          await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
+          await tester.pump();
+        }
+
+        testWidgets('the time chips take no tap while it saves', (
+          tester,
+        ) async {
+          await pumpSlow(tester);
+
+          await tester.tap(find.text('vor 1 Std'), warnIfMissed: false);
+          await tester.tap(
+            find.bySemanticsLabel('Uhrzeit'),
+            warnIfMissed: false,
+          );
+          await tester.pump();
+          expect(find.byType(Dialog), findsNothing);
+
+          entries.gate.complete();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+          final saved = wallClockFromWire(
+            entries.inserted.single['tracked_at'] as String,
+          );
+          expect(
+            saved.difference(DateTime.now()).abs(),
+            lessThan(const Duration(minutes: 2)),
+          );
+        });
+
+        testWidgets('done while another page is on top: that page stays, the '
+            'tracker is usable again', (tester) async {
+          await pumpSlow(tester);
+          router.push('/other');
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+
+          entries.gate.complete();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+
+          expect(entries.inserted, hasLength(1));
+          expect(find.text('page:/other'), findsOneWidget);
+          router.pop();
+          await tester.pumpAndSettle();
+          expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
+          expect(
+            tester
+                .widget<BbButton>(
+                  find.byKey(GutFeelingTrackerScreen.allGoodKey),
+                )
+                .isLoading,
+            isFalse,
+          );
+        });
+      });
+
       testWidgets('a failed save: „Nochmal" saves it once and closes', (
         tester,
       ) async {
@@ -1060,4 +1148,20 @@ void main() {
       });
     });
   });
+}
+
+/// Holds every insert until [gate] completes (a slow network).
+class _GatedEntryRepository extends FakeEntryRepository {
+  final gate = Completer<void>();
+
+  @override
+  Future<void> insertEntry(
+    String table,
+    Map<String, dynamic> data, {
+    required String userId,
+    bool overwrite = false,
+  }) async {
+    await gate.future;
+    return super.insertEntry(table, data, userId: userId, overwrite: overwrite);
+  }
 }

@@ -13,7 +13,11 @@ class DateTimeChips extends StatelessWidget {
     this.chipColor = AppTheme.background,
     this.showQuickTimes = true,
     this.clock,
+    this.enabled = true,
   });
+
+  /// False: the chips take no tap (a save is running that uses the time).
+  final bool enabled;
 
   final DateTime value;
   final ValueChanged<DateTime> onChanged;
@@ -66,7 +70,7 @@ class DateTimeChips extends StatelessWidget {
     final current = _now;
     // Side by side when they fit; on a narrow sheet or with larger text the
     // time moves below the date instead of overflowing.
-    return Column(
+    final chips = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (showQuickTimes) ...[
@@ -106,6 +110,7 @@ class DateTimeChips extends StatelessWidget {
         ),
       ],
     );
+    return IgnorePointer(ignoring: !enabled, child: chips);
   }
 }
 
