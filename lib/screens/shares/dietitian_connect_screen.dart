@@ -46,7 +46,10 @@ class _DietitianConnectScreenState
   static const _log = AppLogger('DietitianConnect');
 
   final _codeField = TextEditingController();
-  final _terms = ShareTermsController();
+
+  /// A dietitian sees everything by default, meal photos and all past
+  /// entries included; the user can narrow it before sharing.
+  final _terms = ShareTermsController(period: SharePeriod.all, photos: true);
   ShareDuration _duration = ShareDuration.open;
   String? _lookupError;
   bool _lookingUp = false;
