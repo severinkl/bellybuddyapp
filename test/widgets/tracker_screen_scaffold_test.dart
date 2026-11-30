@@ -2,16 +2,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
+import 'package:belly_buddy/widgets/buddy/log_success.dart';
 import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:belly_buddy/widgets/common/tracker_screen_scaffold.dart';
 
-// BbSuccessOverlay's behavior depends on whether a mascot is set:
-//   - hasMascot=true:  tap-to-dismiss enabled, auto-dismiss disabled.
-//   - hasMascot=false: tap-to-dismiss disabled, auto-dismiss enabled.
-// We want tap-to-dismiss so the test can trigger onDismissed deterministically.
-// The string is only used as an asset key; MascotImage fails to resolve it
-// (Flutter renders an error box in tests), which is fine for this test.
-const _kTestMascotAsset = 'test-asset-enables-tap-dismiss';
+// A success page without a moment shows no illustration and closes itself
+// after [AppConstants.successAutoCloseDuration].
+Future<void> _closeSuccess(WidgetTester tester) async {
+  await tester.pump(AppConstants.successAutoCloseDuration);
+  await tester.pumpAndSettle();
+}
 
 Widget _homeScreen() =>
     const Scaffold(body: Center(child: Text('HOME_MARKER')));
@@ -21,8 +23,7 @@ Widget _successScaffold({VoidCallback? onSuccessDismissed}) {
     trackerKey: const Key('test_tracker'),
     title: 'Test',
     showSuccess: true,
-    successMessage: 'Gespeichert!',
-    successMascotAsset: _kTestMascotAsset,
+    logSuccess: const LogSuccess(kind: EntryKind.toilet, moment: null),
     onSuccessDismissed: onSuccessDismissed,
     body: const SizedBox.shrink(),
   );
@@ -30,7 +31,7 @@ Widget _successScaffold({VoidCallback? onSuccessDismissed}) {
 
 void main() {
   group('TrackerScreenScaffold default onSuccessDismissed', () {
-    testWidgets('tapping the success overlay pops back to the pushing route', (
+    testWidgets('closing the success page pops back to the pushing route', (
       tester,
     ) async {
       final router = GoRouter(
@@ -50,8 +51,7 @@ void main() {
       expect(find.text('HOME_MARKER'), findsNothing);
       expect(find.byType(BbSuccessOverlay), findsOneWidget);
 
-      await tester.tap(find.byType(BbSuccessOverlay));
-      await tester.pumpAndSettle();
+      await _closeSuccess(tester);
 
       expect(find.text('HOME_MARKER'), findsOneWidget);
       expect(find.byType(BbSuccessOverlay), findsNothing);
@@ -82,8 +82,7 @@ void main() {
 
         expect(find.byType(BbSuccessOverlay), findsOneWidget);
 
-        await tester.tap(find.byType(BbSuccessOverlay));
-        await tester.pumpAndSettle();
+        await _closeSuccess(tester);
 
         expect(dashboardVisited, isTrue);
         expect(find.text('DASHBOARD'), findsOneWidget);
@@ -118,8 +117,7 @@ void main() {
       router.push('/tracker');
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(BbSuccessOverlay));
-      await tester.pumpAndSettle();
+      await _closeSuccess(tester);
 
       expect(customInvoked, isTrue);
       // Override is in effect: default-pop did NOT fire, so we are still

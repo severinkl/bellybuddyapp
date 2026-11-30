@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
-import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/gut_feeling_entry.dart';
 import '../../../providers/relief_provider.dart';
@@ -20,6 +19,7 @@ import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/optional_row.dart';
 import '../../../widgets/common/pinned_save_bar.dart';
+import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
 import 'widgets/bauchgefuehl_tab.dart';
 import 'widgets/stimmung_tab.dart';
@@ -191,9 +191,13 @@ class _GutFeelingTrackerScreenState
 
   @override
   Widget build(BuildContext context) {
-    if (_saved && logMoment != null) {
-      return logSuccess(EntryKind.gutFeeling).overlay(
-        actions: _offerRelief
+    return DiscardGuard(
+      dirty: _dirty,
+      child: TrackerScreenScaffold(
+        title: "Wie geht's deinem Bauch?",
+        showSuccess: _saved && logMoment != null,
+        logSuccess: logSuccess(EntryKind.gutFeeling),
+        successActions: _offerRelief
             ? [
                 BbPillAction(
                   onTap: () => context.pushReplacement(RoutePaths.relief),
@@ -204,101 +208,63 @@ class _GutFeelingTrackerScreenState
                 ),
               ]
             : null,
-        onDismissed: context.popOrGoDashboard,
-      );
-    }
-
-    return DiscardGuard(
-      dirty: _dirty,
-      child: Scaffold(
-        backgroundColor: AppTheme.screenBackground,
-        appBar: AppBar(
-          backgroundColor: AppTheme.screenBackground,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            // Through maybePop so the DiscardGuard can intercept.
-            onPressed: () async {
-              final didPop = await Navigator.maybePop(context);
-              if (!didPop && context.mounted) context.popOrGoDashboard();
-            },
-          ),
-          title: const Text("Wie geht's deinem Bauch?"),
+        contentPadding: const EdgeInsets.all(AppConstants.spacingMd),
+        contentTransition: (scrolling) => SlideTransition(
+          position: _slidersSlide,
+          child: FadeTransition(opacity: _slidersFade, child: scrolling),
         ),
-        body: Column(
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: SlideTransition(
-                position: _slidersSlide,
-                child: FadeTransition(
-                  opacity: _slidersFade,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(AppConstants.spacingMd),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        DateTimeChips(
-                          value: _trackedAt,
-                          onChanged: (dt) => setState(() => _trackedAt = dt),
-                        ),
-                        AppConstants.gap16,
-                        BbButton(
-                          key: GutFeelingTrackerScreen.allGoodKey,
-                          label: 'Alles gut',
-                          semanticLabel: 'Alles gut, Bauchgefühl eintragen',
-                          icon: Icons.check_circle_outline,
-                          isLoading: _isSavingAllGood,
-                          onPressed: _isSaving ? null : _saveAllGood,
-                        ),
-                        AppConstants.gap16,
-                        BauchgefuehlTab(
-                          bloating: _bloating,
-                          gas: _gas,
-                          cramps: _cramps,
-                          fullness: _fullness,
-                          onBloatingChanged: (v) =>
-                              setState(() => _bloating = v),
-                          onGasChanged: (v) => setState(() => _gas = v),
-                          onCrampsChanged: (v) => setState(() => _cramps = v),
-                          onFullnessChanged: (v) =>
-                              setState(() => _fullness = v),
-                        ),
-                        AppConstants.gap8,
-                        OptionalRow(
-                          label: 'Stimmung (optional)',
-                          child: StimmungTab(
-                            stress: _stress,
-                            happiness: _happiness,
-                            energy: _energy,
-                            focus: _focus,
-                            bodyFeel: _bodyFeel,
-                            onStressChanged: (v) => setState(() => _stress = v),
-                            onHappinessChanged: (v) =>
-                                setState(() => _happiness = v),
-                            onEnergyChanged: (v) => setState(() => _energy = v),
-                            onFocusChanged: (v) => setState(() => _focus = v),
-                            onBodyFeelChanged: (v) =>
-                                setState(() => _bodyFeel = v),
-                          ),
-                        ),
-                        NoteRow(
-                          initial: _notes,
-                          onChanged: (v) => setState(() => _notes = v),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+            DateTimeChips(
+              value: _trackedAt,
+              onChanged: (dt) => setState(() => _trackedAt = dt),
+            ),
+            AppConstants.gap16,
+            BbButton(
+              key: GutFeelingTrackerScreen.allGoodKey,
+              label: 'Alles gut',
+              semanticLabel: 'Alles gut, Bauchgefühl eintragen',
+              icon: Icons.check_circle_outline,
+              isLoading: _isSavingAllGood,
+              onPressed: _isSaving ? null : _saveAllGood,
+            ),
+            AppConstants.gap16,
+            BauchgefuehlTab(
+              bloating: _bloating,
+              gas: _gas,
+              cramps: _cramps,
+              fullness: _fullness,
+              onBloatingChanged: (v) => setState(() => _bloating = v),
+              onGasChanged: (v) => setState(() => _gas = v),
+              onCrampsChanged: (v) => setState(() => _cramps = v),
+              onFullnessChanged: (v) => setState(() => _fullness = v),
+            ),
+            AppConstants.gap8,
+            OptionalRow(
+              label: 'Stimmung (optional)',
+              child: StimmungTab(
+                stress: _stress,
+                happiness: _happiness,
+                energy: _energy,
+                focus: _focus,
+                bodyFeel: _bodyFeel,
+                onStressChanged: (v) => setState(() => _stress = v),
+                onHappinessChanged: (v) => setState(() => _happiness = v),
+                onEnergyChanged: (v) => setState(() => _energy = v),
+                onFocusChanged: (v) => setState(() => _focus = v),
+                onBodyFeelChanged: (v) => setState(() => _bodyFeel = v),
               ),
             ),
-
-            // Pinned bottom button: the content ends above it, so nothing
-            // sits under it at rest
-            PinnedSaveBar(
-              isLoading: _isSaving,
-              onPressed: _isSavingAllGood ? null : _save,
+            NoteRow(
+              initial: _notes,
+              onChanged: (v) => setState(() => _notes = v),
             ),
           ],
+        ),
+        saveBar: PinnedSaveBar(
+          isLoading: _isSaving,
+          onPressed: _isSavingAllGood ? null : _save,
         ),
       ),
     );

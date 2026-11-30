@@ -377,7 +377,12 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
             ? _buildSaveAsRecipeBottom(state)
             : null,
         onSuccessDismissed: _dismissSuccess,
-        body: _buildBody(state, offersDraft: offersDraft),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.spacingLg,
+          vertical: AppConstants.spacingMd,
+        ),
+        content: _buildContent(state, offersDraft: offersDraft),
+        saveBar: _buildSaveBar(state),
       ),
     );
   }
@@ -494,128 +499,117 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     }
   }
 
-  Widget _buildBody(MealTrackerState state, {required bool offersDraft}) {
+  Widget _buildContent(MealTrackerState state, {required bool offersDraft}) {
     final notifier = ref.read(mealTrackerProvider.notifier);
 
-    final content = SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppConstants.spacingLg,
-        vertical: AppConstants.spacingMd,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DateTimeChips(
-            value: state.trackedAt,
-            onChanged: notifier.setTrackedAt,
-          ),
-          AppConstants.gap16,
-          if (widget.mealId == null) _buildRecentMeals(state),
-          Consumer(
-            builder: (_, ref, _) {
-              // Scoped Consumer so userRecipesProvider's load → data
-              // transition only rebuilds the image section, not the whole
-              // screen. Previously the AppBar button had the same isolation
-              // via its own Consumer.
-              final hasRecipes =
-                  ref.watch(userRecipesProvider).value?.isNotEmpty ?? false;
-              return MealImageSection(
-                imageBytes: state.imageBytes,
-                initialImageUrl: state.imageUrl,
-                isAnalyzing: state.isAnalyzing,
-                enabled: !state.isSaving && _repeating == null,
-                barcodeKey: MealTrackerScreen.productButtonKey,
-                onScanBarcode: _openProductFinder,
-                onImagePicked: (bytes, name) async {
-                  notifier.setImage(bytes, name);
-                  await notifier.analyzeImage(bytes, name);
-                },
-                onClearImage: notifier.clearImage,
-                onPickRecipe: hasRecipes ? _openRecipeSelector : null,
-              );
-            },
-          ),
-          if (state.analysisOutcome != AnalysisOutcome.none) ...[
-            AppConstants.gap8,
-            // Offline, a new meal without ingredients cannot be saved (nor
-            // queued): it is kept as a draft instead.
-            if (state.analysisOutcome == AnalysisOutcome.offline &&
-                offersDraft &&
-                state.ingredients.isEmpty)
-              _OfflineDraftNote(onKeepDraft: _keepDraftAndLeave)
-            else
-              _AnalysisOutcomeNote(
-                outcome: state.analysisOutcome,
-                onRetry: notifier.retryAnalysis,
-              ),
-          ],
-          AppConstants.gap16,
-          EditableAppBarTitle(
-            key: MealTrackerScreen.mealTrackerTitleKey,
-            initialTitle: state.title == kDefaultMealTitle ? '' : state.title,
-            placeholder: kDefaultMealTitle,
-            onChanged: (v) =>
-                notifier.setTitle(v.isEmpty ? kDefaultMealTitle : v),
-          ),
-          AppConstants.gap16,
-          Consumer(
-            builder: (context, ref, _) {
-              final ingredients = ref.watch(mealTrackerProvider).ingredients;
-              final autocomplete = ref.watch(ingredientAutocompleteProvider);
-              final autocompleteNotifier = ref.read(
-                ingredientAutocompleteProvider.notifier,
-              );
-              final trackerNotifier = ref.read(mealTrackerProvider.notifier);
-              return IngredientSearch(
-                ingredients: ingredients,
-                suggestions: autocomplete.suggestions,
-                onSearch: autocompleteNotifier.searchIngredients,
-                searchError: autocomplete.searchError != null,
-                onAdd: trackerNotifier.addIngredient,
-                onRemove: trackerNotifier.removeIngredient,
-                onDeleteIngredient: autocompleteNotifier.deleteUserIngredient,
-              );
-            },
-          ),
-          AppConstants.gap8,
-          // Keyed by [_noteGen]: a seeded or restored meal brings its note
-          // after the first frame.
-          NoteRow(
-            key: ValueKey(_noteGen),
-            initial: state.notes,
-            onChanged: notifier.setNotes,
-          ),
-          AppConstants.gap8,
-          // "Trinken eintragen" button
-          OutlinedButton.icon(
-            key: MealTrackerScreen.drinkTrackerButtonKey,
-            onPressed: () =>
-                context.push(RoutePaths.drinkTracker, extra: state.trackedAt),
-            icon: const Icon(Icons.water_drop_outlined),
-            label: const Text('Trinken eintragen'),
-            style: OutlinedButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: AppTheme.infoText,
-              side: const BorderSide(color: AppTheme.info),
-            ),
-          ),
-        ],
-      ),
-    );
-    final saveHintShown =
-        !_canSave(state) && !state.isAnalyzing && !state.isSaving;
-    // The save button is pinned: the content ends above it.
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: content),
-        PinnedSaveBar(
-          hint: saveHintShown ? MealTrackerScreen.saveHint : null,
-          hintKey: MealTrackerScreen.saveHintKey,
-          buttonKey: MealTrackerScreen.mealEditSaveKey,
-          isLoading: state.isSaving,
-          onPressed: _canSave(state) && _repeating == null ? _save : null,
+        DateTimeChips(value: state.trackedAt, onChanged: notifier.setTrackedAt),
+        AppConstants.gap16,
+        if (widget.mealId == null) _buildRecentMeals(state),
+        Consumer(
+          builder: (_, ref, _) {
+            // Scoped Consumer so userRecipesProvider's load → data
+            // transition only rebuilds the image section, not the whole
+            // screen. Previously the AppBar button had the same isolation
+            // via its own Consumer.
+            final hasRecipes =
+                ref.watch(userRecipesProvider).value?.isNotEmpty ?? false;
+            return MealImageSection(
+              imageBytes: state.imageBytes,
+              initialImageUrl: state.imageUrl,
+              isAnalyzing: state.isAnalyzing,
+              enabled: !state.isSaving && _repeating == null,
+              barcodeKey: MealTrackerScreen.productButtonKey,
+              onScanBarcode: _openProductFinder,
+              onImagePicked: (bytes, name) async {
+                notifier.setImage(bytes, name);
+                await notifier.analyzeImage(bytes, name);
+              },
+              onClearImage: notifier.clearImage,
+              onPickRecipe: hasRecipes ? _openRecipeSelector : null,
+            );
+          },
+        ),
+        if (state.analysisOutcome != AnalysisOutcome.none) ...[
+          AppConstants.gap8,
+          // Offline, a new meal without ingredients cannot be saved (nor
+          // queued): it is kept as a draft instead.
+          if (state.analysisOutcome == AnalysisOutcome.offline &&
+              offersDraft &&
+              state.ingredients.isEmpty)
+            _OfflineDraftNote(onKeepDraft: _keepDraftAndLeave)
+          else
+            _AnalysisOutcomeNote(
+              outcome: state.analysisOutcome,
+              onRetry: notifier.retryAnalysis,
+            ),
+        ],
+        AppConstants.gap16,
+        EditableAppBarTitle(
+          key: MealTrackerScreen.mealTrackerTitleKey,
+          initialTitle: state.title == kDefaultMealTitle ? '' : state.title,
+          placeholder: kDefaultMealTitle,
+          onChanged: (v) =>
+              notifier.setTitle(v.isEmpty ? kDefaultMealTitle : v),
+        ),
+        AppConstants.gap16,
+        Consumer(
+          builder: (context, ref, _) {
+            final ingredients = ref.watch(mealTrackerProvider).ingredients;
+            final autocomplete = ref.watch(ingredientAutocompleteProvider);
+            final autocompleteNotifier = ref.read(
+              ingredientAutocompleteProvider.notifier,
+            );
+            final trackerNotifier = ref.read(mealTrackerProvider.notifier);
+            return IngredientSearch(
+              ingredients: ingredients,
+              suggestions: autocomplete.suggestions,
+              onSearch: autocompleteNotifier.searchIngredients,
+              searchError: autocomplete.searchError != null,
+              onAdd: trackerNotifier.addIngredient,
+              onRemove: trackerNotifier.removeIngredient,
+              onDeleteIngredient: autocompleteNotifier.deleteUserIngredient,
+            );
+          },
+        ),
+        AppConstants.gap8,
+        // Keyed by [_noteGen]: a seeded or restored meal brings its note
+        // after the first frame.
+        NoteRow(
+          key: ValueKey(_noteGen),
+          initial: state.notes,
+          onChanged: notifier.setNotes,
+        ),
+        AppConstants.gap8,
+        // "Trinken eintragen" button
+        OutlinedButton.icon(
+          key: MealTrackerScreen.drinkTrackerButtonKey,
+          onPressed: () =>
+              context.push(RoutePaths.drinkTracker, extra: state.trackedAt),
+          icon: const Icon(Icons.water_drop_outlined),
+          label: const Text('Trinken eintragen'),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: AppTheme.infoText,
+            side: const BorderSide(color: AppTheme.info),
+          ),
         ),
       ],
+    );
+  }
+
+  /// „Speichern", pinned below the form.
+  Widget _buildSaveBar(MealTrackerState state) {
+    final saveHintShown =
+        !_canSave(state) && !state.isAnalyzing && !state.isSaving;
+    return PinnedSaveBar(
+      hint: saveHintShown ? MealTrackerScreen.saveHint : null,
+      hintKey: MealTrackerScreen.saveHintKey,
+      buttonKey: MealTrackerScreen.mealEditSaveKey,
+      isLoading: state.isSaving,
+      onPressed: _canSave(state) && _repeating == null ? _save : null,
     );
   }
 

@@ -2,25 +2,40 @@ import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
 import '../../router/navigation_extensions.dart';
 import '../buddy/log_success.dart';
-import 'bb_success_overlay.dart';
+import 'pinned_save_bar.dart' show PinnedSaveBar;
+import '../../config/constants.dart';
 
+/// A tracker's page: its app bar (back through [Navigator.maybePop], so a
+/// discard guard can intercept) over [body], or the success page of the
+/// new entry ([logSuccess]) once [showSuccess].
+///
+/// A form passes its fields as [content] instead of [body]: they scroll
+/// (with [contentPadding], inside [contentTransition] when given) above
+/// [saveBar], pinned below them, so nothing sits under it at rest.
 class TrackerScreenScaffold extends StatelessWidget {
   final Key? trackerKey;
   final String title;
   final Widget? titleWidget;
   final bool showSuccess;
-  final String successMessage;
-  final String? successSubMessage;
-  final String? successMascotAsset;
-
-  /// Replaces the success mascot (see [BbSuccessOverlay.illustration]).
-  final Widget? successIllustration;
 
   /// A new entry's success page ([LogSuccess]: headline, sub-line,
-  /// illustration and auto-close from what it did), in place of the
-  /// success texts, mascot and illustration above.
-  final LogSuccess? logSuccess;
-  final Widget body;
+  /// illustration and auto-close from what it did).
+  final LogSuccess logSuccess;
+
+  /// The page below the app bar, as is; null with [content].
+  final Widget? body;
+
+  /// The form's fields, scrolling above [saveBar]; null with [body].
+  final Widget? content;
+
+  /// The scrolling [content]'s padding.
+  final EdgeInsetsGeometry contentPadding;
+
+  /// Wraps the scrolling [content] (an entry animation).
+  final Widget Function(Widget scrolling)? contentTransition;
+
+  /// Pinned below [content] (a [PinnedSaveBar]); none while null.
+  final Widget? saveBar;
   final List<Widget>? appBarActions;
   final List<Widget>? successActions;
   final Widget? successBottomCallout;
@@ -32,37 +47,26 @@ class TrackerScreenScaffold extends StatelessWidget {
     this.title = '',
     this.titleWidget,
     required this.showSuccess,
-    this.successMessage = '',
-    required this.body,
-    this.successSubMessage,
-    this.successMascotAsset,
-    this.successIllustration,
-    this.logSuccess,
+    required this.logSuccess,
+    this.body,
+    this.content,
+    this.contentPadding = AppConstants.paddingLg,
+    this.contentTransition,
+    this.saveBar,
     this.appBarActions,
     this.successActions,
     this.successBottomCallout,
     this.onSuccessDismissed,
-  });
+  }) : assert(
+         (body == null) != (content == null),
+         'Pass either body or content.',
+       );
 
   @override
   Widget build(BuildContext context) {
     if (showSuccess) {
-      final onDismissed = onSuccessDismissed ?? context.popOrGoDashboard;
-      final logSuccess = this.logSuccess;
-      if (logSuccess != null) {
-        return logSuccess.overlay(
-          onDismissed: onDismissed,
-          actions: successActions,
-          bottomCallout: successBottomCallout,
-        );
-      }
-      return BbSuccessOverlay(
-        message: successMessage,
-        subMessage:
-            successSubMessage ?? 'Ist jetzt in deinem Tagebuch eingetragen.',
-        mascotAsset: successMascotAsset,
-        illustration: successIllustration,
-        onDismissed: onDismissed,
+      return logSuccess.overlay(
+        onDismissed: onSuccessDismissed ?? context.popOrGoDashboard,
         actions: successActions,
         bottomCallout: successBottomCallout,
       );
@@ -88,7 +92,20 @@ class TrackerScreenScaffold extends StatelessWidget {
         title: titleWidget ?? Text(title),
         actions: appBarActions,
       ),
-      body: SafeArea(top: false, child: body),
+      body: SafeArea(top: false, child: body ?? _form()),
+    );
+  }
+
+  Widget _form() {
+    final scrolling = SingleChildScrollView(
+      padding: contentPadding,
+      child: content,
+    );
+    return Column(
+      children: [
+        Expanded(child: contentTransition?.call(scrolling) ?? scrolling),
+        ?saveBar,
+      ],
     );
   }
 }

@@ -74,58 +74,48 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
         title: 'Wie war\'s am Klo?',
         showSuccess: _saved && logMoment != null,
         logSuccess: logSuccess(EntryKind.toilet),
-        // The content scrolls; Speichern stays pinned below it.
-        body: Column(
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: AppConstants.paddingLg,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Date & Time chips
-                    DateTimeChips(
-                      value: _trackedAt,
-                      onChanged: (dt) => setState(() => _trackedAt = dt),
-                    ),
-                    AppConstants.gap32,
+            // Date & Time chips
+            DateTimeChips(
+              value: _trackedAt,
+              onChanged: (dt) => setState(() => _trackedAt = dt),
+            ),
+            AppConstants.gap32,
 
-                    // Konsistenz label
-                    const Text(
-                      'Konsistenz?',
-                      style: TextStyle(
-                        fontSize: AppTheme.fontSizeTitle,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.foreground,
-                      ),
-                    ),
-                    AppConstants.gap24,
-                    BbSlider(
-                      value: _stoolType,
-                      min: 1,
-                      max: 5,
-                      variant: SliderVariant.stool,
-                      onChanged: (v) => setState(() => _stoolType = v),
-                      leftLabel: 'sehr hart',
-                      centerLabel: 'normal',
-                      rightLabel: 'flüssig',
-                      semanticLabel: 'Konsistenz',
-                      semanticValue: (v) =>
-                          '${AppConstants.stoolTypeDescriptions[v]}, $v von 5',
-                    ),
-
-                    AppConstants.gap16,
-                    NoteRow(
-                      initial: _notes,
-                      onChanged: (v) => setState(() => _notes = v),
-                    ),
-                  ],
-                ),
+            // Konsistenz label
+            const Text(
+              'Konsistenz?',
+              style: TextStyle(
+                fontSize: AppTheme.fontSizeTitle,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.foreground,
               ),
             ),
-            PinnedSaveBar(isLoading: _isSaving, onPressed: _save),
+            AppConstants.gap24,
+            BbSlider(
+              value: _stoolType,
+              min: 1,
+              max: 5,
+              variant: SliderVariant.stool,
+              onChanged: (v) => setState(() => _stoolType = v),
+              leftLabel: 'sehr hart',
+              centerLabel: 'normal',
+              rightLabel: 'flüssig',
+              semanticLabel: 'Konsistenz',
+              semanticValue: (v) =>
+                  '${AppConstants.stoolTypeDescriptions[v]}, $v von 5',
+            ),
+
+            AppConstants.gap16,
+            NoteRow(
+              initial: _notes,
+              onChanged: (v) => setState(() => _notes = v),
+            ),
           ],
         ),
+        saveBar: PinnedSaveBar(isLoading: _isSaving, onPressed: _save),
       ),
     );
   }

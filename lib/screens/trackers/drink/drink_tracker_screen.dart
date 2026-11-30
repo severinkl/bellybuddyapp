@@ -120,70 +120,59 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
               )
             : loadFailed
             ? _LoadError(onRetry: notifier.retryLoad)
+            : null,
+        content: !_ready || isLoading || loadFailed
+            ? null
             : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: AppConstants.paddingLg,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const DrinkTimeLine(),
-                          AppConstants.gap12,
-                          const DrinkTodayCard(),
-                          AppConstants.gap12,
-                          if (hasLast && drink == null) ...[
-                            LastDrinkRow(onSave: () => _log(notifier.saveLast)),
-                            AppConstants.gap12,
-                          ],
-                          const QuickDrinkGrid(),
-                          AppConstants.gap12,
-                          const DrinkSizeSelector(),
-                          // A note goes with the chosen drink; „Wie zuletzt"
-                          // saves without one.
-                          if (drink != null) ...[
-                            AppConstants.gap12,
-                            NoteRow(
-                              initial: notes,
-                              onChanged: notifier.setNotes,
-                            ),
-                          ],
-                        ],
-                      ),
+                  const DrinkTimeLine(),
+                  AppConstants.gap12,
+                  const DrinkTodayCard(),
+                  AppConstants.gap12,
+                  if (hasLast && drink == null) ...[
+                    LastDrinkRow(onSave: () => _log(notifier.saveLast)),
+                    AppConstants.gap12,
+                  ],
+                  const QuickDrinkGrid(),
+                  AppConstants.gap12,
+                  const DrinkSizeSelector(),
+                  // A note goes with the chosen drink; „Wie zuletzt"
+                  // saves without one.
+                  if (drink != null) ...[
+                    AppConstants.gap12,
+                    NoteRow(initial: notes, onChanged: notifier.setNotes),
+                  ],
+                ],
+              ),
+        // Fixed bottom save button while a drink is chosen, set apart
+        // from the content scrolling above it (also with the
+        // keyboard open). selectedAmount is set only for a valid
+        // amount (1 to 3000 ml). The amount field has focus (the keypad is
+        // up): it says why itself, the hint line is not shown over it.
+        saveBar: drink == null
+            ? null
+            : Consumer(
+                builder: (context, ref, _) => PinnedSaveBar(
+                  header: Text(
+                    DrinkHelpers.summaryLine(drink, amount),
+                    key: DrinkTrackerScreen.summaryKey,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: AppTheme.fontSizeTitle,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.foreground,
                     ),
                   ),
-                  // Fixed bottom save button while a drink is chosen, set apart
-                  // from the content scrolling above it (also with the
-                  // keyboard open). selectedAmount is set only for a valid
-                  // amount (1 to 3000 ml).
-                  if (drink != null)
-                    // The amount field has focus (the keypad is up): it
-                    // says why itself, the hint line is not shown over it.
-                    Consumer(
-                      builder: (context, ref, _) => PinnedSaveBar(
-                        header: Text(
-                          DrinkHelpers.summaryLine(drink, amount),
-                          key: DrinkTrackerScreen.summaryKey,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: AppTheme.fontSizeTitle,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.foreground,
-                          ),
-                        ),
-                        hint: amount == null
-                            ? DrinkSizeSelector.pickAmountHint
-                            : null,
-                        hintKey: DrinkTrackerScreen.saveHintKey,
-                        hintVisible: !ref.watch(amountFieldFocusProvider),
-                        tapKey: DrinkTrackerScreen.saveKey,
-                        isLoading: isSaving,
-                        onPressed: amount == null
-                            ? null
-                            : () => _log(notifier.save),
-                      ),
-                    ),
-                ],
+                  hint: amount == null
+                      ? DrinkSizeSelector.pickAmountHint
+                      : null,
+                  hintKey: DrinkTrackerScreen.saveHintKey,
+                  hintVisible: !ref.watch(amountFieldFocusProvider),
+                  tapKey: DrinkTrackerScreen.saveKey,
+                  isLoading: isSaving,
+                  onPressed: amount == null ? null : () => _log(notifier.save),
+                ),
               ),
       ),
     );
