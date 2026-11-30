@@ -42,12 +42,18 @@ final learnedRecordProvider = Provider<LearnedRecord>((ref) {
 final learnedFoodNamesProvider = Provider<String>((ref) {
   final noticed = ref.watch(insightsProvider).settledValue?.noticed;
   final groups = ref.watch(ingredientSuggestionProvider).value;
-  final names = <String>{
-    for (final n in noticed ?? const <Noticed>[]) n.name.trim(),
-    for (final g in groups ?? const []) g.ingredientName.trim(),
-  }..remove('');
-  return (names.toList()..sort()).join('\n');
+  return catalogNamesKey([
+    for (final n in noticed ?? const <Noticed>[]) n.name,
+    for (final g in groups ?? const []) g.ingredientName,
+  ]);
 });
+
+/// The family key of [catalogGroupsProvider] for [names]: trimmed, unique,
+/// sorted, one per line (empty ones dropped), so equal names notify nobody.
+String catalogNamesKey(Iterable<String> names) {
+  final unique = {for (final n in names) n.trim()}..remove('');
+  return (unique.toList()..sort()).join('\n');
+}
 
 /// The catalogue's high FODMAP groups of [names] (one per line,
 /// [learnedFoodNamesProvider]) by [ingredientKey]; empty without names or a

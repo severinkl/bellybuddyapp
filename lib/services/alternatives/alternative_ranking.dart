@@ -3,6 +3,7 @@ import '../../models/ingredient_suggestion_group.dart';
 import '../../models/ranked_replacement.dart';
 import '../../models/replacement_ingredient.dart';
 import '../../utils/date_format_utils.dart';
+import '../../utils/wall_clock.dart';
 import '../learned/learned_foods.dart';
 
 export '../../models/ranked_replacement.dart';
@@ -10,6 +11,19 @@ export '../../models/ranked_replacement.dart';
 /// A meal as the ranking reads it: `tracked_at` (wall clock, never
 /// converted) and its ingredient names.
 typedef MealIngredients = ({DateTime trackedAt, List<String> ingredients});
+
+/// A `meals` row's ingredient names (none when missing; non-strings
+/// skipped).
+List<String> mealRowIngredients(Map<String, dynamic> row) => [
+  for (final name in row['ingredients'] as List? ?? const [])
+    if (name is String) name,
+];
+
+/// A `meals` row (`tracked_at`, `ingredients`) as the ranking reads it.
+MealIngredients mealIngredientsFromRow(Map<String, dynamic> row) => (
+  trackedAt: wallClockFromWire(row['tracked_at'] as String),
+  ingredients: mealRowIngredients(row),
+);
 
 /// How far back the meals for „eaten afterwards" are read.
 const rankingMealDays = 180;

@@ -19,6 +19,19 @@ Set<String> highGroupsOf(FodmapFlags? flags) => flags == null
           if (flags.has(k)) k,
       };
 
+/// High FODMAP groups by [ingredientKey]: [catalogGroups] (the
+/// catalogue's) and [stats]' ingredient and calm rows (none while unknown
+/// or locked); a stats row wins, core matched it to the user's catalogue
+/// in full.
+Map<String, Set<String>> learnedGroupsByKey(
+  PatternStats? stats,
+  Map<String, Set<String>> catalogGroups,
+) => {
+  ...catalogGroups,
+  for (final i in [...?stats?.ingredients, ...?stats?.calm])
+    if (i.kind == 'ingredient') i.key: i.groups.toSet(),
+};
+
 /// [LearnedRecord] read for food names, as the consumers (Home pick,
 /// „Fällt mir auf", the review card, Alternativen) know them: an
 /// ingredient's high groups ([groupsByKey], by [ingredientKey]) come from
@@ -51,11 +64,7 @@ class LearnedFoods {
     return LearnedFoods(
       record: record,
       today: today,
-      groupsByKey: {
-        ...catalogGroups,
-        for (final i in [...?stats?.ingredients, ...?stats?.calm])
-          if (i.kind == 'ingredient') i.key: i.groups.toSet(),
-      },
+      groupsByKey: learnedGroupsByKey(stats, catalogGroups),
       runningTest: test != null && test.isActive && test.phase != TestPhase.done
           ? test.subject
           : null,

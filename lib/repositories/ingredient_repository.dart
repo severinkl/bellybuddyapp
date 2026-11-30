@@ -6,7 +6,6 @@ import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/retry_helper.dart';
 import '../utils/suggestion_helpers.dart';
-import '../utils/wall_clock.dart';
 
 class IngredientRepository {
   final IngredientService _ingredientService;
@@ -71,14 +70,7 @@ class IngredientRepository {
       mealsData: results[1],
       recentMeals: [
         if (results.length > 2)
-          for (final row in results[2])
-            (
-              trackedAt: wallClockFromWire(row['tracked_at'] as String),
-              ingredients: [
-                for (final name in row['ingredients'] as List? ?? const [])
-                  if (name is String) name,
-              ],
-            ),
+          for (final row in results[2]) mealIngredientsFromRow(row),
       ],
     );
   }

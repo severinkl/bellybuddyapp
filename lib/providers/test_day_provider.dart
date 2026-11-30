@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/meal_entry.dart';
 import '../repositories/entry_repository.dart';
 import '../services/insights/test_day.dart';
+import '../services/learned/learned_foods.dart';
 import '../utils/date_format_utils.dart';
-import '../utils/ingredient_key.dart';
 import '../utils/retry_helper.dart';
 import '../utils/settled_value.dart';
 import 'auth_provider.dart';
@@ -60,18 +60,9 @@ final testDayProvider = Provider.autoDispose<TestDay?>((ref) {
   var groups = const <String, Set<String>>{};
   if (test.subject.kind == 'group') {
     meals = ref.watch(testDayMealsProvider).value ?? const [];
-    final names = <String>{
-      for (final m in meals)
-        for (final i in m.ingredients) i.trim(),
-    }..remove('');
-    final catalog = ref
-        .watch(catalogGroupsProvider((names.toList()..sort()).join('\n')))
-        .value;
-    groups = {
-      for (final i in [...value!.ingredients, ...value.calm])
-        ingredientKey(i.name): i.groups.toSet(),
-      ...?catalog,
-    };
+    final names = catalogNamesKey([for (final m in meals) ...m.ingredients]);
+    final catalog = ref.watch(catalogGroupsProvider(names)).value;
+    groups = learnedGroupsByKey(value, catalog ?? const {});
   }
 
   final gutFeelingToday = ref.watch(

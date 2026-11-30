@@ -6,7 +6,6 @@ import '../services/ingredient_service.dart';
 import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/retry_helper.dart';
-import '../utils/wall_clock.dart';
 import 'alternative_choices_provider.dart';
 import 'auth_provider.dart';
 import 'buddy_provider.dart';
@@ -106,14 +105,7 @@ final triedFollowUpDueProvider = FutureProvider<AlternativeChoice?>((
       for (final m in today)
         if (!stored.contains(m.id))
           (trackedAt: m.trackedAt, ingredients: m.ingredients),
-      for (final row in rows)
-        (
-          trackedAt: wallClockFromWire(row['tracked_at'] as String),
-          ingredients: [
-            for (final name in row['ingredients'] as List? ?? const [])
-              if (name is String) name,
-          ],
-        ),
+      for (final row in rows) mealIngredientsFromRow(row),
     ]);
     return firstEatenSince(open, meals);
   } catch (e, st) {
