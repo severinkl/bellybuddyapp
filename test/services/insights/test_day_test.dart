@@ -68,7 +68,7 @@ void main() {
       final day = _day(over, now: DateTime(2026, 12, 3, 9))!;
       expect(day.phase, TestPhase.done);
       expect(day.avoidChips, isEmpty);
-      expect(day.todayDot, isNull);
+      expect(day.todayDot, 8);
       final completed = _test(
         status: 'completed',
         phase: TestPhase.done,

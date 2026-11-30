@@ -79,6 +79,12 @@ class TestSubject {
   String toString() => 'TestSubject($kind, $key)';
 }
 
+/// Today's dot of a test's dots (0-based, ringed) on test day [dayIndex]
+/// (1-based): below 0 before the first day; [totalDays] once it is over
+/// (all filled, none ringed).
+int testTodayDot(TestPhase phase, int dayIndex, int totalDays) =>
+    phase == TestPhase.done ? totalDays : dayIndex - 1;
+
 /// A `yyyy-MM-dd` wire date as the local wall-clock day, at midnight (as
 /// `todayProvider`); never converted from or to UTC.
 DateTime _day(Object? raw) => startOfDay(DateTime.parse(raw as String));
@@ -213,6 +219,9 @@ class ToleranceTestView {
 
   /// The day after the last test day: the result is there.
   DateTime get resultDay => addDays(startsOn, totalDays);
+
+  /// Today's dot ([testTodayDot]).
+  int get todayDot => testTodayDot(phase, dayIndex, totalDays);
 
   /// Throws on a missing field or an unknown wire value.
   factory ToleranceTestView.fromJson(Map<String, dynamic> j) {

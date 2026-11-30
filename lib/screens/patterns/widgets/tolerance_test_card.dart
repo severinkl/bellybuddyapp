@@ -62,15 +62,7 @@ class ToleranceTestCard extends ConsumerWidget {
       ];
     } else if (test != null && test.isActive) {
       // The phase, as Home's test card says it (W6).
-      final status = test.dayIndex < 1
-          ? TestCopy.startsOn(test.startsOn)
-          : TestCopy.phaseStatus(
-              test.subject,
-              test.phase,
-              test.dayIndex,
-              test.leaveOutDays,
-              test.reintroDays,
-            );
+      final status = TestCopy.statusOf(test);
       lines = [
         _title(TestCopy.title(test.subject)),
         if (status != null) Text(status, style: AppTheme.bodyStyle),

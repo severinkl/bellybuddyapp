@@ -68,6 +68,30 @@ class TestCopy {
     TestPhase.done => null,
   };
 
+  /// A test's status, the one wording of the test screen, the Muster card
+  /// and Home's test card: „Los geht's am …" before its first day
+  /// ([from]), then [phaseStatus]; none once it is over.
+  static String? status(
+    TestSubject s,
+    TestPhase p,
+    DateTime from,
+    int dayIndex,
+    int leaveOut,
+    int reintro,
+  ) => dayIndex < 1
+      ? startsOn(from)
+      : phaseStatus(s, p, dayIndex, leaveOut, reintro);
+
+  /// [status] of [t].
+  static String? statusOf(ToleranceTestView t) => status(
+    t.subject,
+    t.phase,
+    t.startsOn,
+    t.dayIndex,
+    t.leaveOutDays,
+    t.reintroDays,
+  );
+
   // --- The guided test day (Home card, running test; spec §9) --------------
 
   static const todayWithout = 'Heute ohne:';

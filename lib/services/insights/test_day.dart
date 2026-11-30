@@ -39,12 +39,19 @@ class TestDay {
 
   int get reintroDays => totalDays - leaveOutDays;
 
-  /// Today's dot (0-based, ringed); null on the result day (all filled).
-  int? get todayDot => phase == TestPhase.done ? null : dayIndex - 1;
+  /// Today's dot ([testTodayDot]): [totalDays] on the result day (all
+  /// filled).
+  int get todayDot => testTodayDot(phase, dayIndex, totalDays);
 
   /// „Tag 3 von 5 ohne Zwiebel"; null on the result day.
-  String? get status =>
-      TestCopy.phaseStatus(subject, phase, dayIndex, leaveOutDays, reintroDays);
+  String? get status => TestCopy.status(
+    subject,
+    phase,
+    startsOn,
+    dayIndex,
+    leaveOutDays,
+    reintroDays,
+  );
 
   @override
   bool operator ==(Object other) =>

@@ -237,7 +237,7 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
         startsOn: t.startsOn,
         leaveOutDays: t.leaveOutDays,
         reintroDays: t.reintroDays,
-        today: t.phase == TestPhase.done ? t.totalDays : t.dayIndex - 1,
+        today: t.todayDot,
         days: t.days,
         dotKey: ToleranceTestScreen.dotKey,
         markerKey: ToleranceTestScreen.markerKey,
@@ -273,19 +273,7 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
         .length;
     return [
       ...header,
-      Text(
-        t.dayIndex < 1
-            ? TestCopy.startsOn(t.startsOn)
-            : TestCopy.phaseStatus(
-                    s,
-                    t.phase,
-                    t.dayIndex,
-                    t.leaveOutDays,
-                    t.reintroDays,
-                  ) ??
-                  '',
-        style: _strongStyle,
-      ),
+      Text(TestCopy.statusOf(t) ?? '', style: _strongStyle),
       if (testDay != null) TestDayTodo(day: testDay),
       if (notKept > 0)
         Text(TestCopy.notKept(notKept, s), style: AppTheme.bodyMutedStyle),

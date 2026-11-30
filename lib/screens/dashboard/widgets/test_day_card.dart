@@ -99,7 +99,7 @@ class TestDayCard extends ConsumerWidget {
                     startsOn: day.startsOn,
                     leaveOutDays: day.leaveOutDays,
                     reintroDays: day.reintroDays,
-                    today: day.todayDot ?? day.totalDays,
+                    today: day.todayDot,
                     dotKey: dotKey,
                     dotSize: AppConstants.testDayHomeDotSize,
                   ),
