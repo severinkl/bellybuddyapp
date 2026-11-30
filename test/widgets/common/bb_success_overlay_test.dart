@@ -26,7 +26,7 @@ void main() {
         BbSuccessOverlay(
           message: 'Gespeichert!',
           onDismissed: () {},
-          // mascotAsset keeps the overlay alive (no auto-dismiss timer).
+          // mascotAsset: the overlay is not the plain check page.
           mascotAsset: 'assets/images/mascot/mascot-cool.png',
           actions: const [Text('Aktion 1'), Text('Aktion 2')],
         ),
@@ -129,7 +129,7 @@ void main() {
       expect(find.byType(MascotImage), findsNothing);
     });
 
-    testWidgets('does not auto-dismiss and dismisses on tap', (tester) async {
+    testWidgets('closes itself after the auto-close time', (tester) async {
       var dismissed = 0;
       await _pumpOverlay(
         tester,
@@ -140,10 +140,175 @@ void main() {
         ),
       );
       await tester.pump(
-        AppConstants.successOverlayDuration + const Duration(seconds: 1),
+        AppConstants.successAutoCloseDuration - const Duration(seconds: 1),
       );
       expect(dismissed, 0);
       expect(find.text('Tippen zum Fortfahren'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(dismissed, 1);
+    });
+
+    testWidgets('a tap closes at once, and the timer does not close again', (
+      tester,
+    ) async {
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+        ),
+      );
+
+      await tester.tap(find.text('Gespeichert!'));
+      expect(dismissed, 1);
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+      expect(dismissed, 1);
+    });
+
+    testWidgets('removed before the time, it never closes later', (
+      tester,
+    ) async {
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+        ),
+      );
+
+      await tester.pumpWidget(_wrap(const SizedBox()));
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+
+      expect(dismissed, 0);
+    });
+
+    testWidgets('with action pills it stays until tapped', (tester) async {
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+          actions: const [Text('Aktion')],
+        ),
+      );
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+      expect(dismissed, 0);
+
+      await tester.tap(find.text('Gespeichert!'));
+      expect(dismissed, 1);
+    });
+
+    testWidgets('with a screen reader on it stays until tapped', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+        ),
+      );
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+      expect(dismissed, 0);
+
+      await tester.tap(find.text('Gespeichert!'));
+      expect(dismissed, 1);
+    });
+
+    testWidgets('a screen reader turned on while it shows stops the timer', (
+      tester,
+    ) async {
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+        ),
+      );
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      await tester.pump();
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+      expect(dismissed, 0);
+    });
+
+    testWidgets(
+      'a back gesture before the time: the timer does not pop the route below',
+      (tester) async {
+        final navKey = GlobalKey<NavigatorState>();
+        var pops = 0;
+        final observer = _PopCounter(() => pops++);
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: navKey,
+            navigatorObservers: [observer],
+            home: const Scaffold(body: Text('Start')),
+          ),
+        );
+        navKey.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Tracker')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        navKey.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (context) => Scaffold(
+              body: BbSuccessOverlay(
+                message: 'Gespeichert!',
+                onDismissed: () => Navigator.of(context).pop(),
+                illustration: illustration,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 2300));
+
+        // The system back / iOS swipe starts popping the overlay's route…
+        navKey.currentState!.pop();
+        expect(pops, 1);
+        // …and the auto-close time passes while it animates out.
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+
+        expect(pops, 1);
+        expect(find.text('Tracker'), findsOneWidget);
+      },
+    );
+
+    testWidgets('autoClose: false stays until tapped', (tester) async {
+      var dismissed = 0;
+      await _pumpOverlay(
+        tester,
+        BbSuccessOverlay(
+          message: 'Gespeichert!',
+          onDismissed: () => dismissed++,
+          illustration: illustration,
+          autoClose: false,
+        ),
+      );
+      await tester.pump(AppConstants.successAutoCloseDuration * 2);
+      expect(dismissed, 0);
 
       await tester.tap(find.text('Gespeichert!'));
       expect(dismissed, 1);
@@ -341,4 +506,13 @@ void main() {
       );
     });
   });
+}
+
+class _PopCounter extends NavigatorObserver {
+  _PopCounter(this.onPop);
+
+  final VoidCallback onPop;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => onPop();
 }

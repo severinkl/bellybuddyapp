@@ -9,6 +9,20 @@ import 'mime_utils.dart';
 /// to prompt the user before persisting.
 const kDefaultMealTitle = 'Neue Mahlzeit';
 
+/// A name for a meal drawn from its ingredients: the first two (trimmed,
+/// blanks skipped) in the order they were added, joined by „ mit ", e.g.
+/// „Reis mit Hähnchen". One ingredient is its own name; none gives null.
+/// Only the first letter is upper-cased.
+String? suggestedMealTitle(List<String> ingredientNames) {
+  final names = [
+    for (final raw in ingredientNames)
+      if (raw.trim().isNotEmpty) raw.trim(),
+  ].take(2);
+  if (names.isEmpty) return null;
+  final joined = names.join(' mit ');
+  return '${joined[0].toUpperCase()}${joined.substring(1)}';
+}
+
 abstract final class MealHelpers {
   /// Builds a data-URI (e.g. `data:image/jpeg;base64,...`) from raw bytes
   /// and a filename.

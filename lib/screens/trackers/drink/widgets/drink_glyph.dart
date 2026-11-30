@@ -258,7 +258,7 @@ final _bottleVessel = [
     ..close(),
 ];
 
-// Große, 24×46: `M9 2h6v7l6 6v27a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V15l6-6V2z`.
+// Krug, 24×46: `M9 2h6v7l6 6v27a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V15l6-6V2z`.
 final _largeVessel = [
   Path()
     ..moveTo(9, 2)

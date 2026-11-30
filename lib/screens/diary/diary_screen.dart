@@ -21,6 +21,7 @@ class DiaryScreen extends ConsumerStatefulWidget {
 
   static const previousDayKey = Key('diary_previous_day');
   static const nextDayKey = Key('diary_next_day');
+  static const dayLabelKey = Key('diary_day_label');
   static const totalsKey = Key('diary_day_totals');
   static const loadFailedKey = Key('diary_load_failed');
 
@@ -106,36 +107,55 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
         automaticallyImplyLeading: false,
         titleSpacing: AppConstants.spacingMd,
         title: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            if (isFirstDay)
-              const SizedBox(width: AppConstants.iconBadgeLg)
-            else
-              CircleIconButton(
-                tapKey: DiaryScreen.previousDayKey,
-                icon: Icons.chevron_left,
-                semanticLabel: 'Vorheriger Tag',
-                onPressed: () {
-                  HapticService.light();
-                  ref
-                      .read(diaryDateProvider.notifier)
-                      .set(_dateAt(currentIndex - 1));
-                },
+            CircleIconButton(
+              tapKey: DiaryScreen.previousDayKey,
+              icon: Icons.chevron_left,
+              semanticLabel: 'Vorheriger Tag',
+              onPressed: isFirstDay
+                  ? null
+                  : () {
+                      HapticService.light();
+                      ref
+                          .read(diaryDateProvider.notifier)
+                          .set(_dateAt(currentIndex - 1));
+                    },
+            ),
+            Expanded(
+              child: Semantics(
+                header: true,
+                // A day of another year shows short (no weekday, so it fits
+                // at larger text); read out, it is the full date.
+                label: date.year == _today.year
+                    ? null
+                    : formatDateWeekdayLong(date),
+                excludeSemantics: date.year != _today.year,
+                child: Text(
+                  formatDiaryDayLabel(date, _today),
+                  key: DiaryScreen.dayLabelKey,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: AppTheme.fontSizeTitle,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.foreground,
+                  ),
+                ),
               ),
-            if (isToday)
-              const SizedBox(width: AppConstants.iconBadgeLg)
-            else
-              CircleIconButton(
-                tapKey: DiaryScreen.nextDayKey,
-                icon: Icons.chevron_right,
-                semanticLabel: 'Nächster Tag',
-                onPressed: () {
-                  HapticService.light();
-                  ref
-                      .read(diaryDateProvider.notifier)
-                      .set(_dateAt(currentIndex + 1));
-                },
-              ),
+            ),
+            CircleIconButton(
+              tapKey: DiaryScreen.nextDayKey,
+              icon: Icons.chevron_right,
+              semanticLabel: 'Nächster Tag',
+              onPressed: isToday
+                  ? null
+                  : () {
+                      HapticService.light();
+                      ref
+                          .read(diaryDateProvider.notifier)
+                          .set(_dateAt(currentIndex + 1));
+                    },
+            ),
           ],
         ),
       ),

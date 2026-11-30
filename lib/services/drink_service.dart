@@ -7,6 +7,10 @@ import '../utils/date_format_utils.dart';
 import '../utils/logger.dart';
 import '../utils/wall_clock.dart';
 
+/// A user's recently drunk drinks ([DrinkService.fetchRecentDrinks]): their
+/// ids, most recent first, and drink id → the amount (ml) entered last.
+typedef RecentDrinks = ({List<String> ids, Map<String, int?> lastAmounts});
+
 class DrinkService {
   final SupabaseClient _client;
 
@@ -33,39 +37,49 @@ class DrinkService {
     }
   }
 
-  /// The ml the user drank on [day]'s local day.
-  Future<int> fetchDayTotal(String userId, DateTime day) async {
+  /// The user's drinks of [day]'s local day: entry id → ml.
+  Future<Map<String, int>> fetchDayAmounts(String userId, DateTime day) async {
     try {
       final data = await _client
           .from('drink_entries')
-          .select('amount_ml')
+          .select('id, amount_ml')
           .eq('user_id', userId)
           .gte('tracked_at', wallClockToWire(startOfDay(day)))
           .lt('tracked_at', wallClockToWire(endOfDay(day)));
-      return data.fold<int>(0, (sum, e) => sum + (e['amount_ml'] as int));
+      return {for (final e in data) e['id'] as String: e['amount_ml'] as int};
     } catch (e, st) {
-      _log.error('fetchDayTotal failed', e, st);
+      _log.error('fetchDayAmounts failed', e, st);
       rethrow;
     }
   }
 
-  /// Fetches deduplicated recent drink IDs ordered by most recent first.
-  Future<List<String>> fetchRecentDrinkIds(String userId) async {
+  /// The user's recently drunk drinks from their latest 20 entries (latest
+  /// `tracked_at`, ties by latest `created_at`): up to 10 drink ids,
+  /// deduplicated, most recent first, and the amount (ml) each drink in
+  /// those entries was entered with last, as [fetchLastAmountFor] would
+  /// give it.
+  Future<RecentDrinks> fetchRecentDrinks(String userId) async {
     try {
       final data = await _client
           .from('drink_entries')
-          .select('drink_id')
+          .select('drink_id, amount_ml')
           .eq('user_id', userId)
           .order('tracked_at', ascending: false)
+          .order('created_at', ascending: false)
           .limit(20);
-      final seen = <String>{};
-      return data
-          .map((e) => e['drink_id'] as String)
-          .where((id) => seen.add(id))
-          .take(10)
-          .toList();
+      final lastAmounts = <String, int?>{};
+      for (final e in data) {
+        lastAmounts.putIfAbsent(
+          e['drink_id'] as String,
+          () => (e['amount_ml'] as num?)?.toInt(),
+        );
+      }
+      return (
+        ids: lastAmounts.keys.take(10).toList(),
+        lastAmounts: lastAmounts,
+      );
     } catch (e, st) {
-      _log.error('fetchRecentDrinkIds failed', e, st);
+      _log.error('fetchRecentDrinks failed', e, st);
       rethrow;
     }
   }
@@ -74,19 +88,47 @@ class DrinkService {
   /// `created_at`) with its drink name, or null without entries.
   Future<DrinkEntry?> fetchLastEntry(String userId) async {
     try {
-      final data = await _client
-          .from('drink_entries')
-          .select('*, drinks(name)')
-          .eq('user_id', userId)
-          .order('tracked_at', ascending: false)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
+      final data = await _lastEntryRow(userId, columns: '*, drinks(name)');
       return data == null ? null : DrinkEntry.fromDbRow(data);
     } catch (e, st) {
       _log.error('fetchLastEntry failed', e, st);
       rethrow;
     }
+  }
+
+  /// The amount (ml) [userId] entered [drinkId] with last (latest `tracked_at`,
+  /// ties by latest `created_at`); null when the drink was never entered.
+  Future<int?> fetchLastAmountFor(String userId, String drinkId) async {
+    try {
+      final data = await _lastEntryRow(
+        userId,
+        columns: 'amount_ml',
+        drinkId: drinkId,
+      );
+      return (data?['amount_ml'] as num?)?.toInt();
+    } catch (e, st) {
+      _log.error('fetchLastAmountFor failed', e, st);
+      rethrow;
+    }
+  }
+
+  /// [columns] of [userId]'s newest entry (of [drinkId] when given; latest
+  /// `tracked_at`, ties by latest `created_at`); null without one.
+  Future<Map<String, dynamic>?> _lastEntryRow(
+    String userId, {
+    required String columns,
+    String? drinkId,
+  }) {
+    var query = _client
+        .from('drink_entries')
+        .select(columns)
+        .eq('user_id', userId);
+    if (drinkId != null) query = query.eq('drink_id', drinkId);
+    return query
+        .order('tracked_at', ascending: false)
+        .order('created_at', ascending: false)
+        .limit(1)
+        .maybeSingle();
   }
 
   /// Inserts a new user-owned drink and returns the created record.

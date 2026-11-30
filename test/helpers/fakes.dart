@@ -27,6 +27,7 @@ import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/drink_repository.dart';
+import 'package:belly_buddy/services/drink_service.dart' show RecentDrinks;
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/knowledge_repository.dart';
@@ -384,6 +385,9 @@ class FakeEntryRepository implements EntryRepository {
   final List<MealEntry> updatedMeals = [];
 
   List<Map<String, dynamic>> get inserted => _inserted;
+
+  /// The (type, id) of every [deleteByType] call, in order.
+  final List<(String, String)> deleted = [];
   EntryQueryResult _result = testEntryQueryResult();
 
   void seedResult(EntryQueryResult result) => _result = result;
@@ -493,6 +497,8 @@ class FakeEntryRepository implements EntryRepository {
   Future<List<MealEntry>> fetchRecentMeals({
     required String userId,
     int? limit,
+    DateTime? since,
+    String columns = '*',
   }) async => _result.meals;
 
   /// What [fetchLatestBefore] answers.
@@ -564,6 +570,7 @@ class FakeEntryRepository implements EntryRepository {
 
   @override
   Future<void> deleteByType(String type, String id) async {
+    deleted.add((type, id));
     if (throwOnDelete) throw Exception('fake delete failure');
   }
 }
@@ -574,15 +581,15 @@ class FakeDrinkRepository implements DrinkRepository {
 
   void seedDrinks(List<Drink> drinks) => _drinks = drinks;
 
-  /// The ids [fetchRecentDrinkIds] returns; null: every seeded drink.
+  /// The ids [fetchRecentDrinks] returns; null: every seeded drink.
   List<String>? recentDrinkIds;
 
   @override
   Future<List<Drink>> fetchAll() async => _drinks;
   @override
-  Future<int> fetchDayTotal(String userId, DateTime day) async {
+  Future<Map<String, int>> fetchDayAmounts(String userId, DateTime day) async {
     dayTotalFetches.add(day);
-    return 500;
+    return {'fake-drink-day': 500};
   }
 
   /// What [fetchLastEntry] returns; null: the user has no entries.
@@ -596,11 +603,20 @@ class FakeDrinkRepository implements DrinkRepository {
     return lastEntry;
   }
 
-  /// The day of every [fetchDayTotal] call, in order.
+  /// What [fetchLastAmountFor] returns per drink id; missing: never entered.
+  final Map<String, int> lastAmounts = {};
+  @override
+  Future<int?> fetchLastAmountFor(String userId, String drinkId) async =>
+      lastAmounts[drinkId];
+
+  /// The day of every [fetchDayAmounts] call, in order.
   final List<DateTime> dayTotalFetches = [];
   @override
-  Future<List<String>> fetchRecentDrinkIds(String userId) async =>
-      recentDrinkIds ?? _drinks.map((d) => d.id).toList();
+  Future<RecentDrinks> fetchRecentDrinks(String userId) async => (
+    ids: recentDrinkIds ?? _drinks.map((d) => d.id).toList(),
+    // None known: the amount is looked up ([fetchLastAmountFor]).
+    lastAmounts: const <String, int?>{},
+  );
   @override
   Future<Drink> insertDrink(String name, {required String userId}) async {
     final drink = testDrink(id: 'new-drink', name: name, addedByUserId: userId);

@@ -310,9 +310,7 @@ void main() {
     await tester.tapVisible(_in(MealTrackerScreen, find.text('Speichern')));
     expect(find.byType(BbSuccessOverlay), findsOneWidget);
 
-    // Tap the message: a tap in the middle would poke the Buddy.
-    await tester.tap(find.text('Mahlzeit gespeichert!'));
-    await tester.pumpAndSettle();
+    await dismissSuccess(tester);
     expect(find.byType(DashboardScreen), findsOneWidget);
 
     final meal = entryRepo.addedMeals.single;

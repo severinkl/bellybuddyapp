@@ -117,4 +117,41 @@ void main() {
     expect(c.read(buddyEventsProvider), same(event));
     expect(buddyRepo.fetchCount, 0);
   });
+
+  group('withdraw (the entry was undone)', () {
+    test('a pending event is dropped', () {
+      final c = makeContainer();
+      final events = c.read(buddyEventsProvider.notifier);
+      events.emit(event);
+      events.withdraw(event);
+      expect(c.read(buddyEventsProvider), isNull);
+      expect(events.isWithdrawn(event), isTrue);
+    });
+
+    test('one already taken stays taken but reads as withdrawn', () {
+      final c = makeContainer();
+      final events = c.read(buddyEventsProvider.notifier);
+      events.emit(event);
+      expect(events.consume(), same(event));
+      events.withdraw(event);
+      expect(events.isWithdrawn(event), isTrue);
+    });
+
+    test('a newer pending event is kept', () {
+      final c = makeContainer();
+      final events = c.read(buddyEventsProvider.notifier);
+      final newer = BuddyLogEvent(
+        EntryKind.drink,
+        LogSentiment.good,
+        at: DateTime(2026, 11, 22, 13),
+        trackedAt: DateTime(2026, 11, 22, 13),
+      );
+      events.emit(event);
+      events.emit(newer);
+      events.withdraw(event);
+      expect(c.read(buddyEventsProvider), same(newer));
+      expect(events.isWithdrawn(newer), isFalse);
+      expect(events.isWithdrawn(null), isFalse);
+    });
+  });
 }

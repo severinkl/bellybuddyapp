@@ -298,6 +298,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        path: RoutePaths.mealTrackerRepeat,
+        name: RouteNames.mealTrackerRepeat,
+        builder: (context, state) {
+          // The diary sheet passes the MealEntry via `extra`; a deep link
+          // looks it up by id (a new empty meal when it is not loaded).
+          final extra = state.extra;
+          return MealTrackerScreen(
+            repeatOf: extra is MealEntry ? extra : null,
+            repeatMealId: state.pathParameters['id']!,
+          );
+        },
+      ),
+      GoRoute(
         path: RoutePaths.toiletTracker,
         name: RouteNames.toiletTracker,
         builder: (context, state) {

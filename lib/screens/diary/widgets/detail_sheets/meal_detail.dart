@@ -7,6 +7,7 @@ import '../../../../models/meal_entry.dart';
 import '../../../../providers/ingredient_suggestion_provider.dart';
 import '../../../../router/route_names.dart';
 import '../../../../widgets/common/flagged_ingredients_line.dart';
+import '../../../../widgets/common/note_field.dart';
 import '../meal_image.dart';
 
 /// A diary meal: its photo and „Zutaten", and under them, whenever the meal
@@ -66,6 +67,7 @@ class MealDetail extends ConsumerWidget {
               ],
             ),
           ),
+        NoteText(meal.notes),
       ],
     );
   }

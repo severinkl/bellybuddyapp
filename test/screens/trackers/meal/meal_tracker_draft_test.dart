@@ -291,7 +291,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
 
-      expect(find.text('Mahlzeit gespeichert!'), findsOneWidget);
+      expect(find.text('Eingetragen!'), findsOneWidget);
       expect(store.kept, isNull);
       expect(c.read(mealDraftProvider).value, isNull);
     });

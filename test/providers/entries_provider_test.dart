@@ -14,7 +14,10 @@ import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
+import 'package:belly_buddy/services/outbox/entry_writer.dart';
+import 'package:belly_buddy/services/outbox/outbox.dart';
 import 'package:belly_buddy/services/outbox/outbox_item.dart';
+import 'package:belly_buddy/services/outbox/outbox_runner.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
 
 import '../helpers/fakes.dart';
@@ -572,6 +575,31 @@ void main() {
           .deleteByType('meal', 'meal-1');
 
       verify(() => mockRepo.deleteByType('meal', 'meal-1')).called(1);
+    });
+  });
+
+  group('EntriesNotifier.updateDrinkById', () {
+    Future<Map<String, dynamic>> sentBy({String? drinkId}) async {
+      when(
+        () => mockRepo.updateEntry(any(), any(), any()),
+      ).thenAnswer((_) async {});
+      await makeContainer()
+          .read(entriesProvider.notifier)
+          .updateDrinkById('d', amountMl: 300, drinkId: drinkId);
+      return verify(
+            () => mockRepo.updateEntry(any(), 'd', captureAny()),
+          ).captured.single
+          as Map<String, dynamic>;
+    }
+
+    test('a new drink goes along as drink_id', () async {
+      final sent = await sentBy(drinkId: 'tea-id');
+      expect(sent['drink_id'], 'tea-id');
+      expect(sent['amount_ml'], 300);
+    });
+
+    test('without one the drink is not touched', () async {
+      expect((await sentBy()).containsKey('drink_id'), isFalse);
     });
   });
 
@@ -1140,12 +1168,13 @@ void main() {
         current: toilet,
       );
       expect(result, WriteResult.queued);
-      // What is sent holds only the changed fields.
+      // What is sent holds only the edit's fields (the note too: it may be
+      // cleared).
       expect(
         (await c.read(
           outboxProvider.future,
         ))!.items().then((items) => items.single.row.keys.toSet()),
-        completion({'stool_type', 'tracked_at'}),
+        completion({'stool_type', 'notes', 'tracked_at'}),
       );
 
       await notifier.loadEntries(monday);
@@ -1159,6 +1188,54 @@ void main() {
       expect(shown.trackedAt, DateTime(2026, 3, 24, 9));
       final diary = await c.read(diaryEntriesProvider(tuesday).future);
       expect(diary.single.id, 't1');
+    });
+
+    test('an edit offline that clears the note shows cleared and sends '
+        'the clearing', () async {
+      final day = DateTime(2026, 3, 25);
+      final meal = testMealEntry(
+        id: 'm1',
+        trackedAt: DateTime(2026, 3, 25, 12),
+        notes: 'im Restaurant',
+      );
+      final toilet = testToiletEntry(
+        id: 't1',
+        trackedAt: DateTime(2026, 3, 25, 8),
+        notes: 'Stress',
+      );
+      final c = offlineContainer({
+        day: testEntryQueryResult(
+          meals: [meal],
+          toiletEntries: [toilet],
+          gutFeelings: [],
+          drinks: [],
+        ),
+      });
+      final notifier = c.read(entriesProvider.notifier);
+      await notifier.loadEntries(day);
+
+      expect(
+        await notifier.updateMeal(meal.copyWith(notes: null)),
+        WriteResult.queued,
+      );
+      expect(
+        await notifier.updateToiletById(
+          't1',
+          stoolType: 3,
+          notes: null,
+          current: toilet,
+        ),
+        WriteResult.queued,
+      );
+
+      expect(c.read(entriesProvider).meals.single.notes, isNull);
+      expect(c.read(entriesProvider).toiletEntries.single.notes, isNull);
+      final items = await (await c.read(outboxProvider.future))!.items();
+      expect(items, hasLength(2));
+      for (final item in items) {
+        expect(item.row.containsKey('notes'), isTrue, reason: '${item.type}');
+        expect(item.row['notes'], isNull);
+      }
     });
 
     test('a drink logged offline shows with its name', () async {
@@ -1185,7 +1262,338 @@ void main() {
       expect(item.row.containsKey('drinks'), isFalse);
       expect(item.display['drinks'], {'name': 'Tee'});
     });
+
+    test('a delete made offline is queued and the entry stays gone', () async {
+      final day = DateTime(2026, 3, 25);
+      final toilet = testToiletEntry(id: 't1');
+      when(
+        () => mockRepo.deleteByType(any(), any()),
+      ).thenThrow(const SocketException('Failed host lookup: core'));
+      final c = offlineContainer({
+        day: testEntryQueryResult(
+          meals: [],
+          toiletEntries: [toilet],
+          gutFeelings: [],
+          drinks: [],
+        ),
+      });
+      final notifier = c.read(entriesProvider.notifier);
+      await notifier.loadEntries(day);
+      c.listen(diaryEntriesProvider(day), (_, _) {});
+      await c.read(diaryEntriesProvider(day).future);
+
+      notifier.hideForDelete(DiaryEntryType.toilet, 't1');
+      expect(await notifier.commitDelete('t1'), WriteResult.queued);
+      await pumpEventQueue();
+
+      final item = (await (await c.read(
+        outboxProvider.future,
+      ))!.items()).single;
+      expect(item.op, OutboxOp.delete);
+      expect(c.read(entriesProvider).toiletEntries, isEmpty);
+      expect(await c.read(diaryEntriesProvider(day).future), isEmpty);
+    });
+
+    test(
+      'deleting an entry still waiting to be sent goes into the outbox',
+      () async {
+        final day = DateTime(2026, 3, 25);
+        when(
+          () => mockRepo.deleteByType(any(), any()),
+        ).thenThrow(const SocketException('Failed host lookup: core'));
+        final c = offlineContainer({});
+        final notifier = c.read(entriesProvider.notifier);
+        await notifier.loadEntries(day);
+        await notifier.addToiletEntry(testToiletEntry(id: 't1'));
+        expect(c.read(entriesProvider).toiletEntries.single.id, 't1');
+
+        notifier.hideForDelete(DiaryEntryType.toilet, 't1');
+        expect(c.read(entriesProvider).toiletEntries, isEmpty);
+        await notifier.commitDelete('t1');
+        await pumpEventQueue();
+
+        // The queued insert was tried once (it may have arrived), so a
+        // delete waits in its place.
+        final items = await (await c.read(outboxProvider.future))!.items();
+        expect(items.map((i) => (i.id, i.op)), [('t1', OutboxOp.delete)]);
+        expect(c.read(entriesProvider).toiletEntries, isEmpty);
+      },
+    );
   });
+
+  group('a delete with „Rückgängig"', () {
+    final day = DateTime(2026, 3, 25);
+    late _RecordingWriter writer;
+
+    setUp(() => writer = _RecordingWriter());
+
+    /// The server keeps answering with toilet-1 (a stale copy, or a delete
+    /// not made yet).
+    ProviderContainer hideContainer() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer((_) async => testEntryQueryResult());
+      return createContainer(
+        overrides: [
+          entryRepositoryProvider.overrideWithValue(mockRepo),
+          currentUserIdProvider.overrideWithValue(testUserId),
+          entryWriterProvider.overrideWithValue(writer),
+        ],
+      );
+    }
+
+    Future<EntriesNotifier> loaded(ProviderContainer c) async {
+      c.listen(careLogProvider, (_, _) {});
+      c.listen(diaryEntriesProvider(day), (_, _) {});
+      final notifier = c.read(entriesProvider.notifier);
+      await notifier.loadEntries(day);
+      await c.read(diaryEntriesProvider(day).future);
+      return notifier;
+    }
+
+    Future<List<String>> diaryIds(ProviderContainer c, DateTime d) async =>
+        (await c.read(
+          diaryEntriesProvider(d).future,
+        )).map((e) => e.id).toList();
+
+    test('hides the entry at once, on Home and in the diary, and through '
+        'reloads and day swipes', () async {
+      final c = hideContainer();
+      final notifier = await loaded(c);
+      expect(c.read(careLogProvider).lastToiletAt, isNotNull);
+
+      notifier.hideForDelete(DiaryEntryType.toilet, 'toilet-1');
+
+      expect(c.read(entriesProvider).toiletEntries, isEmpty);
+      expect(c.read(careLogProvider).lastToiletAt, isNull);
+      expect(await diaryIds(c, day), isNot(contains('toilet-1')));
+
+      // A reload (a write elsewhere) and a swipe away and back.
+      await notifier.loadEntries(day);
+      c.read(diaryDateProvider.notifier).set(DateTime(2026, 3, 24));
+      await c.read(diaryEntriesProvider(DateTime(2026, 3, 24)).future);
+      c.read(diaryDateProvider.notifier).set(day);
+      c.invalidate(diaryEntriesProvider(day));
+      expect(c.read(entriesProvider).toiletEntries, isEmpty);
+      expect(await diaryIds(c, day), isNot(contains('toilet-1')));
+      expect(writer.deletes, isEmpty);
+    });
+
+    test('commitDelete deletes once through the writer; the entry stays '
+        'gone', () async {
+      final c = hideContainer();
+      final notifier = await loaded(c);
+      notifier.hideForDelete(DiaryEntryType.toilet, 'toilet-1');
+
+      expect(await notifier.commitDelete('toilet-1'), WriteResult.sent);
+      expect(await notifier.commitDelete('toilet-1'), isNull);
+      notifier.restore('toilet-1');
+      await pumpEventQueue();
+
+      expect(writer.deletes, ['toilet toilet-1']);
+      // The server still answers with it until it catches up.
+      await notifier.loadEntries(day);
+      expect(c.read(entriesProvider).toiletEntries, isEmpty);
+      expect(await diaryIds(c, day), isNot(contains('toilet-1')));
+    });
+
+    test('restore shows the entry again and never deletes it', () async {
+      final c = hideContainer();
+      final notifier = await loaded(c);
+      notifier.hideForDelete(DiaryEntryType.toilet, 'toilet-1');
+
+      expect(notifier.restore('toilet-1'), isTrue);
+      expect(await notifier.commitDelete('toilet-1'), isNull);
+      c.dispose();
+      await pumpEventQueue();
+
+      expect(writer.deletes, isEmpty);
+    });
+
+    test('queued (the app left): its onQueued runs once; restore then '
+        'reports nothing pending', () async {
+      final c = hideContainer();
+      final notifier = await loaded(c);
+      var queued = 0;
+      notifier.hideForDelete(
+        DiaryEntryType.toilet,
+        'toilet-1',
+        onQueued: () => queued++,
+      );
+
+      notifier.queuePendingDeletes();
+      notifier.queuePendingDeletes();
+
+      expect(queued, 1);
+      expect(notifier.restore('toilet-1'), isFalse);
+    });
+
+    test('restore brings it back on Home and in the diary', () async {
+      final c = hideContainer();
+      final notifier = await loaded(c);
+      notifier.hideForDelete(DiaryEntryType.toilet, 'toilet-1');
+
+      notifier.restore('toilet-1');
+
+      expect(c.read(entriesProvider).toiletEntries.single.id, 'toilet-1');
+      expect(c.read(careLogProvider).lastToiletAt, isNotNull);
+      expect(await diaryIds(c, day), contains('toilet-1'));
+    });
+
+    test('a failed delete restores the entry and rethrows', () async {
+      writer.error = Exception('server says no');
+      final c = hideContainer();
+      final notifier = await loaded(c);
+      notifier.hideForDelete(DiaryEntryType.toilet, 'toilet-1');
+
+      await expectLater(notifier.commitDelete('toilet-1'), throwsException);
+
+      expect(c.read(entriesProvider).toiletEntries.single.id, 'toilet-1');
+      expect(await diaryIds(c, day), contains('toilet-1'));
+    });
+
+    test('a rebuild of entriesProvider makes no delete twice', () async {
+      final c = hideContainer();
+      final notifier = await loaded(c);
+      notifier.hideForDelete(DiaryEntryType.toilet, 'toilet-1');
+
+      c.invalidate(entriesProvider);
+      c.read(entriesProvider);
+      await pumpEventQueue();
+
+      // Without an outbox on the device it is kept, never made twice.
+      expect(await notifier.commitDelete('toilet-1'), isNull);
+      expect(
+        await c.read(entriesProvider.notifier).commitDelete('toilet-1'),
+        isNull,
+      );
+      expect(writer.deletes, isEmpty);
+    });
+  });
+
+  group('signing out while a delete waits on „Rückgängig"', () {
+    final day = DateTime(2026, 3, 25);
+    late Directory root;
+    late FakeEntryServer server;
+    late SwitchableUserId user;
+
+    setUp(() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      root = Directory.systemTemp.createTempSync('entries_sign_out');
+      server = FakeEntryServer()
+        ..tables['toilet_entries'] = {'t1': testToiletEntry(id: 't1').toJson()};
+      user = SwitchableUserId();
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer(
+        (_) async => testEntryQueryResult(
+          meals: [],
+          toiletEntries: [
+            if (server.row('toilet_entries', 't1') != null)
+              testToiletEntry(id: 't1'),
+          ],
+          gutFeelings: [],
+          drinks: [],
+        ),
+      );
+    });
+    tearDown(() => root.deleteSync(recursive: true));
+
+    ProviderContainer signedIn({required bool withOutbox}) => createContainer(
+      overrides: [
+        if (withOutbox) outboxRootProvider.overrideWith((ref) async => root),
+        entryRepositoryProvider.overrideWithValue(mockRepo),
+        user.override,
+      ],
+    );
+
+    Future<List<String>> shownIds(ProviderContainer c) async {
+      await c.read(entriesProvider.notifier).loadEntries(day);
+      c.invalidate(diaryEntriesProvider(day));
+      final diary = await c.read(diaryEntriesProvider(day).future);
+      return [
+        ...c.read(entriesProvider).toiletEntries.map((e) => 'home ${e.id}'),
+        ...diary.map((e) => 'diary ${e.id}'),
+      ];
+    }
+
+    test('the delete is queued in that user\'s outbox and sent after the '
+        'next sign-in; never hidden while it exists', () async {
+      final c = signedIn(withOutbox: true);
+      c.listen(diaryEntriesProvider(day), (_, _) {});
+      expect(await shownIds(c), ['home t1', 'diary t1']);
+      c
+          .read(entriesProvider.notifier)
+          .hideForDelete(DiaryEntryType.toilet, 't1');
+
+      user.set(c, null);
+      final outbox = Outbox.forUser(root, testUserId);
+      for (var i = 0; i < 100 && (await outbox.items()).isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect((await outbox.items()).map((i) => (i.id, i.op)), [
+        ('t1', OutboxOp.delete),
+      ]);
+
+      user.set(c, testUserId);
+      expect(c.read(hiddenEntryIdsProvider), isEmpty);
+      await OutboxRunner(
+        repo: server,
+        upload: FakePhotoUploads().call,
+        outbox: () async => outbox,
+        currentUserId: () => testUserId,
+        onChanged: () async {},
+        onSent: (_) {},
+      ).flush();
+
+      expect(server.row('toilet_entries', 't1'), isNull);
+      expect(await shownIds(c), isEmpty);
+    });
+
+    test('without an outbox the entry is kept and shows again after '
+        'signing back in', () async {
+      final c = signedIn(withOutbox: false);
+      c.listen(diaryEntriesProvider(day), (_, _) {});
+      await shownIds(c);
+      final notifier = c.read(entriesProvider.notifier);
+      notifier.hideForDelete(DiaryEntryType.toilet, 't1');
+
+      user.set(c, null);
+      await pumpEventQueue();
+      user.set(c, testUserId);
+
+      expect(c.read(hiddenEntryIdsProvider), isEmpty);
+      expect(await notifier.commitDelete('t1'), isNull);
+      expect(await shownIds(c), ['home t1', 'diary t1']);
+      expect(server.row('toilet_entries', 't1'), isNotNull);
+    });
+  });
+}
+
+/// Records every delete (`type id`); fails them with [error] when set.
+class _RecordingWriter implements EntryWriter {
+  final deletes = <String>[];
+  Object? error;
+
+  @override
+  Future<WriteResult> delete(DiaryEntryType type, String id) async {
+    deletes.add('${type.name} $id');
+    final e = error;
+    if (e != null) throw e;
+    return WriteResult.sent;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// A Buddy that counts its builds and reloads.

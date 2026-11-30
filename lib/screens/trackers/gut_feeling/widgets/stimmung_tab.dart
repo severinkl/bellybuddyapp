@@ -33,14 +33,6 @@ class StimmungTab extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Wie ist deine Stimmung?',
-          style: TextStyle(
-            fontSize: AppTheme.fontSizeTitleLG,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        AppConstants.gap4,
-        const Text(
           'Optional – gespeichert wird nur, was du einstellst.',
           style: TextStyle(
             fontSize: AppTheme.fontSizeCaptionLG,

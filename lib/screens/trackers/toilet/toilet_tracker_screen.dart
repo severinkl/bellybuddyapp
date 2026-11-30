@@ -4,15 +4,14 @@ import 'package:uuid/uuid.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/toilet_entry.dart';
-import '../../../providers/diary_provider.dart';
 import '../../../providers/entries_provider.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../utils/date_format_utils.dart';
-import '../../../widgets/buddy/log_success_hero.dart';
-import '../../../widgets/common/bb_button.dart';
+import '../../../widgets/common/pinned_save_bar.dart';
 import '../../../widgets/common/bb_slider.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
+import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
 
@@ -34,8 +33,14 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
   late final DateTime _startedAt = _trackedAt;
   bool _isSaving = false;
 
+  /// The note: optional, null for none.
+  String? _notes;
+
   bool get _dirty =>
-      !_saved && (_stoolType != _defaultStoolType || _trackedAt != _startedAt);
+      !_saved &&
+      (_stoolType != _defaultStoolType ||
+          !isSameMinute(_trackedAt, _startedAt) ||
+          _notes != null);
 
   /// Set once the entry is saved; shows the success screen.
   bool _saved = false;
@@ -47,6 +52,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
       id: const Uuid().v4(),
       trackedAt: _trackedAt,
       stoolType: _stoolType,
+      notes: _notes,
     );
     final logged = await logEntry(
       kind: EntryKind.toilet,
@@ -57,73 +63,64 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     );
     if (!mounted) return;
     if (!logged) return setState(() => _isSaving = false);
-    ref.invalidate(diaryEntriesProvider(startOfDay(_trackedAt)));
     setState(() => _saved = true);
+  }
+
+  /// Keeps the typed note; rebuilds only when it starts or stops being
+  /// empty (all that [_dirty] reads), not on every keystroke.
+  void _setNotes(String? notes) {
+    final emptinessFlips = (notes == null) != (_notes == null);
+    _notes = notes;
+    if (emptinessFlips) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final moment = _saved ? logMoment : null;
-    // After a hard moment no celebration: calm, without the „!".
-    final calm = moment?.sentiment == LogSentiment.bad;
     return DiscardGuard(
       dirty: _dirty,
       child: TrackerScreenScaffold(
-        title: 'Am Klo \u{1F4A9} gewesen?',
-        showSuccess: moment != null,
-        successMessage: calm
-            ? 'Klo-Eintrag gespeichert.'
-            : 'Klo-Eintrag gespeichert!',
-        successCalm: calm,
-        successSubMessage: savedOnPhoneNote,
-        successIllustration: moment == null
-            ? null
-            : LogSuccessHero(moment: moment),
-        body: Padding(
-          padding: AppConstants.paddingLg,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Date & Time chips
-              DateTimeChips(
-                value: _trackedAt,
-                onChanged: (dt) => setState(() => _trackedAt = dt),
-              ),
-              AppConstants.gap32,
+        title: 'Wie war\'s am Klo?',
+        showSuccess: _saved && logMoment != null,
+        logSuccess: logSuccess(EntryKind.toilet),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Date & Time chips
+            DateTimeChips(
+              value: _trackedAt,
+              onChanged: (dt) => setState(() => _trackedAt = dt),
+            ),
+            AppConstants.gap32,
 
-              // Konsistenz label
-              const Text(
-                'Konsistenz?',
-                style: TextStyle(
-                  fontSize: AppTheme.fontSizeTitle,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.foreground,
-                ),
+            // Konsistenz label
+            const Text(
+              'Konsistenz?',
+              style: TextStyle(
+                fontSize: AppTheme.fontSizeTitle,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.foreground,
               ),
-              AppConstants.gap24,
-              BbSlider(
-                value: _stoolType,
-                min: 1,
-                max: 5,
-                variant: SliderVariant.stool,
-                onChanged: (v) => setState(() => _stoolType = v),
-                leftLabel: 'sehr hart',
-                centerLabel: 'normal',
-                rightLabel: 'flüssig',
-                semanticLabel: 'Konsistenz',
-                semanticValue: (v) =>
-                    '${AppConstants.stoolTypeDescriptions[v]}, $v von 5',
-              ),
+            ),
+            AppConstants.gap24,
+            BbSlider(
+              value: _stoolType,
+              min: 1,
+              max: 5,
+              variant: SliderVariant.stool,
+              onChanged: (v) => setState(() => _stoolType = v),
+              leftLabel: 'sehr hart',
+              centerLabel: 'normal',
+              rightLabel: 'flüssig',
+              semanticLabel: 'Konsistenz',
+              semanticValue: (v) =>
+                  '${AppConstants.stoolTypeDescriptions[v]}, $v von 5',
+            ),
 
-              const Spacer(),
-              BbButton(
-                label: 'Speichern',
-                isLoading: _isSaving,
-                onPressed: _save,
-              ),
-            ],
-          ),
+            AppConstants.gap16,
+            NoteRow(initial: _notes, onChanged: _setNotes),
+          ],
         ),
+        saveBar: PinnedSaveBar(isLoading: _isSaving, onPressed: _save),
       ),
     );
   }

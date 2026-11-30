@@ -36,6 +36,8 @@ import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/providers/recommendation_provider.dart';
 import 'package:belly_buddy/providers/buddy_offers_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_offer_provider.dart';
+import 'package:belly_buddy/models/gut_feeling_entry.dart';
+import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
@@ -153,6 +155,9 @@ class _FakeEntries extends EntriesNotifier {
   /// What the next [loadEntries] finds.
   EntriesState? next;
 
+  /// What every [loadEntries] finds, computed then (over [next]).
+  EntriesState Function()? nextFrom;
+
   /// The dates [loadEntries] was called with.
   final List<DateTime> loaded = [];
 
@@ -162,7 +167,7 @@ class _FakeEntries extends EntriesNotifier {
   @override
   Future<void> loadEntries(DateTime date, {bool refreshLatest = false}) async {
     loaded.add(date);
-    state = (next ?? state).copyWith(day: startOfDay(date));
+    state = (nextFrom?.call() ?? next ?? state).copyWith(day: startOfDay(date));
   }
 
   /// A write's reload lands: today's entries are [s] now.
@@ -2536,6 +2541,132 @@ void main() {
       await tick(tester);
       expect(controller(tester).bubble, 'Danke! 🔥 5 Tage');
       expect(find.text('Danke! 🔥 5 Tage'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    group('„Alles gut" from „Eintragen", then „Rückgängig"', () {
+      /// Lunch and a drink, no Bauchgefühl yet today (loaded).
+      EntriesState noGut() => EntriesState(
+        day: DateTime(2026, 11, 22),
+        meals: [testMealEntry(trackedAt: DateTime(2026, 11, 22, 13))],
+        drinks: [testDrinkEntry(trackedAt: DateTime(2026, 11, 22, 13, 30))],
+      );
+
+      /// Pumps Home with a real entry store over [repo], waits for the
+      /// greeting to pass, taps „Alles gut" in „Eintragen" and lets the
+      /// sheet close; the server then counts today ([buddy]'s refresh).
+      /// Returns the container and the Bauchgefühl meter before it.
+      Future<(ProviderContainer, double?)> allGood(
+        WidgetTester tester,
+        FakeEntryRepository repo,
+      ) async {
+        entries = _FakeEntries(noGut())
+          // The server's day: what is inserted and not deleted again.
+          ..nextFrom = () => noGut().copyWith(
+            gutFeelings: [
+              for (final row in repo.inserted)
+                if (!repo.deleted.any((d) => d.$2 == row['id']))
+                  // Saved at the real clock; this Home runs at [now].
+                  GutFeelingEntry.fromJson(row).copyWith(trackedAt: now),
+            ],
+          );
+        final container = await pumpHero(
+          tester,
+          extra: [entryRepositoryProvider.overrideWithValue(repo)],
+        );
+        await advance(tester, const Duration(seconds: 5)); // greeting gone
+        final before = needMeterLevel(tester, CareNeed.gutFeeling);
+        buddy.afterRefresh = _status(streak: 5, todayCounted: true);
+        await tester.ensureVisible(find.byKey(_logButton));
+        await tester.tap(find.byKey(_logButton));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.tap(find.byKey(LogSheet.allGoodChipKey));
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(LogSheet), findsNothing);
+        expect(repo.inserted, hasLength(1));
+        expect(find.text('Rückgängig'), findsOneWidget);
+        expect(
+          needMeterLevel(tester, CareNeed.gutFeeling),
+          greaterThan(before!),
+        );
+        return (container, before);
+      }
+
+      /// Taps „Rückgängig"; today no longer counts on the server then, but
+      /// the delete's Buddy reload is slow: his follow-up comes before it.
+      Future<void> undo(WidgetTester tester) async {
+        buddy
+          ..refreshDelay = const Duration(seconds: 3)
+          ..afterRefresh = _status(streak: 4);
+        await tester.tap(find.text('Rückgängig'));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      testWidgets('right away: no entry, the meter returns, no thanks', (
+        tester,
+      ) async {
+        final repo = FakeEntryRepository();
+        final (container, before) = await allGood(tester, repo);
+        await undo(tester);
+
+        expect(repo.deleted, [('gutFeeling', repo.inserted.single['id'])]);
+        expect(container.read(entriesProvider).gutFeelings, isEmpty);
+        expect(container.read(buddyEventsProvider), isNull);
+        final seen = <String?>{};
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          seen.add(controller(tester).bubble);
+        }
+        expect(seen.whereType<String>(), isNot(anyElement(contains('🔥'))));
+        expect(needMeterLevel(tester, CareNeed.gutFeeling), before);
+        expect(container.read(buddyProvider).value?.todayCounted, isFalse);
+      });
+
+      testWidgets('after Home took the event, before his follow-up: he '
+          'thanks for nothing', (tester) async {
+        final repo = FakeEntryRepository();
+        final (container, _) = await allGood(tester, repo);
+        // Home took the event; its follow-up is still to come.
+        expect(container.read(buddyEventsProvider), isNull);
+        expect(controller(tester).bubble ?? '', isNot(contains('🔥')));
+        await undo(tester);
+
+        final seen = <String?>{};
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          seen.add(controller(tester).bubble);
+        }
+        expect(seen.whereType<String>(), isNot(anyElement(contains('🔥'))));
+        expect(container.read(entriesProvider).gutFeelings, isEmpty);
+      });
+    });
+
+    testWidgets('thanked, then undone (today no longer counts): the next '
+        'real entry is thanked again', (tester) async {
+      final container = await pumpHero(tester);
+      await advance(tester, const Duration(seconds: 5)); // greeting gone
+
+      emit(container, LogSentiment.good);
+      buddy.push(_status(streak: 5, todayCounted: true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tick(tester);
+      expect(controller(tester).bubble, 'Danke! 🔥 5 Tage');
+
+      // „Rückgängig": the delete's reload says today counts no more.
+      buddy.push(_status(streak: 4));
+      await advance(tester, const Duration(seconds: 6));
+
+      emit(container, LogSentiment.good);
+      buddy.push(_status(streak: 5, todayCounted: true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tick(tester);
+      expect(controller(tester).bubble, 'Danke! 🔥 5 Tage');
       await tester.pump(const Duration(seconds: 5));
     });
 

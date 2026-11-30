@@ -4,6 +4,8 @@ import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/screens/trackers/gut_feeling/gut_feeling_tracker_screen.dart';
+import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
+import 'package:belly_buddy/widgets/buddy/log_success.dart';
 import 'package:belly_buddy/widgets/common/tracker_screen_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,7 +49,7 @@ void main() {
         const TrackerScreenScaffold(
           title: 'Test',
           showSuccess: false,
-          successMessage: '',
+          logSuccess: LogSuccess(kind: EntryKind.meal, moment: null),
           body: SizedBox.shrink(),
         ),
       ),
