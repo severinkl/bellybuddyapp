@@ -37,6 +37,8 @@ Future<ProviderContainer> _pump(
   if (withDrink) {
     container.read(drinkTrackerProvider.notifier).toggleDrink(testDrink());
   }
+  final focusNode = FocusNode();
+  addTearDown(focusNode.dispose);
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -48,10 +50,10 @@ Future<ProviderContainer> _pump(
           ).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: const Scaffold(
+        home: Scaffold(
           body: SingleChildScrollView(
-            padding: EdgeInsets.all(16),
-            child: DrinkSizeSelector(),
+            padding: const EdgeInsets.all(16),
+            child: DrinkSizeSelector(focusNode: focusNode),
           ),
         ),
       ),

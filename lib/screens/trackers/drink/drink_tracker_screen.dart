@@ -46,6 +46,9 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
   /// The time the screen started with; another one is a change to lose.
   DateTime? _startedAt;
 
+  /// The „Andere Menge" field's focus ([DrinkSizeSelector.focusNode]).
+  final _amountFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +65,12 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
       notifier.loadDrinks();
       notifier.loadDayTotal();
     });
+  }
+
+  @override
+  void dispose() {
+    _amountFocus.dispose();
+    super.dispose();
   }
 
   @override
@@ -136,7 +145,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                   ],
                   const QuickDrinkGrid(),
                   AppConstants.gap12,
-                  const DrinkSizeSelector(),
+                  DrinkSizeSelector(focusNode: _amountFocus),
                   // A note goes with the chosen drink; „Wie zuletzt"
                   // saves without one.
                   if (drink != null) ...[
@@ -152,8 +161,9 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
         // up): it says why itself, the hint line is not shown over it.
         saveBar: drink == null
             ? null
-            : Consumer(
-                builder: (context, ref, _) => PinnedSaveBar(
+            : ListenableBuilder(
+                listenable: _amountFocus,
+                builder: (context, _) => PinnedSaveBar(
                   header: Text(
                     DrinkHelpers.summaryLine(drink, amount),
                     key: DrinkTrackerScreen.summaryKey,
@@ -168,7 +178,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                       ? DrinkSizeSelector.pickAmountHint
                       : null,
                   hintKey: DrinkTrackerScreen.saveHintKey,
-                  hintVisible: !ref.watch(amountFieldFocusProvider),
+                  hintVisible: !_amountFocus.hasFocus,
                   tapKey: DrinkTrackerScreen.saveKey,
                   isLoading: isSaving,
                   onPressed: amount == null ? null : () => _log(notifier.save),

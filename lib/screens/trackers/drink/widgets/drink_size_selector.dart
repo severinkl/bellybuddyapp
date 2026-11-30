@@ -12,24 +12,15 @@ import '../../../../widgets/common/bb_tap_area.dart';
 import 'drink_glyph.dart';
 import 'drink_tile_grid.dart';
 
-/// Whether the „Andere Menge" field has focus (the keypad is up): the screen
-/// then leaves its line under Speichern out (no room) and the field says
-/// why Speichern is off itself.
-class AmountFieldFocus extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  // ignore: use_setters_to_change_properties
-  void set(bool focused) => state = focused;
-}
-
-final amountFieldFocusProvider =
-    NotifierProvider.autoDispose<AmountFieldFocus, bool>(AmountFieldFocus.new);
-
 /// The „Wie viel?" section: four vessel tiles and „Andere Menge". The
 /// tiles are disabled (and say why) until a drink is chosen.
 class DrinkSizeSelector extends ConsumerStatefulWidget {
-  const DrinkSizeSelector({super.key});
+  const DrinkSizeSelector({super.key, required this.focusNode});
+
+  /// The „Andere Menge" field's focus, owned by the screen: while it has
+  /// focus (the keypad is up) the screen leaves its line under Speichern
+  /// out (no room) and the field says why Speichern is off itself.
+  final FocusNode focusNode;
 
   static const customAmountKey = Key('drink_custom_amount');
   static Key vesselKey(int ml) => Key('drink_vessel_$ml');
@@ -50,27 +41,27 @@ class DrinkSizeSelector extends ConsumerStatefulWidget {
 class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
   final _customController = TextEditingController();
   final _rowKey = GlobalKey();
-  final _focus = FocusNode();
   bool _helperShown = false;
 
   @override
   void initState() {
     super.initState();
-    _focus.addListener(_onFocus);
-  }
-
-  void _onFocus() {
-    final focused = _focus.hasFocus;
-    // After the frame: a focus change may come while the tree builds.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(amountFieldFocusProvider.notifier).set(focused);
-    });
+    widget.focusNode.addListener(_onFocus);
   }
 
   @override
+  void didUpdateWidget(DrinkSizeSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode == widget.focusNode) return;
+    oldWidget.focusNode.removeListener(_onFocus);
+    widget.focusNode.addListener(_onFocus);
+  }
+
+  void _onFocus() => setState(() {});
+
+  @override
   void dispose() {
-    _focus.removeListener(_onFocus);
-    _focus.dispose();
+    widget.focusNode.removeListener(_onFocus);
     _customController.dispose();
     super.dispose();
   }
@@ -101,7 +92,7 @@ class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
 
     // While the field has focus the screen's line under Speichern is gone
     // (no room): the reason shows under the empty field instead.
-    final focused = ref.watch(amountFieldFocusProvider);
+    final focused = widget.focusNode.hasFocus;
     final helperText =
         hasDrink &&
             focused &&
@@ -176,7 +167,7 @@ class _DrinkSizeSelectorState extends ConsumerState<DrinkSizeSelector> {
             padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
             child: _CustomAmountRow(
               controller: _customController,
-              focusNode: _focus,
+              focusNode: widget.focusNode,
               customAmount: customAmount,
               helperText: helperText,
               onChanged: notifier.setCustomAmount,
