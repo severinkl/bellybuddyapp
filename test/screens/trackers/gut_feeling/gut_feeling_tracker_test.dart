@@ -322,7 +322,8 @@ void main() {
       expect(saved['bloating'], 1);
     });
 
-    testWidgets('a mood slider the user set is saved', (tester) async {
+    testWidgets('a mood slider the user moved is saved, the rest at the '
+        'preset best value', (tester) async {
       final entries = FakeEntryRepository();
       await pumpTracker(tester, entries);
       await tester.ensureVisible(find.text('Stimmung (optional)'));
@@ -336,7 +337,9 @@ void main() {
 
       final saved = entries.inserted.single;
       expect(saved['stress'], 5);
-      expect(saved['happiness'], isNull);
+      for (final key in ['happiness', 'energy', 'focus', 'body_feel']) {
+        expect(saved[key], 1, reason: key);
+      }
     });
 
     testWidgets('a note typed, the Notiz row closed and reopened: the whole '
@@ -368,37 +371,50 @@ void main() {
       expect(entries.inserted.single['notes'], 'Stress!');
     });
 
-    testWidgets('only happiness set to 1 saves happiness 1, the rest null', (
-      tester,
-    ) async {
+    testWidgets('the Stimmung row opened: every slider is preset to the '
+        'best value, shown set, and saved as 1', (tester) async {
       final entries = FakeEntryRepository();
       await pumpTracker(tester, entries);
       await tester.ensureVisible(find.text('Stimmung (optional)'));
       await tester.tap(find.text('Stimmung (optional)'));
       await tester.pumpAndSettle();
-      expect(find.text('nicht eingestellt'), findsNWidgets(5));
-
-      // The glücklich mascot is the left one of the second (happiness) row.
-      final mascot = find
-          .byWidgetPredicate(
-            (w) => w is MascotImage && w.assetPath == AppConstants.mascotHappy,
-          )
-          .at(1);
-      await tester.ensureVisible(mascot);
-      await tester.pump();
-      await tester.tap(mascot);
-      await tester.pump();
-      expect(find.text('nicht eingestellt'), findsNWidgets(4));
+      expect(find.text('nicht eingestellt'), findsNothing);
+      expect(
+        find.text(
+          'Voreingestellt ist das Beste – schieb, was heute anders ist.',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Speichern'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
 
       final saved = entries.inserted.single;
-      expect(saved['happiness'], 1);
-      for (final key in ['stress', 'energy', 'focus', 'body_feel']) {
-        expect(saved[key], isNull, reason: key);
+      for (final key in [
+        'stress',
+        'happiness',
+        'energy',
+        'focus',
+        'body_feel',
+      ]) {
+        expect(saved[key], 1, reason: key);
       }
+    });
+
+    testWidgets('the Stimmung row opened and closed again still saves the '
+        'mood the user saw', (tester) async {
+      final entries = FakeEntryRepository();
+      await pumpTracker(tester, entries);
+      for (var i = 0; i < 2; i++) {
+        await tester.ensureVisible(find.text('Stimmung (optional)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Stimmung (optional)'));
+        await tester.pumpAndSettle();
+      }
+
+      await saveUntouched(tester);
+      expect(entries.inserted.single['stress'], 1);
     });
 
     testWidgets('Krämpfe 5 and Völlegefühl 5 make a hard day for the Buddy', (

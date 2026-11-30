@@ -540,8 +540,8 @@ Future<void> _openNote(WidgetTester tester, ProviderContainer _) async {
   await tester.enterText(find.byKey(NoteField.fieldKey), 'a\nb\nc\nd\ne');
 }
 
-/// Opens the „Stimmung (optional)" row: its five sliders stay unset, so the
-/// checks read the hidden-knob look and its „nicht eingestellt" captions.
+/// Opens the „Stimmung (optional)" row: its five sliders show their preset
+/// best value.
 Future<void> _openStimmung(WidgetTester tester, ProviderContainer _) async {
   await tester.ensureVisible(find.text('Stimmung (optional)'));
   await tester.tap(find.text('Stimmung (optional)'));
