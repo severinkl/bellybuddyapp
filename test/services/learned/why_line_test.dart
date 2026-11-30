@@ -40,7 +40,7 @@ void main() {
       expect(
         alternativeWhy(
           ingredient: 'Zwiebel',
-          avoided: true,
+          avoidedAs: 'Zwiebel',
           noticed: true,
           intolerance: 'Fructane',
         ),
@@ -52,7 +52,6 @@ void main() {
       expect(
         alternativeWhy(
           ingredient: 'Zwiebel',
-          avoided: false,
           noticed: true,
           intolerance: 'Fructane',
         ),
@@ -64,7 +63,6 @@ void main() {
       expect(
         alternativeWhy(
           ingredient: 'Quark',
-          avoided: false,
           noticed: false,
           intolerance: 'Laktose',
         ),
@@ -73,10 +71,7 @@ void main() {
     });
 
     test('nothing holds: no line', () {
-      expect(
-        alternativeWhy(ingredient: 'Reis', avoided: false, noticed: false),
-        isNull,
-      );
+      expect(alternativeWhy(ingredient: 'Reis', noticed: false), isNull);
     });
   });
 
@@ -94,14 +89,14 @@ void main() {
     test('else „Ohne …" for an avoided food it is without', () {
       expect(
         recipeWhy(_fit([_reis], avoided: [learnedOnion]), fitsNames: []),
-        'Ohne Zwiebel, das du meidest',
+        'Ohne Zwiebel – meidest du gerade',
       );
     });
 
     test('an avoided group reads „die du meidest"', () {
       expect(
         recipeWhy(_fit([_reis], avoided: [learnedFructans]), fitsNames: []),
-        'Ohne Fruktane, die du meidest',
+        'Ohne Fruktane – meidest du gerade',
       );
     });
 

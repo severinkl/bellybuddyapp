@@ -323,6 +323,13 @@ void main() {
         'Einträgen in den letzten 30 Tagen. Je mehr du einträgst, desto '
         'genauer werden sie.',
       );
+      expect(
+        InsightCopy.thinBanner(1),
+        startsWith(
+          'Deine Muster stützen sich gerade auf wenige Einträge: 1 Tag mit '
+          'Einträgen',
+        ),
+      );
     });
 
     test('lastEntryAgo', () {

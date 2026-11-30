@@ -161,3 +161,12 @@ final patternsLockedSinceProvider = FutureProvider<DateTime?>((ref) async {
 /// says honestly that the Muster were free until now.
 bool lockIsNew(DateTime? since, DateTime today) =>
     since == null || daysBetween(since, today) < DateTime.daysPerWeek;
+
+/// Whether the user had free Muster before the lock: they unlocked
+/// ([unlockedAt], `profiles.patterns_unlocked_at`, a real instant) on a
+/// local day before [lockDay] (the day the lock first showed). One who
+/// reached the unlock only once locked never saw them free, so „Bis hier
+/// waren alle Muster frei" would not be true for them.
+bool hadFreeMuster(DateTime? unlockedAt, DateTime lockDay) =>
+    unlockedAt != null &&
+    startOfDay(unlockedAt.toLocal()).isBefore(startOfDay(lockDay));

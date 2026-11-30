@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../models/avoided_food.dart';
 import '../../models/fodmap_flags.dart';
 import '../../models/insights.dart';
 import '../../models/pattern_stats.dart';
@@ -150,6 +151,26 @@ class LearnedFoods {
   bool onAvoidList(String name) =>
       record.onAvoidList(ingredientKey(name), highGroups: groupsOf(name)) ||
       _avoidedFoods.any(FoodName(name).isSame);
+
+  /// The avoid-list entry that [onAvoidList] finds for [name]: its own
+  /// (by key or the same food), else one of its high groups'; null when
+  /// it is not on the list.
+  AvoidedFood? avoidEntryOf(String name) {
+    final key = ingredientKey(name);
+    final food = FoodName(name);
+    final own = record.avoidList.where(
+      (a) =>
+          a.subject.kind == 'ingredient' &&
+          (a.subject.key == key || FoodName(a.subject.name).isSame(food)),
+    );
+    if (own.isNotEmpty) return own.first;
+    final groups = groupsOf(name);
+    return record.avoidList
+        .where(
+          (a) => a.subject.kind == 'group' && groups.contains(a.subject.key),
+        )
+        .firstOrNull;
+  }
 
   /// Whether [name] is the running test's food: its ingredient (the same
   /// food), or for a group test an ingredient with that high group.

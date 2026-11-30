@@ -19,6 +19,7 @@ import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/patterns/widgets/finding_next_steps.dart';
 import 'package:belly_buddy/screens/patterns/widgets/first_overview_card.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_taste.dart';
+import 'package:belly_buddy/services/insights/insight_copy.dart';
 import 'package:belly_buddy/services/insights/test_copy.dart';
 import 'package:belly_buddy/services/learned/learned_foods.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
@@ -75,6 +76,7 @@ Future<void> _pump(
   WidgetTester tester,
   Insights insights, {
   Map<String, Object> prefs = const {},
+  DateTime? unlockedAt,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   tester.view
@@ -118,6 +120,9 @@ Future<void> _pump(
           ],
         ),
         avoidListAvailableProvider.overrideWithValue(true),
+        profileProviderSeededWith(
+          testUserProfile().copyWith(patternsUnlockedAt: unlockedAt),
+        ),
         avoidedFoodsProvider.overrideWith(_Avoided.new),
         ...patternsLockedOverrides,
       ],
@@ -173,9 +178,19 @@ void main() {
   testWidgets('the lock\'s first week: honest that all was free', (
     tester,
   ) async {
-    await _pump(tester, _three);
+    await _pump(tester, _three, unlockedAt: DateTime.utc(2026, 11, 20, 9));
     expect(
       find.textContaining('Bis hier waren alle Muster frei.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the lock\'s first week, but the Muster unlocked only once '
+      'locked: the plain line', (tester) async {
+    await _pump(tester, _three, unlockedAt: DateTime.utc(2026, 11, 29, 9));
+    expect(find.textContaining('Bis hier'), findsNothing);
+    expect(
+      find.textContaining('Eine Beobachtung zeig ich dir gratis.'),
       findsOneWidget,
     );
   });
@@ -200,6 +215,9 @@ void main() {
   ) async {
     await _pump(tester, unlockedInsights());
     expect(find.byKey(FirstOverviewCard.cardKey), findsOneWidget);
+    // No calendar here: the card doesn't point at one.
+    expect(find.textContaining('Hier siehst du'), findsNothing);
+    expect(find.text(InsightCopy.overviewLineWithoutDays), findsOneWidget);
     expect(find.byKey(PatternsTaste.hiddenKey), findsNothing);
     expect(find.byType(PlusLockedCard), findsOneWidget);
   });

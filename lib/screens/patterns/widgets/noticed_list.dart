@@ -7,7 +7,6 @@ import '../../../models/insights.dart';
 import '../../../providers/learned_record_provider.dart';
 import '../../../services/insights/insight_copy.dart';
 import '../../../services/learned/learned_foods.dart';
-import '../../../models/pattern_stats.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/fodmap_info_sheet.dart';
 import 'finding_next_steps.dart';
@@ -89,10 +88,7 @@ class _NoticedRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(child: row),
-        FodmapInfoButton(
-          key: NoticedList.infoKey(noticed.name),
-          level: StatLevel.unsure,
-        ),
+        FodmapInfoButton(key: NoticedList.infoKey(noticed.name), twice: true),
       ],
     );
   }

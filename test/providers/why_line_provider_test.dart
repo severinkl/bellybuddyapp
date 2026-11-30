@@ -76,6 +76,16 @@ void main() {
     expect(whyOf('Zwiebel'), 'Weil du Zwiebel meidest');
   });
 
+  test(
+    'avoided through its FODMAP group: the group is named, not the food',
+    () async {
+      final whyOf = await _whyOf(
+        learned: learnedFoods(avoided: [learnedAvoid(learnedFructans)]),
+      );
+      expect(whyOf('Zwiebel'), 'Weil du Fruktane meidest');
+    },
+  );
+
   test('a shown „Fällt mir auf" item: „Weil … bei dir auffällt"', () async {
     final whyOf = await _whyOf(
       learned: learnedFoods(),

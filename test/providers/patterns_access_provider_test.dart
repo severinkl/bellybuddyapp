@@ -320,6 +320,14 @@ void main() {
       expect(prefs.getString(key), isNull);
     });
 
+    test('hadFreeMuster: the Muster unlocked before the lock showed', () {
+      final lock = DateTime(2026, 11, 20);
+      expect(hadFreeMuster(DateTime.utc(2026, 11, 12, 9), lock), isTrue);
+      // Unlocked only once locked (journey day 14 or later): never free.
+      expect(hadFreeMuster(DateTime.utc(2026, 11, 20, 9), lock), isFalse);
+      expect(hadFreeMuster(null, lock), isFalse);
+    });
+
     test('lockIsNew: within a week of the first day', () {
       final day = DateTime(2026, 11, 20);
       expect(lockIsNew(null, day), isTrue);

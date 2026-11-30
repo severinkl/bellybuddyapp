@@ -142,13 +142,13 @@ void main() {
           home: Scaffold(
             body: RecipeListTile(
               recipe: recipe,
-              why: 'Ohne Zwiebel, das du meidest',
+              why: 'Ohne Zwiebel – meidest du gerade',
               onTap: () {},
             ),
           ),
         ),
       );
-      expect(find.text('Ohne Zwiebel, das du meidest'), findsOneWidget);
+      expect(find.text('Ohne Zwiebel – meidest du gerade'), findsOneWidget);
     });
 
     testWidgets('no badge: none shown', (tester) async {

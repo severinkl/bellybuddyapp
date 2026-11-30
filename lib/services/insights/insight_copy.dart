@@ -208,8 +208,8 @@ class InsightCopy {
   /// On top while the patterns stay unlocked under the rule again
   /// ([Insights.thin]), with the window's [activeDays].
   static String thinBanner(int activeDays) =>
-      'Deine Muster stützen sich gerade auf wenige Einträge: $activeDays Tage '
-      'mit Einträgen in den letzten ${InsightRules.windowDays} Tagen. Je mehr '
+      'Deine Muster stützen sich gerade auf wenige Einträge: '
+      '${activeDays == 1 ? '1 Tag' : '$activeDays Tage'} mit Einträgen in den letzten ${InsightRules.windowDays} Tagen. Je mehr '
       'du einträgst, desto genauer werden sie.';
 
   /// Below [thinBanner] when the last entry is more than
@@ -282,14 +282,24 @@ class InsightCopy {
   /// The badge of a „Fällt mir auf" item seen on only 2 hard days.
   static const uncertain = 'erst 2-mal dabei';
 
+  /// What [uncertain] means („Was heißt das?"; Susi to confirm).
+  static const uncertainExplain =
+      'war bisher an 2 schweren Tagen dabei. Für eine Aussage braucht es '
+      'mindestens 3.';
+
   // The first overview: unlocked, but nothing stands out yet (W1).
 
   static const overviewTitle = 'Deine erste Übersicht';
 
   static const overviewLine =
-      'Hier siehst du, wie deine Tage waren. Damit mir etwas auffallen kann, '
-      'brauche ich je ${InsightRules.minColumnDays} Tage mit gutem und mit '
-      'schlechtem Bauchgefühl.';
+      'Hier siehst du, wie deine Tage waren. $overviewLineWithoutDays';
+
+  /// [overviewLine] where no calendar of the days shows (the locked Muster
+  /// page).
+  static const overviewLineWithoutDays =
+      'Damit mir etwas auffallen kann, brauche ich je '
+      '${InsightRules.minColumnDays} Tage mit gutem und mit schlechtem '
+      'Bauchgefühl.';
 
   /// Below [overviewLine]: how far the columns are, „Bisher: 2 gute und 1
   /// schwerer Tag."; once both have enough days, that more entries sharpen

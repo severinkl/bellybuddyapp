@@ -279,9 +279,11 @@ void main() {
       expect(find.byType(PatternsLocked), findsNothing);
       expect(find.byType(PatternsPlusLocked), findsNothing);
       expect(find.text('Alle Muster mit Belly Buddy Plus'), findsOneWidget);
-      // The lock's first week: honest that all was free until now.
+      // When the Muster unlocked is unknown here (no profile): the neutral
+      // line, never „Bis hier waren alle Muster frei".
+      expect(find.textContaining('Bis hier'), findsNothing);
       expect(
-        find.textContaining('Bis hier waren alle Muster frei.'),
+        find.textContaining('Eine Beobachtung zeig ich dir gratis.'),
         findsOneWidget,
       );
       // No day definitions under the footer while locked.
@@ -538,7 +540,7 @@ void main() {
 
       expect(
         find.text(
-          'Deine Muster stützen sich gerade auf wenige Einträge: 1 Tage mit '
+          'Deine Muster stützen sich gerade auf wenige Einträge: 1 Tag mit '
           'Einträgen in den letzten 30 Tagen. Je mehr du einträgst, desto '
           'genauer werden sie.',
         ),

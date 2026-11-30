@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:belly_buddy/services/insights/insight_copy.dart';
+import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/widgets/common/fodmap_info_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -110,5 +112,25 @@ void main() {
     await tester.tap(info);
     await tester.pumpAndSettle();
     expect(find.byType(FodmapInfoSheet), findsOneWidget);
+    // It explains this badge, „erst 2-mal dabei", first.
+    final twice = find.byKey(FodmapInfoSheet.twiceKey);
+    expect(twice, findsOneWidget);
+    expect(
+      find.descendant(
+        of: twice,
+        matching: find.textContaining(InsightCopy.uncertainExplain),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(twice).dy,
+      lessThan(
+        tester
+            .getTopLeft(
+              find.byKey(FodmapInfoSheet.levelKeyOf(StatLevel.unsure)),
+            )
+            .dy,
+      ),
+    );
   });
 }

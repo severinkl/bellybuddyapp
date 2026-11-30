@@ -8,6 +8,7 @@ import '../../../config/constants.dart';
 import '../../../models/insights.dart';
 import '../../../providers/learned_record_provider.dart';
 import '../../../providers/patterns_access_provider.dart';
+import '../../../providers/profile_provider.dart';
 import '../../../providers/today_provider.dart';
 import '../../../services/insights/insight_copy.dart';
 import '../../../services/plus/plus_copy.dart';
@@ -37,7 +38,13 @@ class PatternsTaste extends ConsumerWidget {
     final taste = ref.watch(learnedInsightPickProvider) ?? insights.pick;
     final more = moreFindings(insights, taste);
     final since = ref.watch(patternsLockedSinceProvider).value;
-    final isNew = lockIsNew(since, ref.watch(todayProvider));
+    final today = ref.watch(todayProvider);
+    final unlockedAt = ref.watch(
+      profileProvider.select((p) => p.value?.patternsUnlockedAt),
+    );
+    // „Bis hier waren alle Muster frei" only for who had them free.
+    final isNew =
+        lockIsNew(since, today) && hadFreeMuster(unlockedAt, since ?? today);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -67,7 +74,10 @@ class PatternsTaste extends ConsumerWidget {
               ),
             ),
           ],
-          NothingYetPick() => [FirstOverviewCard(insights: insights)],
+          // No calendar on this page.
+          NothingYetPick() => [
+            FirstOverviewCard(insights: insights, withDays: false),
+          ],
         },
         if (more > 0) ...[
           AppConstants.gap16,

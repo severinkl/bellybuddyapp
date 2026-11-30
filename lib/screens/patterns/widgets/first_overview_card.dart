@@ -10,11 +10,19 @@ import '../../../widgets/common/bb_card.dart';
 /// yet ([NothingYetPick]): honest about what is there (the first overview)
 /// and what is still missing, with how far the good and hard days are.
 class FirstOverviewCard extends StatelessWidget {
-  const FirstOverviewCard({super.key, required this.insights});
+  const FirstOverviewCard({
+    super.key,
+    required this.insights,
+    this.withDays = true,
+  });
 
   static const cardKey = Key('first_overview_card');
 
   final Insights insights;
+
+  /// Whether the page shows the days (the calendar) the line points at;
+  /// the locked Muster page does not.
+  final bool withDays;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +46,12 @@ class FirstOverviewCard extends StatelessWidget {
             ),
           ),
           AppConstants.gap6,
-          const Text(InsightCopy.overviewLine, style: AppTheme.bodyStyle),
+          Text(
+            withDays
+                ? InsightCopy.overviewLine
+                : InsightCopy.overviewLineWithoutDays,
+            style: AppTheme.bodyStyle,
+          ),
           AppConstants.gap8,
           Text(
             InsightCopy.overviewProgress(insights.goodDays, insights.hardDays),

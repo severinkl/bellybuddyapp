@@ -55,7 +55,7 @@ final alternativeWhyProvider = Provider<String? Function(String ingredient)>((
     final food = FoodName(ingredient);
     return alternativeWhy(
       ingredient: ingredient,
-      avoided: learned.onAvoidList(ingredient),
+      avoidedAs: learned.avoidEntryOf(ingredient)?.subject.name,
       noticed: standingOut.any(food.isSame),
       intolerance: intolerances.coveringGroups(learned.groupsOf(ingredient)),
     );
