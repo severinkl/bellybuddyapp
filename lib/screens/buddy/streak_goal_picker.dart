@@ -232,13 +232,20 @@ class StreakGoalChooser extends StatefulWidget {
     required this.currentStreak,
     required this.onConfirmed,
     this.initialGoal,
-  });
+    this.laterLabel,
+    this.onLater,
+  }) : assert((laterLabel == null) == (onLater == null));
 
   static const confirmKey = Key('streak_goal_confirm');
+  static const laterKey = Key('streak_goal_later');
 
   final int currentStreak;
   final int? initialGoal;
   final ValueChanged<int> onConfirmed;
+
+  /// A muted text button under „Ziel festlegen" ([onLater]); none without.
+  final String? laterLabel;
+  final VoidCallback? onLater;
 
   @override
   State<StreakGoalChooser> createState() => _StreakGoalChooserState();
@@ -270,18 +277,31 @@ class _StreakGoalChooserState extends State<StreakGoalChooser> {
               ? null
               : () => widget.onConfirmed(selected),
         ),
+        if (widget.laterLabel case final later?) ...[
+          AppConstants.gap8,
+          TextButton(
+            key: StreakGoalChooser.laterKey,
+            onPressed: widget.onLater,
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.mutedForeground,
+            ),
+            child: Text(later),
+          ),
+        ],
       ],
     );
   }
 }
 
 /// Modal sheet with the Buddy (his bubble asks [title]) and the goal list
-/// to choose from ([StreakGoalChooser]). Returns the chosen goal, or null
-/// when dismissed.
+/// to choose from ([StreakGoalChooser]). With [laterLabel] („Später") a text
+/// button under „Ziel festlegen" closes it without a goal. Returns the
+/// chosen goal, or null when dismissed or skipped.
 Future<int?> showStreakGoalSheet(
   BuildContext context, {
   required int currentStreak,
   required String title,
+  String? laterLabel,
 }) => showBuddySheet<int>(
   context,
   builder: (context) => BuddyAskSheet(
@@ -290,6 +310,8 @@ Future<int?> showStreakGoalSheet(
     child: StreakGoalChooser(
       currentStreak: currentStreak,
       onConfirmed: (g) => Navigator.pop(context, g),
+      laterLabel: laterLabel,
+      onLater: laterLabel == null ? null : () => Navigator.pop(context),
     ),
   ),
 );

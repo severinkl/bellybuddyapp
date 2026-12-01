@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/screens/buddy/streak_goal_picker.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/home_flame.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/home_streak_badge.dart';
 import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
@@ -17,6 +19,7 @@ import 'package:belly_buddy/widgets/buddy/streak_week_row.dart';
 
 import '../../helpers/fakes.dart';
 import '../../helpers/reduce_motion.dart';
+import '../../helpers/riverpod_helpers.dart';
 
 /// Tuesday, 1 December 2026.
 final _today = DateTime(2026, 12, 1);
@@ -38,22 +41,37 @@ List<String> _filled(List<String> pool, int day) => [
 void main() {
   late int done;
 
-  setUp(() => done = 0);
+  setUp(() {
+    done = 0;
+    SharedPreferences.setMockInitialValues({});
+  });
 
+  /// The Buddy's notifier of the last [pumpScreen] (records saved goals).
+  late FakeBuddyNotifier buddyNotifier;
+
+  /// [signedIn]: a user is signed in (else the goal is never asked);
+  /// [goal]: the Buddy's streak goal.
   Future<void> pumpScreen(
     WidgetTester tester,
-    StreakCelebration celebration,
-  ) async {
+    StreakCelebration celebration, {
+    bool signedIn = false,
+    int? goal,
+  }) async {
     tester.view
       ..physicalSize = const Size(402, 874) * 3
       ..devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
+        // A fresh scope each time: only the saved flags carry over.
+        key: UniqueKey(),
         overrides: [
           buddyProvider.overrideWith(
-            () => FakeBuddyNotifier(() => buddyStatus(streak: 4)),
+            () => buddyNotifier = FakeBuddyNotifier(
+              () => buddyStatus(streak: 4, goal: goal),
+            ),
           ),
+          if (signedIn) SwitchableUserId().override,
         ],
         child: MaterialApp(
           theme: AppTheme.theme,
@@ -239,5 +257,95 @@ void main() {
     );
     expect(find.bySemanticsLabel('Weiter so!'), findsOneWidget);
     handle.dispose();
+  });
+
+  group('the goal ask', () {
+    /// Plays the entrance and taps „Weiter so!", then lets the sheet open.
+    Future<void> continueToSheet(WidgetTester tester) async {
+      await runEntrance(tester);
+      await tapContinue(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    Future<void> tapInSheet(WidgetTester tester, Key key) async {
+      await tester.ensureVisible(find.byKey(key));
+      await tester.pump();
+      await tester.tap(find.byKey(key));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    bool selected(WidgetTester tester, int goal) =>
+        tester
+            .widget<StreakGoalPicker>(find.byType(StreakGoalPicker))
+            .selected ==
+        goal;
+
+    testWidgets('no goal yet: „Weiter so!" opens the goal sheet titled '
+        '„Wie viele Tage schaffen wir zusammen?" with 14 preselected', (
+      tester,
+    ) async {
+      await pumpScreen(tester, _celebration(), signedIn: true);
+      await continueToSheet(tester);
+      expect(find.text(StreakCopy.goalAskTitle), findsOneWidget);
+      expect(
+        find.text('Wie viele Tage schaffen wir zusammen?'),
+        findsOneWidget,
+      );
+      expect(selected(tester, 14), isTrue);
+      expect(find.byKey(StreakGoalChooser.laterKey), findsOneWidget);
+      expect(find.text('Später'), findsOneWidget);
+      expect(done, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('picking 30 saves 30 and closes', (tester) async {
+      await pumpScreen(tester, _celebration(), signedIn: true);
+      await continueToSheet(tester);
+      await tester.tap(find.text('30 Tage'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tapInSheet(tester, StreakGoalChooser.confirmKey);
+      expect(buddyNotifier.goals, [30]);
+      expect(done, 1);
+    });
+
+    testWidgets('„Später" saves nothing, closes, and the next celebration '
+        'does not ask again', (tester) async {
+      await pumpScreen(tester, _celebration(), signedIn: true);
+      await continueToSheet(tester);
+      await tapInSheet(tester, StreakGoalChooser.laterKey);
+      expect(buddyNotifier.goals, isEmpty);
+      expect(done, 1);
+
+      // Another day, a fresh start of the app: the saved flag holds.
+      await pumpScreen(tester, _celebration(day: 6), signedIn: true);
+      await continueToSheet(tester);
+      expect(find.byType(StreakGoalChooser), findsNothing);
+      expect(done, 2);
+    });
+
+    testWidgets('a dismissed sheet counts as asked', (tester) async {
+      await pumpScreen(tester, _celebration(), signedIn: true);
+      await continueToSheet(tester);
+      // Swiped away (or the back gesture).
+      Navigator.of(tester.element(find.byType(StreakGoalChooser))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(StreakGoalChooser), findsNothing);
+      expect(buddyNotifier.goals, isEmpty);
+      expect(done, 1);
+
+      await pumpScreen(tester, _celebration(day: 6), signedIn: true);
+      await continueToSheet(tester);
+      expect(find.byType(StreakGoalChooser), findsNothing);
+      expect(done, 2);
+    });
+
+    testWidgets('with a goal set: closes without a sheet', (tester) async {
+      await pumpScreen(tester, _celebration(), signedIn: true, goal: 30);
+      await continueToSheet(tester);
+      expect(find.byType(StreakGoalChooser), findsNothing);
+      expect(done, 1);
+    });
   });
 }

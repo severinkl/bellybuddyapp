@@ -201,4 +201,16 @@ void main() {
       expect(await notifier.goalAskDue(null, 1), isFalse);
     });
   });
+
+  test('markCelebrated drops a pending celebration of that day only', () async {
+    final c = createContainer(overrides: [user.override]);
+    final notifier = c.read(streakCelebrationProvider.notifier);
+    final offered = _celebration();
+    await notifier.offer(offered);
+    await notifier.markCelebrated(DateTime(2026, 11, 30));
+    expect(c.read(streakCelebrationProvider), same(offered));
+    await notifier.markCelebrated(_today);
+    expect(c.read(streakCelebrationProvider), isNull);
+    expect(notifier.celebratedOn(_today), isTrue);
+  });
 }

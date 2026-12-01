@@ -19,17 +19,19 @@ import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/buddy_welcome_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
+import 'package:belly_buddy/providers/streak_celebration_provider.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/buddy/buddy_onboarding_screen.dart';
-import 'package:belly_buddy/screens/buddy/streak_goal_picker.dart';
 import 'package:belly_buddy/screens/buddy/widgets/streak_moment.dart';
 import 'package:belly_buddy/screens/registration/steps/steps.dart';
 import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
+import 'package:belly_buddy/services/buddy/streak_celebration.dart';
 import 'package:belly_buddy/utils/buddy_name.dart';
+import 'package:belly_buddy/utils/date_format_utils.dart';
 import 'package:belly_buddy/widgets/buddy/streak_flame.dart';
 import 'package:belly_buddy/widgets/buddy/streak_week_row.dart';
 
@@ -181,44 +183,24 @@ void main() {
       (after, false, false): [
         _Step.firstMeal,
         _Step.streakMoment,
-        _Step.streakGoal,
         _Step.reminder,
       ],
-      (after, false, true): [
-        _Step.firstMeal,
-        _Step.streakMoment,
-        _Step.streakGoal,
-      ],
+      (after, false, true): [_Step.firstMeal, _Step.streakMoment],
       (after, true, false): [
         _Step.firstMeal,
         _Step.streakMoment,
-        _Step.streakGoal,
         _Step.reminder,
       ],
-      (after, true, true): [
-        _Step.firstMeal,
-        _Step.streakMoment,
-        _Step.streakGoal,
-      ],
+      (after, true, true): [_Step.firstMeal, _Step.streakMoment],
       (gate, false, false): [
         _Step.intro,
         _Step.name,
         _Step.streakMoment,
-        _Step.streakGoal,
         _Step.reminder,
       ],
-      (gate, false, true): [
-        _Step.intro,
-        _Step.name,
-        _Step.streakMoment,
-        _Step.streakGoal,
-      ],
-      (gate, true, false): [
-        _Step.streakMoment,
-        _Step.streakGoal,
-        _Step.reminder,
-      ],
-      (gate, true, true): [_Step.streakMoment, _Step.streakGoal],
+      (gate, false, true): [_Step.intro, _Step.name, _Step.streakMoment],
+      (gate, true, false): [_Step.streakMoment, _Step.reminder],
+      (gate, true, true): [_Step.streakMoment],
     };
 
     for (final MapEntry(key: (entry, hasRow, remindersOn), value: steps)
@@ -272,12 +254,6 @@ void main() {
       await tester.pump();
       await tester.tap(find.text(text));
       await settle(tester);
-    }
-
-    /// On the goal step: selects [goal] and confirms with „Ziel festlegen".
-    Future<void> pickGoal(WidgetTester tester, String goal) async {
-      await tapText(tester, goal);
-      await tapKey(tester, BuddyOnboardingScreen.goalConfirmKey);
     }
 
     Future<_Harness> pumpOnboarding(
@@ -388,85 +364,104 @@ void main() {
         )
         .lit;
 
-    /// The goal row for [days] shows as the selected one.
-    bool goalSelected(WidgetTester tester, int days) => find
-        .descendant(
-          of: find.byKey(StreakGoalPicker.goalKey(days)),
-          matching: find.byIcon(Icons.check_circle),
-        )
-        .evaluate()
-        .isNotEmpty;
-
-    testWidgets('the goal step: his tip starts selected; a tap selects '
-        'another goal without leaving the step; „Ziel festlegen" saves it '
-        'and goes on', (tester) async {
-      final h = await pumpOnboarding(tester, entry: BuddyOnboardingEntry.gate);
-      await tapKey(tester, BuddyOnboardingScreen.introNextKey);
-      await tester.enterText(find.byKey(BuddyNameStep.fieldKey), 'Bauchi');
-      await tester.pump();
-      await tapKey(tester, BuddyOnboardingScreen.nameNextKey);
-      await afterReaction(tester);
-      await tapKey(tester, BuddyOnboardingScreen.momentNextKey);
-      expect(find.text(_streakTitle), findsOneWidget);
-
-      expect(goalSelected(tester, 14), isTrue);
-      expect(find.byKey(BuddyOnboardingScreen.goalConfirmKey), findsOneWidget);
-      expect(find.text('Ziel festlegen'), findsOneWidget);
-
-      for (final days in [30, 50]) {
-        await tapText(tester, '$days Tage');
-        expect(find.text(_streakTitle), findsOneWidget, reason: '$days');
-        expect(goalSelected(tester, days), isTrue, reason: '$days');
-        expect(goalSelected(tester, 14), isFalse, reason: '$days');
-      }
-      // His tip keeps its badge.
-      expect(
-        find.descendant(
-          of: find.byKey(StreakGoalPicker.goalKey(14)),
-          matching: find.text('Mein Tipp'),
-        ),
-        findsOneWidget,
+    testWidgets('the lit streak moment marks today celebrated', (tester) async {
+      final today = DateTime(2026, 11, 25);
+      final h = await pumpOnboarding(
+        tester,
+        entry: BuddyOnboardingEntry.gate,
+        pushEnabled: true,
+        existingRow: const BuddyState(userId: testUserId, name: 'Bauchi'),
+        activityDays: {today},
+        extraOverrides: [buddyTodayProvider.overrideWithValue(() => today)],
       );
-      expect(h.stored?.streakGoal, isNull);
-
-      await tapKey(tester, BuddyOnboardingScreen.goalConfirmKey);
-      expect(h.stored?.streakGoal, 50);
-      expect(find.text(_reminderTitle), findsOneWidget);
+      expect(flameLit(tester), isTrue);
+      await settle(tester);
+      final celebrations = h.container.read(streakCelebrationProvider.notifier);
+      expect(celebrations.celebratedOn(today), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getBool(
+          '${AppConstants.keyStreakCelebratedPrefix}${testUserId}_2026-11-25',
+        ),
+        isTrue,
+      );
+      // No second full-screen moment today.
+      await celebrations.offer(
+        StreakCelebration(day: 1, today: today, weekBefore: const {}),
+      );
+      expect(h.container.read(streakCelebrationProvider), isNull);
     });
 
-    testWidgets('the goal as the last step: „Ziel festlegen" shows that it is '
-        'working while the onboarding completes', (tester) async {
-      final h = await pumpOnboarding(tester, pushEnabled: true);
-      await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
-      expect(find.text(_streakTitle), findsOneWidget);
+    testWidgets('an ember streak moment marks nothing', (tester) async {
+      final today = DateTime(2026, 11, 25);
+      final h = await pumpOnboarding(
+        tester,
+        entry: BuddyOnboardingEntry.gate,
+        pushEnabled: true,
+        existingRow: const BuddyState(userId: testUserId, name: 'Bauchi'),
+        activityDays: {today.subtract(const Duration(days: 1))},
+        extraOverrides: [buddyTodayProvider.overrideWithValue(() => today)],
+      );
+      expect(flameLit(tester), isFalse);
+      await settle(tester);
+      expect(
+        h.container
+            .read(streakCelebrationProvider.notifier)
+            .celebratedOn(today),
+        isFalse,
+      );
+    });
 
-      await tapText(tester, '30 Tage');
+    testWidgets('a meal logged in the onboarding: its pending celebration '
+        'is dropped once the streak moment celebrates', (tester) async {
+      final h = await pumpOnboarding(tester);
+      final today = startOfDay(DateTime.now());
+      final celebrations = h.container.read(streakCelebrationProvider.notifier);
+      await tapKey(tester, BuddyOnboardingScreen.mealLogKey);
+      // The tracker's save offers today's celebration.
+      await celebrations.offer(
+        StreakCelebration(day: 1, today: today, weekBefore: const {}),
+      );
+      expect(h.container.read(streakCelebrationProvider), isNotNull);
+      await tapText(tester, 'fake-save-meal');
+      expect(find.text(_bornLine), findsOneWidget);
+      await settle(tester);
+      expect(h.container.read(streakCelebrationProvider), isNull);
+      expect(celebrations.celebratedOn(today), isTrue);
+    });
+
+    testWidgets('the streak moment as the last step: „Weiter" shows that '
+        'it is working while the onboarding completes', (tester) async {
+      final h = await pumpOnboarding(
+        tester,
+        entry: BuddyOnboardingEntry.gate,
+        pushEnabled: true,
+        existingRow: const BuddyState(userId: testUserId, name: 'Bauchi'),
+      );
+      expect(find.text(_noStreakLine), findsOneWidget);
+
       h.buddyRepo.saveHold = Completer<void>();
-      await tester.tap(find.byKey(BuddyOnboardingScreen.goalConfirmKey));
+      await tester.tap(find.byKey(BuddyOnboardingScreen.momentNextKey));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('dashboard-stub'), findsNothing);
       expect(
         find.descendant(
-          of: find.byKey(BuddyOnboardingScreen.goalConfirmKey),
+          of: find.byKey(BuddyOnboardingScreen.momentNextKey),
           matching: find.byType(CircularProgressIndicator),
         ),
         findsOneWidget,
       );
-      // The choice is made: the goals no longer react.
-      await tester.tap(find.text('7 Tage'), warnIfMissed: false);
-      await tester.pump();
-      expect(goalSelected(tester, 30), isTrue);
 
       h.buddyRepo.saveHold!.complete();
       await settle(tester);
       expect(find.text('dashboard-stub'), findsOneWidget);
-      expect(h.stored?.streakGoal, 30);
+      expect(h.stored?.streakGoal, isNull);
       expect(h.stored?.onboardingCompletedAt, isNotNull);
     });
 
-    testWidgets('after registration: first meal, „Tag 1", goal, reminder '
+    testWidgets('after registration: first meal, „Tag 1", reminder '
         'later, then the dashboard with his welcome — no streak saver', (
       tester,
     ) async {
@@ -486,12 +481,9 @@ void main() {
       expect(find.text(kStreakRuleText), findsOneWidget);
       await tapKey(tester, BuddyOnboardingScreen.momentNextKey);
 
-      // The goal, explained, with his tip.
-      expect(find.text(_streakTitle), findsOneWidget);
-      expect(find.text('Warum ein Ziel?'), findsOneWidget);
-      expect(find.text('Mein Tipp'), findsOneWidget);
-      await pickGoal(tester, '14 Tage');
-      expect(h.stored?.streakGoal, 14);
+      // No goal asked here: it follows a later day's celebration.
+      expect(find.text(_streakTitle), findsNothing);
+      expect(find.text('Warum ein Ziel?'), findsNothing);
 
       // The reminder ask previews his real reminders at the profile times.
       expect(find.text(_reminderTitle), findsOneWidget);
@@ -524,7 +516,6 @@ void main() {
         'they stay the user\'s wishes (spec §6)', (tester) async {
       final h = await pumpOnboarding(tester);
       await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
-      await pickGoal(tester, '7 Tage');
 
       await tapKey(tester, BuddyOnboardingScreen.reminderLaterKey);
 
@@ -543,7 +534,6 @@ void main() {
       final h = await pumpOnboarding(tester);
       h.notifications.permission = NotificationPermission.granted;
       await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
-      await pickGoal(tester, '7 Tage');
 
       await tapKey(tester, BuddyOnboardingScreen.reminderLaterKey);
 
@@ -557,7 +547,6 @@ void main() {
       final h = await pumpOnboarding(tester);
       h.notifications.grant = false;
       await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
-      await pickGoal(tester, '7 Tage');
 
       await tapKey(tester, BuddyOnboardingScreen.reminderYesKey);
 
@@ -575,7 +564,7 @@ void main() {
 
       await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
       expect(find.text(_bornLine), findsNothing);
-      expect(find.text(_streakTitle), findsOneWidget);
+      expect(find.text(_reminderTitle), findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await settle(tester);
@@ -591,7 +580,6 @@ void main() {
         'on and finishes', (tester) async {
       final h = await pumpOnboarding(tester);
       await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
-      await pickGoal(tester, '7 Tage');
 
       await tapKey(tester, BuddyOnboardingScreen.reminderYesKey);
 
@@ -605,18 +593,19 @@ void main() {
       expect(h.stored?.onboardingCompletedAt, isNotNull);
     });
 
-    testWidgets('reminders already on: the goal is the last step, and '
-        'completing marks the opt-in as offered', (tester) async {
+    testWidgets('reminders already on: „Später" on the first meal (no '
+        'streak moment yet) completes and marks the opt-in as offered', (
+      tester,
+    ) async {
       final h = await pumpOnboarding(tester, pushEnabled: true);
-      await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
       expect(await modalShownPref(), isNull);
 
-      await pickGoal(tester, '7 Tage');
+      await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
 
       expect(find.text(_reminderTitle), findsNothing);
       expect(find.text('dashboard-stub'), findsOneWidget);
       expect(await modalShownPref(), isTrue);
-      expect(h.stored?.streakGoal, 7);
+      expect(h.stored?.streakGoal, isNull);
       expect(h.stored?.onboardingCompletedAt, isNotNull);
     });
 
@@ -653,9 +642,9 @@ void main() {
       await tapKey(tester, BuddyOnboardingScreen.mealLogKey);
       await tapText(tester, 'fake-save-yesterday-meal');
 
-      // Nothing counts for today: no „Tag 1!", no moment; on to the goal.
+      // Nothing counts for today: no „Tag 1!", no moment; done.
       expect(find.text(_bornLine), findsNothing);
-      expect(find.text(_streakTitle), findsOneWidget);
+      expect(find.text('dashboard-stub'), findsOneWidget);
     });
 
     testWidgets('a meal followed by a drink in the tracker still counts', (
@@ -669,7 +658,7 @@ void main() {
       expect(find.text(_bornLine), findsOneWidget);
     });
 
-    testWidgets('gate without a Buddy: intro, name, streak moment, goal, '
+    testWidgets('gate without a Buddy: intro, name, streak moment, '
         'reminder, dashboard', (tester) async {
       final h = await pumpOnboarding(tester, entry: BuddyOnboardingEntry.gate);
 
@@ -704,8 +693,7 @@ void main() {
       expect(find.text(kStreakRuleText), findsOneWidget);
       await tapKey(tester, BuddyOnboardingScreen.momentNextKey);
 
-      expect(find.text(_streakTitle), findsOneWidget);
-      await pickGoal(tester, '14 Tage');
+      expect(find.text(_streakTitle), findsNothing);
       expect(find.text(_reminderTitle), findsOneWidget);
       // The previews use his name.
       expect(
@@ -749,10 +737,6 @@ void main() {
         findsOneWidget,
       );
       await tapKey(tester, BuddyOnboardingScreen.momentNextKey);
-      expect(find.text(_streakTitle), findsOneWidget);
-      // 3 days in: 7 is still open, and his tip stays on 14.
-      expect(find.text('7 Tage'), findsOneWidget);
-      await pickGoal(tester, '7 Tage');
       expect(find.text('dashboard-stub'), findsOneWidget);
     });
 
@@ -786,34 +770,10 @@ void main() {
       );
 
       await tapKey(tester, BuddyOnboardingScreen.momentNextKey);
-      await pickGoal(tester, '7 Tage');
 
       expect(h.stored?.onboardingCompletedAt, isNotNull);
       expect(h.stored?.savers, 2);
       expect(find.text('dashboard-stub'), findsOneWidget);
-    });
-
-    testWidgets('no goal left to pick: the streak-goal step is skipped', (
-      tester,
-    ) async {
-      final today = DateTime(2026, 11, 22);
-      final h = await pumpOnboarding(
-        tester,
-        pushEnabled: true,
-        activityDays: {
-          for (var i = 0; i < 110; i++)
-            DateTime(today.year, today.month, today.day - i),
-        },
-        extraOverrides: [buddyTodayProvider.overrideWithValue(() => today)],
-      );
-
-      await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
-      expect(find.text('Unser Streak: 110 Tage! Weiter so.'), findsOneWidget);
-      await tapKey(tester, BuddyOnboardingScreen.momentNextKey);
-
-      expect(find.text(_streakTitle), findsNothing);
-      expect(find.text('dashboard-stub'), findsOneWidget);
-      expect(h.stored?.onboardingCompletedAt, isNotNull);
     });
 
     testWidgets('the keyboard\'s done action confirms the name', (
@@ -890,27 +850,30 @@ void main() {
       expect(find.text(_noStreakLine), findsOneWidget);
     });
 
-    testWidgets('completing fails: the step stays and „Ziel festlegen" can '
-        'be tapped again', (tester) async {
-      final h = await pumpOnboarding(tester, pushEnabled: true);
-      await tapKey(tester, BuddyOnboardingScreen.mealLaterKey);
+    testWidgets('completing fails: the step stays and „Weiter" can be '
+        'tapped again', (tester) async {
+      final h = await pumpOnboarding(
+        tester,
+        entry: BuddyOnboardingEntry.gate,
+        pushEnabled: true,
+        existingRow: const BuddyState(userId: testUserId, name: 'Bauchi'),
+      );
       h.buddyRepo.throwOnSave = true;
 
-      await pickGoal(tester, '7 Tage');
+      await tapKey(tester, BuddyOnboardingScreen.momentNextKey);
       expect(find.text('dashboard-stub'), findsNothing);
       expect(
         find.text('Das hat nicht geklappt. Versuch es bitte nochmal.'),
         findsOneWidget,
       );
-      expect(find.text(_streakTitle), findsOneWidget);
+      expect(find.text(_noStreakLine), findsOneWidget);
 
       h.buddyRepo.throwOnSave = false;
       // The snackbar covers the bottom of the screen until it is gone.
       await tester.pump(const Duration(seconds: 5));
       await settle(tester);
-      await tapKey(tester, BuddyOnboardingScreen.goalConfirmKey);
+      await tapKey(tester, BuddyOnboardingScreen.momentNextKey);
       expect(find.text('dashboard-stub'), findsOneWidget);
-      expect(h.stored?.streakGoal, 7);
       expect(h.stored?.onboardingCompletedAt, isNotNull);
     });
 
@@ -956,9 +919,7 @@ void main() {
     group('small phone (375×667): actions visible without scrolling', () {
       const phone = Size(375, 667);
 
-      testWidgets('first meal, streak moment, goal and reminder', (
-        tester,
-      ) async {
+      testWidgets('first meal, streak moment and reminder', (tester) async {
         await pumpOnboarding(tester, screen: phone);
 
         expectOnScreen(tester, find.byKey(BuddyOnboardingScreen.mealLogKey));
@@ -970,19 +931,6 @@ void main() {
 
         expectOnScreen(tester, find.byKey(BuddyOnboardingScreen.momentNextKey));
         await tester.tap(find.byKey(BuddyOnboardingScreen.momentNextKey));
-        await settle(tester);
-
-        // The first goals, his tip and „Ziel festlegen" without scrolling.
-        for (final goal in ['7 Tage', '14 Tage']) {
-          expectOnScreen(tester, find.text(goal));
-        }
-        expectOnScreen(
-          tester,
-          find.byKey(BuddyOnboardingScreen.goalConfirmKey),
-        );
-        await tester.tap(find.text('7 Tage'));
-        await settle(tester);
-        await tester.tap(find.byKey(BuddyOnboardingScreen.goalConfirmKey));
         await settle(tester);
 
         expectOnScreen(
@@ -1032,7 +980,6 @@ void main() {
       await tapText(tester, 'fake-save-meal');
       expect(find.text(_bornLine), findsOneWidget);
       await tapKey(tester, BuddyOnboardingScreen.momentNextKey);
-      await pickGoal(tester, '7 Tage');
       await tapKey(tester, BuddyOnboardingScreen.reminderLaterKey);
 
       expect(find.text('dashboard-stub'), findsOneWidget);

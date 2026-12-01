@@ -12,6 +12,8 @@ import '../../providers/streak_celebration_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../services/buddy/streak_celebration.dart';
 import '../../services/buddy/streak_copy.dart';
+import '../buddy/streak_goal_picker.dart';
+import '../dashboard/widgets/streak_sheet.dart';
 import '../../widgets/buddy/buddy_actions.dart';
 import '../../widgets/buddy/buddy_controller.dart';
 import '../../widgets/buddy/buddy_flame_stage.dart';
@@ -22,7 +24,8 @@ import '../../widgets/common/bb_button.dart';
 /// Today's streak celebration, full screen, after the day's first counting
 /// entry: the Buddy as on Home with his flame behind him (no count badge,
 /// no share), the headline „n Tage am Stück!", the week row and „Weiter
-/// so!".
+/// so!", after which the Buddy asks for a streak goal once while none is
+/// set.
 ///
 /// Its entrance runs once, about 3.5 s: the ember glows, then the flame
 /// ignites while the Buddy jumps ([BuddyAction.celebrate]) and the rays
@@ -158,9 +161,28 @@ class _StreakCelebrationScreenState
     setState(_finish);
   }
 
-  void _continue() {
+  /// „Weiter so!": while no goal is set and it was never asked
+  /// ([StreakCelebrationNotifier.goalAskDue]), the Buddy asks for one first
+  /// (once: „Später" and a dismissal count as asked) and a pick is saved;
+  /// then the page closes.
+  Future<void> _continue() async {
     if (_done) return;
     _done = true;
+    final celebrations = ref.read(streakCelebrationProvider.notifier);
+    final status = ref.read(buddyProvider).value;
+    final ask = await celebrations.goalAskDue(status, _c.day);
+    if (!mounted) return;
+    if (ask) {
+      unawaited(celebrations.markGoalAsked());
+      final goal = await showStreakGoalSheet(
+        context,
+        currentStreak: _c.day,
+        title: StreakCopy.goalAskTitle,
+        laterLabel: StreakCopy.goalAskLater,
+      );
+      if (!mounted) return;
+      if (goal != null) unawaited(saveStreakGoal(ref, goal));
+    }
     (widget.onDone ?? context.popOrGoDashboard)();
   }
 
@@ -334,7 +356,7 @@ class _StreakCelebrationScreenState
                       child: BbButton(
                         tapKey: StreakCelebrationScreen.continueKey,
                         label: StreakCopy.continueLabel,
-                        onPressed: _continue,
+                        onPressed: () => unawaited(_continue()),
                       ),
                     ),
                   ),

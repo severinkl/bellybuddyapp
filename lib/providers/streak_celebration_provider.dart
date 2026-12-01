@@ -123,12 +123,14 @@ class StreakCelebrationNotifier extends Notifier<StreakCelebration?> {
   bool celebratedOn(DateTime day) =>
       _userId != null && _celebrated.contains(startOfDay(day));
 
-  /// Flags [day] as celebrated: in memory at once, then in
-  /// SharedPreferences (a failure is logged).
+  /// Flags [day] as celebrated: in memory at once (a celebration of [day]
+  /// still pending is dropped), then in SharedPreferences (a failure is
+  /// logged).
   Future<void> markCelebrated(DateTime day) async {
     final userId = _userId;
     if (userId == null) return;
     _celebrated.add(startOfDay(day));
+    if (state case final c? when isSameDay(c.today, day)) state = null;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_celebratedKey(userId, day), true);

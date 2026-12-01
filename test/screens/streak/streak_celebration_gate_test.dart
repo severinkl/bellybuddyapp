@@ -13,6 +13,7 @@ import 'package:belly_buddy/providers/home_cover_provider.dart';
 import 'package:belly_buddy/providers/streak_celebration_provider.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
+import 'package:belly_buddy/screens/buddy/streak_goal_picker.dart';
 import 'package:belly_buddy/screens/streak/streak_celebration_gate.dart';
 import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
 import 'package:belly_buddy/services/buddy/streak_celebration.dart';
@@ -121,7 +122,9 @@ void main() {
 
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    Future<void> pump(WidgetTester tester) async {
+    /// [goal]: the Buddy's streak goal (set: no goal ask after „Weiter
+    /// so!").
+    Future<void> pump(WidgetTester tester, {int? goal = 14}) async {
       final navigatorKey = GlobalKey<NavigatorState>();
       pushes = [];
       container = ProviderContainer.test(
@@ -131,7 +134,7 @@ void main() {
           entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),
           insightsProvider.overrideWith(_Insights.new),
           buddyProvider.overrideWith(
-            () => FakeBuddyNotifier(() => buddyStatus(streak: 4)),
+            () => FakeBuddyNotifier(() => buddyStatus(streak: 4, goal: goal)),
           ),
           buddyClockProvider.overrideWithValue(() => _now),
           careNowProvider.overrideWithValue(CareNow.at(const CareLog(), _now)),
@@ -305,6 +308,28 @@ void main() {
       await settle(tester);
       expect(top(), RoutePaths.streakCelebration);
       await finish(tester);
+      expect(top(), RoutePaths.diary);
+      expect(find.text('page:${RoutePaths.diary}'), findsOneWidget);
+    });
+
+    testWidgets('no goal yet: the goal sheet after „Weiter so!", then back '
+        'to the page it covered', (tester) async {
+      await pump(tester, goal: null);
+      router.go(RoutePaths.diary);
+      await tester.pumpAndSettle();
+      await offer();
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.byKey(StreakCelebrationScreen.continueKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(StreakGoalChooser), findsOneWidget);
+      expect(top(), RoutePaths.streakCelebration);
+
+      await tester.ensureVisible(find.byKey(StreakGoalChooser.laterKey));
+      await tester.tap(find.byKey(StreakGoalChooser.laterKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(StreakGoalChooser), findsNothing);
       expect(top(), RoutePaths.diary);
       expect(find.text('page:${RoutePaths.diary}'), findsOneWidget);
     });

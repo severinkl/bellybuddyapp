@@ -177,9 +177,11 @@ void main() {
 
   Future<void> pumpSheetOpener(
     WidgetTester t,
-    void Function(int?) onResult,
-  ) async {
-    await t.binding.setSurfaceSize(const Size(800, 1200));
+    void Function(int?) onResult, {
+    String? laterLabel,
+    Size size = const Size(800, 1200),
+  }) async {
+    await t.binding.setSurfaceSize(size);
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(
       MaterialApp(
@@ -192,6 +194,7 @@ void main() {
                   c,
                   currentStreak: 3,
                   title: 'Neues Ziel',
+                  laterLabel: laterLabel,
                 ),
               ),
               child: const Text('open'),
@@ -236,5 +239,25 @@ void main() {
     await t.pump(const Duration(milliseconds: 500));
     await t.pump(const Duration(milliseconds: 500));
     expect(result, 14);
+  });
+
+  testWidgets('sheet: without laterLabel no „Später"', (t) async {
+    await pumpSheetOpener(t, (_) {});
+    expect(find.byKey(StreakGoalChooser.laterKey), findsNothing);
+  });
+
+  testWidgets('sheet: „Später" closes with null', (t) async {
+    int? result = -1;
+    var returned = false;
+    await pumpSheetOpener(t, (r) {
+      returned = true;
+      result = r;
+    }, laterLabel: 'Später');
+    expect(find.text('Später'), findsOneWidget);
+    await t.tap(find.byKey(StreakGoalChooser.laterKey));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(returned, isTrue);
+    expect(result, isNull);
   });
 }

@@ -16,6 +16,9 @@ abstract final class StreakCopy {
   /// The streak goal's question right after a celebration.
   static const goalAskTitle = 'Wie viele Tage schaffen wir zusammen?';
 
+  /// Skips the goal question (it is not asked again).
+  static const goalAskLater = 'Später';
+
   /// Day 1: a streak starts.
   static const first = [
     'Tag 1. Ich hab schon mal die Kerze angezündet.',

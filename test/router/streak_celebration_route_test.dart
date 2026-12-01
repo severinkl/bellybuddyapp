@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/dashboard/dashboard_screen.dart';
@@ -12,12 +13,16 @@ import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
 import 'package:belly_buddy/services/buddy/streak_celebration.dart';
 
 import '../helpers/app_host.dart';
+import '../helpers/fixtures.dart';
 
 void main() {
   setUpAll(() => initializeDateFormatting('de_DE'));
 
   Future<ProviderContainer> pumpApp(WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
+    // The goal was asked before: „Weiter so!" closes at once.
+    SharedPreferences.setMockInitialValues({
+      '${AppConstants.keyStreakGoalAskedPrefix}$testUserId': true,
+    });
     final container = ProviderContainer.test(overrides: baseOverrides());
     await tester.pumpWidget(
       UncontrolledProviderScope(

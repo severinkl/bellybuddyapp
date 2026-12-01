@@ -14,6 +14,7 @@ import '../../providers/buddy_provider.dart';
 import '../../providers/buddy_welcome_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/streak_celebration_provider.dart';
 import '../../router/route_names.dart';
 import '../../services/buddy/buddy_mood_logic.dart';
 import '../../utils/buddy_name.dart';
@@ -24,7 +25,6 @@ import '../../widgets/buddy/buddy.dart';
 import '../../widgets/buddy/buddy_side_header.dart';
 import '../../widgets/common/bb_button.dart';
 import '../registration/steps/buddy_name_step.dart';
-import 'streak_goal_picker.dart';
 import 'widgets/reminder_preview.dart';
 import 'widgets/streak_moment.dart';
 
@@ -37,18 +37,11 @@ enum BuddyOnboardingEntry {
   gate,
 }
 
-enum BuddyOnboardingStep {
-  intro,
-  name,
-  firstMeal,
-  streakMoment,
-  streakGoal,
-  reminder,
-}
+enum BuddyOnboardingStep { intro, name, firstMeal, streakMoment, reminder }
 
 /// The steps for [entry]: the intro and naming only for a gate user without
 /// a Buddy row ([hasRow]), the first meal only right after registration,
-/// then the streak moment and the goal, and the reminder ask only while
+/// then the streak moment, and the reminder ask only while
 /// push is off ([remindersAlreadyOn]). The last step's answer completes
 /// the onboarding and opens the dashboard.
 List<BuddyOnboardingStep> buddyOnboardingSteps({
@@ -63,7 +56,6 @@ List<BuddyOnboardingStep> buddyOnboardingSteps({
   if (entry == BuddyOnboardingEntry.afterRegistration)
     BuddyOnboardingStep.firstMeal,
   BuddyOnboardingStep.streakMoment,
-  BuddyOnboardingStep.streakGoal,
   if (!remindersAlreadyOn) BuddyOnboardingStep.reminder,
 ];
 
@@ -76,10 +68,12 @@ String streakMomentLine(int streak) => switch (streak) {
 
 /// The Buddy-hosted sequence after sign-up (or for existing users via the
 /// gate): first meal, the streak moment („Tag 1! Unser Streak ist
-/// geboren."), the streak goal and the reminder ask; the last answer
+/// geboren.") and the reminder ask; the last answer
 /// completes the Buddy onboarding and opens the dashboard, where the Buddy
 /// welcomes the user. Right after sign-up without an entry today the streak
-/// moment is skipped. One Buddy stays on top across all steps; system back
+/// moment is skipped. A lit streak moment is today's celebration (the
+/// full-screen one doesn't follow); the streak goal is asked after a later
+/// day's celebration. One Buddy stays on top across all steps; system back
 /// returns to the previous step.
 class BuddyOnboardingScreen extends ConsumerStatefulWidget {
   const BuddyOnboardingScreen({
@@ -96,7 +90,6 @@ class BuddyOnboardingScreen extends ConsumerStatefulWidget {
   static const mealLogKey = Key('buddy_onboarding_meal_log');
   static const mealLaterKey = Key('buddy_onboarding_meal_later');
   static const momentNextKey = Key('buddy_onboarding_moment_next');
-  static const goalConfirmKey = Key('buddy_onboarding_goal_confirm');
 
   @override
   ConsumerState<BuddyOnboardingScreen> createState() =>
@@ -108,10 +101,7 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
 
   /// The steps whose bubble sits beside a small Buddy above a list
   /// (Layout 1); the others show him centred under his bubble.
-  static const _sideSteps = {
-    BuddyOnboardingStep.streakGoal,
-    BuddyOnboardingStep.reminder,
-  };
+  static const _sideSteps = {BuddyOnboardingStep.reminder};
 
   /// Reactions stay this long (long enough to read across a step change),
   /// then the Buddy asks the step's question again
@@ -168,10 +158,6 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
   /// onboarding: today counts, even before the Buddy's streak has refreshed.
   bool _loggedToday = false;
 
-  /// The goal tapped on the goal step; until then the stored goal or the
-  /// Buddy's tip shows as selected ([_selectedGoal]).
-  int? _goal;
-
   /// A step action is running (saving, permission dialog, meal tracker).
   bool _busy = false;
   bool _calm = false;
@@ -190,6 +176,10 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
     ...?status?.weekDays,
     if (_loggedToday) startOfDay(_today()),
   };
+
+  /// Whether the streak moment's flame is lit: today counts.
+  bool _momentLit(BuddyStatus? status) =>
+      (status?.todayCounted ?? false) || _loggedToday;
 
   /// Right after sign-up, the streak moment waits for a first entry.
   bool _skips(BuddyOnboardingStep step) =>
@@ -249,9 +239,6 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
       hasRow: status?.hasRow ?? buddy.hasError,
       remindersAlreadyOn: profile.value?.pushEnabled ?? false,
     );
-    if (streakGoalChoices(status?.streak ?? 0).isEmpty) {
-      steps.remove(BuddyOnboardingStep.streakGoal);
-    }
     // The controller's setters never notify, so entering here is build-safe.
     _enter(steps.first);
     return steps;
@@ -307,8 +294,14 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
         if (_momentStreak(ref.read(buddyProvider).value) > 0) {
           _buddy.play(BuddyAction.celebrate);
         }
+        if (_momentLit(ref.read(buddyProvider).value)) {
+          // Today's celebration: no second full-screen one today. After
+          // the frame: this may run while building.
+          final celebrations = ref.read(streakCelebrationProvider.notifier);
+          final today = _today();
+          unawaited(Future(() => celebrations.markCelebrated(today)));
+        }
       case BuddyOnboardingStep.name:
-      case BuddyOnboardingStep.streakGoal:
       case BuddyOnboardingStep.reminder:
         _buddy.mood = BuddyMood.happy;
     }
@@ -324,7 +317,6 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
     BuddyOnboardingStep.streakMoment => streakMomentLine(
       _momentStreak(ref.read(buddyProvider).value),
     ),
-    BuddyOnboardingStep.streakGoal => 'Wie viele Tage schaffen wir zusammen?',
     BuddyOnboardingStep.reminder =>
       'Darf ich mich melden, wenn ich Hunger hab?',
   };
@@ -392,27 +384,6 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
     if (reaction != null) {
       _buddy.react(reaction, name: name, rnd: _rnd, hold: _reactionHold);
     }
-  }
-
-  /// The goal selected on the goal step: the tapped one, else the stored
-  /// one, else the Buddy's tip — whichever is still open.
-  int? _selectedGoal(BuddyStatus? status) => streakGoalSelection(
-    streakGoalChoices(status?.streak ?? 0),
-    _goal ?? status?.state.streakGoal,
-  );
-
-  /// „Ziel festlegen": saves the selected goal (in the background) and goes
-  /// on.
-  void _confirmGoal() {
-    if (!_ready(BuddyOnboardingStep.streakGoal)) return;
-    final goal = _selectedGoal(ref.read(buddyProvider).value);
-    if (goal == null) return;
-    final buddy = ref.read(buddyProvider.notifier);
-    unawaited(
-      _logErrors('Saving the streak goal', () => buddy.setStreakGoal(goal)),
-    );
-    _buddy.play(BuddyAction.celebrate);
-    _advance();
   }
 
   Future<void> _remindersYes() async {
@@ -637,20 +608,7 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
         streak: _momentStreak(status),
         weekDays: _momentWeek(status),
         today: _today(),
-        lit: (status?.todayCounted ?? false) || _loggedToday,
-      ),
-      BuddyOnboardingStep.streakGoal => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const StreakGoalWhyCard(),
-          AppConstants.gap16,
-          StreakGoalPicker(
-            currentStreak: status?.streak ?? 0,
-            selected: _selectedGoal(status),
-            // Once confirmed, the choice is made.
-            onChanged: _busy ? null : (g) => setState(() => _goal = g),
-          ),
-        ],
+        lit: _momentLit(status),
       ),
       BuddyOnboardingStep.reminder => ReminderPreview(
         buddyName: name,
@@ -698,14 +656,6 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
           icon: Icons.arrow_forward,
           isLoading: _busy,
           onPressed: _momentNext,
-        ),
-      ],
-      BuddyOnboardingStep.streakGoal => [
-        BbButton(
-          key: BuddyOnboardingScreen.goalConfirmKey,
-          label: 'Ziel festlegen',
-          isLoading: _busy,
-          onPressed: _confirmGoal,
         ),
       ],
       BuddyOnboardingStep.reminder => [

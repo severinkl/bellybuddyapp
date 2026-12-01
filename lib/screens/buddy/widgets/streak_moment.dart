@@ -4,7 +4,6 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../widgets/buddy/streak_flame.dart';
 import '../../../widgets/buddy/streak_week_row.dart';
-import '../../../widgets/common/bb_card.dart';
 
 /// What counts as a streak day, in one sentence.
 const String kStreakRuleText =
@@ -95,47 +94,6 @@ class StreakMoment extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Why a goal helps — above the goal list on the goal step.
-class StreakGoalWhyCard extends StatelessWidget {
-  const StreakGoalWhyCard({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const BbCard(
-      padding: EdgeInsets.symmetric(
-        horizontal: AppConstants.spacingMd,
-        vertical: AppConstants.spacing14,
-      ),
-      color: AppTheme.beige,
-      showBorder: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Warum ein Ziel?',
-            style: TextStyle(
-              fontSize: AppTheme.fontSizeBodyLG,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.foreground,
-            ),
-          ),
-          AppConstants.gap4,
-          Text(
-            'Je regelmäßiger du einträgst, desto besser erkennen wir '
-            'Zusammenhänge zwischen Essen und Bauch. Ein Ziel hilft beim '
-            'Dranbleiben.',
-            style: TextStyle(
-              fontSize: AppTheme.fontSizeBody,
-              height: AppTheme.lineHeightBody,
-              color: AppTheme.foreground,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
