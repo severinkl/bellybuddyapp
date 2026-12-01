@@ -18,7 +18,7 @@ class ReminderCopy {
     TimeSlot.morning: [
       "🥐 Frühstück schon drin? Trag's ein, ich will's wissen.",
       '🍳 Was hat dein Bauch zum Frühstück bekommen? Er fragt für sich.',
-      "☕ Kaffee zählt nicht als Frühstück. Was gab's dazu?",
+      "☕ Nur Kaffee oder auch was dazu? Trag's ein.",
       '🥄 Erster Bissen des Tages – schon notiert?',
       "💨 Frühstück oder nur Luft? Sag's mir.",
       '🍞 Guten Morgen! Dein Tagebuch hat auch Hunger.',
@@ -28,7 +28,7 @@ class ReminderCopy {
       '🥗 Was hat dein Bauch zu Mittag bekommen? Er ist neugierig.',
       '🍪 Snack oder richtige Mahlzeit? Beides darf ins Tagebuch.',
       "📓 Mittag im Tagebuch? Sonst vergisst du's. Ich nicht.",
-      '🍴 Zwischendurch gefuttert? Kurz notieren, ich petz auch nicht.',
+      '🍴 Zwischendurch gefuttert? Kurz notieren, ich freu mich drüber.',
       '✍️ Zeit zum Eintragen! Was hast du gegessen?',
       "📖 Dein Tagebuch fühlt sich vernachlässigt. Was gab's mittags?",
     ],
@@ -63,7 +63,7 @@ class ReminderCopy {
     ],
     TimeSlot.evening: [
       '🌙 {name} möchte wissen, was es heute Abend gab.',
-      "🍲 {name} sitzt schon mit Löffel da. Was gibt's zum Abendessen?",
+      "🍲 {name} hat den Löffel schon gezückt. Was gab's zum Abendessen?",
       '🌆 {name} fragt: Schon die letzte Mahlzeit eingetragen?',
       '📝 {name} wartet auf deinen Eintrag zum Abendessen. Geduldig. Fast.',
       '🍕 {name} tippt auf Pizza. Was gab es heute Abend wirklich?',

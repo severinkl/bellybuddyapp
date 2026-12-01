@@ -160,7 +160,7 @@ void main() {
     await _pumpSheet(tester, recipes: const []);
 
     expect(
-      find.text('Noch keine Rezepte – mein Kochbuch wartet.'),
+      find.text('Noch keine Rezepte – dein Kochbuch wartet.'),
       findsOneWidget,
     );
     expect(find.text('Neues Rezept erstellen'), findsOneWidget);

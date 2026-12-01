@@ -124,7 +124,8 @@ class _RecipeSelectorBodyState extends ConsumerState<_RecipeSelectorBody> {
                   child: Text(
                     hasActiveQuery
                         ? 'Keine Treffer'
-                        : 'Noch keine Rezepte – mein Kochbuch wartet.',
+                        : 'Noch keine Rezepte – dein Kochbuch wartet.',
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: AppTheme.fontSizeBody,
                       color: AppTheme.mutedForeground,

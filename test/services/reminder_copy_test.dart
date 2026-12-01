@@ -46,7 +46,7 @@ void main() {
       final meal = ReminderCopy.previewMealBody(18, 'Bauchi');
       expect(
         meal,
-        "🍲 Bauchi sitzt schon mit Löffel da. Was gibt's zum Abendessen?",
+        "🍲 Bauchi hat den Löffel schon gezückt. Was gab's zum Abendessen?",
       );
       expect(ReminderCopy.previewMealBody(18, 'Bauchi'), meal);
     });

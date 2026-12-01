@@ -201,6 +201,7 @@ class AppTheme {
   // Line heights (multiples of the font size)
   /// Running text: notes, summaries, explanations.
   static const double lineHeightBody = 1.4;
+  static const double lineHeightRelaxed = 1.5;
 
   /// Short, dense text: headlines over two lines, speech and tour bubbles,
   /// previews.

@@ -383,6 +383,27 @@ void main() {
       expect(container.read(mealTrackerProvider).buddyLine, isNull);
     });
 
+    test('a recipe put in the form while the photo is analysed drops the '
+        'analysis', () async {
+      final answer = Completer<Map<String, dynamic>>();
+      when(
+        () => mockMealMediaRepo.analyzeMealImage(any(), any()),
+      ).thenAnswer((_) => answer.future);
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier);
+      final analysing = notifier.analyzeImage(bytes, 'photo.jpg');
+      notifier.prefillFromRecipe(
+        const MealPrefill(title: 'Suppe', ingredients: ['Karotte']),
+      );
+      expect(container.read(mealTrackerProvider).isAnalyzing, isFalse);
+      answer.complete(withLine);
+      await analysing;
+      final state = container.read(mealTrackerProvider);
+      expect(state.buddyLine, isNull);
+      expect(state.title, 'Suppe');
+      expect(state.ingredients, ['Karotte']);
+    });
+
     test('reset drops it', () async {
       answer(withLine);
       final container = makeContainer();

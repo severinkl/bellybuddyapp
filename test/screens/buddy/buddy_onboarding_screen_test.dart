@@ -492,7 +492,7 @@ void main() {
       expect(find.text('19:30'), findsOneWidget);
       expect(
         find.text(
-          "🍲 Buddy sitzt schon mit Löffel da. Was gibt's zum Abendessen?",
+          "🍲 Buddy hat den Löffel schon gezückt. Was gab's zum Abendessen?",
         ),
         findsOneWidget,
       );
@@ -700,7 +700,7 @@ void main() {
       // The previews use his name.
       expect(
         find.text(
-          "🍲 Bauchi sitzt schon mit Löffel da. Was gibt's zum Abendessen?",
+          "🍲 Bauchi hat den Löffel schon gezückt. Was gab's zum Abendessen?",
         ),
         findsOneWidget,
       );

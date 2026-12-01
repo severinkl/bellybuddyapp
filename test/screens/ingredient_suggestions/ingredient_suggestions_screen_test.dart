@@ -186,7 +186,7 @@ void main() {
 
         expect(find.text(AlternativesEmptyCopy.none), findsOneWidget);
         expect(
-          find.textContaining('Ich halte die Nase in deine Mahlzeiten'),
+          find.textContaining('Ich steck meine Nase weiter in deine'),
           findsOneWidget,
         );
         expect(find.text(note), findsNothing);

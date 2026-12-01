@@ -288,19 +288,20 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
 
   /// Pre-fills the tracker from a recipe (create-mode only).
   /// Clears any locally-picked image bytes/name so they don't leak into a
-  /// subsequent save; sets the recipe's remote image URL instead.
+  /// subsequent save; sets the recipe's remote image URL instead. An
+  /// analysis still running is dropped.
   void prefillFromRecipe(MealPrefill recipe) => _prefill(recipe);
 
   /// Fills the tracker with [meal] to edit before saving: its title and
   /// ingredients, no photo; an analysis still running is dropped.
-  void prefillFromRecent(RecentMeal meal) =>
-      _prefill(meal.toPrefill(), cancelAnalysis: true);
+  void prefillFromRecent(RecentMeal meal) => _prefill(meal.toPrefill());
 
   /// Puts [prefill]'s title, ingredients and image in the form; a recipe
-  /// with no image clears a previously loaded remote URL, and a picked
-  /// photo is dropped. [cancelAnalysis] drops a running analysis.
-  void _prefill(MealPrefill prefill, {bool cancelAnalysis = false}) {
-    if (cancelAnalysis) _newGeneration();
+  /// with no image clears a previously loaded remote URL. A picked photo is
+  /// dropped, and with it its running analysis and its Buddy line
+  /// ([_newGeneration]).
+  void _prefill(MealPrefill prefill) {
+    _newGeneration();
     _photoTitle = null;
     state = state.copyWith(
       title: prefill.title,
@@ -308,10 +309,8 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       clearImageUrl: prefill.imageUrl == null,
       imageUrl: prefill.imageUrl,
       clearImageBytes: true,
-      isAnalyzing: cancelAnalysis ? false : null,
+      isAnalyzing: false,
       analysisOutcome: AnalysisOutcome.none,
-      // The picked photo goes, and its line with it.
-      clearBuddyLine: true,
     );
   }
 

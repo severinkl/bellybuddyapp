@@ -412,7 +412,16 @@ class AppConstants {
   // Buddy reaction on the tracker success screens (bubble slot + Buddy),
   // and the least he is drawn tall in a short slot (the bubble yields)
   static const double buddyReactionSize = 220.0;
+
+  // An empty list's mascot (Meine Rezepte)
+  static const double emptyStateMascotSize = 128.0;
   static const double buddyReactionMinHeight = 24.0;
+
+  // With room to spare (the Buddy still at least [buddyReactionRoomyBuddy]
+  // tall) the reaction's bubble slot holds three lines (a meal analysis'
+  // line of up to 90 characters) instead of [buddyBubbleHeight]'s two
+  static const double buddyReactionTallBubbleHeight = 96.0;
+  static const double buddyReactionRoomyBuddy = 96.0;
 
   // The success page's charging circle: at most this size and this share
   // of the page's slot for it, how long it charges and how it eases

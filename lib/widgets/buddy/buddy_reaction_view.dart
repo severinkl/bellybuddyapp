@@ -128,6 +128,20 @@ class _BuddyReactionViewState extends ConsumerState<BuddyReactionView> {
     super.dispose();
   }
 
+  /// The bubble slot's height in a stage [height] tall: three lines
+  /// ([AppConstants.buddyReactionTallBubbleHeight]) while the Buddy keeps
+  /// [AppConstants.buddyReactionRoomyBuddy], else two, yielding to keep him
+  /// [AppConstants.buddyReactionMinHeight] tall. A taller bubble is scaled
+  /// down to fit ([BuddyBubbleSlot]).
+  static double _bubbleHeight(double height) {
+    const tall = AppConstants.buddyReactionTallBubbleHeight;
+    if (height - tall >= AppConstants.buddyReactionRoomyBuddy) return tall;
+    return (height - AppConstants.buddyReactionMinHeight).clamp(
+      0,
+      AppConstants.buddyBubbleHeight,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = ref.watch(buddyProvider.select((s) => s.value?.state.name));
@@ -137,9 +151,7 @@ class _BuddyReactionViewState extends ConsumerState<BuddyReactionView> {
         builder: (context, constraints) => BuddyStage(
           controller: _controller,
           name: name ?? _fallbackName,
-          bubbleHeight:
-              (constraints.maxHeight - AppConstants.buddyReactionMinHeight)
-                  .clamp(0, AppConstants.buddyBubbleHeight),
+          bubbleHeight: _bubbleHeight(constraints.maxHeight),
         ),
       ),
     );

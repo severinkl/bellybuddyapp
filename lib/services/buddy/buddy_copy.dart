@@ -24,10 +24,10 @@ class BuddyCopy {
     'Genau das hab ich gebraucht. Woher wusstest du das?',
     'Futter! Du weißt echt, wie man mich glücklich macht.',
     'Ich hab nicht gebettelt. Ich hab nur laut gedacht.',
-    'Mampf! Das war jetzt aber auch höchste Zeit.',
-    'Ein Bissen für dich, drei für mich. Deal?',
+    'Mampf! Genau zur richtigen Zeit.',
+    'Ein Bissen für dich, einer für mich. Deal?',
     'Krümel? Welche Krümel? Hab ich längst weggeputzt.',
-    'Schmatz! Sag dem Koch, er ist mein Held.',
+    'Schmatz! Kompliment an die Küche!',
   ];
 
   static const drink = [
@@ -39,10 +39,10 @@ class BuddyCopy {
     'Frisch gezapft, frisch getrunken! Noch eine Runde?',
     'Ahh! Ich fühl mich wie ein frisch gegossenes Pflänzchen.',
     'Durst gelöscht. Du bist mein Lieblingskellner.',
-    'Wasser marsch! 💧 Ich bin wieder flüssig.',
+    'Wasser marsch! 💧 Jetzt bin ich wieder frisch.',
     'Gluck. Gluck. Gluck. So, jetzt bin ich wieder da.',
     'Das war Rettung in letzter Sekunde. Fast jedenfalls.',
-    'Hicks! Äh, ich meine: Danke schön!',
+    'Schluck! Äh, ich meine: Danke schön!',
   ];
 
   /// After a Klo entry that went fine or so-so (a hard one gets
@@ -90,7 +90,7 @@ class BuddyCopy {
     'Auch Mittel-Tage helfen mir beim Rätseln. Danke!',
     'Geht so? Dann bleib ich heute extra nah bei dir.',
     'Notiert. Ich bin Bauch-Detektiv, jedes Detail zählt.',
-    'Halb gut ist auch schon halb geschafft.',
+    'Halb gut ist besser als gar nicht gut.',
     'Ehrlich eingetragen – genau so mag ich das.',
     'Unspektakulär? Für mich trotzdem spannend.',
   ];

@@ -263,35 +263,41 @@ class _DiaryBody extends ConsumerWidget {
         data: (entries) {
           if (entries.isEmpty) {
             return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const MascotImage(
-                    assetPath: AppConstants.mascotHappy,
-                    width: AppConstants.diaryEmptyBuddySize,
-                    height: AppConstants.diaryEmptyBuddySize,
-                  ),
-                  AppConstants.gap16,
-                  Text(
-                    isToday
-                        ? 'Heute noch nix? Ich lausche schon an deinem Bauch.'
-                        : 'Hier ist es so leer, ich hör mein eigenes Echo.',
-                    style: const TextStyle(
-                      fontSize: AppTheme.fontSizeTitleLG,
-                      color: AppTheme.mutedForeground,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppConstants.spacingLg,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const MascotImage(
+                      assetPath: AppConstants.mascotHappy,
+                      width: AppConstants.diaryEmptyBuddySize,
+                      height: AppConstants.diaryEmptyBuddySize,
                     ),
-                  ),
-                  AppConstants.gap4,
-                  const Text(
-                    'Tipp unten aufs Plus, dann tragen wir was ein!',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: AppTheme.fontSizeSubtitle,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.foreground,
+                    AppConstants.gap16,
+                    Text(
+                      isToday
+                          ? 'Heute noch nix? Ich lausch schon an deinem Bauch.'
+                          : 'Hier ist es so leer, ich hör mein eigenes Echo.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: AppTheme.fontSizeTitleLG,
+                        color: AppTheme.mutedForeground,
+                      ),
                     ),
-                  ),
-                ],
+                    AppConstants.gap4,
+                    const Text(
+                      'Tipp unten aufs Plus, dann tragen wir was ein!',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: AppTheme.fontSizeSubtitle,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.foreground,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           }

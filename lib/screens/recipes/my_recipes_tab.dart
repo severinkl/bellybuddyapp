@@ -201,8 +201,8 @@ class _EmptyState extends StatelessWidget {
           children: [
             const MascotImage(
               assetPath: AppConstants.mascotWink,
-              width: 128,
-              height: 128,
+              width: AppConstants.emptyStateMascotSize,
+              height: AppConstants.emptyStateMascotSize,
             ),
             AppConstants.gap24,
             const Text(
@@ -220,7 +220,7 @@ class _EmptyState extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppTheme.fontSizeBody,
                 color: AppTheme.mutedForeground,
-                height: 1.5,
+                height: AppTheme.lineHeightRelaxed,
               ),
               textAlign: TextAlign.center,
             ),

@@ -158,7 +158,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Heute noch nix? Ich lausche schon an deinem Bauch.'),
+        find.text('Heute noch nix? Ich lausch schon an deinem Bauch.'),
         findsOneWidget,
       );
       expect(
@@ -557,7 +557,7 @@ void main() {
     void expectShowsNewToday(WidgetTester tester) {
       expect(find.text(formatDateWeekday(nextDay)), findsOneWidget);
       expect(
-        find.text('Heute noch nix? Ich lausche schon an deinem Bauch.'),
+        find.text('Heute noch nix? Ich lausch schon an deinem Bauch.'),
         findsOneWidget,
       );
       expect(_arrowEnabled(tester, DiaryScreen.nextDayKey), isFalse);

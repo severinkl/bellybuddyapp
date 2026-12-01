@@ -97,7 +97,7 @@ const Map<String, BuddyLine> kWizardReactions = {
     lines: [
       'Perfekt, danke!',
       'Ah, ein guter Jahrgang!',
-      'Notiert. Ich verrat es auch niemandem.',
+      'Notiert! Jetzt kenn ich dich schon ein bisschen besser.',
     ],
   ),
   'heightWeight:any': BuddyLine(
@@ -113,7 +113,7 @@ const Map<String, BuddyLine> kWizardReactions = {
     mood: BuddyMood.hungry,
     lines: [
       'Oh, da gibt es viel zu probieren!',
-      'Alles? Endlich jemand nach meinem Geschmack!',
+      "Alles? Dann wird's bei uns nie langweilig!",
     ],
   ),
   'diet:vegetarisch': BuddyLine(
@@ -170,7 +170,7 @@ const Map<String, BuddyLine> kWizardReactions = {
     action: BuddyAction.celebrate,
     lines: [
       'Wie schön, dann starten wir entspannt!',
-      'Super! Ein Bauch ohne Drama, das mag ich.',
+      'Super! Dann passen wir gemeinsam auf, dass es so bleibt.',
     ],
   ),
   'intolerance:Laktose': BuddyLine(
