@@ -66,7 +66,7 @@ const Map<String, BuddyLine> kWizardReactions = {
     mood: BuddyMood.happy,
     lines: [
       'Ich hab noch keinen Namen. Magst du mir einen geben?',
-      'Du darfst mich taufen! Wie soll ich heißen?',
+      'Du darfst mich taufen! Bitte nichts Peinliches.',
     ],
   ),
   'name:confirmed': BuddyLine(
@@ -74,7 +74,7 @@ const Map<String, BuddyLine> kWizardReactions = {
     action: BuddyAction.wave,
     lines: [
       'Ich bin {name} – schön, dass wir uns haben!',
-      'Wunderbar, mit dem Namen fühl ich mich gleich wohl!',
+      'Wunderbar! Mit dem Namen fühl ich mich gleich wichtig.',
     ],
   ),
   'consent:intro': BuddyLine(
@@ -94,7 +94,11 @@ const Map<String, BuddyLine> kWizardReactions = {
   ),
   'birthYear:any': BuddyLine(
     action: BuddyAction.nodYes,
-    lines: ['Perfekt, danke!', 'Ah, ein guter Jahrgang!'],
+    lines: [
+      'Perfekt, danke!',
+      'Ah, ein guter Jahrgang!',
+      'Notiert. Ich verrat es auch niemandem.',
+    ],
   ),
   'heightWeight:any': BuddyLine(
     action: BuddyAction.nodYes,
@@ -107,13 +111,16 @@ const Map<String, BuddyLine> kWizardReactions = {
   'gender:andere': _genderNoted,
   'diet:alles': BuddyLine(
     mood: BuddyMood.hungry,
-    lines: ['Oh, da gibt es viel zu probieren!', 'Mhm, ich hab schon Hunger!'],
+    lines: [
+      'Oh, da gibt es viel zu probieren!',
+      'Alles? Endlich jemand nach meinem Geschmack!',
+    ],
   ),
   'diet:vegetarisch': BuddyLine(
     mood: BuddyMood.happy,
     lines: [
       'Vegetarisch, das klingt lecker!',
-      'Vegetarisch klingt gut für mich!',
+      'Vegetarisch? Ich bin dabei. Gemüse ist mein Ding.',
     ],
   ),
   'diet:vegan': BuddyLine(
@@ -161,7 +168,10 @@ const Map<String, BuddyLine> kWizardReactions = {
   'symptom:none': BuddyLine(
     mood: BuddyMood.happy,
     action: BuddyAction.celebrate,
-    lines: ['Wie schön, dann starten wir entspannt!', 'Super, das freut mich!'],
+    lines: [
+      'Wie schön, dann starten wir entspannt!',
+      'Super! Ein Bauch ohne Drama, das mag ich.',
+    ],
   ),
   'intolerance:Laktose': BuddyLine(
     action: BuddyAction.think,

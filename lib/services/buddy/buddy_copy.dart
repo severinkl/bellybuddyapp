@@ -13,24 +13,52 @@ import 'daily_care.dart';
 class BuddyCopy {
   const BuddyCopy._();
 
+  /// After a meal without the analysis' own line (no photo, an older
+  /// server, or none came back).
   static const meal = [
-    'Mmmh, lecker!',
-    'Danke fürs Füttern!',
-    'Nom nom nom!',
-    'Das sieht gut aus – für uns beide!',
+    'Endlich Futter! Ich hab schon am Teppich geknabbert.',
+    'Nom nom nom! Genau mein Geschmack.',
+    'Mmmh! Den Rest nehm ich auch noch, ja?',
+    'Danke! Mein Magen hat schon Beschwerdebriefe geschrieben.',
+    'Lecker! Teilen ist übrigens nicht so meins.',
+    'Genau das hab ich gebraucht. Woher wusstest du das?',
+    'Futter! Du weißt echt, wie man mich glücklich macht.',
+    'Ich hab nicht gebettelt. Ich hab nur laut gedacht.',
+    'Mampf! Das war jetzt aber auch höchste Zeit.',
+    'Ein Bissen für dich, drei für mich. Deal?',
+    'Krümel? Welche Krümel? Hab ich längst weggeputzt.',
+    'Schmatz! Sag dem Koch, er ist mein Held.',
   ];
 
   static const drink = [
-    'Ahh, erfrischend!',
-    'Prost! 💧',
-    'Glucks, glucks – danke!',
-    'Frisch gezapft, frisch getrunken!',
+    'Glucks, glucks – ahh! Ich war schon ganz knusprig.',
+    'Prost! 💧 Auf uns zwei.',
+    'Endlich! Ich dachte schon, ich werd zur Rosine.',
+    'Schlürf! Das hat richtig gezischt.',
+    'Danke! Mein Bauch plätschert vor Freude.',
+    'Frisch gezapft, frisch getrunken! Noch eine Runde?',
+    'Ahh! Ich fühl mich wie ein frisch gegossenes Pflänzchen.',
+    'Durst gelöscht. Du bist mein Lieblingskellner.',
+    'Wasser marsch! 💧 Ich bin wieder flüssig.',
+    'Gluck. Gluck. Gluck. So, jetzt bin ich wieder da.',
+    'Das war Rettung in letzter Sekunde. Fast jedenfalls.',
+    'Hicks! Äh, ich meine: Danke schön!',
   ];
 
+  /// After a Klo entry that went fine or so-so (a hard one gets
+  /// [toiletBad]).
   static const relief = [
-    'Puh, Erleichterung!',
-    'Das tat bestimmt gut.',
-    'Geschafft – Bauch sagt Danke!',
+    'Klo-Eintrag? Wir zwei haben echt keine Geheimnisse mehr.',
+    'Puh, Erleichterung! Für uns beide.',
+    'Geschafft! Mein Bauch macht ein kleines Tänzchen.',
+    'Notiert. Ich hab natürlich diskret weggeschaut.',
+    'Ein Klo-Bericht! Du weißt, wie man mit mir redet.',
+    'Steht im Protokoll. Und jetzt: Händewaschen!',
+    'Platz geschaffen! Ich sag nur: Teamarbeit.',
+    'Ich frag nicht nach Details. Steht ja eh alles drin.',
+    'Bauch sagt Danke – und ich auch!',
+    'Ab ins Protokoll damit. Ich führ hier gründlich Buch.',
+    'Wir sind ein Team. Ja, auch hier.',
   ];
 
   static const toiletBad = [
@@ -40,15 +68,31 @@ class BuddyCopy {
   ];
 
   static const gutGood = [
-    'Juhu, guter Bauchtag!',
-    'Dein Bauch fühlt sich wohl – ich freu mich mit!',
-    'Yeah, das nenn ich Bauchglück!',
+    'Juhu, guter Bauchtag! Ich tanz schon.',
+    "Bauchglück! Ich hab's ja gewusst.",
+    "Dein Bauch ist gut drauf? Dann bin ich's auch!",
+    'Yeah! Das nenn ich Bauchgefühl deluxe.',
+    'Gute Laune im Bauch – ich mach gleich eine Rolle.',
+    'Ha! Heute sind wir zwei unschlagbar.',
+    'So mag ich das. Genau so!',
+    'Guter Bauch, guter Buddy. Ganz einfach.',
+    'Ich wusste, heute wird gut. Ich bin quasi Hellseher.',
+    'Wohlfühlbauch! Ich kuschel mich gleich rein.',
+    'Jackpot! Bauch zufrieden, Buddy zufrieden.',
+    'Das freut mich so, ich wackle schon mit allem.',
   ];
 
   static const gutNeutral = [
     'Okay, notiert. Geht ja schon mal!',
-    'Danke fürs Eintragen – weiter so!',
+    'So mittel? Kenn ich. Danke fürs Eintragen!',
     'Ein ganz normaler Bauchtag – und du hast dran gedacht. Stark!',
+    'Nicht wow, nicht autsch. Notiert!',
+    'Auch Mittel-Tage helfen mir beim Rätseln. Danke!',
+    'Geht so? Dann bleib ich heute extra nah bei dir.',
+    'Notiert. Ich bin Bauch-Detektiv, jedes Detail zählt.',
+    'Halb gut ist auch schon halb geschafft.',
+    'Ehrlich eingetragen – genau so mag ich das.',
+    'Unspektakulär? Für mich trotzdem spannend.',
   ];
 
   static const gutBad = [
@@ -59,9 +103,11 @@ class BuddyCopy {
 
   static const Map<BuddyMood, List<String>> mood = {
     BuddyMood.happy: [
-      'Mir geht es richtig gut, danke, dass du dich kümmerst!',
-      'Schön, dass du da bist – ich freu mich!',
+      "Mir geht's richtig gut. Du darfst stolz auf dich sein.",
+      'Schön, dass du da bist! Ich hab dich vermisst.',
       'Heute läuft es rund – {streak} Tage in Folge!',
+      'Alles bestens hier. Wollt ich nur mal sagen.',
+      'Ich bin zufrieden. Selten, aber wahr.',
     ],
     BuddyMood.nervous: [
       'Ich bin ein bisschen aufgeregt …',
@@ -69,9 +115,10 @@ class BuddyCopy {
       'Puh, tief durchatmen – wir schaffen das.',
     ],
     BuddyMood.inLove: [
-      'Ich hab dich so lieb!',
-      'Du bist mein Lieblingsmensch!',
+      'Ich hab dich so lieb! Ja, schon wieder.',
+      'Mein Lieblingsmensch bist du. Ohne Konkurrenz.',
       'Herzchen im Bauch, überall Herzchen!',
+      'Ich schmelz gleich. Hör auf, so nett zu sein.',
     ],
     BuddyMood.zen: [
       'Ganz entspannt … ommm.',
@@ -79,24 +126,28 @@ class BuddyCopy {
       'Atme ein, atme aus. Alles gut.',
     ],
     BuddyMood.energetic: [
-      'Wir sind heute ein Top-Team!',
+      'Wir sind heute ein Top-Team! Vor allem ich.',
       'Wow, so viel Power heute – {streak} Tage am Stück!',
-      'Ich könnte Bäume ausreißen!',
+      'Ich könnte Bäume ausreißen! Kleine. Mit Hilfe.',
+      'So viel Energie – ich renn gleich im Kreis.',
     ],
     BuddyMood.hungry: [
-      'Ich hab Hunger … fütterst du mich?',
+      'Hallo? Hier verhungert gerade jemand. Ich.',
       'Mein Magen knurrt – was gibt es heute?',
-      'Hast du schon etwas gegessen? Ich noch nicht!',
+      'Fütterst du mich? Ich guck auch ganz lieb.',
+      'Hast du schon was gegessen? Ich nämlich nicht!',
     ],
     BuddyMood.sleepy: [
       'Guten Morgen … *gähn*',
-      'Ich bin noch müde … *gähn*',
-      'Zzz … oh, du bist da! Ich bin schon wach!',
+      'Ich bin noch müde … fünf Minuten, ja?',
+      'Zzz … oh, du bist da! Ich war gar nicht weg!',
+      'Schon Morgen? Wer hat das erlaubt? *gähn*',
     ],
     BuddyMood.asleep: [
       '*schnarch* … zzZ',
       'Zzz … nur noch fünf Minuten …',
       'Zzz … ich träum gerade vom Frühstück …',
+      'Zzz … nein, die Pizza gehört mir … zzZ',
     ],
     BuddyMood.empathetic: [
       'Ich bin für dich da.',
@@ -110,32 +161,37 @@ class BuddyCopy {
   static const care = <CareAction, List<String>>{
     CareAction.breakfast: [
       "Guten Morgen! Was gab's zum Frühstück? 🍳",
-      'Lust auf Frühstück? ☕',
+      'Frühstück? Ich bin bereit. Seit Stunden. ☕',
+      'Ich hab Frühstückslaune. Du auch? ☕',
     ],
     CareAction.lunch: [
-      'Lust auf Mittagessen? 🍝',
       "Mahlzeit! Was gab's bei dir zu Mittag?",
+      'Mittag! Mein Magen hat schon die Glocke geläutet. 🍝',
+      'Lust auf Mittagessen? Ich frag für einen Freund. 🍝',
     ],
     CareAction.snack: [
-      'Ein kleiner Snack für zwischendurch? 🍎',
-      'Ich hätte Lust auf einen Snack!',
+      'Ein kleiner Snack? Ich sag nicht nein. 🍎',
+      'Snackpause? Ich hätte da eine Idee …',
     ],
     CareAction.dinner: [
       "Was gab's zum Abendessen? 🍲",
-      'Zeit fürs Abendessen? 🍲',
+      'Abendessen! Ich hab den Löffel schon bereit. 🍲',
     ],
     CareAction.drink: [
-      'Hast du Durst? 💧',
+      'Hast du Durst? Ich nämlich schon! 💧',
       'Schluck für Schluck: Was hast du getrunken?',
+      'Ich bin trocken wie ein Keks. Trinken? 💧',
     ],
     CareAction.gutFeeling: [
       "Wie geht's deinem Bauch heute? 🙂",
-      'Erzähl mir, wie sich dein Bauch anfühlt.',
+      'Erzähl mal: Wie fühlt sich dein Bauch an?',
+      'Bauch-Check! Wie ist die Lage da drin?',
     ],
     CareAction.feed: [
       "Mir geht's richtig gut, danke dir! 💚",
       'Du hast toll für uns gesorgt!',
-      'Rundum zufrieden – danke dir!',
+      'Satt, glücklich, verwöhnt. Weiter so!',
+      'Rundum zufrieden. Ich schnurr gleich.',
     ],
   };
 
@@ -144,7 +200,10 @@ class BuddyCopy {
   /// it first instead of the [care] line („Hast du Durst?" just after a
   /// drink).
   static const careAfterLog = <CareAction, List<String>>{
-    CareAction.drink: ['Danke fürs Trinken! 💧', 'Ahh, das tat gut! 💧'],
+    CareAction.drink: [
+      'Danke fürs Trinken! 💧',
+      'Ahh, das tat gut! Noch einen? 💧',
+    ],
   };
 
   /// What the dashboard's Buddy says for [announcement]: a streak-saver
@@ -178,9 +237,12 @@ class BuddyCopy {
     BuddyAnnouncement.triedFollowUp => null,
   };
 
-  static const saverUsed = 'Puh! Dein Streak-Saver hat uns gestern gerettet 🛡';
-  static const saverEarned = 'Du hast einen Streak-Saver verdient! 🛡';
-  static const tipsArrived = 'Neue Tipps sind da! ✨';
+  static const saverUsed =
+      'Puh! Der Streak-Saver hat uns gestern gerettet. Knapp! 🛡';
+  static const saverEarned =
+      'Streak-Saver verdient! 🛡 Ich pass gut drauf auf.';
+  static const tipsArrived =
+      'Neue Tipps sind da! ✨ Ich hab schon reingeschielt.';
 
   /// His ask on a device without the OS permission, while the user wants
   /// notifications (a new phone, a reinstall): its sheet's line (his bubble

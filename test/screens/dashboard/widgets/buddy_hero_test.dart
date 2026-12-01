@@ -214,10 +214,11 @@ BuddyStatus _status({
 );
 
 const _halfSecond = Duration(milliseconds: 500);
-const _saverUsedLine = 'Puh! Dein Streak-Saver hat uns gestern gerettet 🛡';
-const _saverEarnedLine = 'Du hast einen Streak-Saver verdient! 🛡';
+const _saverUsedLine =
+    'Puh! Der Streak-Saver hat uns gestern gerettet. Knapp! 🛡';
+const _saverEarnedLine = 'Streak-Saver verdient! 🛡 Ich pass gut drauf auf.';
 const _goalTitle = "Wir haben's geschafft! Neues Ziel?";
-const _tipsArrivedLine = 'Neue Tipps sind da! ✨';
+const _tipsArrivedLine = 'Neue Tipps sind da! ✨ Ich hab schon reingeschielt.';
 const _sheetTitle = 'Dein Streak';
 
 /// A user who wants notifications and answered the opt-in (on another phone,
@@ -1369,7 +1370,7 @@ void main() {
       expect(buddy.shown, [BuddyAnnouncement.goalReached]);
     });
 
-    testWidgets('tipsArrived → celebrate and „Neue Tipps sind da! ✨"; marked '
+    testWidgets('tipsArrived → celebrate and „Neue Tipps sind da! ✨ …"; marked '
         'shown once played', (tester) async {
       unseenTipSet = testRecommendation();
       buddy = _FakeBuddy(

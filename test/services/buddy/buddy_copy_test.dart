@@ -94,4 +94,71 @@ void main() {
       }
     }
   });
+
+  test('the cheeky pools have at least 10 lines', () {
+    final pools = {
+      'meal': BuddyCopy.meal,
+      'drink': BuddyCopy.drink,
+      'relief': BuddyCopy.relief,
+      'gutGood': BuddyCopy.gutGood,
+      'gutNeutral': BuddyCopy.gutNeutral,
+    };
+    for (final e in pools.entries) {
+      expect(e.value.length, greaterThanOrEqualTo(10), reason: e.key);
+      expect(e.value.toSet().length, e.value.length, reason: e.key);
+    }
+  });
+
+  test("the spec's seed lines are in", () {
+    expect(
+      BuddyCopy.meal,
+      contains('Endlich Futter! Ich hab schon am Teppich geknabbert.'),
+    );
+    expect(
+      BuddyCopy.relief,
+      contains('Klo-Eintrag? Wir zwei haben echt keine Geheimnisse mehr.'),
+    );
+  });
+
+  test('no line mentions Gewicht, dick, Kalorien, abnehmen', () {
+    final all = [
+      ...BuddyCopy.meal,
+      ...BuddyCopy.drink,
+      ...BuddyCopy.relief,
+      ...BuddyCopy.toiletBad,
+      ...BuddyCopy.gutGood,
+      ...BuddyCopy.gutNeutral,
+      ...BuddyCopy.gutBad,
+      for (final pool in BuddyCopy.mood.values) ...pool,
+      for (final pool in BuddyCopy.care.values) ...pool,
+      for (final pool in BuddyCopy.careAfterLog.values) ...pool,
+      ...BuddyCopy.sleepyNight,
+      BuddyCopy.saverUsed,
+      BuddyCopy.saverEarned,
+      BuddyCopy.tipsArrived,
+    ];
+    final banned = RegExp(
+      r'gewicht|\bdick|kalorie|abnehm',
+      caseSensitive: false,
+    );
+    for (final line in all) {
+      expect(line, isNot(matches(banned)), reason: line);
+    }
+  });
+
+  test('the success-page lines fit his bubble', () {
+    for (final pool in [
+      BuddyCopy.meal,
+      BuddyCopy.drink,
+      BuddyCopy.relief,
+      BuddyCopy.toiletBad,
+      BuddyCopy.gutGood,
+      BuddyCopy.gutNeutral,
+      BuddyCopy.gutBad,
+    ]) {
+      for (final line in pool) {
+        expect(line.length, lessThanOrEqualTo(70), reason: line);
+      }
+    }
+  });
 }
