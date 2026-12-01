@@ -632,6 +632,14 @@ class AppConstants {
   /// announcement was shown, so each one shows only once.
   static const String keyBuddyAnnouncedPrefix = 'buddy_announced_';
 
+  /// Prefix of the days whose streak celebration was shown, per user and
+  /// device (`streak_celebrated_<userId>_<yyyy-MM-dd>`, a bool).
+  static const String keyStreakCelebratedPrefix = 'streak_celebrated_';
+
+  /// Prefix of whether the streak goal was asked after a celebration, per
+  /// user and device (`streak_goal_asked_<userId>`, a bool).
+  static const String keyStreakGoalAskedPrefix = 'streak_goal_asked_';
+
   /// Prefix of the findings as last seen, per user and device
   /// (`firmer_snapshot_<userId>`, JSON of snapshot entry to count): what a
   /// finding firming up is compared with.
