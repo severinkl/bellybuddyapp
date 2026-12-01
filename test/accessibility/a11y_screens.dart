@@ -540,16 +540,24 @@ Future<void> _openNote(WidgetTester tester, ProviderContainer _) async {
   await tester.enterText(find.byKey(NoteField.fieldKey), 'a\nb\nc\nd\ne');
 }
 
-/// Opens the „Stimmung (optional)" row: its five sliders show their preset
-/// best value.
-Future<void> _openStimmung(WidgetTester tester, ProviderContainer _) async {
-  await tester.ensureVisible(find.text('Stimmung (optional)'));
-  await tester.tap(find.text('Stimmung (optional)'));
+/// Types a five-line note into „Wie geht's dir?"'s always-open note field.
+Future<void> _typeGutFeelingNote(
+  WidgetTester tester,
+  ProviderContainer _,
+) async {
+  await tester.ensureVisible(find.byKey(NoteField.fieldKey));
   await tester.pumpAndSettle();
-  // The row just below the top of the viewport: what is above it is scrolled
-  // out whole, not left as a clipped sliver the tap-size checks would read.
+  await tester.enterText(find.byKey(NoteField.fieldKey), 'a\nb\nc\nd\ne');
+}
+
+/// Scrolls „Wie geht's dir?" down to its „Stimmung" section: the five mood
+/// sliders at their preset best value.
+Future<void> _scrollToStimmung(WidgetTester tester, ProviderContainer _) async {
+  // The heading just below the top of the viewport: what is above it is
+  // scrolled out whole, not left as a clipped sliver the tap-size checks
+  // would read.
   await Scrollable.ensureVisible(
-    tester.element(find.text('Stimmung (optional)')),
+    tester.element(find.text('Stimmung')),
     alignment: 0.1,
   );
   await tester.pumpAndSettle();
@@ -675,14 +683,14 @@ const a11yScreens = <A11yScreen>[
   ),
   A11yScreen('Bauchgefühl', RoutePaths.gutFeelingTracker),
   A11yScreen(
-    'Bauchgefühl (Notiz offen)',
+    'Bauchgefühl (Notiz getippt)',
     RoutePaths.gutFeelingTracker,
-    afterOpen: _openNote,
+    afterOpen: _typeGutFeelingNote,
   ),
   A11yScreen(
-    'Bauchgefühl (Stimmung offen)',
+    'Bauchgefühl (bei Stimmung)',
     RoutePaths.gutFeelingTracker,
-    afterOpen: _openStimmung,
+    afterOpen: _scrollToStimmung,
   ),
   A11yScreen('Getränk', RoutePaths.drinkTracker),
   A11yScreen(

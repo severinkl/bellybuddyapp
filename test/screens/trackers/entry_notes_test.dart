@@ -88,16 +88,21 @@ void main() {
       expect(entries.inserted.single['notes'], isNull);
     });
 
-    testWidgets('Bauchgefühl: the note row sits right below Stimmung and '
+    testWidgets('Bauchgefühl: the note field is open below Stimmung and '
         'is saved', (tester) async {
       final entries = FakeEntryRepository();
       await _pump(tester, const GutFeelingTrackerScreen(), entries);
+      final field = find.byKey(NoteField.fieldKey);
+      expect(field, findsOneWidget);
       expect(
-        tester.getTopLeft(find.text('Notiz (optional)')).dy,
-        greaterThan(tester.getTopLeft(find.text('Stimmung (optional)')).dy),
+        tester.getTopLeft(field).dy,
+        greaterThan(tester.getTopLeft(find.text('Stimmung')).dy),
       );
 
-      await _writeNote(tester, 'Stress im Büro');
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.enterText(field, 'Stress im Büro');
+      await tester.pump();
       await tester.tap(find.text('Speichern'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));

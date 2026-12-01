@@ -5,18 +5,17 @@ import 'package:uuid/uuid.dart';
 import '../../../config/constants.dart';
 import '../../../models/gut_feeling_entry.dart';
 import '../../../providers/relief_provider.dart';
+import '../../../config/app_theme.dart';
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/relief/relief_content.dart';
 import '../../../services/relief/relief_rules.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/reduced_motion.dart';
-import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_success_overlay.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/note_field.dart';
-import '../../../widgets/common/optional_row.dart';
 import '../../../widgets/common/pinned_save_bar.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
@@ -28,8 +27,12 @@ class GutFeelingTrackerScreen extends ConsumerStatefulWidget {
 
   final DateTime? initialDate;
 
-  /// The one-tap Alles-gut button.
-  static const allGoodKey = ValueKey('gut_feeling_all_good');
+  /// The title, also what the screen is found by.
+  static const title = "Wie geht's dir?";
+
+  /// The one hint at the top: every slider starts at the best value.
+  static const hint =
+      'Alles steht auf „gut“ – verschieb nur, was heute anders ist.';
 
   @override
   ConsumerState<GutFeelingTrackerScreen> createState() =>
@@ -57,17 +60,12 @@ class _GutFeelingTrackerScreenState
   int _cramps = _defaultLevel;
   int _fullness = _defaultLevel;
 
-  // Stimmung values: preset to the best value; saved only once the user
-  // has opened the Stimmung row and seen them ([_moodSeen]).
+  // Stimmung values: preset to the best value, always saved.
   int _stress = _defaultLevel;
   int _happiness = _defaultLevel;
   int _energy = _defaultLevel;
   int _focus = _defaultLevel;
   int _bodyFeel = _defaultLevel;
-  bool _moodSeen = false;
-
-  /// A mood value as saved: null while the user hasn't opened the row.
-  int? _mood(int value) => _moodSeen ? value : null;
 
   /// The note: optional, null for none.
   String? _notes;
@@ -76,34 +74,22 @@ class _GutFeelingTrackerScreenState
   /// the note, or the time (to the minute).
   bool get _dirty =>
       !_saved &&
-      !_closing &&
-      (_valuesChanged || !isSameMinute(_trackedAt, _startedAt));
-
-  /// A Bauchgefühl or mood value, or the note, differs from the start: what
-  /// „Alles gut" would drop (it keeps the chosen time).
-  bool get _valuesChanged =>
-      _bloating != _defaultLevel ||
-      _gas != _defaultLevel ||
-      _cramps != _defaultLevel ||
-      _fullness != _defaultLevel ||
-      _stress != _defaultLevel ||
-      _happiness != _defaultLevel ||
-      _energy != _defaultLevel ||
-      _focus != _defaultLevel ||
-      _bodyFeel != _defaultLevel ||
-      _notes != null;
+      (_bloating != _defaultLevel ||
+          _gas != _defaultLevel ||
+          _cramps != _defaultLevel ||
+          _fullness != _defaultLevel ||
+          _stress != _defaultLevel ||
+          _happiness != _defaultLevel ||
+          _energy != _defaultLevel ||
+          _focus != _defaultLevel ||
+          _bodyFeel != _defaultLevel ||
+          _notes != null ||
+          !isSameMinute(_trackedAt, _startedAt));
 
   // Entry animation
   late final AnimationController _entryController;
   late final Animation<Offset> _slidersSlide;
   late final Animation<double> _slidersFade;
-
-  /// The tapped „Alles gut" is saving: shows on that button only.
-  bool _isSavingAllGood = false;
-
-  /// „Alles gut" is saved and the screen is closing: nothing is left to
-  /// discard, and no success page shows during the pop.
-  bool _closing = false;
 
   @override
   void initState() {
@@ -155,11 +141,11 @@ class _GutFeelingTrackerScreenState
       gas: _gas,
       cramps: _cramps,
       fullness: _fullness,
-      stress: _mood(_stress),
-      happiness: _mood(_happiness),
-      energy: _mood(_energy),
-      focus: _mood(_focus),
-      bodyFeel: _mood(_bodyFeel),
+      stress: _stress,
+      happiness: _happiness,
+      energy: _energy,
+      focus: _focus,
+      bodyFeel: _bodyFeel,
       notes: _notes,
     );
     final logged = await logGutFeeling(entry, onRetry: _save);
@@ -174,23 +160,6 @@ class _GutFeelingTrackerScreenState
     });
   }
 
-  /// „Alles gut": saves at the chosen time with every symptom at 1 and no
-  /// mood, then closes; the undo SnackBar shows on the screen below. With
-  /// values or a note set (the chosen time is kept, no change) it first asks whether to drop them ([confirmDiscard]); a
-  /// retry after that ([confirmed]) does not ask again, one after a clean
-  /// first tap asks if something was changed since.
-  Future<void> _saveAllGood({bool confirmed = false}) => logOneTapAndClose(
-    confirmed: confirmed,
-    busy: () => _isSaving || _isSavingAllGood,
-    dirty: () => !_saved && !_closing && _valuesChanged,
-    setSaving: (saving) => setState(() => _isSavingAllGood = saving),
-    log: (discarding) => logAllGood(
-      _trackedAt,
-      onRetry: () => _saveAllGood(confirmed: discarding),
-    ),
-    onClosing: () => setState(() => _closing = true),
-  );
-
   /// Keeps the typed note; rebuilds only when it starts or stops being
   /// empty (all that [_dirty] reads), not on every keystroke.
   void _setNotes(String? notes) {
@@ -204,7 +173,24 @@ class _GutFeelingTrackerScreenState
     return DiscardGuard(
       dirty: _dirty,
       child: TrackerScreenScaffold(
-        title: "Wie geht's deinem Bauch?",
+        title: GutFeelingTrackerScreen.title,
+        appBarActions: [
+          // The time in the title bar. Its text grows only so far, so the
+          // title beside it keeps some room (it ellipsizes before the pill
+          // is squeezed).
+          Padding(
+            padding: const EdgeInsets.only(right: AppConstants.spacingSm),
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: AppConstants.appBarPillMaxTextScale,
+              child: DateTimePill(
+                value: _trackedAt,
+                onChanged: (dt) => setState(() => _trackedAt = dt),
+                // The time is being saved.
+                enabled: !_isSaving,
+              ),
+            ),
+          ),
+        ],
         showSuccess: _saved && logMoment != null,
         logSuccess: logSuccess(EntryKind.gutFeeling),
         successActions: _offerRelief
@@ -226,22 +212,16 @@ class _GutFeelingTrackerScreenState
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DateTimeChips(
-              value: _trackedAt,
-              onChanged: (dt) => setState(() => _trackedAt = dt),
-              // The time is being saved.
-              enabled: !_isSaving && !_isSavingAllGood,
+            const Text(
+              GutFeelingTrackerScreen.hint,
+              style: TextStyle(
+                fontSize: AppTheme.fontSizeCaptionLG,
+                color: AppTheme.mutedForeground,
+              ),
             ),
             AppConstants.gap16,
-            BbButton(
-              key: GutFeelingTrackerScreen.allGoodKey,
-              label: 'Alles gut',
-              semanticLabel: 'Alles gut, Bauchgefühl eintragen',
-              icon: Icons.check_circle_outline,
-              isLoading: _isSavingAllGood,
-              onPressed: _isSaving ? null : _saveAllGood,
-            ),
-            AppConstants.gap16,
+            const _SectionHeading('Bauchgefühl'),
+            AppConstants.gap8,
             BauchgefuehlTab(
               bloating: _bloating,
               gas: _gas,
@@ -252,29 +232,48 @@ class _GutFeelingTrackerScreenState
               onCrampsChanged: (v) => setState(() => _cramps = v),
               onFullnessChanged: (v) => setState(() => _fullness = v),
             ),
+            AppConstants.gap16,
+            const _SectionHeading('Stimmung'),
             AppConstants.gap8,
-            OptionalRow(
-              label: 'Stimmung (optional)',
-              onOpened: () => _moodSeen = true,
-              child: StimmungTab(
-                stress: _stress,
-                happiness: _happiness,
-                energy: _energy,
-                focus: _focus,
-                bodyFeel: _bodyFeel,
-                onStressChanged: (v) => setState(() => _stress = v),
-                onHappinessChanged: (v) => setState(() => _happiness = v),
-                onEnergyChanged: (v) => setState(() => _energy = v),
-                onFocusChanged: (v) => setState(() => _focus = v),
-                onBodyFeelChanged: (v) => setState(() => _bodyFeel = v),
-              ),
+            StimmungTab(
+              stress: _stress,
+              happiness: _happiness,
+              energy: _energy,
+              focus: _focus,
+              bodyFeel: _bodyFeel,
+              onStressChanged: (v) => setState(() => _stress = v),
+              onHappinessChanged: (v) => setState(() => _happiness = v),
+              onEnergyChanged: (v) => setState(() => _energy = v),
+              onFocusChanged: (v) => setState(() => _focus = v),
+              onBodyFeelChanged: (v) => setState(() => _bodyFeel = v),
             ),
-            NoteRow(initial: _notes, onChanged: _setNotes),
+            AppConstants.gap16,
+            OpenNoteField(initial: _notes, onChanged: _setNotes),
           ],
         ),
-        saveBar: PinnedSaveBar(
-          isLoading: _isSaving,
-          onPressed: _isSavingAllGood ? null : _save,
+        saveBar: PinnedSaveBar(isLoading: _isSaving, onPressed: _save),
+      ),
+    );
+  }
+}
+
+/// A section's plain heading („Bauchgefühl", „Stimmung"): a header to
+/// assistive tech, nothing to tap.
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: AppTheme.fontSizeSubtitle,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.foreground,
         ),
       ),
     );
