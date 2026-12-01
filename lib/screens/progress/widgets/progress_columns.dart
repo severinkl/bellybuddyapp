@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
@@ -23,8 +25,8 @@ class ProgressColumns extends StatelessWidget {
   /// Oldest first ([Progress.weeks]).
   final List<ProgressWeek> weeks;
 
-  /// The selected week's index, if any.
-  final int? selected;
+  /// The selected week's index.
+  final int selected;
 
   final ValueChanged<int> onSelect;
 
@@ -100,9 +102,12 @@ class _MonthLabels extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    final style = DefaultTextStyle.of(
+    final base = DefaultTextStyle.of(
       context,
     ).style.merge(ProgressColumns._labelStyle);
+    final style = MediaQuery.boldTextOf(context)
+        ? base.merge(const TextStyle(fontWeight: FontWeight.bold))
+        : base;
     final direction = Directionality.of(context);
     final n = columns.weeks.length;
     Size measure(String text) {
@@ -130,7 +135,8 @@ class _MonthLabels extends StatelessWidget {
           final text = columns._monthLabel(i);
           if (text == null) continue;
           final w = measure(text).width;
-          final x = i == n - 1 ? width - w : i * step;
+          // „jetzt" always stays, even where it no longer fits.
+          final x = i == n - 1 ? math.max(0.0, width - w) : i * step;
           if (x < 0) continue;
           if (x + w + AppConstants.spacingXs > limit && i != n - 1) continue;
           placed.add((i, text, x));

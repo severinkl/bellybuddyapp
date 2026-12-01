@@ -7,7 +7,7 @@ const _worse = 'Gerade holpert\'s – das wird wieder';
 const _relaxed = 'Dein Bauch ist eher entspannt';
 const _mixed = 'Mal so, mal so – ich bleib dran';
 
-/// Rated days in the whole window needed for any statement.
+/// Rated days in the complete weeks needed for any statement.
 const _minRatedTotal = 7;
 
 /// Complete weeks needed to compare two with two.
@@ -24,11 +24,12 @@ const _relaxedShare = 0.6;
 
 /// The trend sentence of „Dein Verlauf", from fixed rules: the last two
 /// complete weeks against the two before (the current week is left out),
-/// else the plain good share.
+/// else the plain good share. Fewer than 7 rated days in the complete weeks
+/// (a brand-new user included) is still „Deine ersten Wochen".
 String progressHeadline(Progress p) {
   final weeks = p.weeks;
   final complete = weeks.isEmpty ? weeks : weeks.sublist(0, weeks.length - 1);
-  if (weeks.fold(0, (n, w) => n + w.rated) < _minRatedTotal) {
+  if (_sum(complete).rated < _minRatedTotal) {
     return _firstWeeks;
   }
   if (complete.length >= _minCompleteWeeks) {
@@ -43,10 +44,8 @@ String progressHeadline(Progress p) {
       return recent.share >= _relaxedShare ? _relaxed : _mixed;
     }
   }
-  // No valid comparison: all complete weeks; the current week alone if there
-  // is none (or none was rated).
-  var basis = _sum(complete);
-  if (basis.rated == 0) basis = _sum(weeks);
+  // No valid comparison: the plain share over all complete weeks.
+  final basis = _sum(complete);
   return basis.share >= _relaxedShare ? _relaxed : _mixed;
 }
 

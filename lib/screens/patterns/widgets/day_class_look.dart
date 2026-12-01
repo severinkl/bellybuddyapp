@@ -23,9 +23,11 @@ final dayNoneBorder = Border.all(
   width: AppConstants.borderWidthMd,
 );
 
-/// A small rounded square in a day class's fill; without a class (null or
-/// [DayClass.none]), the logged fill (a day with entries but no gut
-/// feeling) when [logged], else the outline (no entry). Used by the legends and the day cards' headers.
+/// A small rounded square in a day class's fill.
+///
+/// Without a class (null or [DayClass.none]) it shows the logged fill (a day
+/// with entries but no gut feeling) when [logged], else the outline (no
+/// entry). Used by the legends and the day cards' headers.
 class DayClassSwatch extends StatelessWidget {
   const DayClassSwatch({
     super.key,

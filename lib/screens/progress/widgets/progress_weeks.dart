@@ -27,8 +27,8 @@ class ProgressWeeks extends StatelessWidget {
   /// For the current week's label.
   final DateTime today;
 
-  /// The highlighted week's index into [weeks]; null = none.
-  final int? selected;
+  /// The highlighted week's index into [weeks].
+  final int selected;
 
   /// A week's row, by its Monday.
   static Key weekKey(DateTime monday) =>

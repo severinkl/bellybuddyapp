@@ -60,12 +60,19 @@ abstract final class ProgressCopy {
   /// The raster's heading.
   static const weeksTitle = 'Woche für Woche';
 
-  /// A run of weeks without entries, collapsed: „31. Aug–6. Sep: nichts
-  /// eingetragen".
+  /// A run of weeks without entries, collapsed: „2.–8. Nov: nichts
+  /// eingetragen", across months „26. Okt–1. Nov: nichts eingetragen".
   static String emptyRun(DateTime firstMonday, DateTime lastMonday) {
-    final start = '${firstMonday.day}. ${_month(firstMonday)}';
-    final sunday = addDays(lastMonday, 6);
-    return '$start–${sunday.day}. ${_month(sunday)}: nichts eingetragen';
+    return '${_range(firstMonday, addDays(lastMonday, 6), '–')}: '
+        'nichts eingetragen';
+  }
+
+  /// „17.–23. Nov" within a month, else „27. Okt[sep]2. Nov".
+  static String _range(DateTime from, DateTime to, String sep) {
+    final end = '${to.day}. ${_month(to)}';
+    return from.month == to.month
+        ? '${from.day}.–$end'
+        : '${from.day}. ${_month(from)}$sep$end';
   }
 
   /// A week row's label: „Diese Woche" for [today]'s week, else
@@ -74,11 +81,7 @@ abstract final class ProgressCopy {
     if (startOfDay(monday) == mondayOf(startOfDay(today))) {
       return 'Diese Woche';
     }
-    final sunday = addDays(monday, 6);
-    final end = '${sunday.day}. ${_month(sunday)}';
-    return monday.month == sunday.month
-        ? '${monday.day}.–$end'
-        : '${monday.day}. ${_month(monday)} – $end';
+    return _range(monday, addDays(monday, 6), ' – ');
   }
 
   static String _month(DateTime d) => kMonthShortNames[d.month - 1];

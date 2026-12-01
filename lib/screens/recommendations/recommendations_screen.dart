@@ -448,7 +448,7 @@ class _PageDots extends StatelessWidget {
                 key: RecommendationsScreen.dotKey(i),
                 duration: AppConstants.animNormal,
                 margin: const EdgeInsets.symmetric(
-                  horizontal: AppConstants.spacingXs / 2,
+                  horizontal: AppConstants.spacing2,
                 ),
                 width: i == current
                     ? AppConstants.progressDotActiveWidth

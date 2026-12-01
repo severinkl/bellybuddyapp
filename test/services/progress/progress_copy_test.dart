@@ -132,6 +132,14 @@ void main() {
       ProgressCopy.emptyRun(DateTime(2026, 10, 5), DateTime(2026, 10, 26)),
       '5. Okt–1. Nov: nichts eingetragen',
     );
+    expect(
+      ProgressCopy.emptyRun(DateTime(2026, 11, 2), DateTime(2026, 11, 2)),
+      '2.–8. Nov: nichts eingetragen',
+    );
+    expect(
+      ProgressCopy.emptyRun(DateTime(2026, 10, 26), DateTime(2026, 10, 26)),
+      '26. Okt–1. Nov: nichts eingetragen',
+    );
   });
 
   test('daySemantics', () {

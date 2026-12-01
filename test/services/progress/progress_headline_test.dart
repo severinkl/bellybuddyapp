@@ -48,9 +48,12 @@ void main() {
     expect(progressHeadline(_p([(3, 0, 0), (2, 1, 0), (0, 0, 0)])), first);
   });
 
-  test('a single current week with 7 rated days: the share rule', () {
-    expect(progressHeadline(_p([(5, 1, 1)])), relaxed);
-    expect(progressHeadline(_p([(4, 2, 1)])), mixed);
+  test('the current week does not count towards the 7 rated days', () {
+    // Only the current week, even with 7 rated days: still the first weeks.
+    expect(progressHeadline(_p([(5, 1, 1)])), first);
+    // 6 complete rated days plus a full current week.
+    expect(progressHeadline(_p([(3, 0, 0), (3, 0, 0), (7, 0, 0)])), first);
+    expect(progressHeadline(_p([(4, 0, 0), (3, 0, 0), (0, 0, 0)])), relaxed);
   });
 
   test('fewer than 4 complete weeks: share over the complete weeks', () {
@@ -63,10 +66,6 @@ void main() {
       progressHeadline(_p([(1, 2, 0), (2, 1, 0), (1, 1, 1), (7, 0, 0)])),
       mixed,
     );
-  });
-
-  test('all rated days in the current week: its share', () {
-    expect(progressHeadline(_p([(0, 0, 0), (0, 0, 0), (7, 0, 0)])), relaxed);
   });
 
   test('4 complete weeks: recent against before', () {

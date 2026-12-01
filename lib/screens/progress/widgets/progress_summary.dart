@@ -31,7 +31,7 @@ class ProgressSummary extends StatelessWidget {
   final int? currentStreak;
 
   /// The selected week's index ([ProgressColumns]).
-  final int? selected;
+  final int selected;
 
   final ValueChanged<int> onSelect;
 
@@ -41,6 +41,8 @@ class ProgressSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = progress;
     final streak = currentStreak;
+    // A run longer than the window shows as the current one.
+    final record = math.max(p.longestStreak, streak ?? 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -104,11 +106,8 @@ class ProgressSummary extends StatelessWidget {
                 ],
                 Expanded(
                   child: _StreakHalf(
-                    // A run longer than the window shows as the current one.
-                    number: math.max(p.longestStreak, streak ?? 0),
-                    label: ProgressCopy.recordLabel(
-                      math.max(p.longestStreak, streak ?? 0),
-                    ),
+                    number: record,
+                    label: ProgressCopy.recordLabel(record),
                     flame: false,
                   ),
                 ),

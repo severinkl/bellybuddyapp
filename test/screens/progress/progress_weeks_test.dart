@@ -39,7 +39,7 @@ List<ProgressWeek> _weeks() => [
 
 Future<void> _pump(
   WidgetTester tester, {
-  int? selected,
+  int selected = -1,
   double width = 400,
   double scale = 1.0,
 }) async {
@@ -71,8 +71,8 @@ void main() {
   ) async {
     await _pump(tester, selected: 6);
 
-    expect(find.text('12. Okt–25. Okt: nichts eingetragen'), findsOneWidget);
-    expect(find.text('2. Nov–22. Nov: nichts eingetragen'), findsOneWidget);
+    expect(find.text('12.–25. Okt: nichts eingetragen'), findsOneWidget);
+    expect(find.text('2.–22. Nov: nichts eingetragen'), findsOneWidget);
     for (final m in [
       DateTime(2026, 10, 12),
       DateTime(2026, 10, 19),
@@ -119,8 +119,8 @@ void main() {
     await _pump(tester, selected: 4);
 
     expect(find.byKey(ProgressWeeks.weekKey(DateTime(2026, 11, 9))), findsOne);
-    expect(find.text('2. Nov–8. Nov: nichts eingetragen'), findsOneWidget);
-    expect(find.text('16. Nov–22. Nov: nichts eingetragen'), findsOneWidget);
+    expect(find.text('2.–8. Nov: nichts eingetragen'), findsOneWidget);
+    expect(find.text('16.–22. Nov: nichts eingetragen'), findsOneWidget);
   });
 
   testWidgets('day semantics stay per day', (tester) async {
