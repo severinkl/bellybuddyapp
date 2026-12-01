@@ -61,14 +61,20 @@ class _CountdownBoxesState extends State<CountdownBoxes>
   /// The boxes before this one were already drawn when the run started.
   int _from = 0;
   bool _reduced = false;
+  bool _started = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final reduced = MediaQuery.disableAnimationsOf(context);
-    if (reduced != _reduced || !_draw.isAnimating && _draw.value == 0) {
+    if (!_started) {
+      _started = true;
       _reduced = reduced;
       _startDraw();
+    } else if (reduced != _reduced) {
+      // Never replays: with reduced motion on, what runs ends at once.
+      _reduced = reduced;
+      if (reduced) _draw.value = 1;
     }
     _syncPulse();
   }
@@ -101,8 +107,13 @@ class _CountdownBoxesState extends State<CountdownBoxes>
   }
 
   void _syncPulse() {
+    // Only an open box pulses: once today's is ticked, nothing loops.
+    final today = widget.todayIndex;
     final on =
-        CountdownBoxes.pulseEnabled && !_reduced && widget.todayIndex != null;
+        CountdownBoxes.pulseEnabled &&
+        !_reduced &&
+        today != null &&
+        today >= _count;
     if (on && _pulse == null) {
       _pulse = AnimationController(
         vsync: this,
@@ -208,10 +219,12 @@ class CountdownCheckPainter extends CustomPainter {
     if (progress <= 0) return;
     final w = size.width;
     final h = size.height;
-    final path = Path()
-      ..moveTo(w * 0.26, h * 0.52)
-      ..lineTo(w * 0.43, h * 0.69)
-      ..lineTo(w * 0.74, h * 0.34);
+    Offset at(Offset f) => Offset(w * f.dx, h * f.dy);
+    final points = [for (final f in AppConstants.countdownCheckPoints) at(f)];
+    final path = Path()..moveTo(points[0].dx, points[0].dy);
+    for (final p in points.skip(1)) {
+      path.lineTo(p.dx, p.dy);
+    }
     final metric = path.computeMetrics().first;
     canvas.drawPath(
       metric.extractPath(0, metric.length * progress),
@@ -220,7 +233,10 @@ class CountdownCheckPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = math.max(2, w * 0.09),
+        ..strokeWidth = math.max(
+          AppConstants.countdownCheckMinStroke,
+          w * AppConstants.countdownCheckStrokeFraction,
+        ),
     );
   }
 

@@ -37,8 +37,7 @@ class InsightCopy {
   /// Next to every observation: it is not a medical finding.
   static const noFinding = 'kein Befund';
 
-  /// The progress bars' labels (card and page, while locked).
-  static const activeDaysLabel = 'Tage mit Einträgen';
+  /// The Bauchgefühl entries' name in the locked line.
   static const gutFeelingEntriesLabel = 'Bauchgefühl-Einträge';
 
   static const _soonSee = 'dann schau ich nach ersten Mustern.';
@@ -200,9 +199,6 @@ class InsightCopy {
   // The Muster page, while locked.
 
   static const lockedTitle = 'Ich sammle noch!';
-
-  /// Above the progress bars.
-  static const progressSection = 'Bis zu den ersten Mustern';
 
   /// Below the progress bars, while gut-feeling entries are missing.
   static const gutHint =

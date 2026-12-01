@@ -14,7 +14,6 @@ import 'package:belly_buddy/screens/dashboard/widgets/patterns_more_link.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_dots.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/journey_reward_line.dart';
 import 'package:belly_buddy/widgets/common/countdown_boxes.dart';
-import 'package:belly_buddy/widgets/common/insight_progress_row.dart';
 
 import '../../../helpers/app_host.dart';
 import '../../../helpers/fixtures.dart';
@@ -168,7 +167,6 @@ void main() {
       expect(find.byType(JourneyDots), findsOneWidget);
       expect(find.text('2 von 7 Tagen'), findsOneWidget);
       expect(find.text('Bauchgefühl 1 von 3'), findsOneWidget);
-      expect(find.byType(InsightProgressBars), findsNothing);
       expect(find.text('MUSTER IN 5 TAGEN'), findsOneWidget);
       expect(find.byKey(CountdownBoxes.boxKey(0)), findsNothing);
       expect(find.text('MUSTER ›'), findsOneWidget);
@@ -209,7 +207,6 @@ void main() {
       await _pump(tester, _journeyInsights(2, 1), journey: false);
 
       expect(find.byType(JourneyDots), findsNothing);
-      expect(find.byType(InsightProgressBars), findsNothing);
       expect(find.text('MUSTER IN 5 TAGEN'), findsOneWidget);
       for (var i = 0; i < 7; i++) {
         expect(find.byKey(CountdownBoxes.boxKey(i)), findsOneWidget);
@@ -241,7 +238,6 @@ void main() {
       await _pump(tester, AsyncData(insights), journey: true);
 
       expect(find.byType(JourneyDots), findsNothing);
-      expect(find.byType(InsightProgressRow), findsNothing);
       expect(_card, findsOneWidget);
     });
 
@@ -356,7 +352,6 @@ void main() {
         find.text('Noch 5 Tage mit Einträgen, dann zeig ich dir erste Muster.'),
         findsOneWidget,
       );
-      expect(find.byType(InsightProgressBars), findsNothing);
       for (var i = 0; i < 7; i++) {
         expect(find.byKey(CountdownBoxes.boxKey(i)), findsOneWidget);
       }
@@ -443,7 +438,7 @@ void main() {
       expect(find.text('an guten Tagen: 1 von 6'), findsOneWidget);
       expect(find.text('kein Befund'), findsOneWidget);
       expect(find.text('MUSTER ›'), findsOneWidget);
-      // Unlocked: no lock, no bars.
+      // Unlocked: no lock, no boxes.
       expect(find.byIcon(Icons.lock_outline), findsNothing);
       expect(find.text('Tage mit Einträgen'), findsNothing);
       handle.dispose();

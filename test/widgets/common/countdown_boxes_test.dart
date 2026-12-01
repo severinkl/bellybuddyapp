@@ -9,11 +9,11 @@ import '../../helpers/ambient_animations.dart';
 InsightProgress _p(int days) =>
     InsightProgress(activeDays: days, gutFeelingEntries: 0);
 
-Widget _host({bool reduced = false}) => MediaQuery(
+Widget _host({bool reduced = false, int today = 3}) => MediaQuery(
   data: MediaQueryData(disableAnimations: reduced),
-  child: const Directionality(
+  child: Directionality(
     textDirection: TextDirection.ltr,
-    child: Center(child: CountdownBoxes(ticked: 3, todayIndex: 3)),
+    child: Center(child: CountdownBoxes(ticked: 3, todayIndex: today)),
   ),
 );
 
@@ -69,6 +69,17 @@ void main() {
     final before = tester.widget<ScaleTransition>(scale).scale.value;
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.widget<ScaleTransition>(scale).scale.value, isNot(before));
+  });
+
+  testWidgets('today already logged: its box is done, nothing pulses', (
+    tester,
+  ) async {
+    CountdownBoxes.pulseEnabled = true;
+    await tester.pumpWidget(_host(today: 2));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ScaleTransition), findsNothing);
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('reduced motion: all checks drawn at once, nothing loops', (

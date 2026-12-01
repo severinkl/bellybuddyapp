@@ -232,7 +232,7 @@ class _Content extends StatelessWidget {
   }
 }
 
-/// How much is left until the first patterns, over both progress bars.
+/// How much is left until the first patterns, over the countdown boxes.
 class _Locked extends StatelessWidget {
   const _Locked(this.insights);
 

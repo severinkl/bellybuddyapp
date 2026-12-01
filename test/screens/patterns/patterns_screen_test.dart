@@ -22,7 +22,6 @@ import 'package:belly_buddy/screens/patterns/widgets/patterns_unlocked.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
 import 'package:belly_buddy/widgets/common/countdown_boxes.dart';
-import 'package:belly_buddy/widgets/common/insight_progress_row.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 
 import '../../helpers/app_lifecycle.dart';
@@ -202,7 +201,6 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byType(InsightProgressBars), findsNothing);
       expect(find.text(_hintGut), findsOneWidget);
       expect(find.text(_hintKeep), findsNothing);
       expect(find.byType(ImageFiltered), findsOneWidget);

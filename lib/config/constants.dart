@@ -460,6 +460,16 @@ class AppConstants {
   static const double countdownBoxSize = 38.0;
   static const double countdownBoxSizeCompact = 24.0;
   static const double countdownBuddySize = 64.0;
+
+  /// The check's corners as fractions of the box, its stroke as a fraction
+  /// of the box (at least the min).
+  static const List<Offset> countdownCheckPoints = [
+    Offset(0.26, 0.52),
+    Offset(0.43, 0.69),
+    Offset(0.74, 0.34),
+  ];
+  static const double countdownCheckStrokeFraction = 0.09;
+  static const double countdownCheckMinStroke = 2.0;
   static const double countdownPulseScale = 1.12;
   static const Duration countdownCheckDraw = Duration(milliseconds: 300);
   static const Duration countdownCheckStagger = Duration(milliseconds: 120);
