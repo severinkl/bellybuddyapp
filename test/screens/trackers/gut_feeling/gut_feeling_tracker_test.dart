@@ -389,6 +389,29 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('with the keyboard up, the note field at the bottom stays '
+        'in view above Speichern', (tester) async {
+      tester.view.physicalSize = const Size(750, 1334);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await pumpTracker(tester, FakeEntryRepository());
+
+      final field = find.byKey(NoteField.fieldKey);
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.showKeyboard(field);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 600);
+      await tester.pumpAndSettle();
+
+      final save = tester.getRect(find.text('Speichern'));
+      expect(save.bottom, lessThanOrEqualTo(667 - 300));
+      expect(tester.getRect(field).bottom, lessThanOrEqualTo(save.top));
+      expect(
+        tester.getRect(field).top,
+        greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
+      );
+    });
+
     testWidgets('Krämpfe 5 and Völlegefühl 5 make a hard day for the Buddy', (
       tester,
     ) async {

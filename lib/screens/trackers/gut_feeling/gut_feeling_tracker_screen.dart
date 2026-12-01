@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
+import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/gut_feeling_entry.dart';
 import '../../../providers/relief_provider.dart';
-import '../../../config/app_theme.dart';
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/relief/relief_content.dart';
@@ -74,15 +74,17 @@ class _GutFeelingTrackerScreenState
   /// the note, or the time (to the minute).
   bool get _dirty =>
       !_saved &&
-      (_bloating != _defaultLevel ||
-          _gas != _defaultLevel ||
-          _cramps != _defaultLevel ||
-          _fullness != _defaultLevel ||
-          _stress != _defaultLevel ||
-          _happiness != _defaultLevel ||
-          _energy != _defaultLevel ||
-          _focus != _defaultLevel ||
-          _bodyFeel != _defaultLevel ||
+      ([
+            _bloating,
+            _gas,
+            _cramps,
+            _fullness,
+            _stress,
+            _happiness,
+            _energy,
+            _focus,
+            _bodyFeel,
+          ].any((v) => v != _defaultLevel) ||
           _notes != null ||
           !isSameMinute(_trackedAt, _startedAt));
 
