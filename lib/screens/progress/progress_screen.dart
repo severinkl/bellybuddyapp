@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,8 +39,16 @@ class ProgressScreen extends ConsumerStatefulWidget {
 }
 
 class _ProgressScreenState extends ConsumerState<ProgressScreen> {
-  /// The week picked in the columns; null = the current week (the last).
-  int? _selected;
+  /// The Monday of the week picked in the columns; null = the current week
+  /// (the last). Kept by date, so a shifted window keeps the same week.
+  DateTime? _selected;
+
+  /// The picked week's index in [progress]; the last week when none is
+  /// picked or its Monday left the window.
+  int _selectedIndex(Progress progress) {
+    final i = progress.weeks.indexWhere((w) => w.monday == _selected);
+    return i < 0 ? progress.weeks.length - 1 : i;
+  }
 
   static const _footerStyle = TextStyle(
     fontSize: AppTheme.fontSizeCaptionLG,
@@ -75,11 +81,9 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
               ? const [_Empty()]
               : _page(
                   progress,
-                  selected: math.min(
-                    _selected ?? progress.weeks.length - 1,
-                    progress.weeks.length - 1,
-                  ),
-                  onSelect: (i) => setState(() => _selected = i),
+                  selected: _selectedIndex(progress),
+                  onSelect: (i) =>
+                      setState(() => _selected = progress.weeks[i].monday),
                   // The Buddy's streak, as on Home (null while it loads, reloads
                   // for another user or fails).
                   currentStreak: ref.watch(buddyProvider).currentValue?.streak,

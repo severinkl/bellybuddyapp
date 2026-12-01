@@ -47,9 +47,10 @@ List<GutFeelingEntry> _goodRun(DateTime from, int n) => [
 Progress _progress({
   List<GutFeelingEntry> guts = const [],
   List<DateTime> other = const [],
+  DateTime? now,
 }) => computeProgress(
   ProgressSource(gutFeelings: guts, toilets: const [], otherTimes: other),
-  now: _now,
+  now: now ?? _now,
 );
 
 /// [p] with its longest streak replaced.
@@ -80,7 +81,7 @@ Progress _full() => _progress(
 class _FakeProgressNotifier extends ProgressNotifier {
   _FakeProgressNotifier(this.value, {this.error});
 
-  final Progress? value;
+  Progress? value;
   final Object? error;
   int refreshes = 0;
 
@@ -350,6 +351,78 @@ void main() {
     await tester.pump();
     expect(fillOf(10), AppTheme.secondary);
     expect(fillOf(11), isNull);
+  });
+
+  testWidgets('the selected week stays the same Monday when the window '
+      'shifts', (tester) async {
+    final guts = [..._goodRun(_day(9, 7), 26), _gut(_day(11, 24), 5)];
+    final before = _progress(guts: guts);
+    final after = _progress(guts: guts, now: _now.add(const Duration(days: 7)));
+    final picked = before.weeks[5].monday;
+    expect(after.weeks.indexWhere((w) => w.monday == picked), 4);
+
+    final notifier = await pump(tester, progress: before);
+    await tester.tap(find.byKey(ProgressColumns.columnKey(5)));
+    await tester.pump();
+
+    notifier.value = after;
+    container.read(_userChange.notifier).bump();
+    await tester.pumpAndSettle();
+
+    Color? fillOf(int i) =>
+        (tester
+                    .widget<Container>(
+                      find
+                          .descendant(
+                            of: find.byKey(ProgressColumns.columnKey(i)),
+                            matching: find.byType(Container),
+                          )
+                          .first,
+                    )
+                    .decoration!
+                as BoxDecoration)
+            .color;
+    expect(fillOf(4), AppTheme.secondary);
+    expect(fillOf(5), isNull);
+    expect(fillOf(11), isNull);
+
+    // A Monday that left the window: back to the current week.
+    notifier.value = _progress(
+      guts: [...guts, _gut(DateTime(2027, 2, 17, 12), 2)],
+      now: _now.add(const Duration(days: 7 * 12)),
+    );
+    container.read(_userChange.notifier).bump();
+    await tester.pumpAndSettle();
+    // Only the entry's week is left, so the current week is the only column.
+    expect(find.byKey(ProgressColumns.columnKey(1)), findsNothing);
+    expect(fillOf(0), AppTheme.secondary);
+  });
+
+  testWidgets('month labels never overlap, at 320 px and text scale 2', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      progress: _full(),
+      size: const Size(320, 900),
+      textScale: 2,
+    );
+    expect(tester.takeException(), isNull);
+
+    final rects = [
+      for (var i = 0; i < 12; i++)
+        if (find.byKey(ProgressColumns.monthKey(i)).evaluate().isNotEmpty)
+          tester.getRect(find.byKey(ProgressColumns.monthKey(i))),
+    ]..sort((a, b) => a.left.compareTo(b.left));
+    expect(find.text('jetzt'), findsOneWidget);
+    expect(rects.length, greaterThanOrEqualTo(2));
+    for (var i = 1; i < rects.length; i++) {
+      expect(rects[i].left, greaterThanOrEqualTo(rects[i - 1].right));
+    }
+    final columns = tester.getRect(find.byKey(ProgressColumns.columnKey(0)));
+    final last = tester.getRect(find.byKey(ProgressColumns.columnKey(11)));
+    expect(rects.last.right, lessThanOrEqualTo(last.right + 0.01));
+    expect(rects.first.left, greaterThanOrEqualTo(columns.left - 0.01));
   });
 
   testWidgets('no current streak half while the Buddy has no value', (

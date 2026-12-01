@@ -47,47 +47,115 @@ class ProgressColumns extends StatelessWidget {
     return null;
   }
 
+  static const _labelStyle = TextStyle(
+    fontSize: AppTheme.fontSizeSM,
+    color: AppTheme.mutedForeground,
+  );
+
+  /// A month label's key, by its column's index.
+  static Key monthKey(int index) => ValueKey('progress_month_$index');
+
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppConstants.spacing6,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppConstants.spacingXs,
       children: [
-        for (final (i, w) in weeks.indexed)
-          Expanded(
-            child: Semantics(
-              label: ProgressCopy.columnSemantics(w, today),
-              button: true,
-              selected: i == selected,
-              excludeSemantics: true,
-              onTap: () => onSelect(i),
-              child: GestureDetector(
-                key: columnKey(i),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelect(i),
-                child: Column(
-                  spacing: AppConstants.spacingXs,
-                  children: [
-                    _Column(week: w, selected: i == selected),
-                    SizedBox(
-                      height: AppTheme.fontSizeSM * AppTheme.lineHeightSnug,
-                      child: Text(
-                        _monthLabel(i) ?? '',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.visible,
-                        style: const TextStyle(
-                          fontSize: AppTheme.fontSizeSM,
-                          color: AppTheme.mutedForeground,
-                        ),
-                      ),
-                    ),
-                  ],
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppConstants.spacing6,
+          children: [
+            for (final (i, w) in weeks.indexed)
+              Expanded(
+                child: Semantics(
+                  label: ProgressCopy.columnSemantics(w, today),
+                  button: true,
+                  selected: i == selected,
+                  excludeSemantics: true,
+                  onTap: () => onSelect(i),
+                  child: GestureDetector(
+                    key: columnKey(i),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelect(i),
+                    child: _Column(week: w, selected: i == selected),
+                  ),
                 ),
               ),
-            ),
-          ),
+          ],
+        ),
+        ExcludeSemantics(child: _MonthLabels(columns: this)),
       ],
+    );
+  }
+}
+
+/// The month labels under the columns, each at its column's left edge
+/// („jetzt" at the right edge). Sized by the text scale; a label that would
+/// run into the next one is left out, „jetzt" always stays.
+class _MonthLabels extends StatelessWidget {
+  const _MonthLabels({required this.columns});
+
+  final ProgressColumns columns;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final style = DefaultTextStyle.of(
+      context,
+    ).style.merge(ProgressColumns._labelStyle);
+    final direction = Directionality.of(context);
+    final n = columns.weeks.length;
+    Size measure(String text) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final size = painter.size;
+      painter.dispose();
+      return size;
+    }
+
+    final height = measure(ProgressCopy.nowLabel).height;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final step = (width + AppConstants.spacing6) / n;
+        // Right to left: „jetzt" first, then every label that still fits
+        // before the one to its right.
+        final placed = <(int, String, double)>[];
+        var limit = width;
+        for (var i = n - 1; i >= 0; i--) {
+          final text = columns._monthLabel(i);
+          if (text == null) continue;
+          final w = measure(text).width;
+          final x = i == n - 1 ? width - w : i * step;
+          if (x < 0) continue;
+          if (x + w + AppConstants.spacingXs > limit && i != n - 1) continue;
+          placed.add((i, text, x));
+          limit = x;
+        }
+        return SizedBox(
+          height: height,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (final (i, text, x) in placed)
+                Positioned(
+                  left: x,
+                  child: Text(
+                    text,
+                    key: ProgressColumns.monthKey(i),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: ProgressColumns._labelStyle,
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
