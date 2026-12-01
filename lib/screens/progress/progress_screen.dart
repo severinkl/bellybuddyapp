@@ -23,7 +23,7 @@ import 'widgets/progress_weeks.dart';
 import 'widgets/symptom_trend.dart';
 
 /// „Dein Verlauf" (`/progress`): up to the last 12 Monday weeks at a
-/// glance, from the user's start ([Progress.countFrom]), 5 at a time; from
+/// glance, from the user's start ([Progress.countFrom]); from
 /// Ich and the Muster page. Free: not behind the Plus gate.
 ///
 /// Reads [progressProvider] as its doc says: an error is [BbErrorState]
