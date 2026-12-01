@@ -766,7 +766,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(
-        find.text('Tage mit Einträgen', skipOffstage: false),
+        find.text('MUSTER IN 5 TAGEN', skipOffstage: false),
         findsOneWidget,
       );
       expect(find.byType(JourneyDots, skipOffstage: false), findsNothing);

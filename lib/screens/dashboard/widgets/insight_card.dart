@@ -8,7 +8,7 @@ import '../../../models/insights.dart';
 import '../../../router/route_names.dart';
 import '../../../services/insights/insight_copy.dart';
 import '../../../widgets/common/bb_card.dart';
-import '../../../widgets/common/insight_progress_row.dart';
+import '../../../widgets/common/countdown_boxes.dart';
 import '../../registration/widgets/step_field_label.dart';
 import 'journey_dots.dart';
 
@@ -18,8 +18,8 @@ import 'journey_dots.dart';
 /// - Locked, for a user on the first-patterns [journey]: the Buddy's line,
 ///   the 7 [JourneyDots] and the day and Bauchgefühl counters, then the
 ///   [journeyReward] below them, as its own button.
-/// - Locked, otherwise: how much is left until the first patterns, and both
-///   progress bars (days with entries, gut-feeling entries). Hidden while
+/// - Locked, otherwise: „Muster in N Tagen", how much is left until the
+///   first patterns, and the countdown boxes (one per day). Hidden while
 ///   [journey] is still undecided (null).
 /// - Unlocked, the insights' [Insights.pick]: the top „Fällt mir auf" item,
 ///   else what was often there on good days, else nothing yet; each with
@@ -241,13 +241,23 @@ class _Locked extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _Content(
-      title: InsightCopy.learningTitle,
+      title: InsightCopy.teaserTitle(insights.progress),
       line: InsightCopy.lockedLine(
         insights.progress,
         loggedToday: insights.loggedToday,
       ),
       locked: true,
-      below: [AppConstants.gap12, InsightProgressBars(insights.progress)],
+      below: [
+        AppConstants.gap12,
+        CountdownBoxes(
+          ticked: insights.progress.activeDays,
+          todayIndex: countdownTodayIndex(
+            insights.progress,
+            loggedToday: insights.loggedToday,
+          ),
+          boxSize: AppConstants.countdownBoxSizeCompact,
+        ),
+      ],
     );
   }
 }
@@ -281,7 +291,7 @@ class _Journey extends StatelessWidget {
   Widget build(BuildContext context) {
     final progress = insights.progress;
     return _Content(
-      title: InsightCopy.learningTitle,
+      title: InsightCopy.teaserTitle(progress),
       line: InsightCopy.journeyLine(
         progress,
         loggedToday: insights.loggedToday,
