@@ -70,7 +70,7 @@ void main() {
     expect(ProgressCopy.title, 'Dein Verlauf');
     expect(ProgressCopy.meSubtitle, 'Wie es dir über die Wochen geht');
     expect(ProgressCopy.patternsLink, 'Deinen Verlauf ansehen ›');
-    expect(ProgressCopy.moreWeeks, 'Weitere anzeigen');
+    expect(ProgressCopy.weeksTitle, 'Woche für Woche');
     expect(ProgressCopy.noGutFeelingLegend, 'ohne Bauchgefühl');
     expect(ProgressCopy.emptyTitle, 'Dein Verlauf füllt sich bald');
     expect(
@@ -123,61 +123,14 @@ void main() {
     );
   });
 
-  test('weekCounts: zero classes left out, order good, medium, hard', () {
+  test('emptyRun', () {
     expect(
-      ProgressCopy.weekCounts(week(good: 5, hard: 1)),
-      '5 gute Tage, 1 schwerer',
+      ProgressCopy.emptyRun(DateTime(2026, 8, 31), DateTime(2026, 8, 31)),
+      '31. Aug–6. Sep: nichts eingetragen',
     );
     expect(
-      ProgressCopy.weekCounts(week(good: 1, medium: 2)),
-      '1 guter Tag, 2 mittlere',
-    );
-    expect(
-      ProgressCopy.weekCounts(week(good: 2, medium: 1, hard: 3)),
-      '2 gute Tage, 1 mittlerer, 3 schwere',
-    );
-    // Without good days the first part still carries the noun.
-    expect(
-      ProgressCopy.weekCounts(week(medium: 2, hard: 1)),
-      '2 mittlere Tage, 1 schwerer',
-    );
-    expect(ProgressCopy.weekCounts(week(medium: 1)), '1 mittlerer Tag');
-    expect(ProgressCopy.weekCounts(week(hard: 4)), '4 schwere Tage');
-    expect(
-      ProgressCopy.weekCounts(week(active: 3)),
-      'Kein Bauchgefühl eingetragen',
-    );
-  });
-
-  test('weekLogged', () {
-    // [week]'s Monday (16 Nov) is today, or a later day is.
-    final monday = DateTime(2026, 11, 16, 9);
-    final later = DateTime(2026, 11, 26, 9);
-    expect(
-      ProgressCopy.weekLogged(week(active: 6), later),
-      ' · an 6 von 7 Tagen eingetragen',
-    );
-    expect(
-      ProgressCopy.weekLogged(week(active: 0, elapsed: 3), monday),
-      ' · an 0 von 3 Tagen eingetragen',
-    );
-    expect(
-      ProgressCopy.weekLogged(week(active: 1, elapsed: 1), monday),
-      ' · heute eingetragen',
-    );
-    expect(
-      ProgressCopy.weekLogged(week(active: 0, elapsed: 1), monday),
-      ' · heute noch nichts eingetragen',
-    );
-  });
-
-  test('weekLogged: a past week counted from its Sunday is no „heute"', () {
-    expect(
-      ProgressCopy.weekLogged(
-        week(active: 1, elapsed: 1),
-        DateTime(2026, 11, 26, 9),
-      ),
-      ' · an 1 von 1 Tag eingetragen',
+      ProgressCopy.emptyRun(DateTime(2026, 10, 5), DateTime(2026, 10, 26)),
+      '5. Okt–1. Nov: nichts eingetragen',
     );
   });
 

@@ -117,7 +117,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
       today: today,
     ),
     AppConstants.gap24,
-    ProgressWeeks(weeks: progress.weeks, today: today),
+    ProgressWeeks(weeks: progress.weeks, today: today, selected: selected),
     AppConstants.gap24,
     SymptomTrend(weeks: progress.weeks, enough: progress.showTrend),
     AppConstants.gap24,

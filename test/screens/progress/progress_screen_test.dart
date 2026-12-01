@@ -194,49 +194,35 @@ void main() {
     expect(router.canPop(), isTrue);
   });
 
-  testWidgets('12 week rows, newest first, labelled: 5 at first, 5 more '
-      'per Weitere anzeigen', (tester) async {
+  testWidgets('the raster: newest first, labelled, empty weeks collapsed, '
+      'no Weitere anzeigen', (tester) async {
     await pump(tester, progress: _full(), size: const Size(400, 6000));
 
-    final mondays = [for (final w in _full().weeks.reversed) w.monday];
-    expect(mondays, hasLength(12));
     Finder row(DateTime monday) => find.byKey(ProgressWeeks.weekKey(monday));
-    final more = find.byKey(ProgressWeeks.moreKey);
-    for (final shown in [5, 10]) {
-      for (final (i, m) in mondays.indexed) {
-        expect(row(m), i < shown ? findsOneWidget : findsNothing);
-      }
-      expect(find.text('Weitere anzeigen'), findsOneWidget);
-      await tester.tap(more);
-      await tester.pumpAndSettle();
-    }
-    expect(more, findsNothing);
-    final tops = [for (final m in mondays) tester.getTopLeft(row(m)).dy];
+    expect(find.text('Woche für Woche'), findsOneWidget);
+    expect(find.text('Weitere anzeigen'), findsNothing);
+    // Weeks 5 Oct to 2 Nov are empty and fold into one row.
+    final shown = [
+      DateTime(2026, 11, 23),
+      DateTime(2026, 11, 16),
+      DateTime(2026, 11, 9),
+      DateTime(2026, 9, 28),
+    ];
+    final tops = [for (final m in shown) tester.getTopLeft(row(m)).dy];
     for (var i = 1; i < tops.length; i++) {
       expect(tops[i], greaterThan(tops[i - 1]));
     }
-    Finder labelIn(DateTime monday, String text) => find.descendant(
-      of: find.byKey(ProgressWeeks.weekKey(monday)),
-      matching: find.text(text),
+    expect(row(DateTime(2026, 10, 12)), findsNothing);
+    expect(
+      find.byKey(ProgressWeeks.emptyRunKey(DateTime(2026, 10, 5))),
+      findsOneWidget,
     );
+    expect(find.text('5. Okt–8. Nov: nichts eingetragen'), findsOneWidget);
+    Finder labelIn(DateTime monday, String text) =>
+        find.descendant(of: row(monday), matching: find.text(text));
     expect(labelIn(DateTime(2026, 11, 23), 'Diese Woche'), findsOneWidget);
     expect(labelIn(DateTime(2026, 11, 16), '16.–22. Nov'), findsOneWidget);
     expect(labelIn(DateTime(2026, 9, 28), '28. Sep – 4. Okt'), findsOneWidget);
-    // The week's line: counts, then how many days were logged.
-    expect(
-      labelIn(
-        DateTime(2026, 11, 16),
-        '5 gute Tage · an 5 von 7 Tagen eingetragen',
-      ),
-      findsOneWidget,
-    );
-    expect(
-      labelIn(
-        DateTime(2026, 11, 23),
-        '1 schwerer Tag · an 2 von 4 Tagen eingetragen',
-      ),
-      findsOneWidget,
-    );
     // The legend, with the dot of a day without gut feeling.
     expect(find.text('ohne Bauchgefühl'), findsOneWidget);
     expect(find.text('kein Eintrag'), findsOneWidget);
@@ -258,10 +244,6 @@ void main() {
     );
 
     expect(find.byKey(ProgressScreen.emptyKey), findsNothing);
-    expect(
-      find.text('Kein Bauchgefühl eingetragen · an 1 von 4 Tagen eingetragen'),
-      findsOneWidget,
-    );
     expect(
       find.bySemanticsLabel('24. Nov: eingetragen, ohne Bauchgefühl'),
       findsOneWidget,
@@ -288,22 +270,12 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Die letzten 12 Wochen'), findsNothing);
-    for (final monday in [
-      DateTime(2026, 11, 9),
-      DateTime(2026, 11, 16),
-      DateTime(2026, 11, 23),
-    ]) {
+    for (final monday in [DateTime(2026, 11, 9), DateTime(2026, 11, 23)]) {
       expect(find.byKey(ProgressWeeks.weekKey(monday)), findsOneWidget);
     }
     expect(
       find.byKey(ProgressWeeks.weekKey(DateTime(2026, 11, 2))),
       findsNothing,
-    );
-    expect(find.byKey(ProgressWeeks.moreKey), findsNothing);
-    // The first week counts from 10 Nov: 6 days.
-    expect(
-      find.text('Kein Bauchgefühl eingetragen · an 1 von 6 Tagen eingetragen'),
-      findsOneWidget,
     );
   });
 

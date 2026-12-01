@@ -50,22 +50,6 @@ abstract final class ProgressCopy {
   /// The streak card: the longest run, „Tage Rekord", „Tag Rekord" for 1.
   static String recordLabel(int n) => n == 1 ? 'Tag Rekord' : 'Tage Rekord';
 
-  /// „5 gute Tage", „1 mittlerer Tag".
-  static String _withNoun(DayClass c, int n) =>
-      '${_adjective(c, n)} ${n == 1 ? 'Tag' : 'Tage'}';
-
-  /// „5 gute", „1 mittlerer".
-  static String _adjective(DayClass c, int n) {
-    final one = n == 1;
-    final word = switch (c) {
-      DayClass.good => one ? 'guter' : 'gute',
-      DayClass.medium => one ? 'mittlerer' : 'mittlere',
-      DayClass.hard => one ? 'schwerer' : 'schwere',
-      DayClass.none => throw ArgumentError.value(c, 'c', 'not counted'),
-    };
-    return '$n $word';
-  }
-
   /// The first day counted as „27. Okt"; null when the whole window counts
   /// (the app loads only the window: an older first entry is unknown).
   static String? _since(Progress p) => switch (p.countFrom) {
@@ -73,8 +57,16 @@ abstract final class ProgressCopy {
     final day => '${day.day}. ${_month(day)}',
   };
 
-  /// Below the week rows while older weeks are hidden.
-  static const moreWeeks = 'Weitere anzeigen';
+  /// The raster's heading.
+  static const weeksTitle = 'Woche für Woche';
+
+  /// A run of weeks without entries, collapsed: „31. Aug–6. Sep: nichts
+  /// eingetragen".
+  static String emptyRun(DateTime firstMonday, DateTime lastMonday) {
+    final start = '${firstMonday.day}. ${_month(firstMonday)}';
+    final sunday = addDays(lastMonday, 6);
+    return '$start–${sunday.day}. ${_month(sunday)}: nichts eingetragen';
+  }
 
   /// A week row's label: „Diese Woche" for [today]'s week, else
   /// „17.–23. Nov", across months „27. Okt – 2. Nov".
@@ -90,40 +82,6 @@ abstract final class ProgressCopy {
   }
 
   static String _month(DateTime d) => kMonthShortNames[d.month - 1];
-
-  /// A week's counts: „5 gute Tage, 1 schwerer", „1 guter Tag, 2 mittlere"
-  /// (the first with the noun, zero classes left out, good to hard), or
-  /// „Kein Bauchgefühl eingetragen".
-  static String weekCounts(ProgressWeek w) {
-    final parts = [
-      for (final (c, n) in [
-        (DayClass.good, w.good),
-        (DayClass.medium, w.medium),
-        (DayClass.hard, w.hard),
-      ])
-        if (n > 0) (c, n),
-    ];
-    if (parts.isEmpty) return 'Kein Bauchgefühl eingetragen';
-    return [
-      for (final (i, (c, n)) in parts.indexed)
-        i == 0 ? _withNoun(c, n) : _adjective(c, n),
-    ].join(', ');
-  }
-
-  /// After [weekCounts]: „ · an 6 von 7 Tagen eingetragen"; [today]'s week
-  /// with only today counted „ · heute eingetragen" or „ · heute noch
-  /// nichts eingetragen". (A past week counted from its Sunday has one day
-  /// too: „ · an 1 von 1 Tag eingetragen".)
-  static String weekLogged(ProgressWeek w, DateTime today) {
-    final thisWeek = startOfDay(w.monday) == mondayOf(startOfDay(today));
-    if (thisWeek && w.elapsedDays == 1) {
-      return w.activeDays > 0
-          ? ' · heute eingetragen'
-          : ' · heute noch nichts eingetragen';
-    }
-    final days = w.elapsedDays == 1 ? 'Tag' : 'Tagen';
-    return ' · an ${w.activeDays} von ${w.elapsedDays} $days eingetragen';
-  }
 
   /// A day cell, to a screen reader: „18. Nov: gut", „18. Nov:
   /// eingetragen, ohne Bauchgefühl", „18. Nov: kein Eintrag".

@@ -6,10 +6,6 @@ abstract final class ProgressRules {
   /// The window: this many Monday weeks, the current one last.
   static const weeks = 12;
 
-  /// „Dein Verlauf" lists this many weeks at first, and this many more per
-  /// „Weitere anzeigen".
-  static const weeksPerPage = 5;
-
   /// The window's first day for [today] (midnight): the Monday of
   /// [weeks] − 1 weeks before [today]'s week.
   static DateTime windowStart(DateTime today) =>
