@@ -127,8 +127,7 @@ void main() {
     await tester.tapAt(tester.getCenter(find.byType(StreakCelebrationScreen)));
     await tester.pump(AppConstants.streakCelebrationButtonFade);
     expect(find.text('4 Tage am Stück!'), findsOneWidget);
-    await tester.tap(find.byKey(StreakCelebrationScreen.continueKey));
-    await tester.pumpAndSettle();
+    await continueStreakCelebration(tester);
     expect(find.byType(DashboardScreen), findsOneWidget);
     await pumpUntilFound(tester, _badgeText('4'));
     await tester.pumpAndSettle();
