@@ -100,7 +100,7 @@ abstract final class StreakCopy {
   static const calm = [
     'Auch an zähen Tagen: du bleibst dran. Ich auch.',
     'Heute war nicht leicht. Schön, dass du trotzdem da bist.',
-    'Tag {streak}. Ich bin bei dir, auch wenn’s grad zwickt.',
+    'Tag {streak}. Ich bin bei dir, auch wenn’s grad schwer ist.',
     'Danke, dass du’s aufschreibst. Das hilft uns beiden.',
     'Schwerer Tag? Wir zwei schaffen das.',
     'Du bleibst dran, auch wenn’s grad mies ist. Respekt.',

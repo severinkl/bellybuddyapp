@@ -26,12 +26,13 @@ enum AnalysisOutcome { none, failed, offline, empty }
 
 /// The Buddy's line about the meal from a photo analysis' `buddyLine`: the
 /// trimmed text when it has 1 to [AppConstants.mealBuddyLineMaxLength]
-/// characters, else null (absent on an older server, empty, too long or
+/// characters (code points, as core counts them: an emoji is one), else
+/// null (absent on an older server, empty, too long or
 /// not a string), and the success page falls back to its pool.
 String? mealBuddyLine(Object? raw) {
   if (raw is! String) return null;
   final line = raw.trim();
-  return line.isEmpty || line.length > AppConstants.mealBuddyLineMaxLength
+  return line.isEmpty || line.runes.length > AppConstants.mealBuddyLineMaxLength
       ? null
       : line;
 }

@@ -300,6 +300,13 @@ void main() {
       expect(mealBuddyLine('a' * 91), isNull);
       expect(mealBuddyLine('a' * 90), 'a' * 90);
     });
+
+    test('counts code points as core does: an emoji is one', () {
+      final line = '${'a' * 89}😋';
+      expect(line.length, 91);
+      expect(mealBuddyLine(line), line);
+      expect(mealBuddyLine('${'a' * 90}😋'), isNull);
+    });
   });
 
   group("MealTrackerNotifier: the analysis' Buddy line", () {

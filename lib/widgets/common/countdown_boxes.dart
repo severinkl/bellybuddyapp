@@ -58,6 +58,9 @@ class _CountdownBoxesState extends State<CountdownBoxes>
   late final AnimationController _draw = AnimationController(vsync: this);
   AnimationController? _pulse;
 
+  /// [_pulse] eased; made and dropped with it.
+  CurvedAnimation? _pulseCurve;
+
   /// The boxes before this one were already drawn when the run started.
   int _from = 0;
   bool _reduced = false;
@@ -115,11 +118,14 @@ class _CountdownBoxesState extends State<CountdownBoxes>
         today != null &&
         today >= _count;
     if (on && _pulse == null) {
-      _pulse = AnimationController(
+      final pulse = _pulse = AnimationController(
         vsync: this,
         duration: AppConstants.countdownPulse,
       )..repeat(reverse: true);
+      _pulseCurve = CurvedAnimation(parent: pulse, curve: Curves.easeInOut);
     } else if (!on && _pulse != null) {
+      _pulseCurve!.dispose();
+      _pulseCurve = null;
       _pulse!.dispose();
       _pulse = null;
     }
@@ -128,6 +134,7 @@ class _CountdownBoxesState extends State<CountdownBoxes>
   @override
   void dispose() {
     _draw.dispose();
+    _pulseCurve?.dispose();
     _pulse?.dispose();
     super.dispose();
   }
@@ -194,13 +201,13 @@ class _CountdownBoxesState extends State<CountdownBoxes>
             )
           : box,
     );
-    final pulse = _pulse;
+    final pulse = _pulseCurve;
     if (today && pulse != null) {
       decorated = ScaleTransition(
         scale: Tween(
           begin: 1.0,
           end: AppConstants.countdownPulseScale,
-        ).animate(CurvedAnimation(parent: pulse, curve: Curves.easeInOut)),
+        ).animate(pulse),
         child: decorated,
       );
     }

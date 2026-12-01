@@ -14,6 +14,7 @@ import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
 import 'package:belly_buddy/services/buddy/streak_celebration.dart';
 import 'package:belly_buddy/services/buddy/streak_copy.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy.dart';
 import 'package:belly_buddy/widgets/buddy/streak_week_row.dart';
 
@@ -159,9 +160,14 @@ void main() {
     expect(done, 1);
   });
 
-  testWidgets('day 1 ticks 0 → Tag 1!', (tester) async {
+  testWidgets('day 1 reads „Tag 1!" from the start (never „0 Tage")', (
+    tester,
+  ) async {
     await pumpScreen(tester, _celebration(day: 1));
-    expect(find.text('0 Tage am Stück!'), findsOneWidget);
+    expect(find.text('Tag 1!'), findsOneWidget);
+    expect(find.text('0 Tage am Stück!'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.textContaining('0 Tage'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1600));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Tag 1!'), findsOneWidget);
@@ -307,6 +313,21 @@ void main() {
       await tapInSheet(tester, StreakGoalChooser.confirmKey);
       expect(buddyNotifier.goals, [30]);
       expect(done, 1);
+    });
+
+    testWidgets('a failing save of the picked goal shows the SnackBar of '
+        '„Dein Streak"', (tester) async {
+      await pumpScreen(tester, _celebration(), signedIn: true);
+      await continueToSheet(tester);
+      buddyNotifier.failGoal = true;
+      await tester.tap(find.text('30 Tage'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tapInSheet(tester, StreakGoalChooser.confirmKey);
+      expect(buddyNotifier.goals, [30]);
+      expect(done, 1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
     });
 
     testWidgets('„Später" saves nothing, closes, and the next celebration '

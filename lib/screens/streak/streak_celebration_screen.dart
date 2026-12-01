@@ -19,6 +19,7 @@ import '../../widgets/buddy/buddy_controller.dart';
 import '../../widgets/buddy/buddy_flame_stage.dart';
 import '../../widgets/buddy/buddy_pose.dart';
 import '../../widgets/buddy/streak_week_row.dart';
+import '../../utils/error_copy.dart';
 import '../../widgets/common/bb_button.dart';
 
 /// Today's streak celebration, full screen, after the day's first counting
@@ -189,9 +190,23 @@ class _StreakCelebrationScreenState
         laterLabel: StreakCopy.goalAskLater,
       );
       if (!mounted) return;
-      if (goal != null) unawaited(saveStreakGoal(ref, goal));
+      if (goal != null) _saveGoal(goal);
     }
     (widget.onDone ?? context.popOrGoDashboard)();
+  }
+
+  /// Saves the picked [goal] while the page closes; a failing save shows
+  /// the same SnackBar as „Dein Streak" (on the app's messenger, kept from
+  /// before the page goes).
+  void _saveGoal(int goal) {
+    final messenger = ScaffoldMessenger.of(context);
+    unawaited(
+      saveStreakGoal(ref, goal).then((saved) {
+        if (!saved) {
+          showErrorSnackOn(messenger, ErrorCopy.actionFailed('Speichern'));
+        }
+      }),
+    );
   }
 
   /// Its entry was undone (`StreakCelebrationNotifier.revoke`): the page
@@ -217,7 +232,8 @@ class _StreakCelebrationScreenState
   Widget build(BuildContext context) {
     ref.listen(streakCelebrationRevokedProvider, (_, r) => _revoked(r));
     final still = MediaQuery.disableAnimationsOf(context);
-    final count = _counted ? _c.day : _c.day - 1;
+    // Day 1 has nothing to count up from: „Tag 1!" from the start.
+    final count = _counted || _c.day <= 1 ? _c.day : _c.day - 1;
     return Scaffold(
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
