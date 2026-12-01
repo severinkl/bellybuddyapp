@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -91,10 +93,20 @@ class MealTrackerState {
     if (seed != null) return isDirty;
     return title != kDefaultMealTitle ||
         ingredients.isNotEmpty ||
-        imageBytes != null ||
-        imageUrl != null ||
+        hasPhoto ||
         notes != null;
   }
+
+  /// The meal has a photo: a newly picked one ([imageBytes]) or a saved
+  /// one ([imageUrl]). Only a newly picked photo is analysed.
+  bool get hasPhoto => imageBytes != null || imageUrl != null;
+
+  /// The last photo analysis is done and left the meal with ingredients
+  /// (it neither failed nor came back empty).
+  bool get analysisFilledIngredients =>
+      !isAnalyzing &&
+      analysisOutcome == AnalysisOutcome.none &&
+      ingredients.isNotEmpty;
 
   /// This is [recipe] as it was put in, unchanged (title, ingredients and
   /// photo, and no note: a prefill brings none).
@@ -164,9 +176,29 @@ class MealTrackerState {
 class MealTrackerNotifier extends Notifier<MealTrackerState> {
   static const _log = AppLogger('MealTracker');
 
+  /// How long a photo analysis may take before it counts as failed for
+  /// want of a network ([AnalysisOutcome.offline]).
+  static const analysisTimeout = Duration(seconds: 30);
+
   /// Counts photo changes and analyses; an analysis whose number is no longer
   /// current (photo removed, replaced or analysed again) is dropped.
   int _analysisGeneration = 0;
+
+  /// Completes when the current analysis settles or is dropped.
+  Completer<void>? _running;
+
+  /// Starts a new generation: the analysis running so far is dropped (and
+  /// counts as settled).
+  void _newGeneration() {
+    _analysisGeneration++;
+    _running?.complete();
+    _running = null;
+  }
+
+  /// The running photo analysis: completes (never with an error) once its
+  /// result is in the state, or once it is dropped (photo removed or
+  /// replaced). Null while none runs.
+  Future<void>? get analysisSettled => _running?.future;
 
   /// The title the photo analysis set, while the title has not been typed
   /// over; a removed or replaced photo takes it back (spec §7 A2).
@@ -186,14 +218,14 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
 
   /// Reset to fresh state — call when opening the tracker screen
   void reset() {
-    _analysisGeneration++;
+    _newGeneration();
     _photoTitle = null;
     state = MealTrackerState(trackedAt: DateTime.now());
   }
 
   /// Seed the state from an existing meal for edit mode.
   void seed(MealEntry meal) {
-    _analysisGeneration++;
+    _newGeneration();
     _photoTitle = null;
     state = MealTrackerState(
       seed: meal,
@@ -209,7 +241,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// analysed again on its own: a photo without ingredients offers the
   /// analysis again ([AnalysisOutcome.failed], its retry).
   void restoreDraft(MealTrackerState draft) {
-    _analysisGeneration++;
+    _newGeneration();
     _photoTitle = null;
     state = MealTrackerState(
       title: draft.title,
@@ -242,7 +274,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// with no image clears a previously loaded remote URL, and a picked
   /// photo is dropped. [cancelAnalysis] drops a running analysis.
   void _prefill(MealPrefill prefill, {bool cancelAnalysis = false}) {
-    if (cancelAnalysis) _analysisGeneration++;
+    if (cancelAnalysis) _newGeneration();
     _photoTitle = null;
     state = state.copyWith(
       title: prefill.title,
@@ -284,7 +316,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       state = state.copyWith(showSuccess: true, savedMealId: savedMealId);
 
   void setImage(Uint8List bytes, String fileName) {
-    _analysisGeneration++;
+    _newGeneration();
     // Clear the remote URL so UI reading state.imageUrl doesn't render the
     // stale seed image under the new local preview. save() re-derives the
     // URL from the upload.
@@ -298,7 +330,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   }
 
   void clearImage() {
-    _analysisGeneration++;
+    _newGeneration();
     state = state.copyWith(
       title: _titleWithoutPhoto(),
       isAnalyzing: false,
@@ -312,7 +344,9 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// A failure or an empty result is not thrown but kept in
   /// [MealTrackerState.analysisOutcome]; the photo stays for a retry.
   Future<void> analyzeImage(Uint8List bytes, String filename) async {
-    final generation = ++_analysisGeneration;
+    _newGeneration();
+    final generation = _analysisGeneration;
+    final running = _running = Completer<void>();
     state = state.copyWith(
       isAnalyzing: true,
       analysisOutcome: AnalysisOutcome.none,
@@ -320,7 +354,10 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     try {
       final result = await ref
           .read(mealMediaRepositoryProvider)
-          .analyzeMealImage(bytes, filename);
+          .analyzeMealImage(bytes, filename)
+          // A hanging request must not keep the form (and a waiting save)
+          // busy for ever: it ends as offline (a TimeoutException).
+          .timeout(analysisTimeout);
       if (!ref.mounted || generation != _analysisGeneration) return;
 
       final rawIngredients = result['ingredients'] as List?;
@@ -356,6 +393,12 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
             ? AnalysisOutcome.offline
             : AnalysisOutcome.failed,
       );
+    } finally {
+      // Still the current one: its result is in the state now.
+      if (identical(_running, running)) {
+        running.complete();
+        _running = null;
+      }
     }
   }
 

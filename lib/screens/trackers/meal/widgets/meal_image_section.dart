@@ -8,10 +8,11 @@ import '../../../../config/constants.dart';
 import '../../../../utils/logger.dart';
 import '../../../../utils/reduced_motion.dart';
 import '../../../../utils/url_utils.dart';
+import '../../../../widgets/common/bb_card.dart';
 import '../../../../widgets/common/circle_icon_button.dart';
 import '../../../../widgets/common/signed_path_image.dart';
 import '../../../../utils/error_copy.dart';
-import 'entry_way_tiles.dart';
+import 'entry_way_options.dart';
 
 /// Picks a photo from [source]; null when the user cancels.
 typedef MealImagePicker = Future<XFile?> Function(ImageSource source);
@@ -32,16 +33,16 @@ class MealImageSection extends StatelessWidget {
   final Future<void> Function(Uint8List bytes, String name) onImagePicked;
   final VoidCallback onClearImage;
 
-  /// When non-null, adds the „Rezept" tile (the user has saved recipes).
+  /// When non-null, adds the „Rezept" option (the user has saved recipes).
   final VoidCallback? onPickRecipe;
 
-  /// When non-null, adds the „Barcode" tile (opens the product finder).
+  /// When non-null, adds the „Barcode" option (opens the product finder).
   final VoidCallback? onScanBarcode;
 
-  /// Key on the „Barcode" tile.
+  /// Key on the „Barcode" option.
   final Key? barcodeKey;
 
-  /// False while a photo is analysed or the meal is saved: no tile reacts.
+  /// False while a photo is analysed or the meal is saved: no option reacts.
   final bool enabled;
 
   /// Picks the photo (default: the system camera / photo picker).
@@ -128,45 +129,65 @@ class MealImageSection extends StatelessWidget {
     await openAppSettings(context, open: openUrl);
   }
 
-  /// The four ways into a meal ([EntryWayTiles]); below them the photo,
-  /// once there is one (a new photo replaces it).
+  /// A compact white card: the photo on top once there is one, then the
+  /// row of ways into a meal ([EntryWayOptions]; a new photo replaces it).
   @override
   Widget build(BuildContext context) {
     final bytes = imageBytes;
     final url = initialImageUrl;
-    final preview = bytes != null
-        ? _ImagePreview(
-            imageBytes: bytes,
-            isAnalyzing: isAnalyzing,
-            onClearImage: onClearImage,
-          )
+    final Widget? image = bytes != null
+        ? Image.memory(bytes, fit: BoxFit.cover)
         : url != null
-        ? _UrlImagePreview(imageUrl: url, onClearImage: onClearImage)
+        ? SignedPathImage(
+            pathOrUrl: url,
+            placeholder: ReducedMotion.shimmer(
+              context,
+              baseColor: AppTheme.muted,
+              highlightColor: AppTheme.background,
+              child: Container(color: AppTheme.muted),
+            ),
+            errorWidget: Container(color: AppTheme.muted),
+          )
         : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        EntryWayTiles(
-          onPhoto: () => _pickImage(context, ImageSource.camera),
-          onGallery: () => _pickImage(context, ImageSource.gallery),
-          onRecipe: onPickRecipe,
-          onBarcode: onScanBarcode,
-          barcodeKey: barcodeKey,
-          enabled: enabled && !isAnalyzing,
-        ),
-        if (preview != null) ...[AppConstants.gap12, preview],
-      ],
+    return BbCard(
+      color: Colors.white,
+      radius: AppConstants.radiusXl,
+      padding: const EdgeInsets.all(AppConstants.spacing12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (image != null) ...[
+            _PhotoPreview(
+              image: image,
+              // Only a newly picked photo is analysed.
+              isAnalyzing: bytes != null && isAnalyzing,
+              onClearImage: onClearImage,
+            ),
+            AppConstants.gap12,
+          ],
+          EntryWayOptions(
+            onPhoto: () => _pickImage(context, ImageSource.camera),
+            onGallery: () => _pickImage(context, ImageSource.gallery),
+            onRecipe: onPickRecipe,
+            onBarcode: onScanBarcode,
+            barcodeKey: barcodeKey,
+            enabled: enabled && !isAnalyzing,
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _ImagePreview extends StatelessWidget {
-  final Uint8List imageBytes;
+/// The meal's photo ([image], picked or saved) with its ✕, and the
+/// analysis overlay while [isAnalyzing].
+class _PhotoPreview extends StatelessWidget {
+  final Widget image;
   final bool isAnalyzing;
   final VoidCallback onClearImage;
 
-  const _ImagePreview({
-    required this.imageBytes,
+  const _PhotoPreview({
+    required this.image,
     required this.isAnalyzing,
     required this.onClearImage,
   });
@@ -176,62 +197,17 @@ class _ImagePreview extends StatelessWidget {
     return AspectRatio(
       aspectRatio: 4 / 3,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppConstants.radiusXl),
+        borderRadius: BorderRadius.circular(AppConstants.radiusLg),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.memory(imageBytes, fit: BoxFit.cover),
+            image,
             Positioned(
               top: AppConstants.spacing12,
               right: AppConstants.spacing12,
               child: _ClearPhotoButton(onTap: onClearImage),
             ),
-            // Analysis overlay
-            if (isAnalyzing)
-              Positioned.fill(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-                  child: Container(
-                    color: Colors.black.withValues(alpha: 0.3),
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppConstants.spacingXl,
-                          vertical: AppConstants.spacingLg,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(
-                            AppConstants.radiusRound,
-                          ),
-                        ),
-                        child: const Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircularProgressIndicator(color: AppTheme.primary),
-                            AppConstants.gap16,
-                            Text(
-                              'Analysiere...',
-                              style: TextStyle(
-                                fontSize: AppTheme.fontSizeSubtitle,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            AppConstants.gap4,
-                            Text(
-                              'KI erkennt Zutaten',
-                              style: TextStyle(
-                                fontSize: AppTheme.fontSizeCaptionLG,
-                                color: AppTheme.mutedForeground,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            if (isAnalyzing) const Positioned.fill(child: _AnalysisOverlay()),
           ],
         ),
       ),
@@ -239,37 +215,49 @@ class _ImagePreview extends StatelessWidget {
   }
 }
 
-class _UrlImagePreview extends StatelessWidget {
-  final String imageUrl;
-  final VoidCallback onClearImage;
-
-  const _UrlImagePreview({required this.imageUrl, required this.onClearImage});
+/// „Analysiere...": blurs the photo while its ingredients are read.
+class _AnalysisOverlay extends StatelessWidget {
+  const _AnalysisOverlay();
 
   @override
   Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 4 / 3,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppConstants.radiusXl),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            SignedPathImage(
-              pathOrUrl: imageUrl,
-              placeholder: ReducedMotion.shimmer(
-                context,
-                baseColor: AppTheme.muted,
-                highlightColor: AppTheme.background,
-                child: Container(color: AppTheme.muted),
-              ),
-              errorWidget: Container(color: AppTheme.muted),
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.3),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingXl,
+              vertical: AppConstants.spacingLg,
             ),
-            Positioned(
-              top: AppConstants.spacing12,
-              right: AppConstants.spacing12,
-              child: _ClearPhotoButton(onTap: onClearImage),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(AppConstants.radiusRound),
             ),
-          ],
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(color: AppTheme.primary),
+                AppConstants.gap16,
+                Text(
+                  'Analysiere...',
+                  style: TextStyle(
+                    fontSize: AppTheme.fontSizeSubtitle,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                AppConstants.gap4,
+                Text(
+                  'KI erkennt Zutaten',
+                  style: TextStyle(
+                    fontSize: AppTheme.fontSizeCaptionLG,
+                    color: AppTheme.mutedForeground,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
