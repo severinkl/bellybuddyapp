@@ -66,8 +66,8 @@ class HealthConsentContent extends StatelessWidget {
         ),
         AppConstants.gap8,
         const HealthConsentBullet(
-          'Unsere Server stehen in Deutschland, alles wird verschlüsselt '
-          'übertragen.',
+          'Deine Einträge liegen auf unseren Servern in Deutschland, '
+          'übertragen wird alles verschlüsselt.',
           icon: Icons.lock_outline,
         ),
         const HealthConsentBullet(
@@ -75,19 +75,23 @@ class HealthConsentContent extends StatelessWidget {
           icon: Icons.block,
         ),
         const HealthConsentBullet(
-          'Nur du siehst deine Einträge – außer du gibst sie selbst einer '
-          'Beraterin oder einem Berater frei.',
+          'Nur du siehst deine Einträge – außer du teilst sie selbst, etwa '
+          'mit deiner Beraterin oder deinem Berater.',
           icon: Icons.person_outline,
         ),
         const HealthConsentBullet(
-          'Du kannst deine Einwilligung jederzeit widerrufen, indem du dein '
-          'Konto in den Einstellungen löschst – dann ist alles weg.',
+          'Du kannst deine Einwilligung jederzeit widerrufen, etwa indem du '
+          'dein Konto in den Einstellungen löschst – dann löschen wir deine '
+          'Einträge.',
           icon: Icons.delete_outline,
         ),
         AppConstants.gap12,
         const Text(
-          'Fotos und Beschreibungen deiner Mahlzeiten wertet eine KI für uns '
-          'aus. Muster sind eine Beobachtung, kein medizinischer Befund.',
+          'Fotos und Beschreibungen deiner Mahlzeiten wertet die KI eines '
+          'Dienstleisters in den USA für uns aus – bei den wöchentlichen Tipps '
+          'und „Für mich anpassen“ auch die dafür nötigen Einträge, erst wenn '
+          'du das einschaltest bzw. antippst. Muster sind eine Beobachtung, '
+          'kein medizinischer Befund.',
           style: TextStyle(
             fontSize: AppTheme.fontSizeBody,
             color: AppTheme.mutedForeground,
@@ -170,8 +174,8 @@ class HealthConsentCheckbox extends StatelessWidget {
 
   static const checkboxKey = Key('health_consent_checkbox');
   static const consentText =
-      'Ich willige ein, dass meine Einträge, auch zu meiner Gesundheit, '
-      'wie beschrieben verarbeitet werden.';
+      'Ich willige ausdrücklich ein, dass meine Einträge, auch zu meiner '
+      'Gesundheit, wie beschrieben verarbeitet werden.';
 
   @override
   Widget build(BuildContext context) {

@@ -55,18 +55,20 @@ void main() {
     );
   });
 
-  testWidgets('names the safeguards without naming any provider', (
+  testWidgets('names the safeguards and the AI without naming the provider', (
     tester,
   ) async {
     await pump(tester);
 
     expect(find.text('So passen wir darauf auf:'), findsOneWidget);
-    expect(find.textContaining('Server stehen in Deutschland'), findsOneWidget);
+    expect(find.textContaining('Servern in Deutschland'), findsOneWidget);
     expect(find.textContaining('verkaufen deine Daten nicht'), findsOneWidget);
     expect(find.textContaining('Nur du siehst deine Einträge'), findsOneWidget);
     expect(find.textContaining('jederzeit widerrufen'), findsOneWidget);
-    expect(find.textContaining('wertet eine KI für uns aus'), findsOneWidget);
-    expect(find.textContaining('Dienstleister'), findsNothing);
+    expect(
+      find.textContaining('KI eines Dienstleisters in den USA'),
+      findsOneWidget,
+    );
     expect(find.textContaining('Anthropic'), findsNothing);
     expect(find.textContaining('Gesundheitsdaten'), findsNothing);
   });

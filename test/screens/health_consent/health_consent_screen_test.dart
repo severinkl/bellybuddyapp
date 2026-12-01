@@ -4,6 +4,7 @@ import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/screens/health_consent/health_consent_screen.dart';
+import 'package:belly_buddy/screens/health_consent/widgets/health_consent_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -78,7 +79,7 @@ void main() {
     ) async {
       await pumpScreen(tester);
 
-      expect(find.text('Deine Einträge sind bei uns sicher'), findsOneWidget);
+      expect(find.text(HealthConsentContent.title), findsOneWidget);
       expect(find.textContaining('aktualisiert'), findsNothing);
       expect(find.text(HealthConsentScreen.policyNewHeading), findsNothing);
     });
@@ -170,20 +171,20 @@ void main() {
     testWidgets('explains the processing in German', (tester) async {
       await pumpScreen(tester);
 
-      expect(find.text('Deine Einträge sind bei uns sicher'), findsOneWidget);
+      expect(find.text(HealthConsentContent.title), findsOneWidget);
       expect(find.textContaining('FODMAP-Hinweise'), findsOneWidget);
       expect(find.text('Mahlzeiten mit Fotos'), findsOneWidget);
       expect(find.text('Getränke'), findsOneWidget);
       expect(find.text('Bauchgefühl und Symptome'), findsOneWidget);
       expect(find.text('Toiletten-Einträge'), findsOneWidget);
-      expect(find.textContaining('wertet eine KI für uns aus'), findsOneWidget);
+      expect(find.textContaining('KI eines Dienstleisters'), findsOneWidget);
       expect(find.text('So passen wir darauf auf:'), findsOneWidget);
       expect(find.textContaining('jederzeit widerrufen'), findsOneWidget);
       expect(find.text('Datenschutzerklärung lesen'), findsOneWidget);
       expect(
         find.text(
-          'Ich willige ein, dass meine Einträge, auch zu meiner Gesundheit, '
-          'wie beschrieben verarbeitet werden.',
+          'Ich willige ausdrücklich ein, dass meine Einträge, auch zu meiner '
+          'Gesundheit, wie beschrieben verarbeitet werden.',
         ),
         findsOneWidget,
       );
