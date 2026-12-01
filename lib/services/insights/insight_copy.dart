@@ -73,6 +73,22 @@ class InsightCopy {
       ? 'Trag heute noch $gutFeelingsLeft× dein Bauchgefühl ein'
       : 'Trag heute noch etwas ein';
 
+  /// The page's countdown line while [daysLeft] days are missing (> 0).
+  static String countdownLine(int daysLeft) =>
+      'Noch $daysLeft ${daysLeft == 1 ? 'Tag' : 'Tage'}, dann sehe ich erste '
+      'Muster in deinem Bauch.';
+
+  /// What the countdown says about missing Bauchgefühl entries; null when
+  /// none are.
+  static String? countdownGutLine(int gutFeelingsLeft) => gutFeelingsLeft > 0
+      ? 'Und ich brauch noch $gutFeelingsLeft× dein Bauchgefühl.'
+      : null;
+
+  /// Home's teaser title while locked: the days to go, else the entries.
+  static String teaserTitle(InsightProgress p) => p.daysLeft > 0
+      ? 'Muster in ${p.daysLeft} ${p.daysLeft == 1 ? 'Tag' : 'Tagen'}'
+      : 'Muster nach ${p.gutFeelingsLeft}× Bauchgefühl';
+
   /// The Buddy's line on the journey card (locked only), by the days so far
   /// (at most [InsightRules.daysNeeded]); on day 6 whether today's entry
   /// ([loggedToday]) is still missing.

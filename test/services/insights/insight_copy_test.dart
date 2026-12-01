@@ -21,6 +21,33 @@ const _zwiebel = Noticed(
 );
 
 void main() {
+  group('countdown copy', () {
+    test('countdownLine and countdownGutLine', () {
+      expect(
+        InsightCopy.countdownLine(5),
+        'Noch 5 Tage, dann sehe ich erste Muster in deinem Bauch.',
+      );
+      expect(
+        InsightCopy.countdownLine(1),
+        'Noch 1 Tag, dann sehe ich erste Muster in deinem Bauch.',
+      );
+      expect(
+        InsightCopy.countdownGutLine(2),
+        'Und ich brauch noch 2× dein Bauchgefühl.',
+      );
+      expect(InsightCopy.countdownGutLine(0), isNull);
+    });
+
+    test('teaserTitle: days first, then the Bauchgefühl entries', () {
+      expect(InsightCopy.teaserTitle(_progress(2, 0)), 'Muster in 5 Tagen');
+      expect(InsightCopy.teaserTitle(_progress(6, 0)), 'Muster in 1 Tag');
+      expect(
+        InsightCopy.teaserTitle(_progress(7, 1)),
+        'Muster nach 2× Bauchgefühl',
+      );
+    });
+  });
+
   group('journey copy', () {
     test('journeyLine by days, the last two with Bauchgefühl', () {
       expect(

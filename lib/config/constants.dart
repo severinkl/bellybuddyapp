@@ -454,6 +454,17 @@ class AppConstants {
   static const double journeyTrackHeight = 3.0;
   static const Duration journeyDotBump = Duration(milliseconds: 900);
 
+  /// The Muster countdown's day boxes (page, and the compact Home teaser),
+  /// how a check draws itself, how long until the next box's check starts,
+  /// today's pulse loop, and the Buddy beside the page's title.
+  static const double countdownBoxSize = 38.0;
+  static const double countdownBoxSizeCompact = 24.0;
+  static const double countdownBuddySize = 64.0;
+  static const double countdownPulseScale = 1.12;
+  static const Duration countdownCheckDraw = Duration(milliseconds: 300);
+  static const Duration countdownCheckStagger = Duration(milliseconds: 120);
+  static const Duration countdownPulse = Duration(milliseconds: 1100);
+
   // Registration wizard: above every step a header with the Buddy on the
   // left (this wide; his height follows) and his bubble on the right; with
   // the keyboard open a compact header (the Buddy this tall). Below it a
