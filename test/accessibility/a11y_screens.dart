@@ -604,7 +604,7 @@ const a11yScreens = <A11yScreen>[
 
   // Gates.
   A11yScreen('Update nötig', RoutePaths.upgradeRequired, base: _upgradeBase),
-  A11yScreen('Gesundheitsdaten', RoutePaths.healthConsent, base: _consentBase),
+  A11yScreen('Einwilligung', RoutePaths.healthConsent, base: _consentBase),
   A11yScreen(
     'Buddy-Onboarding',
     RoutePaths.buddyOnboarding,

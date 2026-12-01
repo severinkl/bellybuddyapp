@@ -441,11 +441,6 @@ class AppConstants {
   static const String privacyPolicyUrl =
       'https://app.bellybuddy.at/datenschutz';
 
-  /// Public list of the service providers (Dienstleister) that process data
-  /// for Belly Buddy, the KI-Dienstleister among them.
-  static const String serviceProvidersUrl =
-      'https://app.bellybuddy.at/dienstleister';
-
   /// The text „Freund:innen einladen" shares: it describes the app, not the
   /// sender, so forwarding it reveals nothing about their health.
   static const String inviteShareText =

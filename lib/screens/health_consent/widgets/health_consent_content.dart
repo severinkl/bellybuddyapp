@@ -34,14 +34,17 @@ class HealthConsentContent extends StatelessWidget {
     this.openUrl = launchUrl,
   });
 
+  /// The heading both consent screens show above this content.
+  static const title = 'Deine Einträge sind bei uns sicher';
+
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Belly Buddy verarbeitet Gesundheitsdaten von dir, um dir '
-          'Muster und FODMAP-Hinweise zu zeigen. Dazu gehören:',
+          'Damit Belly Buddy dir Muster und FODMAP-Hinweise zeigen kann, '
+          'speichern wir deine Einträge:',
           style: TextStyle(
             fontSize: AppTheme.fontSizeBody,
             color: AppTheme.foreground,
@@ -54,31 +57,41 @@ class HealthConsentContent extends StatelessWidget {
         const HealthConsentBullet('Toiletten-Einträge'),
         AppConstants.gap12,
         const Text(
-          'Fotos und Beschreibungen deiner Mahlzeiten wertet ein '
-          'KI-Dienstleister für uns aus. Für die wöchentlichen Tipps und „Für '
-          'mich anpassen“ bekommt er nur die dafür nötigen Einträge und '
-          'Angaben (bei den Tipps auch, was du gerade meidest, deine '
-          'Altersgruppe und dein Geschlecht) – erst, wenn du das einschaltest '
-          'bzw. antippst.',
+          'So passen wir darauf auf:',
           style: TextStyle(
             fontSize: AppTheme.fontSizeBody,
+            fontWeight: FontWeight.w600,
             color: AppTheme.foreground,
           ),
         ),
-        HealthConsentProvidersLink(open: openUrl),
         AppConstants.gap8,
-        const Text(
-          'Muster rechnen wir ohne KI. Sie sind eine Beobachtung, kein '
-          'medizinischer Befund.',
-          style: TextStyle(
-            fontSize: AppTheme.fontSizeBody,
-            color: AppTheme.foreground,
-          ),
+        const HealthConsentBullet(
+          'Deine Einträge liegen auf unseren Servern in Deutschland, '
+          'übertragen wird alles verschlüsselt.',
+          icon: Icons.lock_outline,
+        ),
+        const HealthConsentBullet(
+          'Wir verkaufen deine Daten nicht und zeigen keine Werbung.',
+          icon: Icons.block,
+        ),
+        const HealthConsentBullet(
+          'Nur du siehst deine Einträge – außer du teilst sie selbst, etwa '
+          'mit deiner Beraterin oder deinem Berater.',
+          icon: Icons.person_outline,
+        ),
+        const HealthConsentBullet(
+          'Du kannst deine Einwilligung jederzeit widerrufen, etwa indem du '
+          'dein Konto in den Einstellungen löschst – dann löschen wir deine '
+          'Einträge.',
+          icon: Icons.delete_outline,
         ),
         AppConstants.gap12,
         const Text(
-          'Du kannst deine Einwilligung jederzeit widerrufen, indem du '
-          'dein Konto in den Einstellungen löschst.',
+          'Fotos und Beschreibungen deiner Mahlzeiten wertet die KI eines '
+          'Dienstleisters in den USA für uns aus – bei den wöchentlichen Tipps '
+          'und „Für mich anpassen“ auch die dafür nötigen Einträge, erst wenn '
+          'du das einschaltest bzw. antippst. Muster sind eine Beobachtung, '
+          'kein medizinischer Befund.',
           style: TextStyle(
             fontSize: AppTheme.fontSizeBody,
             color: AppTheme.mutedForeground,
@@ -109,25 +122,6 @@ class HealthConsentPrivacyLink extends StatelessWidget {
     label: label,
     url: AppConstants.privacyPolicyUrl,
     failureMessage: 'Die Datenschutzerklärung konnte nicht geöffnet werden.',
-    open: open,
-  );
-}
-
-/// „Wer das ist: Dienstleister": opens the list of service providers, which
-/// names the KI-Dienstleister.
-class HealthConsentProvidersLink extends StatelessWidget {
-  const HealthConsentProvidersLink({super.key, this.open = launchUrl});
-
-  /// Opens the link (`launchUrl`; tests record the launches).
-  final UrlOpener open;
-
-  static const label = 'Wer das ist: Dienstleister';
-
-  @override
-  Widget build(BuildContext context) => _HealthConsentLink(
-    label: label,
-    url: AppConstants.serviceProvidersUrl,
-    failureMessage: 'Die Dienstleister-Seite konnte nicht geöffnet werden.',
     open: open,
   );
 }
@@ -180,8 +174,8 @@ class HealthConsentCheckbox extends StatelessWidget {
 
   static const checkboxKey = Key('health_consent_checkbox');
   static const consentText =
-      'Ich willige ausdrücklich ein, dass meine Gesundheitsdaten wie '
-      'beschrieben verarbeitet werden.';
+      'Ich willige ausdrücklich ein, dass meine Einträge, auch zu meiner '
+      'Gesundheit, wie beschrieben verarbeitet werden.';
 
   @override
   Widget build(BuildContext context) {
@@ -217,11 +211,18 @@ class HealthConsentCheckbox extends StatelessWidget {
   }
 }
 
-/// One line of a list in the consent copy, after a check icon.
+/// One line of a list in the consent copy, after [icon].
 class HealthConsentBullet extends StatelessWidget {
   final String text;
 
-  const HealthConsentBullet(this.text, {super.key});
+  /// The leading icon; a check mark by default.
+  final IconData icon;
+
+  const HealthConsentBullet(
+    this.text, {
+    super.key,
+    this.icon = Icons.check_circle_outline,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -233,11 +234,7 @@ class HealthConsentBullet extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.check_circle_outline,
-            size: AppConstants.iconSizeXs,
-            color: AppTheme.primary,
-          ),
+          Icon(icon, size: AppConstants.iconSizeXs, color: AppTheme.primary),
           const SizedBox(width: AppConstants.spacingSm),
           Expanded(
             child: Text(

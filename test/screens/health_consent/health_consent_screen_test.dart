@@ -4,6 +4,7 @@ import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/screens/health_consent/health_consent_screen.dart';
+import 'package:belly_buddy/screens/health_consent/widgets/health_consent_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,14 +16,6 @@ import '../../helpers/riverpod_helpers.dart';
 /// The re-consent line for the policy of 01.01.2027.
 const _policyUpdated =
     'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 01.01.2027).';
-
-/// What the copy says about the KI-Dienstleister.
-const _aiParagraph =
-    'Fotos und Beschreibungen deiner Mahlzeiten wertet ein KI-Dienstleister '
-    'für uns aus. Für die wöchentlichen Tipps und „Für mich anpassen“ bekommt '
-    'er nur die dafür nötigen Einträge und Angaben (bei den Tipps auch, was du '
-    'gerade meidest, deine Altersgruppe und dein Geschlecht) – erst, wenn du '
-    'das einschaltest bzw. antippst.';
 
 void main() {
   late FakeProfileRepository profiles;
@@ -72,7 +65,9 @@ void main() {
       expect(
         tester.getRect(find.text(_policyUpdated)).bottom,
         lessThanOrEqualTo(
-          tester.getRect(find.textContaining('Belly Buddy verarbeitet')).top,
+          tester
+              .getRect(find.textContaining('speichern wir deine Einträge'))
+              .top,
         ),
       );
       expect(find.textContaining('FODMAP-Hinweise'), findsOneWidget);
@@ -84,7 +79,7 @@ void main() {
     ) async {
       await pumpScreen(tester);
 
-      expect(find.text('Deine Gesundheitsdaten'), findsOneWidget);
+      expect(find.text(HealthConsentContent.title), findsOneWidget);
       expect(find.textContaining('aktualisiert'), findsNothing);
       expect(find.text(HealthConsentScreen.policyNewHeading), findsNothing);
     });
@@ -135,27 +130,15 @@ void main() {
       );
     });
 
-    testWidgets('the copy says the patterns need no AI and are not a '
-        'finding', (tester) async {
+    testWidgets('the copy says patterns are not a finding', (tester) async {
       await pumpScreen(tester);
 
       expect(
-        find.text(
-          'Muster rechnen wir ohne KI. Sie sind eine Beobachtung, kein '
-          'medizinischer Befund.',
+        find.textContaining(
+          'Muster sind eine Beobachtung, kein medizinischer Befund.',
         ),
         findsOneWidget,
       );
-    });
-
-    testWidgets('the KI-Dienstleister copy names the weekly Tipps and „Für '
-        'mich anpassen“, and links the Dienstleister page', (tester) async {
-      await pumpScreen(tester);
-
-      expect(find.text(_aiParagraph), findsOneWidget);
-      expect(find.text('Wer das ist: Dienstleister'), findsOneWidget);
-      // The long version is gone: no provider named in the card itself.
-      expect(find.textContaining('Anthropic'), findsNothing);
       // The copy file is exempt from the vocabulary scan: guard it here.
       expect(find.textContaining('Empfehlung'), findsNothing);
     });
@@ -188,20 +171,20 @@ void main() {
     testWidgets('explains the processing in German', (tester) async {
       await pumpScreen(tester);
 
-      expect(find.text('Deine Gesundheitsdaten'), findsOneWidget);
+      expect(find.text(HealthConsentContent.title), findsOneWidget);
       expect(find.textContaining('FODMAP-Hinweise'), findsOneWidget);
       expect(find.text('Mahlzeiten mit Fotos'), findsOneWidget);
       expect(find.text('Getränke'), findsOneWidget);
       expect(find.text('Bauchgefühl und Symptome'), findsOneWidget);
       expect(find.text('Toiletten-Einträge'), findsOneWidget);
-      expect(find.textContaining('KI-Dienstleister'), findsOneWidget);
-      expect(find.text('Wer das ist: Dienstleister'), findsOneWidget);
+      expect(find.textContaining('KI eines Dienstleisters'), findsOneWidget);
+      expect(find.text('So passen wir darauf auf:'), findsOneWidget);
       expect(find.textContaining('jederzeit widerrufen'), findsOneWidget);
       expect(find.text('Datenschutzerklärung lesen'), findsOneWidget);
       expect(
         find.text(
-          'Ich willige ausdrücklich ein, dass meine Gesundheitsdaten wie '
-          'beschrieben verarbeitet werden.',
+          'Ich willige ausdrücklich ein, dass meine Einträge, auch zu meiner '
+          'Gesundheit, wie beschrieben verarbeitet werden.',
         ),
         findsOneWidget,
       );
