@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,9 +16,11 @@ import '../../providers/buddy_provider.dart';
 import '../../providers/entries_provider.dart';
 import '../../providers/log_moment.dart';
 import '../../providers/outbox_provider.dart' show WriteResult;
+import '../../providers/streak_celebration_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../services/buddy/buddy_mood_logic.dart';
 import '../../services/buddy/log_moment.dart';
+import '../../services/buddy/streak_celebration.dart';
 import '../../utils/date_format_utils.dart';
 import '../../utils/error_copy.dart';
 import '../../utils/gut_feeling_rating.dart';
@@ -90,21 +93,49 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     }, onRetry: onRetry);
     if (saved && mounted) setState(() => queued = result == WriteResult.queued);
     if (!saved || !mounted || !(stored?.call() ?? true)) return false;
+    final now = ref.read(buddyClockProvider)();
     final event = loggedEvent = BuddyLogEvent(
       kind,
       sentiment,
-      at: ref.read(buddyClockProvider)(),
+      at: now,
       trackedAt: trackedAt,
     );
     ref.read(buddyEventsProvider.notifier).emit(event);
+    _offerCelebration(now, sentiment);
     return true;
+  }
+
+  /// Today's first counting entry ([LogMoment.ignitesDay]) queues the
+  /// streak celebration; the app's gate shows it once the tracker has
+  /// closed. Also for an entry that waits in the outbox.
+  void _offerCelebration(DateTime now, LogSentiment sentiment) {
+    final day = logMoment?.ignitesDay;
+    if (day == null) return;
+    final today = startOfDay(now);
+    final week = ref.read(buddyProvider).value?.weekDays ?? const {};
+    unawaited(
+      ref
+          .read(streakCelebrationProvider.notifier)
+          .offer(
+            StreakCelebration(
+              day: day,
+              today: today,
+              weekBefore: {
+                for (final d in week)
+                  if (startOfDay(d) != today) startOfDay(d),
+              },
+              calm: sentiment == LogSentiment.bad,
+            ),
+          ),
+    );
   }
 
   /// After a one-tap save of a new entry ([logEntry]) whose tracker or
   /// sheet closes now: shows [message] (or that it waits on the phone,
   /// [savedOnPhoneNote]) with „Rückgängig" ([showUndoSnackOn]), which takes
   /// the entry back. Its Buddy event is withdrawn first
-  /// ([BuddyEventsNotifier.withdraw]: Home does not thank for it), then
+  /// ([BuddyEventsNotifier.withdraw]: Home does not thank for it), and so
+  /// is its streak celebration while not shown yet, then
   /// [delete] removes it (a delete reloads the Buddy: today may no longer
   /// count, and the diary day); a failure shows an error
   /// SnackBar. [what] names the entry in the log. Everything is kept now:
@@ -115,6 +146,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     required String what,
   }) {
     final events = ref.read(buddyEventsProvider.notifier);
+    final celebration = ref.read(streakCelebrationProvider.notifier);
     final event = loggedEvent;
     final messenger = pageMessenger();
     showUndoSnackOn(
@@ -123,6 +155,8 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
       onUndo: () async {
         if (event != null) events.withdraw(event);
+        // Not shown yet: the day's next first entry celebrates.
+        celebration.withdraw();
         try {
           await delete();
         } catch (e, st) {
