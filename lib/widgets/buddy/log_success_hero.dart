@@ -13,10 +13,8 @@ import 'need_meter.dart';
 
 /// A need's circle charging from [from] to [to] in about
 /// [AppConstants.careChargeDuration] (about 2 s), easing out
-/// ([AppConstants.careChargeCurve]), then calling [onCharged]. Under
-/// reduced motion (also when it turns on mid-charge) it shows [to] at once;
-/// then, and with nothing to charge ([from] == [to]), [onCharged] is never
-/// called. Once full it stays full: reduced motion turning off charges it
+/// ([AppConstants.careChargeCurve]). Under reduced motion (also when it
+/// turns on mid-charge) it shows [to] at once. Once full it stays full: reduced motion turning off charges it
 /// no second time. Its icon is [need]'s (for Bauchgefühl, the belly with
 /// [gutFeeling]'s mouth, [NeedIcon.gutFeeling]). It adds no semantics.
 class ChargingMeter extends StatefulWidget {
@@ -27,7 +25,6 @@ class ChargingMeter extends StatefulWidget {
     required this.to,
     required this.size,
     this.gutFeeling,
-    this.onCharged,
   });
 
   final CareNeed need;
@@ -35,7 +32,6 @@ class ChargingMeter extends StatefulWidget {
   final double to;
   final double size;
   final GutFeelingRatingLevel? gutFeeling;
-  final VoidCallback? onCharged;
 
   @override
   State<ChargingMeter> createState() => _ChargingMeterState();
@@ -52,10 +48,7 @@ class _ChargingMeterState extends State<ChargingMeter> {
     if (MediaQuery.disableAnimationsOf(context)) _full = true;
   }
 
-  void _onEnd() {
-    _full = true;
-    widget.onCharged?.call();
-  }
+  void _onEnd() => _full = true;
 
   @override
   Widget build(BuildContext context) {

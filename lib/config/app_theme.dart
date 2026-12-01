@@ -163,8 +163,6 @@ class AppTheme {
   static const Color streakFlameGlow = Color(0x66FF8C3C);
   static const Color streakEmber = Color(0xFFF4B996);
   static const Color streakEmberCore = Color(0xFFF8DDA6);
-  static const Color streakEmberOnPrimary = Color(0xFFA8431A);
-  static const Color streakEmberCoreOnPrimary = Color(0xFFD2601F);
   static const Color careGlow = Color(0x4DB5CC47);
 
   // Notification previews (the reminder step): an iOS banner's colors
