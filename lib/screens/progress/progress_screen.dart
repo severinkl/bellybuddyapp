@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,10 +31,18 @@ import 'widgets/symptom_trend.dart';
 /// value is the previous user's); otherwise the value, kept while an entry
 /// write or a new day refetches. Pull to refresh. Opened without a page
 /// below, back goes to Ich.
-class ProgressScreen extends ConsumerWidget {
+class ProgressScreen extends ConsumerStatefulWidget {
   const ProgressScreen({super.key});
 
   static const emptyKey = Key('progress_empty');
+
+  @override
+  ConsumerState<ProgressScreen> createState() => _ProgressScreenState();
+}
+
+class _ProgressScreenState extends ConsumerState<ProgressScreen> {
+  /// The week picked in the columns; null = the current week (the last).
+  int? _selected;
 
   static const _footerStyle = TextStyle(
     fontSize: AppTheme.fontSizeCaptionLG,
@@ -41,7 +51,7 @@ class ProgressScreen extends ConsumerWidget {
   );
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final notifier = ref.read(progressProvider.notifier);
     final state = ref.watch(progressProvider);
     final progress = state.value;
@@ -65,6 +75,11 @@ class ProgressScreen extends ConsumerWidget {
               ? const [_Empty()]
               : _page(
                   progress,
+                  selected: math.min(
+                    _selected ?? progress.weeks.length - 1,
+                    progress.weeks.length - 1,
+                  ),
+                  onSelect: (i) => setState(() => _selected = i),
                   // The Buddy's streak, as on Home (null while it loads, reloads
                   // for another user or fails).
                   currentStreak: ref.watch(buddyProvider).currentValue?.streak,
@@ -87,12 +102,20 @@ class ProgressScreen extends ConsumerWidget {
     );
   }
 
-  static List<Widget> _page(
+  List<Widget> _page(
     Progress progress, {
+    required int selected,
+    required ValueChanged<int> onSelect,
     required int? currentStreak,
     required DateTime today,
   }) => [
-    ProgressSummary(progress: progress, currentStreak: currentStreak),
+    ProgressSummary(
+      progress: progress,
+      currentStreak: currentStreak,
+      selected: selected,
+      onSelect: onSelect,
+      today: today,
+    ),
     AppConstants.gap24,
     ProgressWeeks(weeks: progress.weeks, today: today),
     AppConstants.gap24,

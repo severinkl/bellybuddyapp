@@ -348,6 +348,10 @@ class AppConstants {
   static const double daySwatchSize = 16.0;
   static const double progressEmptyBuddySize = 120.0;
 
+  // „Dein Verlauf": the week columns' height, and the streak card's flame
+  static const double progressColumnsHeight = 170.0;
+  static const double progressStreakFlameSize = 28.0;
+
   // Verträglichkeits-Test: a test day's dot and its marker for a day that
   // was not kept („nicht eingehalten" / „nicht gegessen")
   static const double testDayDotSize = 32.0;

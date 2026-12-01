@@ -250,17 +250,6 @@ class Progress {
   bool get showTrend =>
       weeks.where((w) => w.means != null).length >= ProgressRules.minTrendWeeks;
 
-  /// The last complete week had more good days than the one before, both
-  /// with at least [ProgressRules.minRatedForComparison] rated days.
-  bool get moreGoodDaysLastWeek {
-    if (weeks.length < 3) return false;
-    final last = weeks[weeks.length - 2];
-    final before = weeks[weeks.length - 3];
-    return last.rated >= ProgressRules.minRatedForComparison &&
-        before.rated >= ProgressRules.minRatedForComparison &&
-        last.good > before.good;
-  }
-
   @override
   bool operator ==(Object other) =>
       other is Progress &&

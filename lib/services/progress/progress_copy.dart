@@ -15,17 +15,40 @@ abstract final class ProgressCopy {
   /// The Muster page's link, under its footer.
   static const patternsLink = 'Deinen Verlauf ansehen ›';
 
-  /// The summary's header: „Die letzten 12 Wochen", or „Seit 27. Okt" when
-  /// counting starts later ([Progress.countFrom]).
-  static String header(Progress p) => switch (_since(p)) {
-    null => 'Die letzten ${ProgressRules.weeks} Wochen',
-    final day => 'Seit $day',
+  /// The subline under the headline: „Seit 7. Sep · an 58 von 86 Tagen
+  /// eingetragen", or „Die letzten 12 Wochen · an …" when the whole window
+  /// counts ([Progress.countFrom] null).
+  static String subline(Progress p) {
+    final window = switch (_since(p)) {
+      null => 'Die letzten ${ProgressRules.weeks} Wochen',
+      final day => 'Seit $day',
+    };
+    return '$window · an ${p.activeDays} von ${p.elapsedDays} Tagen '
+        'eingetragen';
+  }
+
+  /// Under the columns: the day class's total, „gut", „mittel", „schwer".
+  static String classWord(DayClass c) => switch (c) {
+    DayClass.good => 'gut',
+    DayClass.medium => 'mittel',
+    DayClass.hard => 'schwer',
+    DayClass.none => throw ArgumentError.value(c, 'c', 'not counted'),
   };
 
-  /// A count tile: „34 gute Tage", „1 guter Tag", „12 mittlere",
-  /// „1 mittlerer", „6 schwere", „1 schwerer".
-  static String classTotal(DayClass c, int n) =>
-      c == DayClass.good ? _withNoun(c, n) : _adjective(c, n);
+  /// The last column's month label.
+  static const nowLabel = 'jetzt';
+
+  /// A week column, to a screen reader: „16.–22. Nov: 5 gut, 1 mittel,
+  /// 0 schwer".
+  static String columnSemantics(ProgressWeek w, DateTime today) =>
+      '${weekLabel(w.monday, today)}: ${w.good} gut, ${w.medium} mittel, '
+      '${w.hard} schwer';
+
+  /// The streak card: „Tage Streak" (the number beside it), „Tag Streak" for 1.
+  static String streakLabel(int n) => n == 1 ? 'Tag Streak' : 'Tage Streak';
+
+  /// The streak card: the longest run, „Tage Rekord", „Tag Rekord" for 1.
+  static String recordLabel(int n) => n == 1 ? 'Tag Rekord' : 'Tage Rekord';
 
   /// „5 gute Tage", „1 mittlerer Tag".
   static String _withNoun(DayClass c, int n) =>
@@ -43,21 +66,6 @@ abstract final class ProgressCopy {
     return '$n $word';
   }
 
-  /// The one comparison ever said, only when it holds
-  /// ([Progress.moreGoodDaysLastWeek]).
-  static const moreGoodDays =
-      'Letzte Woche hattest du mehr gute Tage als die Woche davor.';
-
-  static const currentStreak = 'Aktueller Streak';
-  static const longestStreak = 'Längster Streak';
-
-  /// Under the longest streak, the span it is from: „in den letzten 12
-  /// Wochen" or „seit 27. Okt" (as [header]).
-  static String longestSub(Progress p) => switch (_since(p)) {
-    null => 'in den letzten ${ProgressRules.weeks} Wochen',
-    final day => 'seit $day',
-  };
-
   /// The first day counted as „27. Okt"; null when the whole window counts
   /// (the app loads only the window: an older first entry is unknown).
   static String? _since(Progress p) => switch (p.countFrom) {
@@ -67,18 +75,6 @@ abstract final class ProgressCopy {
 
   /// Below the week rows while older weeks are hidden.
   static const moreWeeks = 'Weitere anzeigen';
-
-  /// A streak tile's number: „Startet mit deinem nächsten Eintrag" (0),
-  /// „1 Tag", „5 Tage".
-  static String streakDays(int n) => switch (n) {
-    0 => 'Startet mit deinem nächsten Eintrag',
-    1 => '1 Tag',
-    _ => '$n Tage',
-  };
-
-  /// „Eingetragen an 61 von 84 Tagen".
-  static String loggedTotal(int active, int elapsed) =>
-      'Eingetragen an $active von $elapsed Tagen';
 
   /// A week row's label: „Diese Woche" for [today]'s week, else
   /// „17.–23. Nov", across months „27. Okt – 2. Nov".

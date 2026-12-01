@@ -11,6 +11,8 @@ import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/progress_provider.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
+import 'package:belly_buddy/config/app_theme.dart';
+import 'package:belly_buddy/screens/progress/widgets/progress_columns.dart';
 import 'package:belly_buddy/screens/progress/widgets/progress_weeks.dart';
 import 'package:belly_buddy/screens/progress/progress_screen.dart';
 import 'package:belly_buddy/widgets/common/bb_async_state.dart';
@@ -65,10 +67,10 @@ Progress _withLongest(Progress p, int longest) => Progress(
 
 /// 34 good days: 5 in the week of 16 Nov, 3 in the week before, 26 from
 /// 7 Sep; one hard day (24 Nov) and a meal-only day (25 Nov) this week.
-Progress _full({bool moreGoodLastWeek = true}) => _progress(
+Progress _full() => _progress(
   guts: [
-    ..._goodRun(_day(11, 16), moreGoodLastWeek ? 5 : 3),
-    ..._goodRun(_day(11, 9), moreGoodLastWeek ? 3 : 5),
+    ..._goodRun(_day(11, 16), 5),
+    ..._goodRun(_day(11, 9), 3),
     ..._goodRun(_day(9, 7), 26),
     _gut(_day(11, 24), 5),
   ],
@@ -266,7 +268,10 @@ void main() {
     );
     expect(find.bySemanticsLabel('23. Nov: kein Eintrag'), findsOneWidget);
     // Counted from the first entry (10 Nov) to today (26 Nov).
-    expect(find.text('Eingetragen an 2 von 17 Tagen'), findsOneWidget);
+    expect(
+      find.textContaining('an 2 von 17 Tagen eingetragen'),
+      findsOneWidget,
+    );
     handle.dispose();
   });
 
@@ -278,8 +283,10 @@ void main() {
       size: const Size(400, 4000),
     );
 
-    expect(find.text('Seit 10. Nov'), findsOneWidget);
-    expect(find.text('seit 10. Nov'), findsOneWidget);
+    expect(
+      find.text('Seit 10. Nov · an 2 von 17 Tagen eingetragen'),
+      findsOneWidget,
+    );
     expect(find.text('Die letzten 12 Wochen'), findsNothing);
     for (final monday in [
       DateTime(2026, 11, 9),
@@ -300,57 +307,107 @@ void main() {
     );
   });
 
-  testWidgets('totals, streaks and the positive line', (tester) async {
+  Finder rich(String text) => find.text(text, findRichText: true);
+
+  testWidgets('headline, a column per week, totals and the streak card', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
     await pump(tester, progress: _withLongest(_full(), 3));
 
-    expect(find.text('34 gute Tage'), findsOneWidget);
-    expect(find.text('0 mittlere'), findsOneWidget);
-    expect(find.text('1 schwerer'), findsOneWidget);
-    expect(find.text('Aktueller Streak'), findsOneWidget);
-    expect(find.text('Längster Streak'), findsOneWidget);
-    expect(find.text('in den letzten 12 Wochen'), findsOneWidget);
-    // Current = the Buddy's streak; longest = max(3, 5).
-    expect(find.text('5 Tage'), findsNWidgets(2));
-    expect(find.text('Eingetragen an 36 von 81 Tagen'), findsOneWidget);
+    expect(find.text('Dein Bauch ist eher entspannt'), findsOneWidget);
     expect(
-      find.text('Letzte Woche hattest du mehr gute Tage als die Woche davor.'),
+      find.text('Die letzten 12 Wochen · an 36 von 81 Tagen eingetragen'),
       findsOneWidget,
     );
+    for (var i = 0; i < 12; i++) {
+      expect(find.byKey(ProgressColumns.columnKey(i)), findsOneWidget);
+    }
+    // Oldest left; the last column's month says „jetzt".
+    expect(
+      tester.getTopLeft(find.byKey(ProgressColumns.columnKey(0))).dx,
+      lessThan(tester.getTopLeft(find.byKey(ProgressColumns.columnKey(11))).dx),
+    );
+    expect(find.text('jetzt'), findsOneWidget);
+    expect(find.text('Sep'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('16.–22. Nov: 5 gut, 0 mittel, 0 schwer'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Diese Woche: 0 gut, 0 mittel, 1 schwer'),
+      findsOneWidget,
+    );
+    expect(rich('34 gut'), findsOneWidget);
+    expect(rich('0 mittel'), findsOneWidget);
+    expect(rich('1 schwer'), findsOneWidget);
+    // Current = the Buddy's streak; Rekord = max(3, 5).
+    expect(find.text('Tage Streak'), findsOneWidget);
+    expect(find.text('Tage Rekord'), findsOneWidget);
+    expect(find.text('5'), findsNWidgets(2));
+    expect(find.byIcon(Icons.local_fire_department), findsOneWidget);
+    handle.dispose();
 
     await pump(tester, progress: _withLongest(_full(), 9), streak: 0);
-    expect(find.text('Startet mit deinem nächsten Eintrag'), findsOneWidget);
-    expect(find.text('9 Tage'), findsOneWidget);
-
-    await pump(tester, progress: _full(moreGoodLastWeek: false));
-    expect(_full(moreGoodLastWeek: false).moreGoodDaysLastWeek, isFalse);
-    expect(
-      find.text('Letzte Woche hattest du mehr gute Tage als die Woche davor.'),
-      findsNothing,
-    );
+    expect(find.text('9'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
   });
 
-  testWidgets('no current streak tile while the Buddy has no value', (
+  testWidgets('tapping a column selects its week; the current week first', (
+    tester,
+  ) async {
+    await pump(tester, progress: _full());
+
+    Color? fillOf(int i) =>
+        (tester
+                    .widget<Container>(
+                      find
+                          .descendant(
+                            of: find.byKey(ProgressColumns.columnKey(i)),
+                            matching: find.byType(Container),
+                          )
+                          .first,
+                    )
+                    .decoration!
+                as BoxDecoration)
+            .color;
+
+    expect(fillOf(11), AppTheme.secondary);
+    expect(fillOf(10), isNull);
+    await tester.tap(find.byKey(ProgressColumns.columnKey(10)));
+    await tester.pump();
+    expect(fillOf(10), AppTheme.secondary);
+    expect(fillOf(11), isNull);
+  });
+
+  testWidgets('no current streak half while the Buddy has no value', (
     tester,
   ) async {
     for (final buddy in [_Buddy.loading, _Buddy.failed]) {
       await pump(tester, progress: _withLongest(_full(), 9), buddy: buddy);
-      expect(find.text('Aktueller Streak'), findsNothing);
-      expect(find.text('Startet mit deinem nächsten Eintrag'), findsNothing);
-      expect(find.text('Längster Streak'), findsOneWidget);
-      expect(find.text('9 Tage'), findsOneWidget);
+      expect(find.text('Tage Streak'), findsNothing);
+      expect(find.byIcon(Icons.local_fire_department), findsNothing);
+      expect(find.text('Tage Rekord'), findsOneWidget);
+      expect(find.text('9'), findsOneWidget);
     }
   });
 
   testWidgets('a reload shows loading, not the previous data; an error '
       'with a previous value shows the error', (tester) async {
     final notifier = await pump(tester, progress: _full());
-    expect(find.text('Die letzten 12 Wochen'), findsOneWidget);
+    expect(
+      find.text('Die letzten 12 Wochen · an 36 von 81 Tagen eingetragen'),
+      findsOneWidget,
+    );
 
     final gate = notifier.gate = Completer<void>();
     container.read(_userChange.notifier).bump();
     await tester.pump();
     expect(find.byType(BbLoadingState), findsOneWidget);
-    expect(find.text('Die letzten 12 Wochen'), findsNothing);
+    expect(
+      find.text('Die letzten 12 Wochen · an 36 von 81 Tagen eingetragen'),
+      findsNothing,
+    );
 
     gate.completeError(Exception('down'));
     await tester.pump();
@@ -405,7 +462,7 @@ void main() {
     final notifier = await pump(tester, progress: _full());
 
     await tester.fling(
-      find.text('Die letzten 12 Wochen'),
+      find.text('Dein Bauch ist eher entspannt'),
       const Offset(0, 400),
       1000,
     );
