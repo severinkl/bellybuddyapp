@@ -71,9 +71,11 @@ class HomeCoverNotifier extends Notifier<bool> {
     if (_popups.add(route)) _update();
   }
 
-  /// Whether a sheet, dialog or menu is open over Home or on the root
-  /// navigator ([popupOpened]).
-  bool get popupOpen => _popups.isNotEmpty;
+  /// Whether something is going on over the pages: a sheet, dialog or
+  /// menu open over Home or on the root navigator ([popupOpened]), a flow
+  /// from Home not done ([whileOpen]) or something over the app
+  /// ([leftHome]). Unlike the state, not whether Home's page is on top.
+  bool get busy => _popups.isNotEmpty || _flows.isNotEmpty || _away.isNotEmpty;
 
   /// [route] closed or was removed.
   void popupClosed(Route<dynamic> route) {

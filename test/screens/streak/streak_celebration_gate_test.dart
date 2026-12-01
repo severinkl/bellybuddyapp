@@ -16,11 +16,47 @@ import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/streak/streak_celebration_gate.dart';
 import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
 import 'package:belly_buddy/services/buddy/streak_celebration.dart';
+import 'package:belly_buddy/models/insights.dart';
+import 'package:belly_buddy/providers/care_log_provider.dart';
+import 'package:belly_buddy/providers/insights_provider.dart';
+import 'package:belly_buddy/providers/outbox_provider.dart' show WriteResult;
+import 'package:belly_buddy/repositories/buddy_repository.dart';
+import 'package:belly_buddy/repositories/entry_repository.dart';
+import 'package:belly_buddy/screens/trackers/entry_logger.dart';
+import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
+import 'package:belly_buddy/services/buddy/care_meters.dart';
+import 'package:belly_buddy/services/buddy/care_now.dart';
+import 'package:belly_buddy/utils/date_format_utils.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
+import '../../helpers/fixtures.dart';
 
 final _today = DateTime(2026, 12, 1);
+
+/// The real clock: an entry ahead of it is refused.
+final _now = DateTime.now();
+
+final loggerKey = GlobalKey<_LoggerState>();
+
+class _Insights extends InsightsNotifier {
+  @override
+  Future<Insights> build() async => lockedInsights();
+}
+
+/// A bare tracker page that logs through [EntryLogger].
+class _Logger extends ConsumerStatefulWidget {
+  const _Logger({super.key});
+
+  @override
+  ConsumerState<_Logger> createState() => _LoggerState();
+}
+
+class _LoggerState extends ConsumerState<_Logger> with EntryLogger<_Logger> {
+  @override
+  Widget build(BuildContext context) =>
+      const Scaffold(body: Text('page:logger'));
+}
 
 /// Logs each push of the celebration's page.
 class _PushLog extends NavigatorObserver {
@@ -57,9 +93,11 @@ void main() {
       RoutePaths.upgradeRequired,
       RoutePaths.streakCelebration,
       streakLostPath,
+      RoutePaths.patternsUnlocked,
+      RoutePaths.plus,
     ]) {
       test('never over $path', () {
-        expect(streakCelebrationMayShow(path: path, popupOpen: false), isFalse);
+        expect(streakCelebrationMayShow(path: path, busy: false), isFalse);
       });
     }
 
@@ -70,8 +108,8 @@ void main() {
       RoutePaths.me,
     ]) {
       test('over $path', () {
-        expect(streakCelebrationMayShow(path: path, popupOpen: false), isTrue);
-        expect(streakCelebrationMayShow(path: path, popupOpen: true), isFalse);
+        expect(streakCelebrationMayShow(path: path, busy: false), isTrue);
+        expect(streakCelebrationMayShow(path: path, busy: true), isFalse);
       });
     }
   });
@@ -89,9 +127,14 @@ void main() {
       container = ProviderContainer.test(
         overrides: [
           currentUserIdProvider.overrideWithValue('u1'),
+          buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
+          entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),
+          insightsProvider.overrideWith(_Insights.new),
           buddyProvider.overrideWith(
-            () => FakeBuddyNotifier(() => buddyStatus(streak: 5)),
+            () => FakeBuddyNotifier(() => buddyStatus(streak: 4)),
           ),
+          buddyClockProvider.overrideWithValue(() => _now),
+          careNowProvider.overrideWithValue(CareNow.at(const CareLog(), _now)),
           routerProvider.overrideWith((ref) {
             final r = GoRouter(
               navigatorKey: navigatorKey,
@@ -109,7 +152,12 @@ void main() {
                   RoutePaths.diary,
                   RoutePaths.mealTracker,
                   RoutePaths.drinkTracker,
+                  RoutePaths.patternsUnlocked,
                 ]),
+                GoRoute(
+                  path: RoutePaths.toiletTracker,
+                  builder: (_, _) => _Logger(key: loggerKey),
+                ),
                 GoRoute(
                   path: RoutePaths.streakCelebration,
                   name: RouteNames.streakCelebration,
@@ -235,7 +283,7 @@ void main() {
         builder: (_) => const SizedBox(height: 200, child: Text('sheet')),
       );
       await tester.pumpAndSettle();
-      expect(container.read(homeCoveredProvider.notifier).popupOpen, isTrue);
+      expect(container.read(homeCoveredProvider.notifier).busy, isTrue);
       await offer();
       await settle(tester);
       await tester.pump(const Duration(seconds: 1));
@@ -306,6 +354,130 @@ void main() {
       await settle(tester);
       expect(pushes, ['celebration']);
       await finish(tester);
+    });
+
+    testWidgets('never over „Muster frei!": waits until it closes', (
+      tester,
+    ) async {
+      await pump(tester);
+      unawaited(router.push(RoutePaths.patternsUnlocked));
+      await tester.pumpAndSettle();
+      await offer();
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(pushes, isEmpty);
+      expect(top(), RoutePaths.patternsUnlocked);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      await settle(tester);
+      expect(pushes, ['celebration']);
+      await finish(tester);
+    });
+
+    testWidgets('a flow from Home open → waits until it is done', (
+      tester,
+    ) async {
+      await pump(tester);
+      final flow = Completer<void>();
+      final done = container
+          .read(homeCoveredProvider.notifier)
+          .whileOpen(() => flow.future);
+      await offer();
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(pushes, isEmpty);
+
+      flow.complete();
+      await done;
+      await settle(tester);
+      expect(pushes, ['celebration']);
+      await finish(tester);
+    });
+
+    testWidgets('in the background → on resume', (tester) async {
+      await pump(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await offer();
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(pushes, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(pushes, ['celebration']);
+      await finish(tester);
+    });
+
+    testWidgets('celebration showing → „Rückgängig" → it closes, the day is '
+        'freed, the next first entry offers it again', (tester) async {
+      await pump(tester);
+      // What today's first entry is captured against.
+      await container.read(insightsProvider.future);
+      await container.read(buddyProvider.future);
+      final key =
+          '${AppConstants.keyStreakCelebratedPrefix}u1_'
+          '${formatIsoDate(_now)}';
+      var deleted = 0;
+
+      // A one-tap log on the tracker, which then closes.
+      Future<void> logAndClose() async {
+        unawaited(router.push(RoutePaths.toiletTracker));
+        await tester.pumpAndSettle();
+        // As the reload after the undo has it: today no longer counts.
+        (container.read(buddyProvider.notifier) as FakeBuddyNotifier).push(
+          buddyStatus(streak: 4),
+        );
+        final logger = loggerKey.currentState!;
+        expect(
+          await logger.logEntry(
+            kind: EntryKind.toilet,
+            trackedAt: _now,
+            save: () async => WriteResult.sent,
+          ),
+          isTrue,
+        );
+        logger.offerUndo(
+          message: 'Klo eingetragen.',
+          delete: () async => deleted++,
+          what: 'Klo',
+        );
+        router.pop();
+        await tester.pump();
+      }
+
+      await logAndClose();
+      await settle(tester);
+      expect(top(), RoutePaths.streakCelebration);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(key), isTrue);
+
+      // The undo SnackBar shows over the celebration too.
+      await tester.pumpAndSettle();
+      final undo = find.descendant(
+        of: find.byType(StreakCelebrationScreen),
+        matching: find.text('Rückgängig'),
+      );
+      expect(undo, findsOneWidget);
+      await tester.tap(undo);
+      await tester.pumpAndSettle();
+      expect(deleted, 1);
+      expect(find.byType(StreakCelebrationScreen), findsNothing);
+      expect(top(), RoutePaths.dashboard);
+      expect(prefs.containsKey(key), isFalse);
+      expect(
+        container.read(streakCelebrationProvider.notifier).celebratedOn(_now),
+        isFalse,
+      );
+
+      await logAndClose();
+      expect(container.read(streakCelebrationProvider)?.day, 5);
+      await settle(tester);
+      expect(pushes, ['celebration', 'celebration']);
+      await finish(tester);
+      // Let the undo SnackBar go.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
     });
   });
 }

@@ -30,7 +30,7 @@ void main() {
     expect(_celebration().weekAfter, {DateTime(2026, 11, 30), _today});
   });
 
-  test('offer then take returns it once and flags the day', () async {
+  test('offer then take returns it once; shown, the day is flagged', () async {
     final c = createContainer(overrides: [user.override]);
     final notifier = c.read(streakCelebrationProvider.notifier);
     final offered = _celebration();
@@ -43,6 +43,10 @@ void main() {
     expect(notifier.take(), isNull);
     await pumpEventQueue();
     final prefs = await SharedPreferences.getInstance();
+    // Saved only once its page is up.
+    expect(prefs.containsKey(_key), isFalse);
+    notifier.confirmShown(offered);
+    await pumpEventQueue();
     expect(prefs.getBool(_key), isTrue);
 
     await notifier.offer(_celebration());
@@ -56,19 +60,72 @@ void main() {
     expect(c.read(streakCelebrationProvider), isNull);
   });
 
-  test('withdraw drops it unflagged', () async {
+  group('revoke (its entry was undone)', () {
+    test(
+      'pending: dropped unflagged, the next first entry offers again',
+      () async {
+        final c = createContainer(overrides: [user.override]);
+        final notifier = c.read(streakCelebrationProvider.notifier);
+        final offered = _celebration();
+        await notifier.offer(offered);
+        notifier.revoke(offered);
+        expect(c.read(streakCelebrationProvider), isNull);
+        expect(notifier.celebratedOn(_today), isFalse);
+        await pumpEventQueue();
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.containsKey(_key), isFalse);
+
+        await notifier.offer(_celebration());
+        expect(c.read(streakCelebrationProvider), isNotNull);
+      },
+    );
+
+    test('another entry\'s undo leaves the pending one', () async {
+      final c = createContainer(overrides: [user.override]);
+      final notifier = c.read(streakCelebrationProvider.notifier);
+      final offered = _celebration();
+      await notifier.offer(offered);
+      notifier.revoke(_celebration());
+      expect(c.read(streakCelebrationProvider), same(offered));
+    });
+
+    test('shown: the day is freed (memory and flag), its page told', () async {
+      final c = createContainer(overrides: [user.override]);
+      final notifier = c.read(streakCelebrationProvider.notifier);
+      final offered = _celebration();
+      await notifier.offer(offered);
+      notifier
+        ..take()
+        ..confirmShown(offered);
+      await pumpEventQueue();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(_key), isTrue);
+
+      notifier.revoke(offered);
+      expect(c.read(streakCelebrationRevokedProvider), same(offered));
+      expect(notifier.celebratedOn(_today), isFalse);
+      await pumpEventQueue();
+      expect(prefs.containsKey(_key), isFalse);
+      // A confirm arriving late saves nothing.
+      notifier.confirmShown(offered);
+      await pumpEventQueue();
+      expect(prefs.containsKey(_key), isFalse);
+
+      await notifier.offer(_celebration());
+      expect(c.read(streakCelebrationProvider), isNotNull);
+    });
+  });
+
+  test('untake: never shown, it is pending again', () async {
     final c = createContainer(overrides: [user.override]);
     final notifier = c.read(streakCelebrationProvider.notifier);
-    await notifier.offer(_celebration());
-    notifier.withdraw();
-    expect(c.read(streakCelebrationProvider), isNull);
+    final offered = _celebration();
+    await notifier.offer(offered);
+    notifier
+      ..take()
+      ..untake(offered);
+    expect(c.read(streakCelebrationProvider), same(offered));
     expect(notifier.celebratedOn(_today), isFalse);
-    await pumpEventQueue();
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.containsKey(_key), isFalse);
-
-    await notifier.offer(_celebration());
-    expect(c.read(streakCelebrationProvider), isNotNull);
   });
 
   test('a pending one is not replaced', () async {

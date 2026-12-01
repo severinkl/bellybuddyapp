@@ -34,6 +34,8 @@ const _gatePaths = {
   RoutePaths.upgradeRequired,
   RoutePaths.streakCelebration,
   streakLostPath,
+  RoutePaths.patternsUnlocked,
+  RoutePaths.plus,
 };
 
 bool _isOrUnder(String path, String base) =>
@@ -41,11 +43,12 @@ bool _isOrUnder(String path, String base) =>
 
 /// Whether a pending streak celebration may show over the top route at
 /// [path]: never over a tracker (or its success page), a gate (loading,
-/// welcome, sign-in, registration, consent, onboarding, upgrade) or another
-/// full-screen moment, nor while a sheet, dialog or menu is open
-/// ([popupOpen]).
-bool streakCelebrationMayShow({required String path, required bool popupOpen}) {
-  if (popupOpen) return false;
+/// welcome, sign-in, registration, consent, onboarding, upgrade), another
+/// full-screen moment („Muster frei!", the streak's own) or Plus, nor while
+/// something goes on over the pages ([busy]: a sheet, dialog or menu, a
+/// flow from Home, the in-app browser; [HomeCoverNotifier.busy]).
+bool streakCelebrationMayShow({required String path, required bool busy}) {
+  if (busy) return false;
   if (_trackerPaths.any((base) => _isOrUnder(path, base))) return false;
   return !_gatePaths.any((base) => _isOrUnder(path, base));
 }
@@ -55,8 +58,10 @@ bool streakCelebrationMayShow({required String path, required bool popupOpen}) {
 /// Home changes, it waits [AppConstants.streakCelebrationSettle] (a closing
 /// tracker or sheet finishes popping) and checks again. Allowed there
 /// ([streakCelebrationMayShow]), it takes the celebration and pushes it
-/// over the page; not yet, it checks again after the same wait while one
-/// is pending. Idle while not [active] (the splash is up).
+/// over the page, and its day counts once the page is up; not yet, it
+/// checks again after the same wait while one is pending. Idle while not
+/// [active] (the splash is up) and while the app is in the background
+/// (again on resume).
 ///
 /// Placed around the router's page (`MaterialApp.builder`).
 class StreakCelebrationGate extends ConsumerStatefulWidget {
@@ -76,13 +81,15 @@ class StreakCelebrationGate extends ConsumerStatefulWidget {
       _StreakCelebrationGateState();
 }
 
-class _StreakCelebrationGateState extends ConsumerState<StreakCelebrationGate> {
+class _StreakCelebrationGateState extends ConsumerState<StreakCelebrationGate>
+    with WidgetsBindingObserver {
   GoRouter? _router;
   Timer? _settle;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _follow(ref.read(routerProvider));
     _changed();
   }
@@ -100,10 +107,22 @@ class _StreakCelebrationGateState extends ConsumerState<StreakCelebrationGate> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _changed();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _settle?.cancel();
     _router?.routerDelegate.removeListener(_changed);
     super.dispose();
+  }
+
+  /// Whether the app is in the foreground (unknown counts as yes).
+  bool get _foreground {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
   }
 
   /// Something changed: checks again once the app has settled.
@@ -114,16 +133,23 @@ class _StreakCelebrationGateState extends ConsumerState<StreakCelebrationGate> {
     _settle = Timer(AppConstants.streakCelebrationSettle, _check);
   }
 
+  /// The top route's path.
+  String? get _top {
+    final config = _router?.routerDelegate.currentConfiguration;
+    if (config == null) return null;
+    return config.lastOrNull?.matchedLocation ?? config.uri.path;
+  }
+
   void _check() {
     _settle = null;
     final router = _router;
     if (!mounted || !widget.active || router == null) return;
+    // In the background its entrance would play unseen: on resume.
+    if (!_foreground) return;
     final celebrations = ref.read(streakCelebrationProvider.notifier);
     if (ref.read(streakCelebrationProvider) == null) return;
-    final config = router.routerDelegate.currentConfiguration;
-    final path = config.lastOrNull?.matchedLocation ?? config.uri.path;
-    final popupOpen = ref.read(homeCoveredProvider.notifier).popupOpen;
-    if (!streakCelebrationMayShow(path: path, popupOpen: popupOpen)) {
+    final busy = ref.read(homeCoveredProvider.notifier).busy;
+    if (!streakCelebrationMayShow(path: _top ?? '', busy: busy)) {
       // A sheet closing over another tab tells nobody: look again.
       _changed();
       return;
@@ -133,6 +159,16 @@ class _StreakCelebrationGateState extends ConsumerState<StreakCelebrationGate> {
     unawaited(
       router.push<void>(RoutePaths.streakCelebration, extra: celebration),
     );
+    // Its day counts once its page is up; a redirect that swallowed it
+    // (a sign-out, the upgrade gate) leaves it pending.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_top == RoutePaths.streakCelebration) {
+        celebrations.confirmShown(celebration);
+      } else {
+        celebrations.untake(celebration);
+      }
+    });
   }
 
   @override

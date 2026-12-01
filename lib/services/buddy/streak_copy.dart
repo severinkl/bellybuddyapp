@@ -46,7 +46,11 @@ abstract final class StreakCopy {
     '{streak} Tage am Stück. Ich merk mir das. Für immer.',
   ];
 
-  /// Every full week (day 7, 14, 21, …).
+  /// How a line only day 7 gets starts (the first week).
+  static const firstWeekOnly = 'Eine Woche!';
+
+  /// Every full week (day 7, 14, 21, …); lines starting with
+  /// [firstWeekOnly] only on day 7.
   static const milestone = [
     'Eine Woche! Ich erzähl das allen. Also dem Kühlschrank.',
     '{streak} Tage! Das ist offiziell eine Gewohnheit.',
@@ -88,7 +92,7 @@ abstract final class StreakCopy {
     'Nicht jeder Tag ist leicht. Aber du bist da. Das zählt.',
     'Ich drück dich mal ganz fest. Tag {streak} ist geschafft.',
     'Heute einfach durchatmen. Ich pass auf unser Feuer auf.',
-    'Danke fürs Ehrlichsein. Morgen wird’s besser.',
+    'Danke fürs Ehrlichsein. Morgen schauen wir weiter.',
   ];
 
   /// Every pool, for tests and fit checks.
@@ -102,7 +106,10 @@ abstract final class StreakCopy {
     required Random rnd,
     bool calm = false,
   }) {
-    final pool = calm ? StreakCopy.calm : poolFor(day);
+    final pool = [
+      for (final line in calm ? StreakCopy.calm : poolFor(day))
+        if (day == 7 || !line.startsWith(firstWeekOnly)) line,
+    ];
     return BuddyCopy.fill(
       pool[rnd.nextInt(pool.length)],
       name: name,

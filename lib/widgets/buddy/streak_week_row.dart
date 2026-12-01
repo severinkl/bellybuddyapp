@@ -86,14 +86,14 @@ class _DayState extends State<_Day> with SingleTickerProviderStateMixin {
   late final Animation<double> _scale = TweenSequence<double>([
     TweenSequenceItem(
       tween: Tween(
-        begin: 0.6,
-        end: 1.1,
+        begin: AppConstants.streakWeekPopFrom,
+        end: AppConstants.streakWeekPopPeak,
       ).chain(CurveTween(curve: Curves.easeOut)),
       weight: 60,
     ),
     TweenSequenceItem(
       tween: Tween(
-        begin: 1.1,
+        begin: AppConstants.streakWeekPopPeak,
         end: 1.0,
       ).chain(CurveTween(curve: Curves.easeInOut)),
       weight: 40,

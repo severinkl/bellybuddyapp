@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
+import '../../models/buddy_state.dart';
 import '../../providers/buddy_provider.dart';
+import '../../providers/streak_celebration_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../services/buddy/streak_celebration.dart';
 import '../../services/buddy/streak_copy.dart';
@@ -125,7 +127,8 @@ class _StreakCelebrationScreenState
   void _speak() {
     if (_spoke) return;
     _spoke = true;
-    final name = ref.read(buddyProvider).value?.state.name ?? 'Buddy';
+    final name =
+        ref.read(buddyProvider).value?.state.name ?? const BuddyState().name;
     _buddy.say(
       StreakCopy.celebrationLine(
         _c.day,
@@ -161,6 +164,15 @@ class _StreakCelebrationScreenState
     (widget.onDone ?? context.popOrGoDashboard)();
   }
 
+  /// Its entry was undone (`StreakCelebrationNotifier.revoke`): the page
+  /// closes, with nothing after it (no goal ask).
+  void _revoked(StreakCelebration? revoked) {
+    if (_done || !identical(revoked, widget.celebration)) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    _done = true;
+    context.popOrGoDashboard();
+  }
+
   @override
   void dispose() {
     for (final t in _timers) {
@@ -173,6 +185,7 @@ class _StreakCelebrationScreenState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(streakCelebrationRevokedProvider, (_, r) => _revoked(r));
     final still = MediaQuery.disableAnimationsOf(context);
     final count = _counted ? _c.day : _c.day - 1;
     return Scaffold(

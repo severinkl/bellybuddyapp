@@ -49,6 +49,10 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// [offerUndo] takes back.
   BuddyLogEvent? loggedEvent;
 
+  /// The streak celebration the latest new entry offered (today's first),
+  /// which [offerUndo] revokes; null when it offered none.
+  StreakCelebration? offeredCelebration;
+
   /// The messenger the undo SnackBar shows on ([offerUndo]), which outlasts
   /// the tracker; a sheet with its own messenger returns the page's.
   ScaffoldMessengerState pageMessenger() => ScaffoldMessenger.of(context);
@@ -80,6 +84,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       showErrorSnack(context, futureError);
       return false;
     }
+    offeredCelebration = null;
     logMoment = captureLogMoment(
       ref,
       kind: kind,
@@ -113,29 +118,25 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (day == null) return;
     final today = startOfDay(now);
     final week = ref.read(buddyProvider).value?.weekDays ?? const {};
-    unawaited(
-      ref
-          .read(streakCelebrationProvider.notifier)
-          .offer(
-            StreakCelebration(
-              day: day,
-              today: today,
-              weekBefore: {
-                for (final d in week)
-                  if (startOfDay(d) != today) startOfDay(d),
-              },
-              calm: sentiment == LogSentiment.bad,
-            ),
-          ),
+    final celebration = offeredCelebration = StreakCelebration(
+      day: day,
+      today: today,
+      weekBefore: {
+        for (final d in week)
+          if (startOfDay(d) != today) startOfDay(d),
+      },
+      calm: sentiment == LogSentiment.bad,
     );
+    unawaited(ref.read(streakCelebrationProvider.notifier).offer(celebration));
   }
 
   /// After a one-tap save of a new entry ([logEntry]) whose tracker or
   /// sheet closes now: shows [message] (or that it waits on the phone,
   /// [savedOnPhoneNote]) with „Rückgängig" ([showUndoSnackOn]), which takes
   /// the entry back. Its Buddy event is withdrawn first
-  /// ([BuddyEventsNotifier.withdraw]: Home does not thank for it), and so
-  /// is its streak celebration while not shown yet, then
+  /// ([BuddyEventsNotifier.withdraw]: Home does not thank for it), and the
+  /// streak celebration it started is revoked
+  /// ([StreakCelebrationNotifier.revoke]), then
   /// [delete] removes it (a delete reloads the Buddy: today may no longer
   /// count, and the diary day); a failure shows an error
   /// SnackBar. [what] names the entry in the log. Everything is kept now:
@@ -146,7 +147,8 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     required String what,
   }) {
     final events = ref.read(buddyEventsProvider.notifier);
-    final celebration = ref.read(streakCelebrationProvider.notifier);
+    final celebrations = ref.read(streakCelebrationProvider.notifier);
+    final celebration = offeredCelebration;
     final event = loggedEvent;
     final messenger = pageMessenger();
     showUndoSnackOn(
@@ -155,8 +157,9 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
       onUndo: () async {
         if (event != null) events.withdraw(event);
-        // Not shown yet: the day's next first entry celebrates.
-        celebration.withdraw();
+        // The day no longer counts: its celebration goes (also while it
+        // shows), and the day's next first entry celebrates.
+        if (celebration != null) celebrations.revoke(celebration);
         try {
           await delete();
         } catch (e, st) {

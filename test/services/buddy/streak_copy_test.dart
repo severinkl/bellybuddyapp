@@ -58,4 +58,22 @@ void main() {
       expect(line, isNot(contains('{')));
     }
   });
+
+  test('„Eine Woche!" only on day 7', () {
+    for (var seed = 0; seed < 200; seed++) {
+      for (final day in [14, 21, 70]) {
+        final line = StreakCopy.celebrationLine(
+          day,
+          name: 'Bubu',
+          rnd: Random(seed),
+        );
+        expect(line, isNot(startsWith(StreakCopy.firstWeekOnly)));
+      }
+    }
+    final day7 = {
+      for (var seed = 0; seed < 200; seed++)
+        StreakCopy.celebrationLine(7, name: 'Bubu', rnd: Random(seed)),
+    };
+    expect(day7.any((l) => l.startsWith(StreakCopy.firstWeekOnly)), isTrue);
+  });
 }

@@ -163,8 +163,11 @@ class AppConstants {
   static const double streakFlameMarkHeight = 20.0;
   static const Duration streakFlameIgnite = Duration(milliseconds: 750);
 
-  /// A week row's day that becomes active while shown pops (0.6 → 1.1 → 1).
+  /// A week row's day that becomes active while shown pops: from this
+  /// scale over a peak back to full size.
   static const Duration streakWeekPop = Duration(milliseconds: 450);
+  static const double streakWeekPopFrom = 0.6;
+  static const double streakWeekPopPeak = 1.1;
 
   // The streak celebration's entrance, from the page's first frame: the
   // flame ignites (and the Buddy jumps), the headline's count ticks on,

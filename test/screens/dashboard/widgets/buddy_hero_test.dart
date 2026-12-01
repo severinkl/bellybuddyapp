@@ -2540,7 +2540,9 @@ void main() {
       entries = _FakeEntries(beforeLunch());
       final container = await pumpHero(tester);
       final celebrations = container.read(streakCelebrationProvider.notifier);
-      // Flagged in memory at once; the saved flag follows on its own.
+      // Flagged in memory at once, which is what the hero reads. Its
+      // SharedPreferences write is left running: awaited here (also in
+      // `runAsync`) it never completes in this file's harness.
       unawaited(celebrations.markCelebrated(now));
       expect(celebrations.celebratedOn(now), isTrue);
 

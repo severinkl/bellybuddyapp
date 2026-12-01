@@ -150,7 +150,7 @@ void main() {
     expect(container.read(streakCelebrationProvider)?.calm, isTrue);
   });
 
-  testWidgets('undo withdraws it', (tester) async {
+  testWidgets('undo revokes it', (tester) async {
     await pump(tester);
     await log(tester);
     expect(container.read(streakCelebrationProvider), isNotNull);
@@ -170,5 +170,24 @@ void main() {
       container.read(streakCelebrationProvider.notifier).celebratedOn(today),
       isFalse,
     );
+  });
+
+  testWidgets("another entry's undo leaves it", (tester) async {
+    await pump(tester);
+    await log(tester);
+    final offered = container.read(streakCelebrationProvider);
+    expect(offered, isNotNull);
+    // A back-dated entry ignites nothing; its undo keeps today's.
+    await log(tester, at: now.subtract(const Duration(days: 1)));
+    expect(hostKey.currentState!.offeredCelebration, isNull);
+    hostKey.currentState!.offerUndo(
+      message: 'Eingetragen.',
+      delete: () async {},
+      what: 'test',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rückgängig'));
+    await tester.pumpAndSettle();
+    expect(container.read(streakCelebrationProvider), same(offered));
   });
 }
