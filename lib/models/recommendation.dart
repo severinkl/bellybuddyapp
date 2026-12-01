@@ -71,6 +71,15 @@ extension RecommendationLabels on Recommendation {
     return createdAt == null ? null : 'Woche ${isoWeekOf(createdAt.toLocal())}';
   }
 
+  /// „neueste von 4" for the newest of [count] sets, else „2 von 4";
+  /// [index] 0 is the oldest. Null for a single set.
+  static String? positionLabel(int index, int count) {
+    if (count <= 1) return null;
+    return index == count - 1
+        ? 'neueste von $count'
+        : '${index + 1} von $count';
+  }
+
   /// „1 Tipp", „3 Tipps".
   String get tipCountLabel {
     final count = recommendations.length;

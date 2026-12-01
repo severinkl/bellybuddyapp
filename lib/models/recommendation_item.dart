@@ -48,6 +48,15 @@ class RecommendationItem {
     if (recipeTitle != null) 'recipe_title': recipeTitle,
   };
 
+  /// „Knoblauch → Knoblauch-Öl" for a Tausch-Tipp with an alternative,
+  /// else the ingredient.
+  String get headline {
+    final alt = alternative;
+    return isSubstitute && alt != null && alt.isNotEmpty
+        ? '$ingredient → $alt'
+        : ingredient;
+  }
+
   bool get isSubstitute => type == 'substitute';
   bool get isTry => type == 'try';
 

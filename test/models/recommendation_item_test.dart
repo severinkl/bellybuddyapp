@@ -176,4 +176,33 @@ void main() {
       expect(restored.recipeTitle, 'Hirse-Bowl');
     });
   });
+
+  group('headline', () {
+    test('substitute with alternative: „A → B"', () {
+      const item = RecommendationItem(
+        type: 'substitute',
+        ingredient: 'Knoblauch',
+        reason: 'r',
+        alternative: 'Knoblauch-Öl',
+      );
+      expect(item.headline, 'Knoblauch → Knoblauch-Öl');
+    });
+
+    test('try, or an empty alternative: the ingredient', () {
+      const tryItem = RecommendationItem(
+        type: 'try',
+        ingredient: 'Reis',
+        reason: 'r',
+        alternative: 'x',
+      );
+      const empty = RecommendationItem(
+        type: 'substitute',
+        ingredient: 'Reis',
+        reason: 'r',
+        alternative: '',
+      );
+      expect(tryItem.headline, 'Reis');
+      expect(empty.headline, 'Reis');
+    });
+  });
 }

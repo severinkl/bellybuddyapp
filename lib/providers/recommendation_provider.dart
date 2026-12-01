@@ -192,19 +192,25 @@ final recommendationProvider =
       RecommendationNotifier.new,
     );
 
+/// The loaded sets that have tips, newest first: the Tipps' pages. A set
+/// without tips (core's fallback, or an admin broadcast whose summary is a
+/// link) is skipped as if it weren't there. Without a loaded list: as
+/// [recommendationProvider]; a loaded one stays through a refresh.
+final tipSetsProvider = Provider<AsyncValue<List<Recommendation>>>((ref) {
+  final state = ref.watch(recommendationProvider);
+  final sets = state.value;
+  if (sets == null) return state;
+  return AsyncData([
+    for (final set in sets)
+      if (set.recommendations.isNotEmpty) set,
+  ]);
+});
+
 /// The newest loaded tip set with tips: Entdecken's Tipps card. Null
 /// while the first load runs, after it failed, or without a set with
 /// tips; a loaded one stays through a refresh, loading or failed.
-///
-/// A set without tips (core's fallback, e.g. one saved after the first
-/// tip's timeout) is skipped as if it weren't there, so the newest set with
-/// tips decides.
 final newestTipSetProvider = Provider<Recommendation?>(
-  (ref) => ref
-      .watch(recommendationProvider)
-      .value
-      ?.where((set) => set.recommendations.isNotEmpty)
-      .firstOrNull,
+  (ref) => ref.watch(tipSetsProvider).value?.firstOrNull,
 );
 
 /// [newestTipSetProvider]'s set while it is unseen: Home's „Neue Tipps"

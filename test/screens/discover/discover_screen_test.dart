@@ -506,10 +506,10 @@ void main() {
     final card = find.byKey(DiscoverScreen.tipsKey);
     expect(inSection(DiscoverScreen.tipsKey, find.text('Neu')), findsOneWidget);
     expect(find.text('Woche 47'), findsOneWidget);
-    expect(find.text('3 Tipps'), findsOneWidget);
+    expect(find.text('Alle 3 lesen'), findsOneWidget);
     expect(
       find.text('Diese Woche lief es mit Reis besonders gut.'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('Woche 46'), findsNothing);
     expect(find.text('Ältere Tipps.'), findsNothing);
@@ -518,7 +518,7 @@ void main() {
     expect(find.text('page:${RoutePaths.recommendations}'), findsOneWidget);
   });
 
-  testWidgets('a seen set has no „Neu" and one tip reads „1 Tipp"', (
+  testWidgets('a seen set has no „Neu" and one tip reads „Alle 1 lesen"', (
     tester,
   ) async {
     await pump(
@@ -533,7 +533,7 @@ void main() {
     );
 
     expect(inSection(DiscoverScreen.tipsKey, find.text('Neu')), findsNothing);
-    expect(find.text('1 Tipp'), findsOneWidget);
+    expect(find.text('Alle 1 lesen'), findsOneWidget);
   });
 
   for (final seen in [true, false]) {
@@ -563,7 +563,7 @@ void main() {
       );
       expect(find.text('Woche 47'), findsNothing);
       expect(
-        inSection(DiscoverScreen.tipsKey, find.text('1 Tipp')),
+        inSection(DiscoverScreen.tipsKey, find.text('Alle 1 lesen')),
         findsOneWidget,
       );
       expect(
@@ -629,7 +629,7 @@ void main() {
 
     expect(inSection(DiscoverScreen.tipsKey, find.text('Neu')), findsOneWidget);
     expect(find.text('Woche 47'), findsOneWidget);
-    expect(find.text('2 Tipps'), findsOneWidget);
+    expect(find.text('Alle 2 lesen'), findsOneWidget);
     expect(find.text('Woche 46'), findsNothing);
   });
 

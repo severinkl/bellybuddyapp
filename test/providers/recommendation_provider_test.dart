@@ -342,6 +342,30 @@ void main() {
     });
   });
 
+  group('tipSetsProvider', () {
+    test(
+      'the sets with tips, newest first; ones without are left out',
+      () async {
+        when(() => mockRepo.fetchByUserId(any())).thenAnswer(
+          (_) async => [
+            testRecommendation(id: 'bc', recommendations: const []),
+            testRecommendation(id: 'a'),
+            testRecommendation(id: 'b'),
+          ],
+        );
+        final container = makeContainer();
+        await container
+            .read(recommendationProvider.notifier)
+            .fetchRecommendations();
+
+        expect(container.read(tipSetsProvider).value?.map((s) => s.id), [
+          'a',
+          'b',
+        ]);
+      },
+    );
+  });
+
   group('unseenTipSetProvider', () {
     Future<ProviderContainer> loaded(List<Recommendation> sets) async {
       when(() => mockRepo.fetchByUserId(any())).thenAnswer((_) async => sets);
