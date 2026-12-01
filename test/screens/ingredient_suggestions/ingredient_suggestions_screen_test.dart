@@ -185,6 +185,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
 
         expect(find.text(AlternativesEmptyCopy.none), findsOneWidget);
+        expect(
+          find.textContaining('Ich halte die Nase in deine Mahlzeiten'),
+          findsOneWidget,
+        );
         expect(find.text(note), findsNothing);
         expect(find.byKey(PlusLink.openKey), findsNothing);
       });

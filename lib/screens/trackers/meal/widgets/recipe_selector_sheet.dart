@@ -122,7 +122,9 @@ class _RecipeSelectorBodyState extends ConsumerState<_RecipeSelectorBody> {
               if (recipes.isEmpty) {
                 return Center(
                   child: Text(
-                    hasActiveQuery ? 'Keine Treffer' : 'Noch keine Rezepte',
+                    hasActiveQuery
+                        ? 'Keine Treffer'
+                        : 'Noch keine Rezepte – mein Kochbuch wartet.',
                     style: const TextStyle(
                       fontSize: AppTheme.fontSizeBody,
                       color: AppTheme.mutedForeground,

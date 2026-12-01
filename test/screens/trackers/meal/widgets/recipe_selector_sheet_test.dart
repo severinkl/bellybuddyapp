@@ -159,7 +159,10 @@ void main() {
   ) async {
     await _pumpSheet(tester, recipes: const []);
 
-    expect(find.text('Noch keine Rezepte'), findsOneWidget);
+    expect(
+      find.text('Noch keine Rezepte – mein Kochbuch wartet.'),
+      findsOneWidget,
+    );
     expect(find.text('Neues Rezept erstellen'), findsOneWidget);
     // Readable text colour, not the lime fill (about 1.9:1).
     expect(

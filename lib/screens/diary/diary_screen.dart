@@ -274,8 +274,8 @@ class _DiaryBody extends ConsumerWidget {
                   AppConstants.gap16,
                   Text(
                     isToday
-                        ? 'Noch keine Einträge für heute.'
-                        : 'Keine Einträge an diesem Tag.',
+                        ? 'Heute noch nix? Ich lausche schon an deinem Bauch.'
+                        : 'Hier ist es so leer, ich hör mein eigenes Echo.',
                     style: const TextStyle(
                       fontSize: AppTheme.fontSizeTitleLG,
                       color: AppTheme.mutedForeground,

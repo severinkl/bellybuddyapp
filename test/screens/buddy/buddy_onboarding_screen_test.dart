@@ -491,7 +491,9 @@ void main() {
       // The evening at the review time, with the evening Bauchgefühl text.
       expect(find.text('19:30'), findsOneWidget);
       expect(
-        find.text('🍲 Buddy ist gespannt auf dein Abendessen!'),
+        find.text(
+          "🍲 Buddy sitzt schon mit Löffel da. Was gibt's zum Abendessen?",
+        ),
         findsOneWidget,
       );
       expect(find.text(ReminderCopy.eveningGutFeeling), findsOneWidget);
@@ -697,7 +699,9 @@ void main() {
       expect(find.text(_reminderTitle), findsOneWidget);
       // The previews use his name.
       expect(
-        find.text('🍲 Bauchi ist gespannt auf dein Abendessen!'),
+        find.text(
+          "🍲 Bauchi sitzt schon mit Löffel da. Was gibt's zum Abendessen?",
+        ),
         findsOneWidget,
       );
       await tapKey(tester, BuddyOnboardingScreen.reminderLaterKey);

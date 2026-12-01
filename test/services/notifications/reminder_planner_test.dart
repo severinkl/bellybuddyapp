@@ -140,7 +140,7 @@ void main() {
       expect(evening.body, ReminderCopy.eveningGutFeeling);
       expect(
         evening.body,
-        "Wie geht's deinem Bauch heute? Trag kurz dein Bauchgefühl ein.",
+        "Bauch-Check! Wie geht's ihm heute? Trag kurz dein Bauchgefühl ein.",
       );
       expect(evening.route, RoutePaths.gutFeelingTracker);
     });
@@ -163,7 +163,7 @@ void main() {
       expect(_byId(plan, 2100), isNull);
       final ahead = _byId(plan, 2101)!;
       expect(ahead.at, DateTime(2026, 11, 30, 20));
-      expect(ahead.body, 'Wie war dein Tag? Ich bin gespannt.');
+      expect(ahead.body, 'Wie war dein Tag? Erzähl mal, ich bin ganz Bauch.');
       expect(ahead.route, RoutePaths.dashboard);
     });
 
