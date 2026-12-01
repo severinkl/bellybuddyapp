@@ -372,6 +372,17 @@ void main() {
       expect(container.read(mealTrackerProvider).buddyLine, isNull);
     });
 
+    test('a recipe put in the form (its photo goes) drops it', () async {
+      answer(withLine);
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier);
+      await notifier.analyzeImage(bytes, 'photo.jpg');
+      notifier.prefillFromRecipe(
+        const MealPrefill(title: 'Suppe', ingredients: ['Karotte']),
+      );
+      expect(container.read(mealTrackerProvider).buddyLine, isNull);
+    });
+
     test('reset drops it', () async {
       answer(withLine);
       final container = makeContainer();

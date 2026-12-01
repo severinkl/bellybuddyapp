@@ -310,6 +310,8 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       clearImageBytes: true,
       isAnalyzing: cancelAnalysis ? false : null,
       analysisOutcome: AnalysisOutcome.none,
+      // The picked photo goes, and its line with it.
+      clearBuddyLine: true,
     );
   }
 
