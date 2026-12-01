@@ -104,7 +104,6 @@ void main() {
     expect(flame.streak, 12);
     expect(flame.lit, isTrue);
     expect(flame.reach, isNotNull);
-    expect(flame.igniteOnMount, isFalse);
     // Its bright core would only show beside his stem.
     expect(flame.core, isFalse);
     expect(flame.contained, isTrue);

@@ -14,18 +14,19 @@ import '../../../utils/error_copy.dart';
 abstract final class AlternativesEmptyCopy {
   /// A look at the meals is under way (or about to start).
   static const preparing =
-      'Ich schaue mir gerade deine Mahlzeiten an – Alternativen kommen '
+      'Ich schnüffle gerade durch deine Mahlzeiten – Alternativen kommen '
       'gleich hierher.';
   static const preparingMore =
-      'Ich schaue mir gerade deine Mahlzeiten an – weitere Alternativen '
+      'Ich schnüffle gerade durch deine Mahlzeiten – weitere Alternativen '
       'kommen gleich hierher.';
 
   /// The look finished, nothing came: true after 0 meals and after 90.
   static const none =
-      'Noch keine Alternativen. Sobald in deinen Mahlzeiten etwas dabei '
-      'ist, wofür es eine gibt, findest du sie hier.';
+      'Noch keine Alternativen. Ich steck meine Nase weiter in deine '
+      'Mahlzeiten – sobald ich etwas finde, wofür es eine gibt, findest du '
+      'sie hier.';
   static const noneMore =
-      'Keine weiteren Alternativen. Sobald in deinen Mahlzeiten etwas Neues '
+      'Keine weiteren Alternativen. Ich schnüffle weiter – sobald etwas Neues '
       'dabei ist, findest du sie hier.';
 
   /// The look failed.

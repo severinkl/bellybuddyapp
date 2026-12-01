@@ -157,7 +157,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Noch keine Einträge für heute.'), findsOneWidget);
+      expect(
+        find.text('Heute noch nix? Ich lausch schon an deinem Bauch.'),
+        findsOneWidget,
+      );
       expect(
         find.text('Tipp unten aufs Plus, dann tragen wir was ein!'),
         findsOneWidget,
@@ -553,7 +556,10 @@ void main() {
 
     void expectShowsNewToday(WidgetTester tester) {
       expect(find.text(formatDateWeekday(nextDay)), findsOneWidget);
-      expect(find.text('Noch keine Einträge für heute.'), findsOneWidget);
+      expect(
+        find.text('Heute noch nix? Ich lausch schon an deinem Bauch.'),
+        findsOneWidget,
+      );
       expect(_arrowEnabled(tester, DiaryScreen.nextDayKey), isFalse);
     }
 
@@ -580,7 +586,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Still on the day it showed, now yesterday.
-      expect(find.text('Keine Einträge an diesem Tag.'), findsOneWidget);
+      expect(
+        find.text('Hier ist es so leer, ich hör mein eigenes Echo.'),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(DiaryScreen.nextDayKey));
       await tester.pumpAndSettle();
 

@@ -88,6 +88,7 @@ class BuddyStatus {
     this.weekDays = const {},
     this.announcements = const [],
     this.announcementKeys = const {},
+    this.brokenRun,
   });
 
   /// Evaluated state; the defaults while [hasRow] is false.
@@ -116,6 +117,10 @@ class BuddyStatus {
   /// once it is shown.
   final Map<BuddyAnnouncement, String> announcementKeys;
 
+  /// The length of the run that broke ([StreakEvaluation.brokenRun]) while
+  /// the break is open; null otherwise.
+  final int? brokenRun;
+
   /// The goal the pending [BuddyAnnouncement.goalReached] was announced for
   /// (its flag's suffix); null while none is pending. A goal picked since
   /// keeps the announcement's flag but not [state]'s goal.
@@ -137,6 +142,7 @@ class BuddyStatus {
     weekDays: weekDays,
     announcements: announcements ?? this.announcements,
     announcementKeys: announcementKeys ?? this.announcementKeys,
+    brokenRun: brokenRun,
   );
 }
 
@@ -482,6 +488,7 @@ class BuddyNotifier extends AsyncNotifier<BuddyStatus?> {
       weekDays: _weekDays(today, await firstWindow, next.savedDays),
       announcements: announcements.keys.toList(),
       announcementKeys: announcements,
+      brokenRun: evaluation.brokenRun,
     );
   }
 

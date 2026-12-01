@@ -177,9 +177,11 @@ void main() {
 
   Future<void> pumpSheetOpener(
     WidgetTester t,
-    void Function(int?) onResult,
-  ) async {
-    await t.binding.setSurfaceSize(const Size(800, 1200));
+    void Function(int?) onResult, {
+    String? laterLabel,
+    Size size = const Size(800, 1200),
+  }) async {
+    await t.binding.setSurfaceSize(size);
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(
       MaterialApp(
@@ -192,6 +194,7 @@ void main() {
                   c,
                   currentStreak: 3,
                   title: 'Neues Ziel',
+                  laterLabel: laterLabel,
                 ),
               ),
               child: const Text('open'),
@@ -236,5 +239,58 @@ void main() {
     await t.pump(const Duration(milliseconds: 500));
     await t.pump(const Duration(milliseconds: 500));
     expect(result, 14);
+  });
+
+  testWidgets('sheet: without laterLabel no „Später"', (t) async {
+    await pumpSheetOpener(t, (_) {});
+    expect(find.byKey(StreakGoalChooser.laterKey), findsNothing);
+  });
+
+  testWidgets('sheet: „Später" closes with null', (t) async {
+    int? result = -1;
+    var returned = false;
+    await pumpSheetOpener(t, (r) {
+      returned = true;
+      result = r;
+    }, laterLabel: 'Später');
+    expect(find.text('Später'), findsOneWidget);
+    await t.tap(find.byKey(StreakGoalChooser.laterKey));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(returned, isTrue);
+    expect(result, isNull);
+  });
+
+  testWidgets('sheet on 375×667 at 1.3× text: „Ziel festlegen" and „Später" '
+      'on screen without scrolling', (t) async {
+    addTearDown(t.view.reset);
+    t.view
+      ..physicalSize = const Size(375, 667) * 2
+      ..devicePixelRatio = 2;
+    t.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpSheetOpener(
+      t,
+      (_) {},
+      laterLabel: 'Später',
+      size: const Size(375, 667),
+    );
+    for (final key in [
+      StreakGoalChooser.confirmKey,
+      StreakGoalChooser.laterKey,
+    ]) {
+      final rect = t.getRect(find.byKey(key));
+      expect(rect.top, greaterThanOrEqualTo(0), reason: '$key');
+      expect(rect.bottom, lessThanOrEqualTo(667), reason: '$key');
+    }
+    expect(
+      find.byKey(StreakGoalChooser.laterKey).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(StreakGoalChooser.confirmKey).hitTestable(),
+      findsOneWidget,
+    );
+    expect(t.takeException(), isNull);
   });
 }

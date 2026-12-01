@@ -1,4 +1,8 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'package:belly_buddy/services/buddy/buddy_copy.dart';
+import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
+import 'package:belly_buddy/widgets/buddy/buddy_controller.dart';
+import 'package:belly_buddy/widgets/buddy/buddy_reaction_view.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart' as model;
 import 'package:belly_buddy/models/meal_entry.dart';
@@ -350,6 +354,26 @@ class _ScriptedMediaRepository extends FakeMealMediaRepository {
     if (r == null) throw Exception('analysis down');
     return r;
   }
+}
+
+/// What the success page's Buddy says, once his reaction has started (a
+/// meal photo decodes for real first; gives up after ~500 ms of real time).
+Future<String?> _successBubble(WidgetTester tester) async {
+  BuddyController controller() => tester
+      .widget<AnimatedBuddy>(
+        find.descendant(
+          of: find.byType(BuddyReactionView),
+          matching: find.byType(AnimatedBuddy),
+        ),
+      )
+      .controller;
+  for (var i = 0; i < 50 && controller().currentAction == null; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump();
+  }
+  return controller().bubble;
 }
 
 /// A 1x1 PNG, so the photo preview decodes.
@@ -749,6 +773,51 @@ void _photoOnlySaveTests() {
       expect(saved.title, 'Reisbowl');
       expect(saved.ingredients, ['Reis', 'Ei']);
       expect(find.byType(BbSuccessOverlay), findsOneWidget);
+    });
+
+    testWidgets("the success page's Buddy says the analysis' line", (
+      tester,
+    ) async {
+      final media = _HangingMediaRepository();
+      final entries = FakeEntryRepository();
+      final container = await pump(tester, media: media, entries: entries);
+      await pickPhoto(tester, container);
+      media.answer.complete({
+        'title': 'Pizza',
+        'ingredients': ['Teig', 'Käse'],
+        'buddyLine': 'Pizza! Ich hab extra Platz gelassen.',
+      });
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BbSuccessOverlay), findsOneWidget);
+      expect(
+        await _successBubble(tester),
+        'Pizza! Ich hab extra Platz gelassen.',
+      );
+    });
+
+    testWidgets('without a photo the Buddy says a line of the meal pool', (
+      tester,
+    ) async {
+      final entries = FakeEntryRepository();
+      final container = await pump(
+        tester,
+        media: FakeMealMediaRepository(),
+        entries: entries,
+      );
+      container.read(mealTrackerProvider.notifier)
+        ..setTitle('Brot')
+        ..addIngredient('Brot');
+      await tester.pump();
+
+      await tester.tap(find.byKey(MealTrackerScreen.mealEditSaveKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BbSuccessOverlay), findsOneWidget);
+      expect(BuddyCopy.meal, contains(await _successBubble(tester)));
     });
 
     testWidgets('a failed analysis saves nothing: the form stays and says an '

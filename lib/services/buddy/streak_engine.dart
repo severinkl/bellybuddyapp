@@ -41,7 +41,9 @@ class StreakEvaluation {
     required BuddyState previous,
     this.milestoneReached,
     this.brokenAfter,
-  }) : _previous = previous;
+    this.brokenRun,
+  }) : assert((brokenAfter == null) == (brokenRun == null)),
+       _previous = previous;
 
   /// Consecutive counted days (activity or saved) ending today, or yesterday
   /// if today has no entry yet.
@@ -85,6 +87,10 @@ class StreakEvaluation {
   /// The last counted day before the unfillable gap when [streakBroken];
   /// identifies the break.
   final DateTime? brokenAfter;
+
+  /// The length of the run that ended at [brokenAfter] (at least 2); null
+  /// exactly when [brokenAfter] is.
+  final int? brokenRun;
 
   /// The streak reaches back to `windowStart` (`anchor - streak + 1 <=
   /// windowStart`), so it may be truncated. Break side effects are skipped;
@@ -260,6 +266,7 @@ StreakEvaluation evaluateStreak({
     goalReached: goalReached,
     streakBroken: brokenAfter != null,
     brokenAfter: brokenAfter,
+    brokenRun: brokenAfter == null ? null : _runLength(brokenAfter, counted),
     reachesWindow: reachesWindow,
     previous: state,
   );

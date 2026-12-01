@@ -9,9 +9,18 @@ import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/buddy_welcome_provider.dart';
+import 'package:belly_buddy/screens/streak/streak_lost_screen.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
+import 'package:belly_buddy/services/buddy/streak_celebration.dart';
+import 'package:belly_buddy/services/buddy/streak_copy.dart';
 import 'package:belly_buddy/services/journey/journey_copy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy.dart';
+import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
+import 'package:belly_buddy/services/buddy/log_moment.dart';
+import 'package:belly_buddy/widgets/buddy/log_success.dart';
+import 'package:belly_buddy/widgets/common/bb_button.dart';
+import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
+import 'package:belly_buddy/widgets/common/flagged_ingredients_line.dart';
 
 import '../../../helpers/ambient_animations.dart';
 import '../../../helpers/app_host.dart';
@@ -46,6 +55,8 @@ List<String> _homeLines() {
     for (final pool in BuddyCopy.careAfterLog.values) ...pool.map(fill),
     for (final pool in BuddyCopy.mood.values) ...pool.map(fill),
     ...BuddyCopy.sleepyNight.map(fill),
+    // The streak celebration's lines (its Buddy stands as on Home).
+    for (final pool in StreakCopy.pools) ...pool.map(fill),
     // A log's follow-up, the onboarding's welcome, the first tip on its
     // way, the reminders and the announcements.
     BuddyCopy.streakThanks(streak),
@@ -161,6 +172,160 @@ void main() {
         }
       }
       expect(failures, isEmpty, reason: failures.join('\n'));
+      expect(tester.takeException(), isNull);
+    }, skip: !available);
+
+    // The spec's exact words are longer than Home's three lines: the page's
+    // stage has the room (the bubble may rise into the page's top inset).
+    testWidgets('${phone.name}: the streak-lost line shows whole on its '
+        'page, never drawn below the base text size', (tester) async {
+      tester.view
+        ..physicalSize = phone.size * phone.dpr
+        ..devicePixelRatio = phone.dpr
+        ..padding = FakeViewPadding(
+          top: phone.top * phone.dpr,
+          bottom: phone.bottom * phone.dpr,
+        );
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = phone.textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: const StreakLostScreen(
+            loss: StreakLoss(run: 1000, record: 1000),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(AppConstants.animNormal);
+      await tester.pump(const Duration(milliseconds: 16));
+      final text = find.descendant(
+        of: find.byType(BuddySpeechBubble),
+        matching: find.byType(RichText),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      expect(paragraph.text.toPlainText(), StreakCopy.lostLine);
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(
+        drawnScale(tester.element(text)) * phone.textScale,
+        greaterThanOrEqualTo(1 - 1e-6),
+      );
+      expect(tester.takeException(), isNull);
+    }, skip: !available);
+  }
+
+  // The meal analysis' own line may be 90 characters (core caps it there):
+  // the meal page's Buddy says it whole, never cut, with the page at its
+  // fullest (flagged ingredients, „Trinken eintragen", the recipe callout).
+  // With room (402×874) his slot holds three lines: at the base text
+  // size. On the smallest phone the page leaves his stage about 108 pt:
+  // the slot keeps its two-line height (the Buddy keeps a body), so a
+  // three-line bubble is scaled down to fit it (BuddyBubbleSlot's
+  // FittedBox, by design; the reaction pools' longer lines take three
+  // lines there too), never below minScale.
+  for (final phone in [
+    (
+      name: '402×874',
+      size: const Size(402, 874),
+      dpr: 3.0,
+      top: 62.0,
+      bottom: 34.0,
+      minScale: 1.0,
+    ),
+    (
+      name: '375×667',
+      size: const Size(375, 667),
+      dpr: 2.0,
+      top: 20.0,
+      bottom: 0.0,
+      minScale: 0.75,
+    ),
+  ]) {
+    testWidgets('${phone.name}: a 90-character meal line shows whole on the '
+        'fullest meal page, drawn at ${phone.minScale}× or more', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = phone.size * phone.dpr
+        ..devicePixelRatio = phone.dpr
+        ..padding = FakeViewPadding(
+          top: phone.top * phone.dpr,
+          bottom: phone.bottom * phone.dpr,
+        );
+      addTearDown(tester.view.reset);
+      const line =
+          'Pizza mit extra Käse? Du weißt echt, was ich mag. Ich hab extra '
+          'Platz gelassen, wirklich!!';
+      expect(line.length, AppConstants.mealBuddyLineMaxLength);
+      final container = ProviderContainer.test(overrides: baseOverrides());
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.theme,
+            home:
+                const LogSuccess(
+                  kind: EntryKind.meal,
+                  moment: LogMoment(
+                    kind: EntryKind.meal,
+                    from: 0.2,
+                    to: 1,
+                    buddyLine: line,
+                  ),
+                ).overlay(
+                  onDismissed: () {},
+                  actions: [
+                    FlaggedIngredientsLine(
+                      names: const ['Knoblauch', 'Zwiebel'],
+                      onOpen: () {},
+                      centered: true,
+                    ),
+                    BbPillAction(
+                      shrinkWrap: true,
+                      onTap: () {},
+                      child: const Text('Trinken eintragen'),
+                    ),
+                  ],
+                  bottomCallout: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Speichere diese Mahlzeit als Rezept, um sie später '
+                        'schneller wieder einzutragen.',
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                      ),
+                      AppConstants.gap8,
+                      BbButton(
+                        label: 'Als Rezept speichern',
+                        onSuccessScreen: true,
+                        onPressed: () {},
+                      ),
+                    ],
+                  ),
+                ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final text = find.descendant(
+        of: find.byType(BuddySpeechBubble),
+        matching: find.byType(RichText),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      expect(paragraph.text.toPlainText(), line);
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(
+        drawnScale(tester.element(text)),
+        greaterThanOrEqualTo(phone.minScale - 1e-6),
+      );
+      expect(
+        tester.getSize(find.byType(AnimatedBuddy)).height,
+        greaterThanOrEqualTo(minBuddyHeight),
+      );
       expect(tester.takeException(), isNull);
     }, skip: !available);
   }

@@ -318,6 +318,22 @@ void main() {
       expect(buddyRepo.saveCount, 1);
     });
 
+    test('BuddyStatus.brokenRun carries the broken run', () async {
+      buddyRepo.store['u1'] = const BuddyState(userId: 'u1');
+      entryRepo.seedActivityDays(novDays(15, 19));
+      final c = makeContainer();
+      final status = await load(c);
+      expect(status.brokenRun, 5);
+      // copyWith keeps it.
+      expect(status.copyWith(announcements: const []).brokenRun, 5);
+    });
+
+    test('BuddyStatus.brokenRun is null without a break', () async {
+      buddyRepo.store['u1'] = const BuddyState(userId: 'u1');
+      entryRepo.seedActivityDays(novDays(15, 22));
+      expect((await load(makeContainer())).brokenRun, isNull);
+    });
+
     test('streakBroken is announced once per break, once shown', () async {
       buddyRepo.store['u1'] = const BuddyState(userId: 'u1');
       entryRepo.seedActivityDays(novDays(15, 19));

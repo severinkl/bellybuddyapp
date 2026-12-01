@@ -19,17 +19,8 @@ Widget _wrap(Widget flame, {bool ticking = true}) => MaterialApp(
   ),
 );
 
-Widget _flame({
-  int streak = 5,
-  bool lit = true,
-  double height = 40,
-  bool igniteOnMount = false,
-}) => StreakFlame(
-  streak: streak,
-  lit: lit,
-  height: height,
-  igniteOnMount: igniteOnMount,
-);
+Widget _flame({int streak = 5, bool lit = true, double height = 40}) =>
+    StreakFlame(streak: streak, lit: lit, height: height);
 
 /// The ember's opacity along its breath (1 when it holds still).
 double _breath(WidgetTester t) => t
@@ -209,35 +200,6 @@ void main() {
     bool creamOrBlue((int, int) p) => p.$2 > p.$1 || p.$2 > 150;
     expect(withCore.sublist(160, 222).where(creamOrBlue), isNotEmpty);
     expect(without.sublist(160, 222).where(creamOrBlue), isEmpty);
-  });
-
-  testWidgets('on the primary colour, its ember burns in its darker '
-      'colours; lit, it is the same flame', (t) async {
-    Future<List<(int, int)>> column(
-      FlameLook look, {
-      required bool onPrimary,
-    }) async => (await t.runAsync(
-      () => _column(
-        FlamePainter(look: look, tier: FlameTier.large, onPrimary: onPrimary),
-        const Size(200, 240),
-        x: 100,
-      ),
-    ))!;
-    final pale = await column(FlameLook.ember, onPrimary: false);
-    final dark = await column(FlameLook.ember, onPrimary: true);
-    // Its body, just above its base: darker red there.
-    expect(dark[200].$1, lessThan(pale[200].$1 - 40));
-    expect(
-      await column(FlameLook.lit, onPrimary: true),
-      await column(FlameLook.lit, onPrimary: false),
-    );
-
-    await t.pumpWidget(
-      _wrap(
-        const StreakFlame(streak: 5, lit: false, height: 40, onPrimary: true),
-      ),
-    );
-    expect(flamePainter(t).onPrimary, isTrue);
   });
 
   testWidgets('the core by default', (t) async {
@@ -487,21 +449,6 @@ void main() {
     expect(t.hasRunningAnimations, isFalse);
   });
 
-  testWidgets('igniteOnMount bursts once on the first build', (t) async {
-    await t.pumpWidget(_wrap(_flame(streak: 1, igniteOnMount: true)));
-    await t.pump(const Duration(milliseconds: 150));
-    expect(flamePainter(t).look, FlameLook.lit);
-    expect(flamePainter(t).burst, greaterThan(0));
-    await t.pumpAndSettle();
-    expect(flamePainter(t).burst, isNull);
-
-    // A rebuild does not ignite it again.
-    await t.pumpWidget(_wrap(_flame(streak: 1, igniteOnMount: true)));
-    await t.pump(const Duration(milliseconds: 150));
-    expect(flamePainter(t).burst, isNull);
-    expect(t.hasRunningAnimations, isFalse);
-  });
-
   testWidgets('a flame lit from the start does not burst', (t) async {
     await t.pumpWidget(_wrap(_flame(streak: 5, lit: true)));
     await t.pump(const Duration(milliseconds: 150));
@@ -561,17 +508,6 @@ void main() {
       expect(painter.burst, isNull);
       expect(painter.flicker, everyElement(0));
       expect(painter.sparkCount, 0);
-      expect(t.binding.hasScheduledFrame, isFalse);
-
-      // A fresh flame that would ignite on mount is lit at once too.
-      await t.pumpWidget(const SizedBox());
-      await t.pumpWidget(
-        _wrap(_flame(streak: 1, lit: true, igniteOnMount: true)),
-      );
-      await t.pump();
-      expect(flamePainter(t).look, FlameLook.lit);
-      expect(flamePainter(t).burst, isNull);
-      expect(flamePainter(t).flicker, everyElement(0));
       expect(t.binding.hasScheduledFrame, isFalse);
     });
   });

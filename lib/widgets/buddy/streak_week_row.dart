@@ -57,7 +57,10 @@ class StreakWeekRow extends StatelessWidget {
   }
 }
 
-class _Day extends StatelessWidget {
+/// A day's circle and label. A day that becomes [active] while shown pops
+/// (0.6 → 1.1 → 1 over [AppConstants.streakWeekPop]); not on its first
+/// build, nor with animations off.
+class _Day extends StatefulWidget {
   const _Day({
     super.key,
     required this.label,
@@ -70,32 +73,81 @@ class _Day extends StatelessWidget {
   final bool isToday;
 
   @override
+  State<_Day> createState() => _DayState();
+}
+
+class _DayState extends State<_Day> with SingleTickerProviderStateMixin {
+  late final AnimationController _pop = AnimationController(
+    vsync: this,
+    duration: AppConstants.streakWeekPop,
+    value: 1,
+  );
+
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: AppConstants.streakWeekPopFrom,
+        end: AppConstants.streakWeekPopPeak,
+      ).chain(CurveTween(curve: Curves.easeOut)),
+      weight: 60,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: AppConstants.streakWeekPopPeak,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 40,
+    ),
+  ]).animate(_pop);
+
+  @override
+  void didUpdateWidget(_Day old) {
+    super.didUpdateWidget(old);
+    if (widget.active &&
+        !old.active &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _pop.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     const circle = AppConstants.streakWeekDaySize;
+    final active = widget.active;
+    final isToday = widget.isToday;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: circle,
-          height: circle,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: active ? AppTheme.primarySoft : AppTheme.background,
-            border: Border.all(
-              color: active || isToday ? AppTheme.primary : AppTheme.border,
-              width: AppConstants.borderWidthLg,
+        ScaleTransition(
+          scale: _scale,
+          child: Container(
+            width: circle,
+            height: circle,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: active ? AppTheme.primarySoft : AppTheme.background,
+              border: Border.all(
+                color: active || isToday ? AppTheme.primary : AppTheme.border,
+                width: AppConstants.borderWidthLg,
+              ),
             ),
+            child: active
+                ? const StreakFlame.mark(
+                    height: AppConstants.streakFlameMarkHeight,
+                  )
+                : null,
           ),
-          child: active
-              ? const StreakFlame.mark(
-                  height: AppConstants.streakFlameMarkHeight,
-                )
-              : null,
         ),
         const SizedBox(height: AppConstants.spacingXs),
         Text(
-          label,
+          widget.label,
           style: TextStyle(
             fontSize: AppTheme.fontSizeCaptionLG,
             fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,

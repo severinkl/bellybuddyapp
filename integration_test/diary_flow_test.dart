@@ -122,7 +122,10 @@ void main() {
       await _goToPreviousDay(tester);
       final day = yesterday();
       expect(find.text(formatDateWeekday(day)), findsWidgets);
-      expect(find.text('Keine Einträge an diesem Tag.'), findsOneWidget);
+      expect(
+        find.text('Hier ist es so leer, ich hör mein eigenes Echo.'),
+        findsOneWidget,
+      );
 
       // The plus logs for the day the diary shows.
       await tester.tap(find.byKey(BbBottomNav.centerButtonKey));

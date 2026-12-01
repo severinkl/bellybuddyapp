@@ -21,6 +21,7 @@ import 'providers/user_recipes_provider.dart';
 import 'providers/tolerance_test_provider.dart';
 import 'router/app_router.dart';
 import 'screens/splash/splash_screen.dart';
+import 'screens/streak/streak_celebration_gate.dart';
 import 'providers/pending_route_provider.dart';
 import 'repositories/notification_repository.dart';
 import 'utils/logger.dart';
@@ -186,7 +187,11 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
           children: [
             // Nothing animates (and the dashboard Buddy says nothing) under
             // the splash.
-            TickerMode(enabled: !_showSplash, child: child!),
+            TickerMode(
+              enabled: !_showSplash,
+              // Today's streak celebration, once the trackers have closed.
+              child: StreakCelebrationGate(active: !_showSplash, child: child!),
+            ),
             if (_showSplash)
               SplashScreen(
                 onComplete: () {

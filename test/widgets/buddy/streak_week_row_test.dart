@@ -5,6 +5,8 @@ import 'package:belly_buddy/widgets/buddy/streak_week_row.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../helpers/reduce_motion.dart';
+
 Widget _wrap(Widget c) => MaterialApp(
   theme: AppTheme.theme,
   home: Scaffold(
@@ -98,5 +100,54 @@ void main() {
       findsOneWidget,
     );
     h.dispose();
+  });
+
+  group('a day added while shown pops', () {
+    double todayScale(WidgetTester t) => t
+        .widget<ScaleTransition>(
+          find.descendant(
+            of: find.byKey(StreakWeekRow.todayKey),
+            matching: find.byType(ScaleTransition),
+          ),
+        )
+        .scale
+        .value;
+
+    Widget row(Set<DateTime> active) =>
+        _wrap(StreakWeekRow(activeDays: active, today: _wednesday));
+
+    final before = {DateTime(2026, 11, 23)};
+    final after = {...before, DateTime(2026, 11, 25)};
+
+    testWidgets('once, 0.6 → 1.1 → 1', (t) async {
+      await t.pumpWidget(row(before));
+      expect(todayScale(t), 1);
+      await t.pumpWidget(row(after));
+      expect(todayScale(t), closeTo(0.6, 1e-6));
+      // Past its peak (60 % of the pop), over full size.
+      await t.pump(AppConstants.streakWeekPop * 0.6);
+      expect(todayScale(t), closeTo(1.1, 1e-6));
+      await t.pump(AppConstants.streakWeekPop * 0.4);
+      expect(todayScale(t), 1);
+      await t.pump(const Duration(milliseconds: 16));
+      // Shown again unchanged: no second pop.
+      await t.pumpWidget(row(after));
+      expect(todayScale(t), 1);
+      expect(t.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('not on the first build', (t) async {
+      await t.pumpWidget(row(after));
+      expect(todayScale(t), 1);
+      expect(t.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('not with reduced motion', (t) async {
+      reduceMotion(t);
+      await t.pumpWidget(row(before));
+      await t.pumpWidget(row(after));
+      expect(todayScale(t), 1);
+      expect(t.hasRunningAnimations, isFalse);
+    });
   });
 }

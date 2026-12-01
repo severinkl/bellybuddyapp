@@ -44,7 +44,10 @@ void main() {
   testWidgets('shows my recipes directly', (tester) async {
     await pumpScreen(tester);
     expect(find.byType(MyRecipesTab), findsOneWidget);
-    expect(find.text('Noch keine Rezepte'), findsOneWidget); // empty-state body
+    expect(
+      find.text('Dein Kochbuch ist noch leer'),
+      findsOneWidget,
+    ); // empty-state body
   });
 
   testWidgets('is „Meine Rezepte" with a back arrow, like on Entdecken', (

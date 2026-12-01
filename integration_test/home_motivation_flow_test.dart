@@ -3,6 +3,7 @@ import 'package:belly_buddy/screens/dashboard/dashboard_screen.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/care_ring.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/home_flame.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/insight_card.dart';
+import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
 import 'package:belly_buddy/screens/trackers/drink/drink_tracker_screen.dart';
 import 'package:belly_buddy/screens/trackers/drink/widgets/drink_size_selector.dart';
 import 'package:belly_buddy/screens/trackers/drink/widgets/quick_drink_grid.dart';
@@ -35,8 +36,6 @@ const _emptyDay = EntryQueryResult(
   drinks: [],
 );
 
-const _tapToContinue = 'Tippen zum Fortfahren';
-
 /// [text] inside the streak badge on Home.
 Finder _badgeText(String text) =>
     find.descendant(of: find.byType(StreakBadge), matching: find.text(text));
@@ -55,10 +54,10 @@ FlameLook _homeFlame(WidgetTester tester) => tester
 Future<void> _pumpUntilSuccess(WidgetTester tester) =>
     pumpUntilFound(tester, find.byType(LogSuccessHero));
 
-/// Taps the success page's hint and lets Home settle.
+/// Closes the success page (it may have closed itself), passes today's
+/// streak celebration when it follows, and lets Home settle.
 Future<void> _continue(WidgetTester tester) async {
-  await tester.tap(find.text(_tapToContinue));
-  await tester.pumpAndSettle();
+  await dismissSuccess(tester);
   expect(find.byType(DashboardScreen), findsOneWidget);
 }
 
@@ -100,7 +99,6 @@ void main() {
     // Full: the drink filled it up. A real clock under load may stop the
     // charge a hair short of 1.0 (0.9999984 seen).
     expect(level, closeTo(1.0, 1e-3));
-    expect(find.text(_tapToContinue), findsOneWidget);
 
     await _continue(tester);
     expect(find.byType(DrinkTrackerScreen), findsNothing);
@@ -122,16 +120,15 @@ void main() {
     expect(find.byType(ToiletTrackerScreen), findsOneWidget);
     await tester.tap(find.text('Speichern'));
     await _pumpUntilSuccess(tester);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(LogSuccessHero.igniteKey),
-        matching: find.text('Tag 4'),
-      ),
-      findsOneWidget,
-    );
-
-    await _continue(tester);
+    // The success page lights no flame: the celebration after it does.
+    expect(find.text('Tag 4'), findsNothing);
+    await dismissSuccess(tester, celebrate: false);
+    await pumpUntilFound(tester, find.byType(StreakCelebrationScreen));
+    await tester.tapAt(tester.getCenter(find.byType(StreakCelebrationScreen)));
+    await tester.pump(AppConstants.streakCelebrationButtonFade);
+    expect(find.text('4 Tage am Stück!'), findsOneWidget);
+    await continueStreakCelebration(tester);
+    expect(find.byType(DashboardScreen), findsOneWidget);
     await pumpUntilFound(tester, _badgeText('4'));
     await tester.pumpAndSettle();
     expect(_homeFlame(tester), FlameLook.lit);

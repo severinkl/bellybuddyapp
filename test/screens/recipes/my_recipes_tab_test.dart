@@ -61,7 +61,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, recipes: const []);
-    expect(find.text('Noch keine Rezepte'), findsOneWidget);
+    expect(find.text('Dein Kochbuch ist noch leer'), findsOneWidget);
     expect(find.text('Erstes Rezept erstellen'), findsOneWidget);
     expect(find.byType(RecipeCard), findsNothing);
     expect(find.byType(RecipesSearchField), findsNothing);
@@ -213,7 +213,7 @@ void main() {
     saved('g', 'Gemerktes Curry');
     await pump(tester, recipes: const []);
 
-    expect(find.text('Noch keine Rezepte'), findsNothing);
+    expect(find.text('Dein Kochbuch ist noch leer'), findsNothing);
     expect(find.byType(ListView), findsOneWidget);
     expect(find.byType(RecipeCollectionCard), findsOneWidget);
   });
@@ -236,7 +236,7 @@ void main() {
     );
     // One frame: the lists are fetched but not yet settled.
     await tester.pump();
-    expect(find.text('Noch keine Rezepte'), findsNothing);
+    expect(find.text('Dein Kochbuch ist noch leer'), findsNothing);
     await tester.pumpAndSettle();
     expect(find.byType(RecipeCollectionCard), findsOneWidget);
   });
@@ -250,7 +250,7 @@ void main() {
       ..favoritesError = const SocketException('Failed host lookup');
     await pump(tester, recipes: const []);
 
-    expect(find.text('Noch keine Rezepte'), findsOneWidget);
+    expect(find.text('Dein Kochbuch ist noch leer'), findsOneWidget);
     expect(find.text('Erstes Rezept erstellen'), findsOneWidget);
     expect(find.text(RecipeCopy.savedFailed), findsOneWidget);
 

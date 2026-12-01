@@ -28,9 +28,8 @@ enum FlameLook { ember, lit }
 /// The streak flame: tongues of fire, red at their tips, yellow at the
 /// base, around a bright core, in a warm glow. It grows with [streak]
 /// ([tierOf]); unless [lit] it glows low as an ember, and [lit] turning
-/// true ignites it with a small burst (also on the first build with
-/// [igniteOnMount]). An ignite that comes while `TickerMode` is off plays
-/// once the flame is visible.
+/// true ignites it with a small burst. An ignite that comes while
+/// `TickerMode` is off plays once the flame is visible.
 ///
 /// The lit flame's tongues flicker and its sparks rise, and the ember
 /// breathes. Under reduced motion all of it holds still and an ignite is
@@ -43,10 +42,8 @@ class StreakFlame extends StatelessWidget {
     required this.lit,
     required this.height,
     this.width,
-    this.igniteOnMount = false,
     this.core = true,
     this.contained = false,
-    this.onPrimary = false,
     this.reach,
   }) : _mark = false;
 
@@ -56,10 +53,8 @@ class StreakFlame extends StatelessWidget {
   const StreakFlame.mark({super.key, required this.height, this.lit = true})
     : streak = _markStreak,
       width = null,
-      igniteOnMount = false,
       core = true,
       contained = false,
-      onPrimary = false,
       reach = null,
       _mark = true;
 
@@ -91,7 +86,6 @@ class StreakFlame extends StatelessWidget {
   /// rest at its widest, lit (as tall; an ember as much); in a wider one it
   /// is centred.
   final double? width;
-  final bool igniteOnMount;
 
   /// Whether it draws its bright core (and, blazing, the core's blue
   /// root). Home's backdrop leaves it out: behind the Buddy it would only
@@ -101,10 +95,6 @@ class StreakFlame extends StatelessWidget {
   /// Whether its ignite stays inside its box (Home's, behind the Buddy): its
   /// pop at most fills the box, its burst flies no further than its sides.
   final bool contained;
-
-  /// Whether it sits on the primary colour (the success page): its ember
-  /// burns darker and warmer there, or it would not show.
-  final bool onPrimary;
 
   /// How high its tallest tongue reaches at rest above its base, as a share
   /// of its height, whatever its tier (Home's, sized by the Buddy); null:
@@ -162,7 +152,7 @@ class _LiveFlameState extends State<_LiveFlame> with TickerProviderStateMixin {
   );
 
   /// An ignite waits for the flame to be visible.
-  late bool _ignitePending = _flame.igniteOnMount && _flame.lit;
+  bool _ignitePending = false;
   bool _reducedMotion = false;
   bool _visible = true;
 
@@ -246,7 +236,6 @@ class _LiveFlameState extends State<_LiveFlame> with TickerProviderStateMixin {
             tier: StreakFlame.tierOf(_flame.streak),
             core: _flame.core,
             contained: _flame.contained,
-            onPrimary: _flame.onPrimary,
             reach: _flame.reach,
             ignite: _ignite,
             clock: _ambient.isActive ? _clock : null,
@@ -286,7 +275,6 @@ class FlamePainter extends CustomPainter {
     required this.tier,
     this.core = true,
     this.contained = false,
-    this.onPrimary = false,
     this.reach,
     this.ignite,
     this.clock,
@@ -340,10 +328,6 @@ class FlamePainter extends CustomPainter {
 
   /// Whether the ignite stays inside the box ([StreakFlame.contained]).
   final bool contained;
-
-  /// Whether the ember burns in its colours for the primary colour
-  /// ([StreakFlame.onPrimary]).
-  final bool onPrimary;
 
   /// How high its tallest tongue reaches ([StreakFlame.reach]).
   final double? reach;
@@ -502,8 +486,7 @@ class FlamePainter extends CustomPainter {
       _tierScale.width * (_glowsAt(size) ? _glowRadius : _bodyHalfWidth);
 
   /// Each tongue filled from its base to its tip: lit, yellow → orange →
-  /// red, fading at the tip; as an ember in the ember's colours (on the
-  /// primary colour, its darker ones).
+  /// red, fading at the tip; as an ember in the ember's colours.
   static final List<Paint> _litTongues = [
     for (final tongue in _tongues)
       _gradient(tongue.tipY, const [
@@ -518,14 +501,6 @@ class FlamePainter extends CustomPainter {
         AppTheme.streakEmberCore,
         AppTheme.streakEmber,
         AppTheme.streakEmber,
-      ], tipAlpha: 0.5),
-  ];
-  static final List<Paint> _emberTonguesOnPrimary = [
-    for (final tongue in _tongues)
-      _gradient(tongue.tipY, const [
-        AppTheme.streakEmberCoreOnPrimary,
-        AppTheme.streakEmberOnPrimary,
-        AppTheme.streakEmberOnPrimary,
       ], tipAlpha: 0.5),
   ];
 
@@ -653,11 +628,7 @@ class FlamePainter extends CustomPainter {
     canvas.save();
     _aboutBase(canvas, () => canvas.scale(scale.width, scale.height));
     final angles = _angles;
-    final tongues = _lit
-        ? _litTongues
-        : onPrimary
-        ? _emberTonguesOnPrimary
-        : _emberTongues;
+    final tongues = _lit ? _litTongues : _emberTongues;
     for (var i = 0; i < _tongues.length; i++) {
       _swaying(canvas, angles[i], () {
         canvas.drawPath(_tongues[i].path, tongues[i]);
@@ -818,7 +789,6 @@ class FlamePainter extends CustomPainter {
       old.tier != tier ||
       old.core != core ||
       old.contained != contained ||
-      old.onPrimary != onPrimary ||
       old.reach != reach ||
       old.ignite != ignite ||
       old.clock != clock;

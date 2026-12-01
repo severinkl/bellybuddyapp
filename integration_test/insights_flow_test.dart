@@ -21,7 +21,8 @@ void main() {
     await tester.pumpWidget(buildTestApp(entryRepo: FakeEntryRepository()));
     await tester.pumpAndSettle();
 
-    expect(find.text(InsightCopy.learningTitle.toUpperCase()), findsOneWidget);
+    // No entries yet: the teaser counts down all 7 days.
+    expect(find.text('MUSTER IN 7 TAGEN'), findsOneWidget);
 
     await tester.tapVisible(find.byKey(InsightCard.cardKey));
     expect(find.text(InsightCopy.patternsTitle), findsWidgets);

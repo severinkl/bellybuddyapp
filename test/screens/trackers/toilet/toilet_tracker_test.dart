@@ -330,7 +330,6 @@ void main() {
         5,
       );
       // … but the calm page cheers no progress.
-      expect(find.byKey(LogSuccessHero.igniteKey), findsNothing);
       expect(find.text('Tag 5'), findsNothing);
     });
   });

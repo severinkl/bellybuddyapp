@@ -36,8 +36,9 @@ class LogMoment {
   /// The streak the entry makes when it is today's first; null otherwise.
   final int? ignitesDay;
 
-  /// What the Buddy says instead of his reaction line: how far the first
-  /// patterns are; null when he has nothing to add.
+  /// What the Buddy says instead of his reaction line: the meal analysis'
+  /// line about the food, or how far the first patterns are; null when he
+  /// has nothing to add (his reaction's pool speaks).
   final String? buddyLine;
 
   /// A Bauchgefühl's level: the success page's belly shows its mouth.
@@ -52,7 +53,8 @@ class LogMoment {
 ///
 /// The Buddy says how far the first patterns are ([LogMoment.buddyLine])
 /// after today's first good or neutral Bauchgefühl while [insights] are
-/// locked, but not when this entry unlocks them. Today adds an active day
+/// locked, but not when this entry unlocks them. A meal's [buddyLine]
+/// (from its photo analysis) comes first. Today adds an active day
 /// unless the insights count it already (their journey ends today), so a
 /// refresh of theirs that lags behind the care log never miscounts.
 LogMoment logMomentFor({
@@ -64,6 +66,7 @@ LogMoment logMomentFor({
   Insights? insights,
   LogSentiment sentiment = LogSentiment.good,
   GutFeelingRatingLevel? gutFeeling,
+  String? buddyLine,
 }) {
   final need = careNeedOf(kind);
   final drain = drainOf(need);
@@ -90,16 +93,17 @@ LogMoment logMomentFor({
         ? buddy.streak + 1
         : null,
     buddyLine:
-        firstGutFeelingToday &&
-            sentiment != LogSentiment.bad &&
-            progress != null
-        ? InsightCopy.journeyFeedback(
-            InsightProgress(
-              activeDays: progress.activeDays + (countedToday ? 0 : 1),
-              gutFeelingEntries: progress.gutFeelingEntries + 1,
-            ),
-          )
-        : null,
+        buddyLine ??
+        (firstGutFeelingToday &&
+                sentiment != LogSentiment.bad &&
+                progress != null
+            ? InsightCopy.journeyFeedback(
+                InsightProgress(
+                  activeDays: progress.activeDays + (countedToday ? 0 : 1),
+                  gutFeelingEntries: progress.gutFeelingEntries + 1,
+                ),
+              )
+            : null),
     gutFeeling: gutFeeling,
   );
 }

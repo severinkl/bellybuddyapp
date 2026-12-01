@@ -977,4 +977,56 @@ void main() {
       expect(full.saversEarned, 0);
     });
   });
+
+  group('brokenRun', () {
+    test('a broken 12-day run reports brokenRun 12', () {
+      // 8.–19.11., then 20. and 21. missed; today 22.11., no savers.
+      final result = _eval(span(nov(8), nov(19)), const BuddyState());
+      expect(result.streakBroken, isTrue);
+      expect(result.brokenAfter, nov(19));
+      expect(result.brokenRun, 12);
+    });
+
+    test('a run of 1 is never reported', () {
+      final result = _eval({nov(19)}, const BuddyState());
+      expect(result.streakBroken, isFalse);
+      expect(result.brokenRun, isNull);
+    });
+
+    test('a gap covered by savers', () {
+      final result = _eval(
+        span(nov(8), nov(19)),
+        const BuddyState(savers: 2, lastMilestone: 7),
+      );
+      expect(result.consumedDays, [nov(20), nov(21)]);
+      expect(result.streakBroken, isFalse);
+      expect(result.brokenRun, isNull);
+    });
+
+    test('while the window is reached', () {
+      // The gap runs back to the window start: the run before it is
+      // unknown.
+      final result = _eval(
+        span(nov(8), nov(16)),
+        const BuddyState(),
+        windowStart: nov(18),
+      );
+      expect(result.streakBroken, isFalse);
+      expect(result.brokenRun, isNull);
+
+      // The streak reaches the window start.
+      final reaching = _eval(
+        span(nov(18), nov(22)),
+        const BuddyState(),
+        windowStart: nov(18),
+      );
+      expect(reaching.reachesWindow, isTrue);
+      expect(reaching.brokenRun, isNull);
+    });
+
+    test('backfilling the gap clears it', () {
+      final result = _eval(span(nov(8), nov(22)), const BuddyState());
+      expect(result.brokenRun, isNull);
+    });
+  });
 }

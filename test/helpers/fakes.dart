@@ -1192,6 +1192,7 @@ BuddyStatus buddyStatus({
   Set<DateTime> weekDays = const {},
   List<BuddyAnnouncement> announcements = const [],
   Map<BuddyAnnouncement, String> announcementKeys = const {},
+  int? brokenRun,
 }) => BuddyStatus(
   state: BuddyState(
     userId: userId,
@@ -1206,6 +1207,7 @@ BuddyStatus buddyStatus({
   weekDays: weekDays,
   announcements: announcements,
   announcementKeys: announcementKeys,
+  brokenRun: brokenRun,
 );
 
 /// [BuddyNotifier] serving [initial] (none: no Buddy) without a backend.
