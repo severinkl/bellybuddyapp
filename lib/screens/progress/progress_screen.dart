@@ -21,7 +21,7 @@ import 'widgets/progress_weeks.dart';
 import 'widgets/symptom_trend.dart';
 
 /// „Dein Verlauf" (`/progress`): up to the last 12 Monday weeks at a
-/// glance, from the user's start ([Progress.countFrom]), 5 at a time; from
+/// glance, from the user's start ([Progress.countFrom]); from
 /// Ich and the Muster page. Free: not behind the Plus gate.
 ///
 /// Reads [progressProvider] as its doc says: an error is [BbErrorState]
@@ -29,10 +29,26 @@ import 'widgets/symptom_trend.dart';
 /// value is the previous user's); otherwise the value, kept while an entry
 /// write or a new day refetches. Pull to refresh. Opened without a page
 /// below, back goes to Ich.
-class ProgressScreen extends ConsumerWidget {
+class ProgressScreen extends ConsumerStatefulWidget {
   const ProgressScreen({super.key});
 
   static const emptyKey = Key('progress_empty');
+
+  @override
+  ConsumerState<ProgressScreen> createState() => _ProgressScreenState();
+}
+
+class _ProgressScreenState extends ConsumerState<ProgressScreen> {
+  /// The Monday of the week picked in the columns; null = the current week
+  /// (the last). Kept by date, so a shifted window keeps the same week.
+  DateTime? _selected;
+
+  /// The picked week's index in [progress]; the last week when none is
+  /// picked or its Monday left the window.
+  int _selectedIndex(Progress progress) {
+    final i = progress.weeks.indexWhere((w) => w.monday == _selected);
+    return i < 0 ? progress.weeks.length - 1 : i;
+  }
 
   static const _footerStyle = TextStyle(
     fontSize: AppTheme.fontSizeCaptionLG,
@@ -41,7 +57,7 @@ class ProgressScreen extends ConsumerWidget {
   );
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final notifier = ref.read(progressProvider.notifier);
     final state = ref.watch(progressProvider);
     final progress = state.value;
@@ -65,6 +81,9 @@ class ProgressScreen extends ConsumerWidget {
               ? const [_Empty()]
               : _page(
                   progress,
+                  selected: _selectedIndex(progress),
+                  onSelect: (i) =>
+                      setState(() => _selected = progress.weeks[i].monday),
                   // The Buddy's streak, as on Home (null while it loads, reloads
                   // for another user or fails).
                   currentStreak: ref.watch(buddyProvider).currentValue?.streak,
@@ -87,14 +106,22 @@ class ProgressScreen extends ConsumerWidget {
     );
   }
 
-  static List<Widget> _page(
+  List<Widget> _page(
     Progress progress, {
+    required int selected,
+    required ValueChanged<int> onSelect,
     required int? currentStreak,
     required DateTime today,
   }) => [
-    ProgressSummary(progress: progress, currentStreak: currentStreak),
+    ProgressSummary(
+      progress: progress,
+      currentStreak: currentStreak,
+      selected: selected,
+      onSelect: onSelect,
+      today: today,
+    ),
     AppConstants.gap24,
-    ProgressWeeks(weeks: progress.weeks, today: today),
+    ProgressWeeks(weeks: progress.weeks, today: today, selected: selected),
     AppConstants.gap24,
     SymptomTrend(weeks: progress.weeks, enough: progress.showTrend),
     AppConstants.gap24,

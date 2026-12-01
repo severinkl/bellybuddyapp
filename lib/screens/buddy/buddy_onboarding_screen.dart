@@ -24,6 +24,7 @@ import '../../utils/logger.dart';
 import '../../widgets/buddy/buddy.dart';
 import '../../widgets/buddy/buddy_side_header.dart';
 import '../../widgets/common/bb_button.dart';
+import '../../widgets/common/page_dots.dart';
 import '../registration/steps/buddy_name_step.dart';
 import 'widgets/reminder_preview.dart';
 import 'widgets/streak_moment.dart';
@@ -515,10 +516,13 @@ class _BuddyOnboardingScreenState extends ConsumerState<BuddyOnboardingScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppConstants.gap16,
-        _ProgressDots(
+        PageDots(
           count: shown.length,
           index: math.max(0, shown.indexOf(step)),
-          calm: _calm,
+          fillDone: true,
+          duration: _calm ? Duration.zero : AppConstants.animNormal,
+          semanticsLabel:
+              'Schritt ${math.max(0, shown.indexOf(step)) + 1} von ${shown.length}',
         ),
         // One Buddy at a time (his widget ticks the controller): beside his
         // bubble above a list, else centred under it.
@@ -686,46 +690,4 @@ class _LaterButton extends StatelessWidget {
     style: TextButton.styleFrom(foregroundColor: AppTheme.mutedForeground),
     child: const Text('Später'),
   );
-}
-
-/// One dot per step; the current one is a wider pill, done ones filled.
-class _ProgressDots extends StatelessWidget {
-  const _ProgressDots({
-    required this.count,
-    required this.index,
-    required this.calm,
-  });
-
-  final int count;
-  final int index;
-  final bool calm;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: 'Schritt ${index + 1} von $count',
-      child: ExcludeSemantics(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < count; i++)
-              AnimatedContainer(
-                duration: calm ? Duration.zero : AppConstants.animNormal,
-                margin: const EdgeInsets.symmetric(
-                  horizontal: AppConstants.spacing2,
-                ),
-                width: i == index
-                    ? AppConstants.progressDotActiveWidth
-                    : AppConstants.progressDotSize,
-                height: AppConstants.progressDotSize,
-                decoration: BoxDecoration(
-                  color: i <= index ? AppTheme.primary : AppTheme.muted,
-                  borderRadius: BorderRadius.circular(AppConstants.radiusFull),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }

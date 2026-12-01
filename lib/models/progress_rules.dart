@@ -6,10 +6,6 @@ abstract final class ProgressRules {
   /// The window: this many Monday weeks, the current one last.
   static const weeks = 12;
 
-  /// „Dein Verlauf" lists this many weeks at first, and this many more per
-  /// „Weitere anzeigen".
-  static const weeksPerPage = 5;
-
   /// The window's first day for [today] (midnight): the Monday of
   /// [weeks] − 1 weeks before [today]'s week.
   static DateTime windowStart(DateTime today) =>
@@ -36,7 +32,7 @@ abstract final class ProgressRules {
   /// At least this many hard (stool_type 1–2) or loose (4–5) Klo entries.
   static const kloMin = 2;
 
-  /// „mehr gute Tage als die Woche davor" needs this many rated days in
-  /// both weeks.
+  /// The headline's comparison of two weeks against two needs this many
+  /// rated days in each pair.
   static const minRatedForComparison = 3;
 }

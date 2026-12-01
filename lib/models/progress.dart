@@ -115,6 +115,13 @@ class ProgressWeek {
   final int medium;
   final int hard;
 
+  /// The days per class, good first.
+  List<(DayClass, int)> get classCounts => [
+    (DayClass.good, good),
+    (DayClass.medium, medium),
+    (DayClass.hard, hard),
+  ];
+
   /// Days with any entry.
   final int activeDays;
 
@@ -228,6 +235,13 @@ class Progress {
   final int medium;
   final int hard;
 
+  /// The days per class, good first.
+  List<(DayClass, int)> get classCounts => [
+    (DayClass.good, good),
+    (DayClass.medium, medium),
+    (DayClass.hard, hard),
+  ];
+
   /// Days with any entry in the window …
   final int activeDays;
 
@@ -249,17 +263,6 @@ class Progress {
   /// At least [ProgressRules.minTrendWeeks] weeks have symptom means.
   bool get showTrend =>
       weeks.where((w) => w.means != null).length >= ProgressRules.minTrendWeeks;
-
-  /// The last complete week had more good days than the one before, both
-  /// with at least [ProgressRules.minRatedForComparison] rated days.
-  bool get moreGoodDaysLastWeek {
-    if (weeks.length < 3) return false;
-    final last = weeks[weeks.length - 2];
-    final before = weeks[weeks.length - 3];
-    return last.rated >= ProgressRules.minRatedForComparison &&
-        before.rated >= ProgressRules.minRatedForComparison &&
-        last.good > before.good;
-  }
 
   @override
   bool operator ==(Object other) =>

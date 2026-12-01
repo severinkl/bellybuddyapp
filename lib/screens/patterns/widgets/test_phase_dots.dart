@@ -12,13 +12,15 @@ import 'day_class_look.dart';
 /// with its caption („5 Tage weglassen", „25. Nov – 29. Nov"): the days
 /// before today filled, today ringed, the days to come an outline.
 ///
-/// With [days] (the running test screen) a day so far shows its gut
-/// feeling as the Muster calendar does (an icon on a tint; a day without
-/// one grey), a leave-out day with the subject („nicht eingehalten") or a
+/// With [days] (the running test screen) a day so far shows its gut feeling
+/// as the Muster calendar does: a colour fill, or the logged grey for a day
+/// without one. A leave-out day with the subject („nicht eingehalten") or a
 /// rated reintroduction day without it („nicht gegessen") carries a small
-/// marker, and each dot is read as „26. Nov: schwer, nicht eingehalten"
-/// (today's with „, heute"). Without (Home), the days so far are plainly
-/// filled and the dots are silent: the caller reads them as one node.
+/// marker. Each dot is read as „26. Nov: schwer, nicht eingehalten" (today's
+/// with „, heute").
+///
+/// Without [days] (Home), the days so far are plainly filled and the dots are
+/// silent: the caller reads them as one node.
 class TestPhaseDots extends StatelessWidget {
   const TestPhaseDots({
     super.key,
@@ -164,20 +166,15 @@ class TestPhaseDots extends StatelessWidget {
               child: Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: d == null ? null : look?.fill ?? AppTheme.muted,
+                  color: d == null
+                      ? null
+                      : look?.fill ?? AppTheme.dayLoggedNoFeeling,
                   border: isToday
                       ? ring
                       : d == null || look == null
                       ? dayNoneBorder
                       : null,
                 ),
-                child: look == null
-                    ? null
-                    : Icon(
-                        look.icon,
-                        size: AppConstants.iconSizeXs,
-                        color: look.color,
-                      ),
               ),
             ),
             if (marked)
