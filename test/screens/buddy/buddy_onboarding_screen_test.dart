@@ -380,10 +380,8 @@ void main() {
       expect(celebrations.celebratedOn(today), isTrue);
       final prefs = await SharedPreferences.getInstance();
       expect(
-        prefs.getBool(
-          '${AppConstants.keyStreakCelebratedPrefix}${testUserId}_2026-11-25',
-        ),
-        isTrue,
+        prefs.getString('${AppConstants.keyStreakCelebratedPrefix}$testUserId'),
+        '2026-11-25',
       );
       // No second full-screen moment today.
       await celebrations.offer(

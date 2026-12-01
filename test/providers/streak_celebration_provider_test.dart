@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/streak_celebration_provider.dart';
 import 'package:belly_buddy/services/buddy/streak_celebration.dart';
 
@@ -8,7 +9,14 @@ import '../helpers/fakes.dart';
 import '../helpers/riverpod_helpers.dart';
 
 final _today = DateTime(2026, 12, 1);
-const _key = 'streak_celebrated_u1_2026-12-01';
+
+/// The celebrated flag: one key per user holding the day.
+const _key = 'streak_celebrated_u1';
+const _day = '2026-12-01';
+
+/// The Buddy's clock: noon on [_today], unless [_clockNow] moves it.
+DateTime _clockNow = DateTime(2026, 12, 1, 12);
+final _clock = buddyClockProvider.overrideWithValue(() => _clockNow);
 
 StreakCelebration _celebration({int day = 5}) => StreakCelebration(
   day: day,
@@ -24,6 +32,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     user = SwitchableUserId('u1');
+    _clockNow = DateTime(2026, 12, 1, 12);
   });
 
   test('weekAfter adds today', () {
@@ -31,7 +40,7 @@ void main() {
   });
 
   test('offer then take returns it once; shown, the day is flagged', () async {
-    final c = createContainer(overrides: [user.override]);
+    final c = createContainer(overrides: [user.override, _clock]);
     final notifier = c.read(streakCelebrationProvider.notifier);
     final offered = _celebration();
     await notifier.offer(offered);
@@ -47,15 +56,59 @@ void main() {
     expect(prefs.containsKey(_key), isFalse);
     notifier.confirmShown(offered);
     await pumpEventQueue();
-    expect(prefs.getBool(_key), isTrue);
+    expect(prefs.getString(_key), _day);
 
     await notifier.offer(_celebration());
     expect(c.read(streakCelebrationProvider), isNull);
   });
 
+  test('still pending at midnight: dropped, the new day celebrates', () async {
+    final c = createContainer(overrides: [user.override, _clock]);
+    final notifier = c.read(streakCelebrationProvider.notifier);
+    _clockNow = DateTime(2026, 12, 1, 23, 59);
+    await notifier.offer(_celebration());
+    expect(c.read(streakCelebrationProvider), isNotNull);
+
+    _clockNow = DateTime(2026, 12, 2, 0, 1);
+    expect(notifier.take(), isNull);
+    expect(c.read(streakCelebrationProvider), isNull);
+    expect(notifier.celebratedOn(_today), isFalse);
+
+    // Another stale one, then the new day's first entry: that one pends.
+    _clockNow = DateTime(2026, 12, 1, 23, 59);
+    await notifier.offer(_celebration());
+    _clockNow = DateTime(2026, 12, 2, 8);
+    final tomorrow = StreakCelebration(
+      day: 6,
+      today: DateTime(2026, 12, 2),
+      weekBefore: {_today},
+    );
+    await notifier.offer(tomorrow);
+    expect(c.read(streakCelebrationProvider), same(tomorrow));
+    expect(notifier.take(), same(tomorrow));
+  });
+
+  test("an earlier day's flag blocks nothing; today's replaces it", () async {
+    SharedPreferences.setMockInitialValues({_key: '2026-11-30'});
+    final c = createContainer(overrides: [user.override, _clock]);
+    final notifier = c.read(streakCelebrationProvider.notifier);
+    final offered = _celebration();
+    await notifier.offer(offered);
+    expect(c.read(streakCelebrationProvider), same(offered));
+    notifier
+      ..take()
+      ..confirmShown(offered);
+    await pumpEventQueue();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(_key), _day);
+    expect(prefs.getKeys().where((k) => k.startsWith('streak_celebrated')), [
+      _key,
+    ]);
+  });
+
   test('a flag from an earlier run blocks the offer', () async {
-    SharedPreferences.setMockInitialValues({_key: true});
-    final c = createContainer(overrides: [user.override]);
+    SharedPreferences.setMockInitialValues({_key: _day});
+    final c = createContainer(overrides: [user.override, _clock]);
     await c.read(streakCelebrationProvider.notifier).offer(_celebration());
     expect(c.read(streakCelebrationProvider), isNull);
   });
@@ -64,7 +117,7 @@ void main() {
     test(
       'pending: dropped unflagged, the next first entry offers again',
       () async {
-        final c = createContainer(overrides: [user.override]);
+        final c = createContainer(overrides: [user.override, _clock]);
         final notifier = c.read(streakCelebrationProvider.notifier);
         final offered = _celebration();
         await notifier.offer(offered);
@@ -81,7 +134,7 @@ void main() {
     );
 
     test('another entry\'s undo leaves the pending one', () async {
-      final c = createContainer(overrides: [user.override]);
+      final c = createContainer(overrides: [user.override, _clock]);
       final notifier = c.read(streakCelebrationProvider.notifier);
       final offered = _celebration();
       await notifier.offer(offered);
@@ -90,7 +143,7 @@ void main() {
     });
 
     test('shown: the day is freed (memory and flag), its page told', () async {
-      final c = createContainer(overrides: [user.override]);
+      final c = createContainer(overrides: [user.override, _clock]);
       final notifier = c.read(streakCelebrationProvider.notifier);
       final offered = _celebration();
       await notifier.offer(offered);
@@ -99,7 +152,7 @@ void main() {
         ..confirmShown(offered);
       await pumpEventQueue();
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool(_key), isTrue);
+      expect(prefs.getString(_key), _day);
 
       notifier.revoke(offered);
       expect(c.read(streakCelebrationRevokedProvider), same(offered));
@@ -117,7 +170,7 @@ void main() {
   });
 
   test('untake: never shown, it is pending again', () async {
-    final c = createContainer(overrides: [user.override]);
+    final c = createContainer(overrides: [user.override, _clock]);
     final notifier = c.read(streakCelebrationProvider.notifier);
     final offered = _celebration();
     await notifier.offer(offered);
@@ -129,7 +182,7 @@ void main() {
   });
 
   test('a pending one is not replaced', () async {
-    final c = createContainer(overrides: [user.override]);
+    final c = createContainer(overrides: [user.override, _clock]);
     final notifier = c.read(streakCelebrationProvider.notifier);
     final first = _celebration();
     await notifier.offer(first);
@@ -138,7 +191,7 @@ void main() {
   });
 
   test('another user starts empty', () async {
-    final c = createContainer(overrides: [user.override]);
+    final c = createContainer(overrides: [user.override, _clock]);
     final notifier = c.read(streakCelebrationProvider.notifier);
     await notifier.offer(_celebration());
     await notifier.markCelebrated(DateTime(2026, 11, 30));
@@ -149,7 +202,9 @@ void main() {
   });
 
   test('signed out: offers nothing', () async {
-    final c = createContainer(overrides: [SwitchableUserId(null).override]);
+    final c = createContainer(
+      overrides: [SwitchableUserId(null).override, _clock],
+    );
     final notifier = c.read(streakCelebrationProvider.notifier);
     await notifier.offer(_celebration());
     expect(c.read(streakCelebrationProvider), isNull);
@@ -159,19 +214,19 @@ void main() {
   });
 
   test('a day marked celebrated blocks the offer', () async {
-    final c = createContainer(overrides: [user.override]);
+    final c = createContainer(overrides: [user.override, _clock]);
     final notifier = c.read(streakCelebrationProvider.notifier);
     await notifier.markCelebrated(_today);
     expect(notifier.celebratedOn(_today), isTrue);
     await notifier.offer(_celebration());
     expect(c.read(streakCelebrationProvider), isNull);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool(_key), isTrue);
+    expect(prefs.getString(_key), _day);
   });
 
   group('goalAskDue', () {
     test('true without a goal on day 1, false once asked', () async {
-      final c = createContainer(overrides: [user.override]);
+      final c = createContainer(overrides: [user.override, _clock]);
       final notifier = c.read(streakCelebrationProvider.notifier);
       expect(await notifier.goalAskDue(buddyStatus(streak: 1), 1), isTrue);
       await notifier.markGoalAsked();
@@ -181,7 +236,7 @@ void main() {
     });
 
     test('false with a goal set', () async {
-      final c = createContainer(overrides: [user.override]);
+      final c = createContainer(overrides: [user.override, _clock]);
       final notifier = c.read(streakCelebrationProvider.notifier);
       expect(
         await notifier.goalAskDue(buddyStatus(streak: 1, goal: 14), 1),
@@ -190,20 +245,20 @@ void main() {
     });
 
     test('false when no goal is left to pick', () async {
-      final c = createContainer(overrides: [user.override]);
+      final c = createContainer(overrides: [user.override, _clock]);
       final notifier = c.read(streakCelebrationProvider.notifier);
       expect(await notifier.goalAskDue(buddyStatus(streak: 100), 100), isFalse);
     });
 
     test('false without a status', () async {
-      final c = createContainer(overrides: [user.override]);
+      final c = createContainer(overrides: [user.override, _clock]);
       final notifier = c.read(streakCelebrationProvider.notifier);
       expect(await notifier.goalAskDue(null, 1), isFalse);
     });
   });
 
   test('markCelebrated drops a pending celebration of that day only', () async {
-    final c = createContainer(overrides: [user.override]);
+    final c = createContainer(overrides: [user.override, _clock]);
     final notifier = c.read(streakCelebrationProvider.notifier);
     final offered = _celebration();
     await notifier.offer(offered);

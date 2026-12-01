@@ -225,6 +225,10 @@ class AppConstants {
   /// celebration: a closing tracker or sheet finishes popping first.
   static const Duration streakCelebrationSettle = Duration(milliseconds: 400);
 
+  /// How often a pending celebration that may not show yet looks again
+  /// (a sheet closing over another tab tells nobody).
+  static const Duration streakCelebrationRepoll = Duration(seconds: 2);
+
   /// The streak-lost page's smoke wisp: its height, width (per its
   /// height), stroke, one rise (it loops), how far it climbs while it
   /// fades and how far it sways (per its size), and how opaque it gets.
@@ -744,8 +748,9 @@ class AppConstants {
   /// announcement was shown, so each one shows only once.
   static const String keyBuddyAnnouncedPrefix = 'buddy_announced_';
 
-  /// Prefix of the days whose streak celebration was shown, per user and
-  /// device (`streak_celebrated_<userId>_<yyyy-MM-dd>`, a bool).
+  /// Prefix of the day whose streak celebration was shown last, per user
+  /// and device (`streak_celebrated_<userId>`, its `yyyy-MM-dd`): only
+  /// today's matters, so one key per user.
   static const String keyStreakCelebratedPrefix = 'streak_celebrated_';
 
   /// Prefix of whether the streak goal was asked after a celebration, per

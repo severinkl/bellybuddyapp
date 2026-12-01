@@ -46,7 +46,9 @@ import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
+import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/buddy_hero.dart';
+import 'package:belly_buddy/screens/streak/streak_celebration_gate.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/care_ring.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/home_flame.dart';
 import 'package:belly_buddy/screens/buddy/streak_goal_picker.dart';
@@ -324,9 +326,13 @@ void main() {
   /// the Tagebuch, the trackers and Entdecken; `TickerMode` follows
   /// [visible]. Below the hero, a button opens „Deine Belohnungen" as the
   /// journey card's line does ([openRewards]).
+  ///
+  /// [withGate]: the app's [StreakCelebrationGate] around the pages, as in
+  /// the app (the celebration's page a stub).
   Future<ProviderContainer> pumpHero(
     WidgetTester tester, {
     List<Override> extra = const [],
+    bool withGate = false,
   }) async {
     weeklyTipsSwitch = NotifierProvider<Switchable<bool?>, bool?>(
       () => Switchable(weeklyTips),
@@ -349,6 +355,7 @@ void main() {
         firstTipProvider.overrideWith(() => firstTip),
         recipeRepositoryProvider.overrideWithValue(FakeRecipeRepository()),
         dailyReviewProvider.overrideWith((ref) => ref.watch(reviewSwitch)),
+        if (withGate) routerProvider.overrideWith((ref) => router),
         ...extra,
       ],
     );
@@ -429,6 +436,10 @@ void main() {
           },
         ),
         GoRoute(
+          path: RoutePaths.streakCelebration,
+          builder: (_, _) => const Scaffold(body: Text('celebration-page')),
+        ),
+        GoRoute(
           path: RoutePaths.toleranceTest,
           builder: (_, state) {
             testPageExtra = state.extra;
@@ -454,7 +465,15 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: germanRouterApp(router),
+        child: withGate
+            ? MaterialApp.router(
+                routerConfig: router,
+                localizationsDelegates: germanLocalizations,
+                supportedLocales: const [germanLocale],
+                locale: germanLocale,
+                builder: (_, child) => StreakCelebrationGate(child: child!),
+              )
+            : germanRouterApp(router),
       ),
     );
     // Buddy load, first-frame callbacks and a few Buddy ticks.
@@ -1259,6 +1278,58 @@ void main() {
         BuddyAnnouncement.saverEarned,
       ]);
     });
+
+    testWidgets(
+      'streakBroken with „Tag 1!" pending (the first entry of the day '
+      'after the break): the lost page first, the celebration after '
+      '„Neuer Anlauf"',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        buddy = _FakeBuddy(
+          () => _status(
+            streak: 1,
+            todayCounted: true,
+            brokenRun: 12,
+            announcements: const [BuddyAnnouncement.streakBroken],
+          ),
+        );
+        // „Dein Verlauf" is slow: Home's cue waits for it, far longer than
+        // the gate's settle delay.
+        final slow = _FixedProgress(15)..gate = Completer<void>();
+        final container = await pumpHero(
+          tester,
+          withGate: true,
+          extra: [progressProvider.overrideWith(() => slow)],
+        );
+        await container
+            .read(streakCelebrationProvider.notifier)
+            .offer(
+              StreakCelebration(
+                day: 1,
+                today: startOfDay(now),
+                weekBefore: const {},
+              ),
+            );
+        await tick(tester);
+        await tester.pump(AppConstants.streakCelebrationSettle * 2);
+        expect(location(), RoutePaths.dashboard);
+        await tester.pump(AppConstants.streakLostProgressWait);
+        await tester.pump(_halfSecond);
+        expect(location(), RoutePaths.streakLost);
+        expect(buddy.shown, [BuddyAnnouncement.streakBroken]);
+        await tester.pump(const Duration(seconds: 2));
+        expect(location(), RoutePaths.streakLost);
+        expect(container.read(streakCelebrationProvider), isNotNull);
+
+        // „Neuer Anlauf" closes the page.
+        router.pop();
+        await tester.pump();
+        await tester.pump(AppConstants.streakCelebrationSettle);
+        await tester.pump(_halfSecond);
+        expect(location(), RoutePaths.streakCelebration);
+        expect(container.read(streakCelebrationProvider), isNull);
+      },
+    );
 
     testWidgets('streakBroken: a record below the run shows the run', (
       tester,

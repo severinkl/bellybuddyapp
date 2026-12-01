@@ -33,10 +33,11 @@ import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
 
-final _today = DateTime(2026, 12, 1);
-
 /// The real clock: an entry ahead of it is refused.
 final _now = DateTime.now();
+
+/// Today on [_now] (a celebration of another day is dropped).
+final _today = DateTime(_now.year, _now.month, _now.day);
 
 final loggerKey = GlobalKey<_LoggerState>();
 
@@ -123,8 +124,12 @@ void main() {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
     /// [goal]: the Buddy's streak goal (set: no goal ask after „Weiter
-    /// so!").
-    Future<void> pump(WidgetTester tester, {int? goal = 14}) async {
+    /// so!"); [status]: the Buddy's status instead (default: a 4-day run).
+    Future<void> pump(
+      WidgetTester tester, {
+      int? goal = 14,
+      BuddyStatus Function()? status,
+    }) async {
       final navigatorKey = GlobalKey<NavigatorState>();
       pushes = [];
       container = ProviderContainer.test(
@@ -134,7 +139,9 @@ void main() {
           entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),
           insightsProvider.overrideWith(_Insights.new),
           buddyProvider.overrideWith(
-            () => FakeBuddyNotifier(() => buddyStatus(streak: 4, goal: goal)),
+            () => FakeBuddyNotifier(
+              status ?? () => buddyStatus(streak: 4, goal: goal),
+            ),
           ),
           buddyClockProvider.overrideWithValue(() => _now),
           careNowProvider.overrideWithValue(CareNow.at(const CareLog(), _now)),
@@ -156,6 +163,7 @@ void main() {
                   RoutePaths.mealTracker,
                   RoutePaths.drinkTracker,
                   RoutePaths.patternsUnlocked,
+                  RoutePaths.streakLost,
                 ]),
                 GoRoute(
                   path: RoutePaths.toiletTracker,
@@ -440,9 +448,7 @@ void main() {
       // What today's first entry is captured against.
       await container.read(insightsProvider.future);
       await container.read(buddyProvider.future);
-      final key =
-          '${AppConstants.keyStreakCelebratedPrefix}u1_'
-          '${formatIsoDate(_now)}';
+      const key = '${AppConstants.keyStreakCelebratedPrefix}u1';
       var deleted = 0;
 
       // A one-tap log on the tracker, which then closes.
@@ -475,7 +481,7 @@ void main() {
       await settle(tester);
       expect(top(), RoutePaths.streakCelebration);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool(key), isTrue);
+      expect(prefs.getString(key), formatIsoDate(_now));
 
       // The undo SnackBar shows over the celebration too.
       await tester.pumpAndSettle();
@@ -503,6 +509,113 @@ void main() {
       // Let the undo SnackBar go.
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
+    });
+
+    group('after a break (streak-lost page pending)', () {
+      BuddyStatus broken() => buddyStatus(
+        goal: 14,
+        brokenRun: 12,
+        announcements: const [BuddyAnnouncement.streakBroken],
+      );
+
+      /// Home's cue: the lost page over Home, marked shown once up, then
+      /// „Neuer Anlauf" closes it.
+      Future<void> homeShowsLostPage(WidgetTester tester) async {
+        unawaited(router.push(RoutePaths.streakLost));
+        await tester.pumpAndSettle();
+        await container.read(buddyProvider.notifier).markAnnouncementsShown(
+          const [BuddyAnnouncement.streakBroken],
+        );
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 1));
+        expect(pushes, isEmpty, reason: 'never over the lost page');
+        expect(top(), RoutePaths.streakLost);
+        router.pop();
+        await tester.pump();
+        await settle(tester);
+      }
+
+      testWidgets('a reminder push opens the tracker → log → the tracker '
+          'closes: held (also on another tab) until the lost page was '
+          'shown, then „Tag 1!"', (tester) async {
+        await pump(tester, status: broken);
+        await container.read(insightsProvider.future);
+        await container.read(buddyProvider.future);
+        // The push's tap: the tracker straight away.
+        router.go(RoutePaths.toiletTracker);
+        await tester.pumpAndSettle();
+        expect(
+          await loggerKey.currentState!.logEntry(
+            kind: EntryKind.toilet,
+            trackedAt: _now,
+            save: () async => WriteResult.sent,
+          ),
+          isTrue,
+        );
+        await tester.pump();
+        expect(container.read(streakCelebrationProvider)?.day, 1);
+        // As the Buddy's reload after the log has it: the break stays
+        // until its page was shown.
+        (container.read(buddyProvider.notifier) as FakeBuddyNotifier).push(
+          broken(),
+        );
+
+        // The tracker closes onto Home's tab, then the user looks at the
+        // Tagebuch first.
+        router.go(RoutePaths.diary);
+        await tester.pumpAndSettle();
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 2));
+        expect(pushes, isEmpty);
+        router.go(RoutePaths.dashboard);
+        await tester.pumpAndSettle();
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 2));
+        expect(pushes, isEmpty);
+        expect(container.read(streakCelebrationProvider), isNotNull);
+
+        await homeShowsLostPage(tester);
+        expect(pushes, ['celebration']);
+        expect(top(), RoutePaths.streakCelebration);
+        await finish(tester);
+        expect(top(), RoutePaths.dashboard);
+      });
+
+      testWidgets('on Home: the lost page first, then „Tag 1!"', (
+        tester,
+      ) async {
+        await pump(tester, status: broken);
+        await container.read(buddyProvider.future);
+        await container
+            .read(streakCelebrationProvider.notifier)
+            .offer(
+              StreakCelebration(day: 1, today: _today, weekBefore: const {}),
+            );
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 2));
+        expect(pushes, isEmpty);
+
+        await homeShowsLostPage(tester);
+        expect(pushes, ['celebration']);
+        await finish(tester);
+      });
+
+      testWidgets('the break without its run (Home drops the cue): not held', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          status: () => buddyStatus(
+            goal: 14,
+            announcements: const [BuddyAnnouncement.streakBroken],
+          ),
+        );
+        await container.read(buddyProvider.future);
+        await offer();
+        await settle(tester);
+        expect(pushes, ['celebration']);
+        await finish(tester);
+      });
     });
   });
 }

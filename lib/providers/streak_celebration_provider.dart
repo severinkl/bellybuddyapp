@@ -19,10 +19,13 @@ const _log = AppLogger('StreakCelebration');
 ///
 /// Each day celebrates once per user and device: a day counts as
 /// celebrated in memory once its celebration is taken, and is flagged in
-/// SharedPreferences once its page is up ([confirmShown]); a flagged day is
+/// SharedPreferences once its page is up ([confirmShown]; one key per user
+/// holding the last celebrated day); a flagged day is
 /// never offered again, also after a restart. Undoing the entry that
 /// started a celebration [revoke]s it (also while or after it shows), so
-/// the day's next first entry celebrates.
+/// the day's next first entry celebrates. A celebration still pending at
+/// local midnight ([buddyClockProvider]) is dropped: its day is over, and
+/// the new day's first entry celebrates.
 ///
 /// Per signed-in user: another user starts empty. Signed out, every method
 /// is a no-op (false / null).
@@ -51,15 +54,27 @@ class StreakCelebrationNotifier extends Notifier<StreakCelebration?> {
   /// celebrated (this session or flagged earlier).
   Future<void> offer(StreakCelebration c) async {
     final userId = _userId;
+    _dropStale();
     if (userId == null || state != null || celebratedOn(c.today)) return;
     final prefs = await _prefs();
     if (!ref.isCurrentUser(userId)) return;
-    if (prefs?.getBool(_celebratedKey(userId, c.today)) ?? false) {
+    if (prefs?.getString(_celebratedKey(userId)) == formatIsoDate(c.today)) {
       _celebrated.add(startOfDay(c.today));
       return;
     }
+    _dropStale();
     if (state != null || celebratedOn(c.today)) return;
     state = c;
+  }
+
+  /// Drops a pending celebration of an earlier day (its entry came before
+  /// midnight, and nothing let it show since): its day is over.
+  void _dropStale() {
+    final c = state;
+    if (c == null || isSameDay(c.today, ref.read(buddyClockProvider)())) {
+      return;
+    }
+    state = null;
   }
 
   /// Returns the pending celebration and clears it. Its day counts as
@@ -67,6 +82,7 @@ class StreakCelebrationNotifier extends Notifier<StreakCelebration?> {
   /// up ([confirmShown]), or the day is freed again when it never showed
   /// ([untake]).
   StreakCelebration? take() {
+    _dropStale();
     final c = state;
     if (c == null || _userId == null) return null;
     state = null;
@@ -113,7 +129,8 @@ class StreakCelebrationNotifier extends Notifier<StreakCelebration?> {
   Future<void> _unflag(String userId, DateTime day) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_celebratedKey(userId, day));
+      final key = _celebratedKey(userId);
+      if (prefs.getString(key) == formatIsoDate(day)) await prefs.remove(key);
     } catch (e, st) {
       _log.error('Removing the celebrated flag failed', e, st);
     }
@@ -133,7 +150,7 @@ class StreakCelebrationNotifier extends Notifier<StreakCelebration?> {
     if (state case final c? when isSameDay(c.today, day)) state = null;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_celebratedKey(userId, day), true);
+      await prefs.setString(_celebratedKey(userId), formatIsoDate(day));
     } catch (e, st) {
       _log.error('Saving the celebrated flag failed', e, st);
     }
@@ -174,8 +191,8 @@ class StreakCelebrationNotifier extends Notifier<StreakCelebration?> {
     }
   }
 
-  static String _celebratedKey(String userId, DateTime day) =>
-      '${AppConstants.keyStreakCelebratedPrefix}${userId}_${formatIsoDate(day)}';
+  static String _celebratedKey(String userId) =>
+      '${AppConstants.keyStreakCelebratedPrefix}$userId';
 
   static String _goalAskedKey(String userId) =>
       '${AppConstants.keyStreakGoalAskedPrefix}$userId';

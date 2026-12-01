@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/constants.dart';
+import '../../providers/buddy_provider.dart';
 import '../../providers/home_cover_provider.dart';
 import '../../providers/streak_celebration_provider.dart';
 import '../../router/app_router.dart';
@@ -37,6 +38,15 @@ const _gatePaths = {
 bool _isOrUnder(String path, String base) =>
     path == base || path.startsWith('$base/');
 
+/// Whether the streak-lost page is still to come ([status]: the Buddy's):
+/// its announcement is pending with the broken run, so Home's cue opens it
+/// ([BuddyAnnouncement.streakBroken]). Without the run Home drops the cue,
+/// and nothing waits for it.
+bool streakLostPending(BuddyStatus? status) =>
+    status != null &&
+    status.brokenRun != null &&
+    status.announcements.contains(BuddyAnnouncement.streakBroken);
+
 /// Whether a pending streak celebration may show over the top route at
 /// [path]: never over a tracker (or its success page), a gate (loading,
 /// welcome, sign-in, registration, consent, onboarding, upgrade), another
@@ -55,8 +65,12 @@ bool streakCelebrationMayShow({required String path, required bool busy}) {
 /// tracker or sheet finishes popping) and checks again. Allowed there
 /// ([streakCelebrationMayShow]), it takes the celebration and pushes it
 /// over the page, and its day counts once the page is up; not yet, it
-/// checks again after the same wait while one is pending. Idle while not
-/// [active] (the splash is up) and while the app is in the background
+/// checks again after [AppConstants.streakCelebrationRepoll] while one is
+/// pending. After a break it waits, wherever the user is, until the
+/// streak-lost page was shown ([streakLostPending]): Home opens that one
+/// first, and „Tag 1!" follows once „Neuer Anlauf" has closed it (never
+/// shown by midnight, the celebration expires with its day). Idle while
+/// not [active] (the splash is up) and while the app is in the background
 /// (again on resume).
 ///
 /// Placed around the router's page (`MaterialApp.builder`).
@@ -121,12 +135,13 @@ class _StreakCelebrationGateState extends ConsumerState<StreakCelebrationGate>
     return state == null || state == AppLifecycleState.resumed;
   }
 
-  /// Something changed: checks again once the app has settled.
-  void _changed() {
+  /// Something changed: checks again once the app has settled (or after
+  /// [after]).
+  void _changed({Duration after = AppConstants.streakCelebrationSettle}) {
     _settle?.cancel();
     _settle = null;
     if (!widget.active || ref.read(streakCelebrationProvider) == null) return;
-    _settle = Timer(AppConstants.streakCelebrationSettle, _check);
+    _settle = Timer(after, _check);
   }
 
   /// The top route's path.
@@ -144,10 +159,13 @@ class _StreakCelebrationGateState extends ConsumerState<StreakCelebrationGate>
     if (!_foreground) return;
     final celebrations = ref.read(streakCelebrationProvider.notifier);
     if (ref.read(streakCelebrationProvider) == null) return;
+    // After a break the lost page comes first (Home opens it); the
+    // Buddy's status changing brings this back.
+    if (streakLostPending(ref.read(buddyProvider).value)) return;
     final busy = ref.read(homeCoveredProvider.notifier).busy;
     if (!streakCelebrationMayShow(path: _top ?? '', busy: busy)) {
       // A sheet closing over another tab tells nobody: look again.
-      _changed();
+      _changed(after: AppConstants.streakCelebrationRepoll);
       return;
     }
     final celebration = celebrations.take();
@@ -172,6 +190,10 @@ class _StreakCelebrationGateState extends ConsumerState<StreakCelebrationGate>
     _follow(ref.watch(routerProvider));
     ref.listen(streakCelebrationProvider, (_, _) => _changed());
     ref.listen(homeCoveredProvider, (_, _) => _changed());
+    ref.listen(
+      buddyProvider.select((s) => streakLostPending(s.value)),
+      (_, _) => _changed(),
+    );
     return widget.child;
   }
 }

@@ -760,9 +760,10 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     final undone = ref.read(buddyEventsProvider.notifier).isWithdrawn(event);
     // Today's streak celebration thanks for the day (shown or on its way):
     // he says his mood line instead.
+    final pending = ref.read(streakCelebrationProvider);
     final celebrated =
         ref.read(streakCelebrationProvider.notifier).celebratedOn(today) ||
-        ref.read(streakCelebrationProvider) != null;
+        (pending != null && isSameDay(pending.today, today));
     if (!undone &&
         status != null &&
         status.todayCounted &&
