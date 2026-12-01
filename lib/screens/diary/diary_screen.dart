@@ -15,6 +15,7 @@ import '../../widgets/common/circle_icon_button.dart';
 import '../../widgets/common/mascot_image.dart';
 import 'widgets/diary_detail_sheets.dart';
 import 'widgets/diary_entry_card.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 class DiaryScreen extends ConsumerStatefulWidget {
   const DiaryScreen({super.key});
@@ -299,50 +300,53 @@ class _DiaryBody extends ConsumerWidget {
           final totals = DiaryHelpers.dayTotals(entries);
           final note = loadFailed ? 1 : 0;
           final head = note + (totals == null ? 0 : 1);
-          return ListView.builder(
+          return BottomInsetPadding(
             padding: AppConstants.paddingMd,
-            itemCount: entries.length + head,
-            itemBuilder: (context, index) {
-              if (loadFailed && index == 0) {
-                return Row(
-                  key: DiaryScreen.loadFailedKey,
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          loadFailedMessage,
-                          style: AppTheme.captionMutedStyle,
+            builder: (context, padding) => ListView.builder(
+              padding: padding,
+              itemCount: entries.length + head,
+              itemBuilder: (context, index) {
+                if (loadFailed && index == 0) {
+                  return Row(
+                    key: DiaryScreen.loadFailedKey,
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            loadFailedMessage,
+                            style: AppTheme.captionMutedStyle,
+                          ),
                         ),
                       ),
+                      TextButton(
+                        onPressed: () =>
+                            ref.invalidate(diaryEntriesProvider(date)),
+                        child: const Text(ErrorCopy.retry),
+                      ),
+                    ],
+                  );
+                }
+                if (totals != null && index == note) {
+                  return Padding(
+                    padding: const EdgeInsets.only(
+                      bottom: AppConstants.spacingSm,
                     ),
-                    TextButton(
-                      onPressed: () =>
-                          ref.invalidate(diaryEntriesProvider(date)),
-                      child: const Text(ErrorCopy.retry),
+                    child: Text(
+                      totals,
+                      key: DiaryScreen.totalsKey,
+                      style: AppTheme.captionMutedStyle,
                     ),
-                  ],
+                  );
+                }
+                final entry = entries[index - head];
+                return DiaryEntryCard(
+                  entry: entry,
+                  pending: pending.contains(entry.id),
+                  onTap: () => showDiaryDetailSheet(context, ref, entry),
                 );
-              }
-              if (totals != null && index == note) {
-                return Padding(
-                  padding: const EdgeInsets.only(
-                    bottom: AppConstants.spacingSm,
-                  ),
-                  child: Text(
-                    totals,
-                    key: DiaryScreen.totalsKey,
-                    style: AppTheme.captionMutedStyle,
-                  ),
-                );
-              }
-              final entry = entries[index - head];
-              return DiaryEntryCard(
-                entry: entry,
-                pending: pending.contains(entry.id),
-                onTap: () => showDiaryDetailSheet(context, ref, entry),
-              );
-            },
+              },
+            ),
           );
         },
       ),

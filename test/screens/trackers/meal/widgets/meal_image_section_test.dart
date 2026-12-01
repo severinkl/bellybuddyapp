@@ -32,7 +32,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Foto'), findsOneWidget);
+      expect(find.text('Kamera'), findsOneWidget);
       expect(find.text('Galerie'), findsOneWidget);
       expect(find.text('Rezept'), findsNothing);
     });
@@ -95,7 +95,7 @@ void main() {
     ) async {
       await pumpDenied(tester, 'camera_access_denied');
 
-      await tester.tap(find.text('Foto'));
+      await tester.tap(find.text('Kamera'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -115,7 +115,7 @@ void main() {
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await pumpDenied(tester, 'camera_access_denied');
-      await tester.tap(find.text('Foto'));
+      await tester.tap(find.text('Kamera'));
       await tester.pumpAndSettle();
 
       final dialog = tester.getRect(find.byType(AlertDialog));
@@ -146,7 +146,7 @@ void main() {
     testWidgets('another picker error shows a hint, no dialog', (tester) async {
       await pumpDenied(tester, 'no_available_camera');
 
-      await tester.tap(find.text('Foto'));
+      await tester.tap(find.text('Kamera'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);

@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/app_config.dart';
@@ -33,9 +32,7 @@ import 'package:belly_buddy/screens/buddy/streak_goal_picker.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/streak_sheet.dart';
 import 'package:belly_buddy/screens/me/me_screen.dart';
 import 'package:belly_buddy/services/app_version_service.dart';
-import 'package:belly_buddy/utils/buddy_name.dart';
 import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
-import 'package:belly_buddy/widgets/buddy/streak_chip.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fakes.dart';
@@ -58,8 +55,6 @@ const _configOff = AppConfig(
 BuddyStatus _status({int streak = 3, int? goal = 14, String name = 'Bruno'}) =>
     buddyStatus(name: name, goal: goal, streak: streak, todayCounted: true);
 
-const _renameError = 'Bitte gib einen Namen mit 1 bis 20 Zeichen ein.';
-
 void main() {
   final today = DateTime(2026, 11, 23, 13);
   late GoRouter router;
@@ -74,7 +69,6 @@ void main() {
   Future<FakeBuddyNotifier> pump(
     WidgetTester tester, {
     FutureOr<BuddyStatus?> Function()? status,
-    bool failRename = false,
     Size size = const Size(393, 852),
     double textScale = 1,
     FakeViewPadding padding = FakeViewPadding.zero,
@@ -92,7 +86,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final buddy = FakeBuddyNotifier(status ?? _status)..failRename = failRename;
+    final buddy = FakeBuddyNotifier(status ?? _status);
     container = ProviderContainer.test(
       overrides: [
         buddyProvider.overrideWith(() => buddy),
@@ -146,15 +140,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openRename(WidgetTester tester) async {
-    await tester.tap(find.byKey(MeScreen.renameKey));
-    await tester.pumpAndSettle();
-    expect(find.text('Buddy umbenennen'), findsOneWidget);
-  }
-
-  TextButton saveButton(WidgetTester tester) =>
-      tester.widget<TextButton>(find.widgetWithText(TextButton, 'Speichern'));
-
   testWidgets(
     'no „Ich" header: the Buddy card starts at the top, below the status bar',
     (tester) async {
@@ -186,9 +171,13 @@ void main() {
       isSemantics(label: 'Bruno', isHeader: true),
     );
     handle.dispose();
-    expect(find.byType(StreakChip), findsOneWidget);
-    expect(find.byKey(MeScreen.renameKey), findsOneWidget);
-    expect(find.text('Umbenennen'), findsOneWidget);
+    // Renaming is in Einstellungen.
+    expect(find.text('Umbenennen'), findsNothing);
+    // The name is centred against the Buddy.
+    expect(
+      tester.getCenter(find.text('Bruno')).dy,
+      moreOrLessEquals(tester.getCenter(find.byType(AnimatedBuddy)).dy),
+    );
   });
 
   testWidgets('rows', (tester) async {
@@ -538,186 +527,16 @@ void main() {
     expect(find.text('🔥 3 Tage · Noch kein Ziel'), findsOneWidget);
   });
 
-  testWidgets('while the Buddy loads: „Buddy", no streak, no rename', (
-    tester,
-  ) async {
+  testWidgets('while the Buddy loads: „Buddy", no streak', (tester) async {
     await pump(tester, status: () => Completer<BuddyStatus?>().future);
 
     expect(find.byType(AnimatedBuddy), findsOneWidget);
     expect(find.text('Buddy'), findsOneWidget);
-    expect(find.byType(StreakChip), findsNothing);
-    expect(find.byKey(MeScreen.renameKey), findsNothing);
     expect(find.byKey(MeScreen.streakKey), findsNothing);
     // „Dein Verlauf" does not need a Buddy status.
     expect(find.byKey(MeScreen.progressKey), findsOneWidget);
     expect(find.byKey(MeScreen.settingsKey), findsOneWidget);
     expect(find.byKey(MeScreen.feedbackKey), findsOneWidget);
-  });
-
-  testWidgets('rename saves a valid name', (tester) async {
-    final buddy = await pump(tester);
-
-    await openRename(tester);
-    await tester.enterText(find.byType(TextField), '  Pepe ');
-    await tester.pump();
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
-
-    expect(buddy.names, ['Pepe']);
-    expect(find.text('Buddy umbenennen'), findsNothing);
-    expect(find.text('Pepe'), findsOneWidget);
-    expect(find.text('Bruno'), findsNothing);
-  });
-
-  testWidgets('rename rejects empty and caps the length', (tester) async {
-    final buddy = await pump(tester);
-
-    await openRename(tester);
-    expect(find.text(_renameError), findsNothing);
-    expect(saveButton(tester).onPressed, isNotNull);
-
-    // Empty is rejected with the error.
-    await tester.enterText(find.byType(TextField), '   ');
-    await tester.pump();
-    expect(find.text(_renameError), findsOneWidget);
-    expect(saveButton(tester).onPressed, isNull);
-
-    // Neither the button nor the keyboard's done saves it.
-    await tester.tap(find.text('Speichern'));
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    expect(find.text('Buddy umbenennen'), findsOneWidget);
-
-    // Like in the registration, a 21st character is not taken at all.
-    await tester.enterText(find.byType(TextField), 'a' * 21);
-    await tester.pump();
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      'a' * 20,
-    );
-    expect(find.text('20/20'), findsOneWidget);
-    expect(find.text(_renameError), findsNothing);
-
-    // 20 characters are fine again.
-    await tester.enterText(find.byType(TextField), 'a' * 20);
-    await tester.pump();
-    expect(find.text(_renameError), findsNothing);
-    expect(saveButton(tester).onPressed, isNotNull);
-
-    await tester.tap(find.text('Abbrechen'));
-    await tester.pumpAndSettle();
-    expect(find.text('Buddy umbenennen'), findsNothing);
-    expect(buddy.names, isEmpty);
-    expect(find.text('Bruno'), findsOneWidget);
-  });
-
-  testWidgets('rename counts the characters a person sees', (tester) async {
-    await pump(tester);
-
-    await openRename(tester);
-    const heart = '\u2764\uFE0F';
-    await tester.enterText(find.byType(TextField), 'Kiwi ${heart * 7}');
-    await tester.pump();
-
-    expect(find.text('12/20'), findsOneWidget);
-    expect(find.text(_renameError), findsNothing);
-    expect(saveButton(tester).onPressed, isNotNull);
-  });
-
-  testWidgets('rename saves 20 hearts', (tester) async {
-    final buddy = await pump(tester);
-
-    await openRename(tester);
-    final hearts = '\u2764\uFE0F' * 20;
-    await tester.enterText(find.byType(TextField), hearts);
-    await tester.pump();
-    expect(find.text(_renameError), findsNothing);
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
-
-    expect(buddy.names, [hearts]);
-  });
-
-  testWidgets('rename to the same name saves nothing', (tester) async {
-    final buddy = await pump(tester);
-
-    await openRename(tester);
-    await tester.enterText(find.byType(TextField), ' Bruno ');
-    await tester.pump();
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Buddy umbenennen'), findsNothing);
-    expect(buddy.names, isEmpty);
-  });
-
-  testWidgets('rename failure', (tester) async {
-    final buddy = await pump(tester, failRename: true);
-
-    await openRename(tester);
-    await tester.enterText(find.byType(TextField), 'Pepe');
-    await tester.pump();
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
-
-    expect(buddy.names, ['Pepe']);
-    expect(
-      find.text('Umbenennen hat nicht geklappt. Versuch es bitte nochmal.'),
-      findsOneWidget,
-    );
-    expect(find.text('Bruno'), findsOneWidget);
-    expect(find.text('Pepe'), findsNothing);
-  });
-
-  testWidgets('rename refused by a database counting fewer symbols says '
-      'so', (tester) async {
-    // Refused as a check counting fewer code points than the app would.
-    final hearts = '\u2764\uFE0F' * 10;
-    final buddy = await pump(tester);
-    buddy.renameError = const PostgrestException(
-      message:
-          'new row for relation "buddy_state" violates check constraint '
-          '"buddy_state_name_check"',
-      code: '23514',
-    );
-
-    await openRename(tester);
-    await tester.enterText(find.byType(TextField), hearts);
-    await tester.pump();
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
-
-    expect(buddy.names, [hearts]);
-    expect(find.text(BuddyNameRules.tooManySymbols), findsOneWidget);
-    expect(
-      find.text('Umbenennen hat nicht geklappt. Versuch es bitte nochmal.'),
-      findsNothing,
-    );
-    expect(find.text('Bruno'), findsOneWidget);
-  });
-
-  testWidgets('rename refused by another check keeps the general message', (
-    tester,
-  ) async {
-    final buddy = await pump(tester);
-    buddy.renameError = const PostgrestException(
-      message:
-          'new row for relation "buddy_state" violates check constraint '
-          '"buddy_state_savers_check"',
-      code: '23514',
-    );
-
-    await openRename(tester);
-    await tester.enterText(find.byType(TextField), 'Pepe');
-    await tester.pump();
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
-
-    expect(find.text(BuddyNameRules.tooManySymbols), findsNothing);
-    expect(
-      find.text('Umbenennen hat nicht geklappt. Versuch es bitte nochmal.'),
-      findsOneWidget,
-    );
   });
 
   testWidgets('Einstellungen pushes /settings', (tester) async {
@@ -756,15 +575,6 @@ void main() {
     expect(buddy.goals, isEmpty);
   });
 
-  testWidgets('the streak chip opens „Dein Streak" too', (tester) async {
-    await pump(tester);
-
-    await tester.tap(find.byType(StreakChip));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Dein Streak'), findsOneWidget);
-  });
-
   testWidgets('while a chosen goal saves, „Dein Streak" does not open '
       'again', (tester) async {
     final buddy = await pump(tester);
@@ -781,42 +591,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StreakSheet), findsNothing);
 
-    await tester.ensureVisible(find.byType(StreakChip));
-    await tester.tap(find.byType(StreakChip));
-    await tester.pumpAndSettle();
+    await tapRow(tester, MeScreen.streakKey);
     expect(find.byType(StreakSheet), findsNothing);
 
     save.complete();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byType(StreakChip));
-    await tester.tap(find.byType(StreakChip));
-    await tester.pumpAndSettle();
+    await tapRow(tester, MeScreen.streakKey);
     expect(find.byType(StreakSheet), findsOneWidget);
     expect(buddy.goals, [30]);
-  });
-
-  testWidgets('while a new name saves, Umbenennen does not open again', (
-    tester,
-  ) async {
-    final buddy = await pump(tester);
-    final save = Completer<void>();
-    buddy.nameSave = save.future;
-
-    await openRename(tester);
-    await tester.enterText(find.byType(TextField), 'Pepe');
-    await tester.pump();
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
-    expect(find.text('Buddy umbenennen'), findsNothing);
-
-    await tester.tap(find.byKey(MeScreen.renameKey));
-    await tester.pumpAndSettle();
-    expect(find.text('Buddy umbenennen'), findsNothing);
-
-    save.complete();
-    await tester.pumpAndSettle();
-    await openRename(tester);
-    expect(buddy.names, ['Pepe']);
   });
 
   testWidgets('Tutorial wiederholen requests a replay and goes Home', (

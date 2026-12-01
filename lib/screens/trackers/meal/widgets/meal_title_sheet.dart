@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../widgets/common/bb_labeled_field.dart';
+import '../../../../widgets/common/bb_bottom_sheet.dart';
 
 /// Public keys for the sheet's interactive elements. Exposed so test code
 /// can target them without duplicating the string literal.
@@ -37,7 +38,7 @@ Future<MealTitleSheetOutcome?> showMealTitleSheet(
   BuildContext context, {
   String? suggestion,
 }) {
-  return showModalBottomSheet<MealTitleSheetOutcome>(
+  return showBbModalSheet<MealTitleSheetOutcome>(
     context: context,
     isScrollControlled: true, // makes room for the keyboard
     backgroundColor: AppTheme.background,
@@ -96,15 +97,8 @@ class _MealTitleSheetState extends State<_MealTitleSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
-      padding: EdgeInsets.only(
-        left: AppConstants.spacingLg,
-        right: AppConstants.spacingLg,
-        top: AppConstants.spacingLg,
-        // Float above the keyboard while keeping our own breathing room.
-        bottom: bottomInset + AppConstants.spacingLg,
-      ),
+      padding: AppConstants.paddingLg,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

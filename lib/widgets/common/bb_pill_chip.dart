@@ -24,7 +24,9 @@ class BbPillChip extends StatelessWidget {
   final bool isLoading;
 
   final String label;
-  final VoidCallback onTap;
+
+  /// Null: disabled (no tap, said so to assistive tech).
+  final VoidCallback? onTap;
   final String? semanticLabel;
 
   /// See [BbTapArea.tapKey].

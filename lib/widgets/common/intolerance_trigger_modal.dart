@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
+import 'bb_bottom_sheet.dart';
 
 /// Trigger options per intolerance type.
 const Map<String, List<String>> intoleranceTriggerOptions = {
@@ -27,8 +28,11 @@ void showIntoleranceTriggerModal({
   final options = intoleranceTriggerOptions[intolerance];
   if (options == null) return;
 
-  showModalBottomSheet(
+  showBbModalSheet(
     context: context,
+    // As tall as its options, up to the whole screen: Histamin's four
+    // and „Fertig" don't fit the default half-height sheet on a phone.
+    isScrollControlled: true,
     builder: (context) => _IntoleranceTriggerModal(
       intolerance: intolerance,
       triggers: currentTriggers,
@@ -67,7 +71,7 @@ class _IntoleranceTriggerModalState extends State<_IntoleranceTriggerModal> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return SingleChildScrollView(
       padding: AppConstants.paddingLg,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -108,7 +112,6 @@ class _IntoleranceTriggerModalState extends State<_IntoleranceTriggerModal> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Fertig'),
           ),
-          SizedBox(height: MediaQuery.of(context).viewInsets.bottom),
         ],
       ),
     );

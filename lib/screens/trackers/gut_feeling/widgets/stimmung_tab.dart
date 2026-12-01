@@ -3,10 +3,10 @@ import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../widgets/common/mood_slider_row.dart';
 
-/// The optional mood ratings. A null value is one the user hasn't set; it
-/// is saved as null, never as a default.
+/// The optional mood ratings, preset to the best value (1, the left end):
+/// the user only moves what is different today.
 class StimmungTab extends StatelessWidget {
-  final int? stress, happiness, energy, focus, bodyFeel;
+  final int stress, happiness, energy, focus, bodyFeel;
   final ValueChanged<int> onStressChanged,
       onHappinessChanged,
       onEnergyChanged,
@@ -33,7 +33,7 @@ class StimmungTab extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Optional – gespeichert wird nur, was du einstellst.',
+          'Voreingestellt ist das Beste – schieb, was heute anders ist.',
           style: TextStyle(
             fontSize: AppTheme.fontSizeCaptionLG,
             color: AppTheme.mutedForeground,

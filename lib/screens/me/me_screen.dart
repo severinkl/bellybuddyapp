@@ -20,21 +20,19 @@ import '../../services/app_version_service.dart';
 import '../../services/plus/plus_copy.dart';
 import '../../services/progress/progress_copy.dart';
 import '../../services/purchases/purchases_gateway.dart';
-import '../../utils/buddy_name.dart';
 import '../../utils/error_copy.dart';
 import '../../utils/logger.dart';
 import '../../utils/share_origin.dart';
 import '../../widgets/buddy/buddy.dart';
-import '../../widgets/buddy/streak_chip.dart';
 import '../../widgets/common/bb_settings_item.dart';
 import '../dashboard/widgets/reminders_ask_sheet.dart';
 import '../dashboard/widgets/reminders_turn_on_button.dart';
 import '../dashboard/widgets/streak_sheet.dart';
-import 'widgets/rename_buddy_dialog.dart';
+import '../../widgets/common/bottom_inset_padding.dart';
 
 /// The Ich tab, without an app bar (its body sits in a [SafeArea], as
 /// Home's does; the Buddy's name is the screen's heading): the Buddy with
-/// his name („Umbenennen") and streak chip, then „Erinnerungen sind aus"
+/// his name (renaming him is in Einstellungen), then „Erinnerungen sind aus"
 /// while notifications are off ([remindersOffProvider]; „Einschalten":
 /// the notification centre when switched off in the app, else the OS),
 /// Streak & Ziel („Dein Streak"), Dein Verlauf (always), Mit Berater:in
@@ -43,11 +41,10 @@ import 'widgets/rename_buddy_dialog.dart';
 /// share sheet with a fixed text) as the last row, and the app version in small print.
 ///
 /// Without a Buddy status (loading, error) the Buddy shows as 'Buddy',
-/// without the chip, „Umbenennen" and the Streak row.
+/// without the Streak row.
 class MeScreen extends ConsumerStatefulWidget {
   const MeScreen({super.key});
 
-  static const renameKey = Key('me_rename');
   static const remindersKey = Key('me_reminders');
   static const streakKey = Key('me_streak');
   static const progressKey = Key('me_progress');
@@ -68,9 +65,8 @@ class _MeScreenState extends ConsumerState<MeScreen> {
 
   final _buddy = BuddyController(mood: BuddyMood.happy);
 
-  /// „Dein Streak" or the rename dialog is open, or what was chosen there
-  /// still saves ([_oneSheet]).
-  bool _sheetOpen = false;
+  /// „Dein Streak" is open, or the goal chosen there still saves.
+  bool _streakOpen = false;
 
   /// „Belly Buddy bewerten" is opening the store: further taps wait.
   bool _rating = false;
@@ -81,54 +77,24 @@ class _MeScreenState extends ConsumerState<MeScreen> {
     super.dispose();
   }
 
-  /// Runs [sheet] (a sheet or dialog and the save of what was chosen in it)
-  /// unless one already runs: a second one (a tap while the first closes,
-  /// chip and row) would start from the old status and race its write.
-  Future<void> _oneSheet(Future<void> Function() sheet) async {
-    if (_sheetOpen) return;
-    _sheetOpen = true;
+  /// „Dein Streak", saving a goal chosen there. Not while it is open or
+  /// its goal still saves: a second one (a tap while the first closes)
+  /// would start from the old status and race its write.
+  Future<void> _openStreak() async {
+    final status = ref.read(buddyProvider).value;
+    if (_streakOpen || status == null) return;
+    _streakOpen = true;
     try {
-      await sheet();
+      await openStreakSheetAndSaveGoal(
+        context,
+        ref,
+        status: status,
+        today: ref.read(buddyClockProvider)(),
+      );
     } finally {
-      _sheetOpen = false;
+      _streakOpen = false;
     }
   }
-
-  /// „Umbenennen": saves a new, different name; a failing save says so and
-  /// the old name stays.
-  Future<void> _rename() => _oneSheet(() async {
-    final current = ref.read(buddyProvider).value?.state.name;
-    if (current == null) return;
-    final name = await showRenameBuddyDialog(context, current: current);
-    if (name == null || name == current || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref.read(buddyProvider.notifier).setName(name);
-    } catch (e, st) {
-      _log.error('Renaming the Buddy failed', e, st);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            BuddyNameRules.refusedAsTooLong(e)
-                ? BuddyNameRules.tooManySymbols
-                : ErrorCopy.actionFailed('Umbenennen'),
-          ),
-        ),
-      );
-    }
-  });
-
-  /// „Dein Streak", saving a goal chosen there.
-  Future<void> _openStreak() => _oneSheet(() async {
-    final status = ref.read(buddyProvider).value;
-    if (status == null) return;
-    await openStreakSheetAndSaveGoal(
-      context,
-      ref,
-      status: status,
-      today: ref.read(buddyClockProvider)(),
-    );
-  });
 
   /// „Belly Buddy bewerten": the store page for a review, else the plain
   /// store page, else a message. Never counts as the Buddy's rating ask.
@@ -348,39 +314,41 @@ class _MeScreenState extends ConsumerState<MeScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: SafeArea(
-        child: SingleChildScrollView(
+        bottom: false,
+        child: BottomInsetPadding(
           padding: const EdgeInsets.fromLTRB(
             AppConstants.spacingMd,
             AppConstants.spacingSm,
             AppConstants.spacingMd,
             AppConstants.spacingLg,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Header(
-                controller: _buddy,
-                status: status,
-                onRename: () => unawaited(_rename()),
-                onStreak: () => unawaited(_openStreak()),
-              ),
-              AppConstants.gap24,
-              for (final (i, row) in rows.indexed) ...[
-                if (i > 0) AppConstants.gap12,
-                row,
-              ],
-              if (version != null) ...[
-                AppConstants.gap24,
-                Text(
-                  'Version $version',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeCaption,
-                    color: AppTheme.mutedForeground,
-                  ),
+          builder: (context, padding) => SingleChildScrollView(
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Header(
+                  controller: _buddy,
+                  name: status?.state.name ?? 'Buddy',
                 ),
+                AppConstants.gap24,
+                for (final (i, row) in rows.indexed) ...[
+                  if (i > 0) AppConstants.gap12,
+                  row,
+                ],
+                if (version != null) ...[
+                  AppConstants.gap24,
+                  Text(
+                    'Version $version',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: AppTheme.fontSizeCaption,
+                      color: AppTheme.mutedForeground,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -396,25 +364,15 @@ class _MeScreenState extends ConsumerState<MeScreen> {
   }
 }
 
-/// The Buddy, his name with „Umbenennen", and the streak chip (both only
-/// with a [status]).
+/// The Buddy and, centred beside him, his name.
 class _Header extends StatelessWidget {
-  const _Header({
-    required this.controller,
-    required this.status,
-    required this.onRename,
-    required this.onStreak,
-  });
+  const _Header({required this.controller, required this.name});
 
   final BuddyController controller;
-  final BuddyStatus? status;
-  final VoidCallback onRename;
-  final VoidCallback onStreak;
+  final String name;
 
   @override
   Widget build(BuildContext context) {
-    final status = this.status;
-    final name = status?.state.name ?? 'Buddy';
     return Row(
       children: [
         SizedBox.square(
@@ -423,35 +381,16 @@ class _Header extends StatelessWidget {
         ),
         const SizedBox(width: AppConstants.spacingMd),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeHeading,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.foreground,
-                  ),
-                ),
+          child: Semantics(
+            header: true,
+            child: Text(
+              name,
+              style: const TextStyle(
+                fontSize: AppTheme.fontSizeHeading,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.foreground,
               ),
-              if (status != null) ...[
-                TextButton(
-                  key: MeScreen.renameKey,
-                  onPressed: onRename,
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  child: const Text('Umbenennen'),
-                ),
-                StreakChip(
-                  streak: status.streak,
-                  todayCounted: status.todayCounted,
-                  onTap: onStreak,
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ],

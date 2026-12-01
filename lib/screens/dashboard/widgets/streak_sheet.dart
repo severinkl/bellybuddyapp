@@ -12,6 +12,7 @@ import '../../../widgets/common/bb_progress_bar.dart';
 import '../../buddy/streak_goal_picker.dart';
 import '../../buddy/widgets/streak_moment.dart';
 import '../../../utils/error_copy.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 const _log = AppLogger('StreakSheet');
 
@@ -24,12 +25,8 @@ Future<int?> showStreakSheet(
   required BuddyStatus status,
   required DateTime today,
 }) {
-  return showModalBottomSheet<int>(
+  return showBbModalSheet<int>(
     context: context,
-    // Over the whole screen, the bottom bar included: from a tab's own
-    // navigator the sheet slid under the bar, its scrim left the bar
-    // tappable and a tab switch left it open.
-    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: false,
     builder: (_) => StreakSheet(status: status, today: today),
@@ -90,54 +87,52 @@ class _StreakSheetState extends State<StreakSheet> {
     final streak = status.streak;
     final goal = status.state.streakGoal;
     final canPick = streakGoalChoices(streak).isNotEmpty;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: AppConstants.paddingLg,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const BbDragHandle(color: AppTheme.border),
-            AppConstants.gap16,
-            Text(
-              _picking ? 'Neues Streak-Ziel' : 'Dein Streak',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: AppTheme.fontSizeTitleLG,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.foreground,
-              ),
+    return SingleChildScrollView(
+      padding: AppConstants.paddingLg,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const BbDragHandle(color: AppTheme.border),
+          AppConstants.gap16,
+          Text(
+            _picking ? 'Neues Streak-Ziel' : 'Dein Streak',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: AppTheme.fontSizeTitleLG,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.foreground,
             ),
-            AppConstants.gap16,
-            if (_picking)
-              StreakGoalChooser(
-                currentStreak: streak,
-                initialGoal: goal,
-                onConfirmed: (g) => Navigator.pop(context, g),
-              )
-            else ...[
-              StreakMoment(
-                streak: streak,
-                weekDays: status.weekDays,
-                today: widget.today,
-                lit: status.todayCounted,
-              ),
+          ),
+          AppConstants.gap16,
+          if (_picking)
+            StreakGoalChooser(
+              currentStreak: streak,
+              initialGoal: goal,
+              onConfirmed: (g) => Navigator.pop(context, g),
+            )
+          else ...[
+            StreakMoment(
+              streak: streak,
+              weekDays: status.weekDays,
+              today: widget.today,
+              lit: status.todayCounted,
+            ),
+            AppConstants.gap20,
+            _GoalProgress(streak: streak, goal: goal),
+            AppConstants.gap12,
+            _SaverCard(savers: status.state.savers),
+            if (canPick) ...[
               AppConstants.gap20,
-              _GoalProgress(streak: streak, goal: goal),
-              AppConstants.gap12,
-              _SaverCard(savers: status.state.savers),
-              if (canPick) ...[
-                AppConstants.gap20,
-                BbButton(
-                  tapKey: StreakSheet.changeGoalKey,
-                  label: goal == null ? 'Ziel festlegen' : 'Ziel ändern',
-                  isOutlined: true,
-                  onPressed: () => setState(() => _picking = true),
-                ),
-              ],
+              BbButton(
+                tapKey: StreakSheet.changeGoalKey,
+                label: goal == null ? 'Ziel festlegen' : 'Ziel ändern',
+                isOutlined: true,
+                onPressed: () => setState(() => _picking = true),
+              ),
             ],
           ],
-        ),
+        ],
       ),
     );
   }

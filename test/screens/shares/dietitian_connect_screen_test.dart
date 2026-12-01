@@ -233,34 +233,38 @@ void main() {
     expect(codeField(), findsOneWidget);
   });
 
-  testWidgets('step 2 defaults: photos off, „Bis ich es beende", the name of '
-      'the last share, the heading and the sentence', (tester) async {
-    await pump(tester, savedName: 'Maria');
-    await lookUp(tester, 'BERGER-7K2');
-    expect(find.text('Das sieht Anna Berger'), findsOneWidget);
-    expect(find.text('Wie lange?'), findsOneWidget);
-    expect(chipSelected(tester, 'Bis ich es beende'), isTrue);
-    expect(chipSelected(tester, '90 Tage'), isFalse);
-    expect(switchOn(tester, 'Fotos der Mahlzeiten'), isFalse);
-    for (final l in [
-      'Mahlzeiten und Zutaten',
-      'Getränke',
-      'Bauchgefühl und Symptome',
-      'Klo-Einträge',
-      'Muster und Unverträglichkeiten',
-    ]) {
-      expect(switchOn(tester, l), isTrue, reason: l);
-    }
-    expect(find.text('Maria'), findsOneWidget);
-    expect(
-      find.text(
-        'Du gibst Gesundheitsdaten frei. Du kannst das jederzeit unter '
-        '„Deine Freigaben" beenden.',
-      ),
-      findsOneWidget,
-    );
-    expect(tester.widget<ElevatedButton>(submit()).onPressed, isNotNull);
-  });
+  testWidgets(
+    'step 2 defaults: everything with photos, „Bis ich es beende", the name of '
+    'the last share, the heading and the sentence',
+    (tester) async {
+      await pump(tester, savedName: 'Maria');
+      await lookUp(tester, 'BERGER-7K2');
+      expect(find.text('Das sieht Anna Berger'), findsOneWidget);
+      expect(find.text('Wie lange?'), findsOneWidget);
+      expect(chipSelected(tester, 'Bis ich es beende'), isTrue);
+      expect(chipSelected(tester, '90 Tage'), isFalse);
+      expect(switchOn(tester, 'Fotos der Mahlzeiten'), isTrue);
+      expect(chipSelected(tester, 'Alles'), isTrue);
+      for (final l in [
+        'Mahlzeiten und Zutaten',
+        'Getränke',
+        'Bauchgefühl und Symptome',
+        'Klo-Einträge',
+        'Muster und Unverträglichkeiten',
+      ]) {
+        expect(switchOn(tester, l), isTrue, reason: l);
+      }
+      expect(find.text('Maria'), findsOneWidget);
+      expect(
+        find.text(
+          'Du gibst Gesundheitsdaten frei. Du kannst das jederzeit unter '
+          '„Deine Freigaben" beenden.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.widget<ElevatedButton>(submit()).onPressed, isNotNull);
+    },
+  );
 
   testWidgets('Freigeben sends code and terms, then the list shows the '
       'snackbar', (tester) async {
@@ -283,20 +287,23 @@ void main() {
     expect(t.duration, ShareDuration.days90);
     expect(
       [t.meals, t.drinks, t.gut, t.toilet, t.patterns, t.photos],
-      [true, true, true, false, true, true],
+      [true, true, true, false, true, false],
     );
     expect(find.byType(DietitianConnectScreen), findsNothing);
     expect(find.text('Deine Freigaben'), findsOneWidget);
     expect(find.text('Anna Berger ist verbunden.'), findsOneWidget);
   });
 
-  testWidgets('the default duration is sent as open', (tester) async {
+  testWidgets('the defaults are sent: open, everything, with photos', (
+    tester,
+  ) async {
     await pump(tester, savedName: 'Maria');
     await lookUp(tester, 'BERGER-7K2');
     await tester.tap(submit());
     await tester.pumpAndSettle();
     expect(service.connected.single.$2.duration, ShareDuration.open);
-    expect(service.connected.single.$2.photos, isFalse);
+    expect(service.connected.single.$2.photos, isTrue);
+    expect(service.connected.single.$2.period, SharePeriod.all);
   });
 
   testWidgets('Freigeben needs a name', (tester) async {

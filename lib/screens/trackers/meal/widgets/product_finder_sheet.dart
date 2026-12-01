@@ -12,6 +12,7 @@ import '../../../../widgets/common/bb_drag_handle.dart';
 import '../../../../widgets/common/bb_sheet_messenger.dart';
 import '../../../../widgets/scanner/barcode_scanner.dart';
 import 'product_finder/product_finder_parts.dart';
+import '../../../../widgets/common/bb_bottom_sheet.dart';
 
 /// Opens the product sheet: scan a barcode or search a product. Resolves
 /// with the product the user takes („Übernehmen"), or null when dismissed
@@ -20,9 +21,8 @@ Future<ProductPrefill?> showProductFinderSheet(
   BuildContext context, {
   UrlOpener openUrl = launchUrl,
 }) {
-  return showModalBottomSheet<ProductPrefill>(
+  return showBbModalSheet<ProductPrefill>(
     context: context,
-    useSafeArea: true,
     isScrollControlled: true,
     // The sheet draws its own handle.
     showDragHandle: false,
@@ -32,25 +32,16 @@ Future<ProductPrefill?> showProductFinderSheet(
         top: Radius.circular(AppConstants.radiusXl),
       ),
     ),
-    builder: (sheetCtx) => Padding(
-      // Above the soft keyboard: padding outside the draggable shrinks it.
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
-      ),
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.9,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
-        expand: false,
-        // A link that did not open says so in the sheet.
-        builder: (_, scrollController) => BbSheetMessenger(
-          child: SafeArea(
-            top: false,
-            child: ProductFinderSheet(
-              scrollController: scrollController,
-              openUrl: openUrl,
-            ),
-          ),
+    builder: (sheetCtx) => DraggableScrollableSheet(
+      initialChildSize: 0.9,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      expand: false,
+      // A link that did not open says so in the sheet.
+      builder: (_, scrollController) => BbSheetMessenger(
+        child: ProductFinderSheet(
+          scrollController: scrollController,
+          openUrl: openUrl,
         ),
       ),
     ),

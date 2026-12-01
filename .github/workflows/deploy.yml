@@ -129,18 +129,21 @@ jobs:
           path: build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
 
-      - name: Upload to Google Play (Internal)
+      # Every release goes to the internal track (testers get it within
+      # minutes, no review) and to production at 100% in all countries of
+      # the production track (set once in Play Console). Google reviews the
+      # production release and publishes it on approval, unless "Managed
+      # publishing" is on.
+      - name: Upload to Google Play (Internal + Production, full rollout)
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.bellybuddy.belly_buddy
           releaseFiles: build/app/outputs/bundle/release/app-release.aab
-          # Use `tracks:` (plural, non-deprecated). The previous `track:`
-          # left the new `tracks:` input at its default of `production`,
-          # so the action failed with "Precondition check failed" while
-          # validating a non-existent production release.
-          tracks: internal
+          releaseName: ${{ github.ref_name }}
+          tracks: internal,production
           status: completed
+          whatsNewDirectory: distribution/whatsnew
 
   deploy-ios:
     name: Deploy iOS → TestFlight
@@ -239,3 +242,30 @@ jobs:
       - name: Clean up keychain
         if: always()
         run: security delete-keychain $RUNNER_TEMP/app-signing.keychain-db || true
+
+  submit-ios:
+    name: Submit iOS → App Review (release on approval)
+    needs: [deploy-ios]
+    # Repository variable IOS_SUBMIT=off skips the submission (the build is
+    # still on TestFlight), e.g. while App Review waits for a screen recording.
+    if: vars.IOS_SUBMIT != 'off'
+    # Waiting for Apple to process the build takes 5-30 min; do it on a cheap
+    # Linux runner instead of the macOS one.
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'pyjwt[crypto]==2.10.1' 'requests==2.32.3'
+      - name: Submit for review
+        env:
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          BUNDLE_ID: com.bellybuddy.bellyBuddy
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          export VERSION="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)"
+          python3 scripts/asc_submit.py

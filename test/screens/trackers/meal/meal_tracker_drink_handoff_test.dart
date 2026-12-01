@@ -62,37 +62,6 @@ Future<ProviderContainer> _pumpMealTracker(WidgetTester tester) async {
 
 void main() {
   group('MealTrackerScreen → DrinkTrackerScreen handoff', () {
-    testWidgets('the form button draws its text in infoText', (tester) async {
-      await _pumpMealTracker(tester);
-
-      final button = tester.widget<OutlinedButton>(
-        find.byKey(MealTrackerScreen.drinkTrackerButtonKey),
-      );
-      expect(button.style!.foregroundColor!.resolve({}), AppTheme.infoText);
-    });
-
-    testWidgets(
-      'form-button "Trinken eintragen" forwards state.trackedAt as extra',
-      (tester) async {
-        final container = await _pumpMealTracker(tester);
-
-        final fixed = DateTime(2026, 5, 1, 12, 30);
-        container.read(mealTrackerProvider.notifier).setTrackedAt(fixed);
-        await tester.pumpAndSettle();
-
-        await tester.ensureVisible(
-          find.byKey(MealTrackerScreen.drinkTrackerButtonKey),
-        );
-        await tester.tap(find.byKey(MealTrackerScreen.drinkTrackerButtonKey));
-        await tester.pumpAndSettle();
-
-        expect(
-          find.text('drink-extra:${fixed.toIso8601String()}'),
-          findsOneWidget,
-        );
-      },
-    );
-
     testWidgets(
       'success-card "Trinken eintragen" forwards state.trackedAt as extra',
       (tester) async {

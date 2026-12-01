@@ -66,7 +66,6 @@ import 'package:belly_buddy/services/daily_review/daily_review_rules.dart';
 import 'package:belly_buddy/widgets/buddy/buddy.dart';
 import 'package:belly_buddy/widgets/buddy/need_meter.dart';
 import 'package:belly_buddy/widgets/buddy/streak_badge.dart';
-import 'package:belly_buddy/widgets/buddy/streak_chip.dart';
 import 'package:belly_buddy/widgets/buddy/streak_week_row.dart';
 
 import 'package:belly_buddy/screens/patterns/widgets/finding_next_steps.dart';
@@ -516,7 +515,6 @@ void main() {
       );
       // New user without a buddy_state row: the badge still shows the
       // streak, in the ring.
-      expect(find.byType(StreakChip), findsNothing);
       expect(
         find.descendant(
           of: find.byType(CareRing),

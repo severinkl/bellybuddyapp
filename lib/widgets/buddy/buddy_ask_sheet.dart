@@ -6,6 +6,7 @@ import '../common/bb_button.dart';
 import '../common/bb_drag_handle.dart';
 import 'buddy_pose.dart';
 import 'buddy_says.dart';
+import '../common/bb_bottom_sheet.dart';
 
 /// Opens a sheet [builder] builds (usually a [BuddyAskSheet]) over the
 /// bottom bar too, since these open from Home's tab. Returns what it pops
@@ -13,9 +14,8 @@ import 'buddy_says.dart';
 Future<T?> showBuddySheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-}) => showModalBottomSheet<T>(
+}) => showBbModalSheet<T>(
   context: context,
-  useRootNavigator: true,
   isScrollControlled: true,
   showDragHandle: false,
   builder: builder,
@@ -77,24 +77,22 @@ class BuddyAskSheet extends StatelessWidget {
         ],
       ),
     );
-    if (actions == null) return SafeArea(child: content);
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Flexible(child: content),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppConstants.spacingLg,
-              AppConstants.spacingMd,
-              AppConstants.spacingLg,
-              AppConstants.spacingLg,
-            ),
-            child: actions,
+    if (actions == null) return content;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(child: content),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppConstants.spacingLg,
+            AppConstants.spacingMd,
+            AppConstants.spacingLg,
+            AppConstants.spacingLg,
           ),
-        ],
-      ),
+          child: actions,
+        ),
+      ],
     );
   }
 }

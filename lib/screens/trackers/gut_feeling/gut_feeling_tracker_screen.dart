@@ -57,12 +57,17 @@ class _GutFeelingTrackerScreenState
   int _cramps = _defaultLevel;
   int _fullness = _defaultLevel;
 
-  // Stimmung values: optional, null until the user sets them
-  int? _stress;
-  int? _happiness;
-  int? _energy;
-  int? _focus;
-  int? _bodyFeel;
+  // Stimmung values: preset to the best value; saved only once the user
+  // has opened the Stimmung row and seen them ([_moodSeen]).
+  int _stress = _defaultLevel;
+  int _happiness = _defaultLevel;
+  int _energy = _defaultLevel;
+  int _focus = _defaultLevel;
+  int _bodyFeel = _defaultLevel;
+  bool _moodSeen = false;
+
+  /// A mood value as saved: null while the user hasn't opened the row.
+  int? _mood(int value) => _moodSeen ? value : null;
 
   /// The note: optional, null for none.
   String? _notes;
@@ -81,11 +86,11 @@ class _GutFeelingTrackerScreenState
       _gas != _defaultLevel ||
       _cramps != _defaultLevel ||
       _fullness != _defaultLevel ||
-      _stress != null ||
-      _happiness != null ||
-      _energy != null ||
-      _focus != null ||
-      _bodyFeel != null ||
+      _stress != _defaultLevel ||
+      _happiness != _defaultLevel ||
+      _energy != _defaultLevel ||
+      _focus != _defaultLevel ||
+      _bodyFeel != _defaultLevel ||
       _notes != null;
 
   // Entry animation
@@ -150,11 +155,11 @@ class _GutFeelingTrackerScreenState
       gas: _gas,
       cramps: _cramps,
       fullness: _fullness,
-      stress: _stress,
-      happiness: _happiness,
-      energy: _energy,
-      focus: _focus,
-      bodyFeel: _bodyFeel,
+      stress: _mood(_stress),
+      happiness: _mood(_happiness),
+      energy: _mood(_energy),
+      focus: _mood(_focus),
+      bodyFeel: _mood(_bodyFeel),
       notes: _notes,
     );
     final logged = await logGutFeeling(entry, onRetry: _save);
@@ -250,6 +255,7 @@ class _GutFeelingTrackerScreenState
             AppConstants.gap8,
             OptionalRow(
               label: 'Stimmung (optional)',
+              onOpened: () => _moodSeen = true,
               child: StimmungTab(
                 stress: _stress,
                 happiness: _happiness,

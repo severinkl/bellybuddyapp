@@ -14,12 +14,13 @@ import '../../../utils/error_copy.dart';
 import '../../../utils/ingredient_key.dart';
 import '../../../widgets/common/bb_labeled_field.dart';
 import '../../../widgets/common/bb_tap_area.dart';
+import '../../../widgets/common/bb_bottom_sheet.dart';
 
 /// „Etwas hinzufügen" of „Meide ich gerade": a FODMAP group or an
 /// ingredient from the catalog search; the picked subject, or null when
 /// the sheet was closed. Subjects on the list already are not offered.
 Future<TestSubject?> showAvoidPicker(BuildContext context) =>
-    showModalBottomSheet<TestSubject>(
+    showBbModalSheet<TestSubject>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.background,
@@ -100,78 +101,71 @@ class _AvoidPickerSheetState extends ConsumerState<AvoidPickerSheet> {
                 r,
           ].take(_maxResults).toList()
         : const [];
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SingleChildScrollView(
-          padding: AppConstants.paddingMd,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppConstants.spacing12,
-            children: [
-              Semantics(
-                header: true,
-                child: const Text(
-                  TestCopy.avoidPickerTitle,
-                  style: TextStyle(
-                    fontSize: AppTheme.fontSizeTitle,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.foreground,
-                  ),
-                ),
+    return SingleChildScrollView(
+      padding: AppConstants.paddingMd,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppConstants.spacing12,
+        children: [
+          Semantics(
+            header: true,
+            child: const Text(
+              TestCopy.avoidPickerTitle,
+              style: TextStyle(
+                fontSize: AppTheme.fontSizeTitle,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.foreground,
               ),
-              BbLabeledField(
-                label: TestCopy.avoidPickerSearch,
-                child: TextField(
-                  key: AvoidPickerSheet.searchKey,
-                  decoration: const InputDecoration(
-                    hintText: TestCopy.avoidPickerHint,
-                    prefixIcon: Icon(Icons.search),
-                  ),
-                  textInputAction: TextInputAction.search,
-                  onChanged: _onChanged,
-                ),
-              ),
-              if (searching && search.searchError != null)
-                Semantics(
-                  liveRegion: true,
-                  child: const Text(
-                    ErrorCopy.generic,
-                    style: AppTheme.bodyMutedStyle,
-                  ),
-                ),
-              for (final r in results)
-                _Row(
-                  tapKey: AvoidPickerSheet.resultKey(r.id),
-                  label: r.matchedName,
-                  onTap: () => _pick(
-                    TestSubject(
-                      'ingredient',
-                      ingredientKey(r.matchedName),
-                      r.matchedName.trim(),
-                    ),
-                  ),
-                ),
-              Semantics(
-                header: true,
-                child: const Text(
-                  TestCopy.avoidPickerGroups,
-                  style: AppTheme.bodyMutedStyle,
-                ),
-              ),
-              for (final g in TestCopy.groups)
-                if (!listed.contains(g.id))
-                  _Row(
-                    tapKey: AvoidPickerSheet.groupKey(g.key),
-                    label: g.name,
-                    onTap: () => _pick(g),
-                  ),
-              const FodmapInfoLink(),
-            ],
+            ),
           ),
-        ),
+          BbLabeledField(
+            label: TestCopy.avoidPickerSearch,
+            child: TextField(
+              key: AvoidPickerSheet.searchKey,
+              decoration: const InputDecoration(
+                hintText: TestCopy.avoidPickerHint,
+                prefixIcon: Icon(Icons.search),
+              ),
+              textInputAction: TextInputAction.search,
+              onChanged: _onChanged,
+            ),
+          ),
+          if (searching && search.searchError != null)
+            Semantics(
+              liveRegion: true,
+              child: const Text(
+                ErrorCopy.generic,
+                style: AppTheme.bodyMutedStyle,
+              ),
+            ),
+          for (final r in results)
+            _Row(
+              tapKey: AvoidPickerSheet.resultKey(r.id),
+              label: r.matchedName,
+              onTap: () => _pick(
+                TestSubject(
+                  'ingredient',
+                  ingredientKey(r.matchedName),
+                  r.matchedName.trim(),
+                ),
+              ),
+            ),
+          Semantics(
+            header: true,
+            child: const Text(
+              TestCopy.avoidPickerGroups,
+              style: AppTheme.bodyMutedStyle,
+            ),
+          ),
+          for (final g in TestCopy.groups)
+            if (!listed.contains(g.id))
+              _Row(
+                tapKey: AvoidPickerSheet.groupKey(g.key),
+                label: g.name,
+                onTap: () => _pick(g),
+              ),
+          const FodmapInfoLink(),
+        ],
       ),
     );
   }

@@ -17,6 +17,27 @@ import '../../services/haptic_service.dart';
 import '../log_sheet/log_sheet.dart';
 import 'bb_tap_area.dart';
 
+/// The tabs' frame: [navigationShell] with [BbBottomNav] below it. The body
+/// runs on under the bar ([Scaffold.extendBody]), so the page shows through
+/// above the wave; its MediaQuery bottom padding is then the bar's height,
+/// which the tabs' scroll views add to their bottom padding
+/// (`BottomInsetPadding`) to scroll clear of it.
+class BbTabScaffold extends StatelessWidget {
+  const BbTabScaffold({super.key, required this.navigationShell});
+
+  final StatefulNavigationShell navigationShell;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      extendBody: true,
+      body: navigationShell,
+      bottomNavigationBar: BbBottomNav(navigationShell: navigationShell),
+    );
+  }
+}
+
 /// The bottom bar: Home · Tagebuch · (+) · Entdecken · Ich. The tabs are the
 /// shell's branches (in that order); the plus in the middle opens the
 /// „Eintragen" sheet.
@@ -28,6 +49,13 @@ class BbBottomNav extends ConsumerWidget {
   static const navMeKey = Key('bottom_nav_me');
   static const discoverBadgeKey = Key('bottom_nav_discover_badge');
   static const centerButtonKey = Key('bottom_nav_center_button');
+  static const waveKey = Key('bottom_nav_wave');
+
+  /// The wave's height above the bar.
+  static const _waveHeight = 20.0;
+
+  /// What the bar adds to its slots' height when nothing lies below it.
+  static const _barExtra = 12.0;
 
   // The shell's branch indices.
   static const _homeBranch = 0;
@@ -41,6 +69,22 @@ class BbBottomNav extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final currentIndex = navigationShell.currentIndex;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final waveSize = Size(MediaQuery.sizeOf(context).width, _waveHeight);
+    // Taller without a home indicator / navigation bar below it.
+    final barHeight =
+        _CenterButton.slotHeight + (bottomPadding > 0 ? 0 : _barExtra);
+    final wave = _WavePainter(
+      waveSize,
+      // The plus is centred in its slot, the slot in the bar, below the
+      // wave; it rises [_CenterButton.rise] above its slot.
+      plusCentre: Offset(
+        waveSize.width / 2,
+        _waveHeight +
+            (barHeight - _CenterButton.slotHeight) / 2 -
+            _CenterButton.rise +
+            _CenterButton.diameter / 2,
+      ),
+    );
 
     void goBranch(int index) {
       HapticService.light();
@@ -54,10 +98,19 @@ class BbBottomNav extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Wavy separator
-        CustomPaint(
-          size: Size(MediaQuery.sizeOf(context).width, 20),
-          painter: const _WavePainter(),
+        // The wave: transparent above its curve, where the page shows and
+        // takes the taps; the top of the plus, which rises into it, opens
+        // the sheet as the rest of the plus does.
+        GestureDetector(
+          behavior: HitTestBehavior.deferToChild,
+          // A touch shortcut: to assistive tech the plus is the one button.
+          excludeFromSemantics: true,
+          onTapUp: (details) {
+            if (!wave.inPlus(details.localPosition)) return;
+            HapticService.light();
+            _openLogSheet(context, ref);
+          },
+          child: CustomPaint(key: waveKey, size: waveSize, painter: wave),
         ),
         // Nav bar
         Container(
@@ -75,7 +128,7 @@ class BbBottomNav extends ConsumerWidget {
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: AppConstants.bottomNavMaxTextScale,
               child: SizedBox(
-                height: 64 + (bottomPadding > 0 ? 0 : 12),
+                height: barHeight,
                 child: Row(
                   children: [
                     Expanded(
@@ -175,41 +228,56 @@ class BbBottomNav extends ConsumerWidget {
   }
 }
 
+/// The wave: the nav gradient below a curve that dips to the bar in the
+/// middle (under the plus). Nothing is drawn above the curve, and a tap
+/// there goes through to the page.
 class _WavePainter extends CustomPainter {
-  const _WavePainter();
+  _WavePainter(this.size, {required this.plusCentre}) : _path = _wave(size);
+
+  /// The size it paints at; [hitTest] is not given it.
+  final Size size;
+
+  /// The wave at [size].
+  final Path _path;
+
+  /// The centre of the plus circle ([_CenterButton]), which rises from the
+  /// bar into the wave, in the wave's coordinates.
+  final Offset plusCentre;
+
+  /// Whether [p] (in the wave's coordinates) is on the plus circle.
+  bool inPlus(Offset p) =>
+      (p - plusCentre).distance <= _CenterButton.diameter / 2;
+
+  // Wave: M0,0 C80,0 120,40 200,40 C280,40 320,0 400,0 L400,40 L0,40 Z,
+  // scaled to the actual size.
+  static Path _wave(Size size) {
+    final w = size.width;
+    final h = size.height;
+    return Path()
+      ..moveTo(0, 0)
+      ..cubicTo(w * 0.2, 0, w * 0.3, h, w * 0.5, h)
+      ..cubicTo(w * 0.7, h, w * 0.8, 0, w, 0)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+  }
+
+  @override
+  bool hitTest(Offset position) => _path.contains(position) || inPlus(position);
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Fill background
-    final bgPaint = Paint()..color = AppTheme.background;
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
-
-    // Draw wave filled with nav gradient
     final wavePaint = Paint()
       ..shader = const LinearGradient(
         colors: [AppTheme.navGradientStart, AppTheme.navGradientEnd],
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-
-    final path = Path();
-    final w = size.width;
-    final h = size.height;
-
-    // Wave: M0,0 C80,0 120,40 200,40 C280,40 320,0 400,0 L400,40 L0,40 Z
-    // Scaled to actual width
-    path.moveTo(0, 0);
-    path.cubicTo(w * 0.2, 0, w * 0.3, h, w * 0.5, h);
-    path.cubicTo(w * 0.7, h, w * 0.8, 0, w, 0);
-    path.lineTo(w, h);
-    path.lineTo(0, h);
-    path.close();
-
-    canvas.drawPath(path, wavePaint);
+      ).createShader(Offset.zero & size);
+    canvas.drawPath(_path, wavePaint);
   }
 
   @override
-  bool shouldRepaint(_WavePainter oldDelegate) => false;
+  bool shouldRepaint(_WavePainter oldDelegate) => oldDelegate.size != size;
 }
 
 class _NavItem extends StatelessWidget {
@@ -317,6 +385,15 @@ class _CenterButton extends StatelessWidget {
 
   const _CenterButton({required this.onTap, required this.tapKey});
 
+  /// The slot's height: the bar's, less its extra without a bottom inset.
+  static const slotHeight = 64.0;
+
+  /// The plus circle's size …
+  static const diameter = 72.0;
+
+  /// … and how far it rises above the bar.
+  static const rise = 26.0;
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -334,18 +411,18 @@ class _CenterButton extends StatelessWidget {
   /// The plus circle rising above the bar, „Eintragen" at the bottom.
   Widget _content() {
     return SizedBox(
-      height: 64,
+      height: slotHeight,
       child: Stack(
         clipBehavior: Clip.none,
         alignment: Alignment.bottomCenter,
         children: [
           // Circle button — positioned to overflow upward
           Positioned(
-            top: -26,
+            top: -rise,
             child: Container(
               key: TutorialKeys.plus,
-              width: 72,
-              height: 72,
+              width: diameter,
+              height: diameter,
               decoration: const BoxDecoration(
                 color: AppTheme.primary,
                 shape: BoxShape.circle,

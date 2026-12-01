@@ -981,7 +981,8 @@ void main() {
     Finder forYou(Finder f) => inSection(DiscoverRecipesSection.forYouKey, f);
     Finder mine(Finder f) => inSection(DiscoverRecipesSection.mineKey, f);
 
-    testWidgets('Für dich shows 3 ranked cards with badges', (tester) async {
+    testWidgets('Für dich shows 3 ranked cards, without „Passt zu dir" '
+        '(every one there fits)', (tester) async {
       collection.collection = [
         testRecipe(id: 'a', title: 'Reisbowl'),
         testRecipe(id: 'b', title: 'Milchreis', ingredients: [milch]),
@@ -994,7 +995,21 @@ void main() {
       expect(forYou(find.byType(RecipeCollectionCard)), findsNWidgets(3));
       // The kritisch one is ranked after those that fit.
       expect(forYou(find.text('Milchreis')), findsNothing);
-      expect(forYou(find.text(RecipeCopy.fits)), findsNWidgets(3));
+      expect(forYou(find.text(RecipeCopy.fits)), findsNothing);
+      expect(forYou(find.byType(FitBadgeView)), findsNothing);
+    });
+
+    testWidgets('Für dich topped up with a kritisch recipe keeps its '
+        'warning', (tester) async {
+      collection.collection = [
+        testRecipe(id: 'a', title: 'Reisbowl'),
+        testRecipe(id: 'b', title: 'Milchreis', ingredients: [milch]),
+      ];
+      await pump(tester, intolerances: const ['Laktose']);
+
+      expect(forYou(find.text('Milchreis')), findsOneWidget);
+      expect(forYou(find.byType(FitBadgeView)), findsOneWidget);
+      expect(forYou(find.text(RecipeCopy.fits)), findsNothing);
     });
 
     testWidgets('Alle › opens the Rezepte list', (tester) async {
@@ -1130,9 +1145,18 @@ void main() {
       final rules = collection.rulesFetches;
       final favorites = collection.favoritesFetches;
 
+      // Checked now: a recipe that doesn't fit shows its warning.
       collection
         ..rulesError = null
-        ..collection = [testRecipe(id: 'n', title: 'Neues Rezept')];
+        ..collection = [
+          testRecipe(
+            id: 'n',
+            title: 'Neues Rezept',
+            ingredients: [
+              testLine('Apfel', fodmaps: const FodmapFlags(fructose: true)),
+            ],
+          ),
+        ];
       await tester.fling(
         find.byType(RefreshIndicator),
         const Offset(0, 400),
