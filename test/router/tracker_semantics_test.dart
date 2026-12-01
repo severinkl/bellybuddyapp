@@ -147,15 +147,17 @@ void main() {
       }
       expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
 
-      // The Stimmung row opens: its sliders come and go.
-      await tester.ensureVisible(find.text('Stimmung (optional)'));
-      await tester.tap(find.text('Stimmung (optional)'));
+      // Scrolled down to Stimmung: its sliders come into view.
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -400),
+      );
       for (var frame = 0; frame < 30; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
         expect(
           _orphans(tester),
           isEmpty,
-          reason: 'opening Stimmung, frame $frame',
+          reason: 'scrolling to Stimmung, frame $frame',
         );
       }
 

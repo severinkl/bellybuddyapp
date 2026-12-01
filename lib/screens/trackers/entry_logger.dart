@@ -191,7 +191,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     return true;
   }
 
-  /// A one-tap log that closes the tracker („Alles gut", „Nochmal"):
+  /// A one-tap log that closes the tracker (the meal's „Nochmal"):
   /// nothing while [busy]; with changes made ([dirty]) it first asks
   /// whether to drop them ([confirmDiscard]) and checks [busy] again after.
   /// [confirmed] (a retry of a confirmed tap) does not ask again. Then
