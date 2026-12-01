@@ -113,6 +113,37 @@ class NoteRow extends StatelessWidget {
   }
 }
 
+/// „Notiz (optional)" over an always-open [NoteField], for a form that has
+/// nothing collapsible. The field itself carries the label for assistive
+/// tech, so the visible one is not read a second time.
+class OpenNoteField extends StatelessWidget {
+  const OpenNoteField({super.key, this.initial, required this.onChanged});
+
+  final String? initial;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const ExcludeSemantics(
+          child: Text(
+            NoteField.label,
+            style: TextStyle(
+              fontSize: AppTheme.fontSizeBody,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.foreground,
+            ),
+          ),
+        ),
+        AppConstants.gap8,
+        NoteField(initial: initial, onChanged: onChanged),
+      ],
+    );
+  }
+}
+
 /// A saved note as the diary shows it: „Notiz" and the text; nothing for
 /// none.
 class NoteText extends StatelessWidget {

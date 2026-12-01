@@ -692,6 +692,10 @@ class AppConstants {
   /// stay this size (like iOS's own tab bars), so five slots keep fitting.
   static const double bottomNavMaxTextScale = 1.3;
 
+  /// The largest text scale a date-and-time pill in an app bar follows;
+  /// above it it stays this size, so the title beside it keeps some room.
+  static const double appBarPillMaxTextScale = 1.3;
+
   /// The diameter of the news dot on a bottom-bar icon.
   static const double navBadgeSize = 10.0;
 

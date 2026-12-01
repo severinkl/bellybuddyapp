@@ -19,6 +19,9 @@ import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/services/relief/relief_content.dart';
 import 'package:belly_buddy/widgets/common/mood_slider_row.dart';
 import 'package:belly_buddy/widgets/common/note_field.dart';
+import 'package:belly_buddy/widgets/common/date_time_chips.dart';
+import 'package:belly_buddy/widgets/common/optional_row.dart';
+import 'package:belly_buddy/widgets/common/quick_time_chips.dart';
 import 'package:belly_buddy/services/buddy/care_meters.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
@@ -32,15 +35,12 @@ import 'package:belly_buddy/widgets/common/bb_button.dart';
 import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:belly_buddy/widgets/common/mascot_image.dart';
 import 'package:belly_buddy/config/constants.dart';
-import 'package:belly_buddy/providers/outbox_provider.dart';
-import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 
 import '../../../helpers/app_host.dart';
 import '../../../helpers/fakes.dart';
 import '../../../helpers/fixtures.dart';
 import '../../../helpers/layout_checks.dart';
-import '../../../helpers/outbox_fakes.dart';
 import '../../../helpers/riverpod_helpers.dart';
 import '../../../helpers/widget_tester_helpers.dart';
 import '../../../helpers/reduce_motion.dart';
@@ -61,23 +61,41 @@ void main() {
       // Use pump with duration to let entry animations start
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text("Wie geht's deinem Bauch?"), findsOneWidget);
+      expect(find.text("Wie geht's dir?"), findsOneWidget);
     });
 
-    testWidgets('is one screen: the sliders, no tabs, the Stimmung row '
-        'closed', (tester) async {
+    testWidgets('is one screen: the hint once, Bauchgefühl and Stimmung as '
+        'plain headings, every slider and the note open, no „Alles gut"', (
+      tester,
+    ) async {
       await tester.pumpWithProviders(
         const GutFeelingTrackerScreen(),
         overrides: _overrides(),
       );
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text("Wie geht's deinem Bauch?"), findsOneWidget);
+      expect(find.text("Wie geht's dir?"), findsOneWidget);
       expect(find.text('Weiter'), findsNothing);
       expect(find.byType(PageView), findsNothing);
-      expect(find.byType(Slider), findsNWidgets(4));
-      expect(find.text('Stimmung (optional)'), findsOneWidget);
-      expect(find.text('gestresst'), findsNothing);
+      expect(find.byType(Slider), findsNWidgets(9));
+      expect(
+        find.text(
+          'Alles steht auf „gut“ – verschieb nur, was heute anders ist.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Bauchgefühl'), findsOneWidget);
+      expect(find.text('Stimmung'), findsOneWidget);
+      expect(find.text('gestresst'), findsOneWidget);
+      expect(find.text('Notiz (optional)'), findsOneWidget);
+      expect(find.byKey(NoteField.fieldKey), findsOneWidget);
+      expect(find.byType(OptionalRow), findsNothing);
+      expect(find.text('Alles gut'), findsNothing);
+      expect(find.text('Stimmung (optional)'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Bauchgefühl')).dy,
+        lessThan(tester.getTopLeft(find.text('Stimmung')).dy),
+      );
     });
 
     testWidgets('the symptom sliders start at „gar nicht"', (tester) async {
@@ -105,7 +123,8 @@ void main() {
           .byFlag(SemanticsFlag.isSlider)
           .evaluate()
           .toList();
-      expect(sliders, hasLength(4));
+      // The four symptoms first, then the five mood sliders.
+      expect(sliders, hasLength(9));
       for (var i = 0; i < 4; i++) {
         final node = sliders[i];
         expect(node.label, AppConstants.gutFeelingSymptoms[i]);
@@ -306,7 +325,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
     }
 
-    testWidgets('an untouched Stimmung row saves no mood values', (
+    testWidgets('untouched, the mood is saved at the preset best value', (
       tester,
     ) async {
       final entries = FakeEntryRepository();
@@ -315,20 +334,26 @@ void main() {
       await saveUntouched(tester);
 
       final saved = entries.inserted.single;
-      for (final key in ['stress', 'happiness', 'energy', 'focus']) {
-        expect(saved[key], isNull, reason: key);
+      for (final key in [
+        'bloating',
+        'gas',
+        'cramps',
+        'fullness',
+        'stress',
+        'happiness',
+        'energy',
+        'focus',
+        'body_feel',
+      ]) {
+        expect(saved[key], 1, reason: key);
       }
-      expect(saved['body_feel'], isNull);
-      expect(saved['bloating'], 1);
+      expect(saved['notes'], isNull);
     });
 
     testWidgets('a mood slider the user moved is saved, the rest at the '
         'preset best value', (tester) async {
       final entries = FakeEntryRepository();
       await pumpTracker(tester, entries);
-      await tester.ensureVisible(find.text('Stimmung (optional)'));
-      await tester.tap(find.text('Stimmung (optional)'));
-      await tester.pumpAndSettle();
 
       await tapMascot(tester, AppConstants.mascotStressed);
       await tester.tap(find.text('Speichern'));
@@ -342,79 +367,49 @@ void main() {
       }
     });
 
-    testWidgets('a note typed, the Notiz row closed and reopened: the whole '
-        'note stays and is saved', (tester) async {
+    testWidgets('the note field is open from the start; a typed note is '
+        'saved, trimmed', (tester) async {
       final entries = FakeEntryRepository();
       await pumpTracker(tester, entries);
-      // The header, not the open field's label of the same text.
-      final row = find.text('Notiz (optional)').first;
-      await tester.ensureVisible(row);
-      await tester.tap(row);
-      await tester.pumpAndSettle();
       final field = find.byKey(NoteField.fieldKey);
-      for (final text in ['S', 'St', 'Stress']) {
-        await tester.enterText(field, text);
-      }
+      await tester.ensureVisible(field);
       await tester.pump();
-
-      for (var i = 0; i < 2; i++) {
-        await tester.ensureVisible(row);
-        await tester.pumpAndSettle();
-        await tester.tap(row);
-        await tester.pumpAndSettle();
-      }
-      expect(tester.widget<TextField>(field).controller!.text, 'Stress');
-      await tester.enterText(field, 'Stress!');
+      await tester.enterText(field, '  Stress! ');
       await tester.pump();
 
       await saveUntouched(tester);
       expect(entries.inserted.single['notes'], 'Stress!');
     });
 
-    testWidgets('the Stimmung row opened: every slider is preset to the '
-        'best value, shown set, and saved as 1', (tester) async {
-      final entries = FakeEntryRepository();
-      await pumpTracker(tester, entries);
-      await tester.ensureVisible(find.text('Stimmung (optional)'));
-      await tester.tap(find.text('Stimmung (optional)'));
-      await tester.pumpAndSettle();
-      expect(find.text('nicht eingestellt'), findsNothing);
-      expect(
-        find.text(
-          'Voreingestellt ist das Beste – schieb, was heute anders ist.',
-        ),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.text('Speichern'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 700));
-
-      final saved = entries.inserted.single;
-      for (final key in [
-        'stress',
-        'happiness',
-        'energy',
-        'focus',
-        'body_feel',
-      ]) {
-        expect(saved[key], 1, reason: key);
-      }
+    testWidgets('the note field is read by its label once', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpTracker(tester, FakeEntryRepository());
+      // The field carries it; the visible heading is not read again.
+      expect(find.semantics.byLabel(RegExp(r'Notiz \(optional\)')), findsOne);
+      handle.dispose();
     });
 
-    testWidgets('the Stimmung row opened and closed again still saves the '
-        'mood the user saw', (tester) async {
-      final entries = FakeEntryRepository();
-      await pumpTracker(tester, entries);
-      for (var i = 0; i < 2; i++) {
-        await tester.ensureVisible(find.text('Stimmung (optional)'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Stimmung (optional)'));
-        await tester.pumpAndSettle();
-      }
+    testWidgets('with the keyboard up, the note field at the bottom stays '
+        'in view above Speichern', (tester) async {
+      tester.view.physicalSize = const Size(750, 1334);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await pumpTracker(tester, FakeEntryRepository());
 
-      await saveUntouched(tester);
-      expect(entries.inserted.single['stress'], 1);
+      final field = find.byKey(NoteField.fieldKey);
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.showKeyboard(field);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 600);
+      await tester.pumpAndSettle();
+
+      final save = tester.getRect(find.text('Speichern'));
+      expect(save.bottom, lessThanOrEqualTo(667 - 300));
+      expect(tester.getRect(field).bottom, lessThanOrEqualTo(save.top));
+      expect(
+        tester.getRect(field).top,
+        greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
+      );
     });
 
     testWidgets('Krämpfe 5 and Völlegefühl 5 make a hard day for the Buddy', (
@@ -562,9 +557,6 @@ void main() {
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       await pumpTracker(tester, FakeEntryRepository());
-      await tester.ensureVisible(find.text('Stimmung (optional)'));
-      await tester.tap(find.text('Stimmung (optional)'));
-      await tester.pumpAndSettle();
 
       final button = find.ancestor(
         of: find.text('Speichern'),
@@ -608,7 +600,7 @@ void main() {
       }
     });
 
-    testWidgets('the Stimmung row is an expandable button ≥ 48 high', (
+    testWidgets('the section headings are headers, nothing to tap', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
@@ -618,378 +610,120 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
 
-      final row = find.text('Stimmung (optional)');
-      expect(
-        tester.getSemantics(row),
-        isSemantics(
-          label: 'Stimmung (optional)',
-          isButton: true,
-          hasExpandedState: true,
-          isExpanded: false,
-          hasTapAction: true,
-        ),
-      );
-      expect(tester.getSemantics(row).rect.height, greaterThanOrEqualTo(48));
-
-      tester.semantics.tap(find.semantics.byLabel('Stimmung (optional)'));
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.byType(Slider), findsNWidgets(9));
+      for (final heading in ['Bauchgefühl', 'Stimmung']) {
+        expect(
+          tester.getSemantics(find.text(heading)),
+          isSemantics(label: heading, isHeader: true, isButton: false),
+          reason: heading,
+        );
+      }
       handle.dispose();
     });
 
-    group('„Alles gut"', () {
-      /// The tracker pushed over `page:/from`, so that closing it is visible.
-      Future<ProviderContainer> pumpRouted(
-        WidgetTester tester,
-        FakeEntryRepository entries, {
-        List<Override> extra = const [],
-      }) async {
-        SharedPreferences.setMockInitialValues({});
-        final container = ProviderContainer.test(
-          overrides: [..._overrides(entries), ...extra],
-        );
-        final router = GoRouter(
-          initialLocation: '/from',
-          routes: [
-            ...stubRoutes(['/from', RoutePaths.dashboard]),
-            GoRoute(
-              path: '/track',
-              builder: (_, _) => const GutFeelingTrackerScreen(),
-            ),
-          ],
-        );
-        addTearDown(router.dispose);
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: germanRouterApp(router),
+    group('the time in the title bar', () {
+      testWidgets('is the date-and-time pill, in the app bar; no chips in '
+          'the content', (tester) async {
+        await pumpTracker(tester, FakeEntryRepository());
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(DateTimePill),
           ),
-        );
-        router.push('/track');
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-        return container;
-      }
-
-      testWidgets('saves all four symptoms at 1 and no mood, then closes '
-          'with the undo snack', (tester) async {
-        final entries = FakeEntryRepository();
-        final container = await pumpRouted(tester, entries);
-        // Something set first: „Alles gut" asks before it drops it.
-        await tapMascot(tester, AppConstants.mascotCramp);
-
-        await tester.ensureVisible(
-          find.byKey(GutFeelingTrackerScreen.allGoodKey),
-        );
-        await tester.pump();
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pumpAndSettle();
-        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
-        await tester.tap(find.text('Verwerfen'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-
-        final saved = entries.inserted.single;
-        for (final key in ['bloating', 'gas', 'cramps', 'fullness']) {
-          expect(saved[key], 1, reason: key);
-        }
-        for (final key in ['stress', 'happiness', 'energy', 'focus']) {
-          expect(saved[key], isNull, reason: key);
-        }
-        expect(saved['body_feel'], isNull);
-        expect(container.read(buddyEventsProvider)?.kind, EntryKind.gutFeeling);
-        // Closed: the screen below shows the undo snack, no success page.
-        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
-        expect(find.text('page:/from'), findsOneWidget);
-        expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
-        expect(find.text('Rückgängig'), findsOneWidget);
-        expect(find.text('Eingetragen!'), findsNothing);
-      });
-
-      testWidgets('with changes, „Weiter bearbeiten" saves nothing and '
-          'keeps the input', (tester) async {
-        final entries = FakeEntryRepository();
-        await pumpRouted(tester, entries);
-        await tapMascot(tester, AppConstants.mascotCramp);
-        await tester.ensureVisible(
-          find.byKey(GutFeelingTrackerScreen.allGoodKey),
-        );
-        await tester.pump();
-
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pumpAndSettle();
-        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
-        expect(find.text('Deine Änderungen gehen verloren.'), findsOneWidget);
-        await tester.tap(find.text('Weiter bearbeiten'));
-        await tester.pumpAndSettle();
-
-        expect(entries.inserted, isEmpty);
-        expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
-        // Still dirty: leaving asks again.
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pumpAndSettle();
-        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
-      });
-
-      testWidgets('without changes it saves at once, no question', (
-        tester,
-      ) async {
-        final entries = FakeEntryRepository();
-        await pumpRouted(tester, entries);
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pump();
-        expect(find.text('Änderungen verwerfen?'), findsNothing);
-        await tester.pump(const Duration(milliseconds: 700));
-        expect(entries.inserted, hasLength(1));
-      });
-
-      testWidgets('another time picked is no change to drop: it saves at '
-          'that time, no question', (tester) async {
-        final entries = FakeEntryRepository();
-        await pumpRouted(tester, entries);
-        final now = DateTime.now();
-        await tester.tap(find.text('vor 1 Std'));
-        await tester.pump();
-
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pump();
-        expect(find.text('Änderungen verwerfen?'), findsNothing);
-        await tester.pump(const Duration(milliseconds: 700));
-
-        final saved = wallClockFromWire(
-          entries.inserted.single['tracked_at'] as String,
-        );
-        expect(
-          saved.difference(now.subtract(const Duration(hours: 1))).abs(),
-          lessThan(const Duration(minutes: 2)),
-        );
-        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
-      });
-
-      group('a slow save', () {
-        late _GatedEntryRepository entries;
-        late GoRouter router;
-
-        Future<void> pumpSlow(WidgetTester tester) async {
-          SharedPreferences.setMockInitialValues({});
-          entries = _GatedEntryRepository();
-          final container = ProviderContainer.test(
-            overrides: _overrides(entries),
-          );
-          addTearDown(container.dispose);
-          router = GoRouter(
-            initialLocation: '/from',
-            routes: [
-              ...stubRoutes(['/from', '/other', RoutePaths.dashboard]),
-              GoRoute(
-                path: '/track',
-                builder: (_, _) => const GutFeelingTrackerScreen(),
-              ),
-            ],
-          );
-          addTearDown(router.dispose);
-          await tester.pumpWidget(
-            UncontrolledProviderScope(
-              container: container,
-              child: germanRouterApp(router),
-            ),
-          );
-          router.push('/track');
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 700));
-          await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-          await tester.pump();
-        }
-
-        testWidgets('the time chips take no tap while it saves', (
-          tester,
-        ) async {
-          await pumpSlow(tester);
-
-          await tester.tap(find.text('vor 1 Std'), warnIfMissed: false);
-          await tester.tap(
-            find.bySemanticsLabel('Uhrzeit'),
-            warnIfMissed: false,
-          );
-          await tester.pump();
-          expect(find.byType(Dialog), findsNothing);
-
-          entries.gate.complete();
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 700));
-          final saved = wallClockFromWire(
-            entries.inserted.single['tracked_at'] as String,
-          );
-          expect(
-            saved.difference(DateTime.now()).abs(),
-            lessThan(const Duration(minutes: 2)),
-          );
-        });
-
-        testWidgets('done while another page is on top: that page stays, the '
-            'tracker is usable again', (tester) async {
-          await pumpSlow(tester);
-          router.push('/other');
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 700));
-
-          entries.gate.complete();
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 700));
-
-          expect(entries.inserted, hasLength(1));
-          expect(find.text('page:/other'), findsOneWidget);
-          router.pop();
-          await tester.pumpAndSettle();
-          expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
-          expect(
-            tester
-                .widget<BbButton>(
-                  find.byKey(GutFeelingTrackerScreen.allGoodKey),
-                )
-                .isLoading,
-            isFalse,
-          );
-        });
-      });
-
-      testWidgets('a failed save: „Nochmal" saves it once and closes', (
-        tester,
-      ) async {
-        final entries = FakeEntryRepository()..insertFailures = 1;
-        await pumpRouted(tester, entries);
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-        expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
-        expect(entries.inserted, isEmpty);
-
-        await tester.tap(find.text(ErrorCopy.retryShort));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-
-        expect(entries.inserted, hasLength(1));
-        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
-        expect(find.text('page:/from'), findsOneWidget);
-        expect(find.text('Bauchgefühl eingetragen.'), findsOneWidget);
-      });
-
-      testWidgets('a failed save on a clean form, then a change: „Nochmal" '
-          'asks before it drops the change', (tester) async {
-        final entries = FakeEntryRepository()..insertFailures = 1;
-        await pumpRouted(tester, entries);
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-        expect(find.text(ErrorCopy.actionFailed('Speichern')), findsOneWidget);
-
-        // Changed while the error shows.
-        await tapMascot(tester, AppConstants.mascotCramp);
-        await tester.tap(find.text(ErrorCopy.retryShort));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Änderungen verwerfen?'), findsOneWidget);
-        await tester.tap(find.text('Weiter bearbeiten'));
-        await tester.pumpAndSettle();
-        expect(entries.inserted, isEmpty);
-        expect(find.byType(GutFeelingTrackerScreen), findsOneWidget);
-      });
-
-      testWidgets('Rückgängig deletes the entry', (tester) async {
-        final entries = FakeEntryRepository();
-        await pumpRouted(tester, entries);
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-
-        await tester.tap(find.text('Rückgängig'));
-        await tester.pump();
-
-        expect(entries.deleted, [
-          ('gutFeeling', entries.inserted.single['id']),
-        ]);
-      });
-
-      testWidgets('never shows the success page while closing', (tester) async {
-        final entries = FakeEntryRepository();
-        await pumpRouted(tester, entries);
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        // Frame by frame through the save and the pop transition.
-        for (var ms = 0; ms < 1500; ms += 16) {
-          await tester.pump(const Duration(milliseconds: 16));
-          expect(find.byType(BbSuccessOverlay), findsNothing, reason: '$ms ms');
-        }
-        expect(entries.inserted, hasLength(1));
-        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
-      });
-
-      testWidgets('a queued save says it is on the phone, with Rückgängig', (
-        tester,
-      ) async {
-        await pumpRouted(
-          tester,
-          FakeEntryRepository(),
-          extra: [entryWriterProvider.overrideWithValue(QueuedEntryWriter())],
-        );
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-
-        expect(find.text(ErrorCopy.savedOnPhone), findsOneWidget);
-        expect(find.text('Bauchgefühl eingetragen.'), findsNothing);
-        expect(find.text('Rückgängig'), findsOneWidget);
-      });
-
-      testWidgets('a failing Rückgängig shows the error on the screen below', (
-        tester,
-      ) async {
-        final entries = FakeEntryRepository(throwOnDelete: true);
-        await pumpRouted(tester, entries);
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-        expect(find.byType(GutFeelingTrackerScreen), findsNothing);
-
-        await tester.tap(find.text('Rückgängig'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 300));
-
-        expect(tester.takeException(), isNull);
-        expect(
-          find.text(ErrorCopy.actionFailed('Das Rückgängigmachen')),
           findsOneWidget,
         );
+        expect(find.byType(DateTimeChips), findsNothing);
+        expect(find.byType(QuickTimeChips), findsNothing);
       });
 
-      testWidgets('has a semantics label and is ≥ 48 high', (tester) async {
-        final handle = tester.ensureSemantics();
-        await pumpTracker(tester, FakeEntryRepository());
-        final node = tester.getSemantics(
-          find.byKey(GutFeelingTrackerScreen.allGoodKey),
-        );
-        expect(node.label, contains('Alles gut'));
-        expect(node.rect.height, greaterThanOrEqualTo(48));
-        handle.dispose();
-      });
-
-      testWidgets('a time in the future is refused and not saved', (
-        tester,
-      ) async {
-        final entries = FakeEntryRepository();
+      testWidgets('a day and time picked there is saved', (tester) async {
         SharedPreferences.setMockInitialValues({});
+        final entries = FakeEntryRepository();
         await tester.pumpWithProviders(
-          GutFeelingTrackerScreen(
-            initialDate: DateTime.now().add(const Duration(days: 2)),
-          ),
+          GutFeelingTrackerScreen(initialDate: DateTime(2026, 11, 23)),
           overrides: _overrides(entries),
         );
         await tester.pump(const Duration(milliseconds: 700));
-        await tester.tap(find.byKey(GutFeelingTrackerScreen.allGoodKey));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 300));
-        expect(entries.inserted, isEmpty);
-        expect(find.text('Bauchgefühl eingetragen.'), findsNothing);
+
+        await tester.tap(find.byKey(DateTimePill.tapKey));
+        await tester.pumpAndSettle();
+        expect(find.byType(DatePickerDialog), findsOneWidget);
+        await tester.tap(find.text('20'));
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TimePickerDialog), findsOneWidget);
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+
+        await saveUntouched(tester);
+        expect(
+          wallClockFromWire(entries.inserted.single['tracked_at'] as String),
+          DateTime(2026, 11, 20, 12),
+        );
       });
+
+      testWidgets('takes no tap while the entry saves', (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final entries = _GatedEntryRepository();
+        await tester.pumpWithProviders(
+          const GutFeelingTrackerScreen(),
+          overrides: _overrides(entries),
+        );
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.tap(find.text('Speichern'));
+        await tester.pump();
+
+        await tester.tap(find.byKey(DateTimePill.tapKey), warnIfMissed: false);
+        await tester.pump();
+        expect(find.byType(DatePickerDialog), findsNothing);
+
+        entries.gate.complete();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(entries.inserted, hasLength(1));
+      });
+
+      for (final scale in [1.0, 2.0]) {
+        testWidgets('on a 360 px phone at text scale $scale the title gives '
+            'way; the pill stays whole and tappable', (tester) async {
+          tester.view.physicalSize = const Size(720, 1520);
+          tester.view.devicePixelRatio = 2;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.view.reset);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+          final errors = await collectFlutterErrors(() async {
+            await tester.pumpWithProviders(
+              const GutFeelingTrackerScreen(),
+              overrides: _overrides(),
+            );
+            await tester.pump(const Duration(milliseconds: 700));
+          });
+          expect(verticalOverflows(errors), isEmpty);
+
+          final pill = tester.getRect(find.byKey(DateTimePill.tapKey));
+          expect(pill.height, greaterThanOrEqualTo(AppConstants.minTapTarget));
+          // Its text grows no further than the clamp: it still fits the
+          // title bar's height.
+          expect(
+            pill.height,
+            lessThanOrEqualTo(tester.getRect(find.byType(AppBar)).height),
+          );
+          if (scale == 1.0) {
+            // (At 2.0 the test font's square glyphs are far wider than the
+            // app's, so only the height is checked there.)
+            expect(errors, isEmpty);
+            expect(pill.right, lessThanOrEqualTo(360));
+            expect(
+              tester.getRect(find.text("Wie geht's dir?")).right,
+              lessThanOrEqualTo(pill.left),
+            );
+          }
+
+          await tester.tap(find.byKey(DateTimePill.tapKey));
+          await tester.pumpAndSettle();
+          expect(find.byType(DatePickerDialog), findsOneWidget);
+        });
+      }
     });
 
     group('Ruhe für den Bauch offer', () {
