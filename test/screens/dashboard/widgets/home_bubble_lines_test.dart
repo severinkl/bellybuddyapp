@@ -10,6 +10,7 @@ import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/buddy_welcome_provider.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
+import 'package:belly_buddy/services/buddy/streak_copy.dart';
 import 'package:belly_buddy/services/journey/journey_copy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy.dart';
 
@@ -46,6 +47,8 @@ List<String> _homeLines() {
     for (final pool in BuddyCopy.careAfterLog.values) ...pool.map(fill),
     for (final pool in BuddyCopy.mood.values) ...pool.map(fill),
     ...BuddyCopy.sleepyNight.map(fill),
+    // The streak celebration's lines (its Buddy stands as on Home).
+    for (final pool in StreakCopy.pools) ...pool.map(fill),
     // A log's follow-up, the onboarding's welcome, the first tip on its
     // way, the reminders and the announcements.
     BuddyCopy.streakThanks(streak),

@@ -1,0 +1,243 @@
+import 'dart:math';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:belly_buddy/config/app_theme.dart';
+import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/home_flame.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/home_streak_badge.dart';
+import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
+import 'package:belly_buddy/services/buddy/buddy_copy.dart';
+import 'package:belly_buddy/services/buddy/streak_celebration.dart';
+import 'package:belly_buddy/services/buddy/streak_copy.dart';
+import 'package:belly_buddy/widgets/buddy/buddy.dart';
+import 'package:belly_buddy/widgets/buddy/streak_week_row.dart';
+
+import '../../helpers/fakes.dart';
+import '../../helpers/reduce_motion.dart';
+
+/// Tuesday, 1 December 2026.
+final _today = DateTime(2026, 12, 1);
+final _monday = DateTime(2026, 11, 30);
+
+StreakCelebration _celebration({int day = 5, bool calm = false}) =>
+    StreakCelebration(
+      day: day,
+      today: _today,
+      weekBefore: {_monday},
+      calm: calm,
+    );
+
+/// Every line of [pool], filled for [day] and „Bubu".
+List<String> _filled(List<String> pool, int day) => [
+  for (final line in pool) BuddyCopy.fill(line, name: 'Bubu', streak: day),
+];
+
+void main() {
+  late int done;
+
+  setUp(() => done = 0);
+
+  Future<void> pumpScreen(
+    WidgetTester tester,
+    StreakCelebration celebration,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(402, 874) * 3
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          buddyProvider.overrideWith(
+            () => FakeBuddyNotifier(() => buddyStatus(streak: 4)),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.theme,
+          home: StreakCelebrationScreen(
+            celebration: celebration,
+            onDone: () => done++,
+            random: Random(1),
+          ),
+        ),
+      ),
+    );
+  }
+
+  BuddyController buddy(WidgetTester tester) =>
+      tester.widget<AnimatedBuddy>(find.byType(AnimatedBuddy)).controller;
+
+  Set<DateTime> activeDays(WidgetTester tester) =>
+      tester.widget<StreakWeekRow>(find.byType(StreakWeekRow)).activeDays;
+
+  bool lit(WidgetTester tester) =>
+      tester.widget<HomeFlame>(find.byType(HomeFlame)).lit;
+
+  double buttonOpacity(WidgetTester tester) => tester
+      .widget<AnimatedOpacity>(
+        find.ancestor(
+          of: find.byKey(StreakCelebrationScreen.continueKey),
+          matching: find.byType(AnimatedOpacity),
+        ),
+      )
+      .opacity;
+
+  /// Plays the whole entrance and its last transitions.
+  Future<void> runEntrance(WidgetTester tester) async {
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  /// Taps „Weiter so!" (where it is, shown or not).
+  Future<void> tapContinue(WidgetTester tester) async {
+    await tester.tap(
+      find.byKey(StreakCelebrationScreen.continueKey),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+  }
+
+  testWidgets('the entrance runs in order', (tester) async {
+    await pumpScreen(tester, _celebration());
+    expect(find.text('4 Tage am Stück!'), findsOneWidget);
+    expect(lit(tester), isFalse);
+    expect(activeDays(tester), {_monday});
+    expect(buttonOpacity(tester), 0);
+    expect(
+      find.byKey(StreakCelebrationScreen.continueKey).hitTestable(),
+      findsNothing,
+    );
+
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(lit(tester), isTrue);
+    expect(buddy(tester).currentAction, BuddyAction.celebrate);
+    expect(find.text('4 Tage am Stück!'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('5 Tage am Stück!'), findsOneWidget);
+    expect(find.text('4 Tage am Stück!'), findsNothing);
+    expect(activeDays(tester), {_monday});
+
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(activeDays(tester), {_monday, _today});
+    expect(buddy(tester).bubble, isNull);
+
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(_filled(StreakCopy.early, 5), contains(buddy(tester).bubble));
+    expect(buttonOpacity(tester), 0);
+
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(buttonOpacity(tester), 1);
+    expect(
+      find.byKey(StreakCelebrationScreen.continueKey).hitTestable(),
+      findsOneWidget,
+    );
+    await tapContinue(tester);
+    expect(done, 1);
+  });
+
+  testWidgets('day 1 ticks 0 → Tag 1!', (tester) async {
+    await pumpScreen(tester, _celebration(day: 1));
+    expect(find.text('0 Tage am Stück!'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Tag 1!'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(_filled(StreakCopy.first, 1), contains(buddy(tester).bubble));
+  });
+
+  testWidgets('a tap skips the entrance', (tester) async {
+    await pumpScreen(tester, _celebration());
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tapAt(const Offset(200, 600));
+    await tester.pump();
+    expect(lit(tester), isTrue);
+    expect(activeDays(tester), {_monday, _today});
+    expect(buddy(tester).bubble, isNotNull);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('5 Tage am Stück!'), findsOneWidget);
+    expect(buttonOpacity(tester), 1);
+    // The skipped steps never run again.
+    final line = buddy(tester).bubble;
+    await tester.pump(const Duration(seconds: 4));
+    expect(buddy(tester).bubble, line);
+    await tapContinue(tester);
+    expect(done, 1);
+  });
+
+  testWidgets('reduced motion shows the end state at once', (tester) async {
+    reduceMotion(tester);
+    await pumpScreen(tester, _celebration());
+    expect(find.text('5 Tage am Stück!'), findsOneWidget);
+    expect(activeDays(tester), {_monday, _today});
+    expect(lit(tester), isTrue);
+    expect(buddy(tester).bubble, isNotNull);
+    expect(buttonOpacity(tester), 1);
+    expect(tester.hasRunningAnimations, isFalse);
+    await tapContinue(tester);
+    expect(done, 1);
+  });
+
+  testWidgets('calm plays no celebrate', (tester) async {
+    await pumpScreen(tester, _celebration(calm: true));
+    final controller = buddy(tester);
+    expect(controller.mood, BuddyMood.empathetic);
+    final played = <BuddyAction?>{};
+    for (var ms = 0; ms < 4000; ms += 100) {
+      await tester.pump(const Duration(milliseconds: 100));
+      played.add(controller.currentAction);
+    }
+    expect(played, isNot(contains(BuddyAction.celebrate)));
+    expect(played, contains(BuddyAction.nodYes));
+    expect(_filled(StreakCopy.calm, 5), contains(controller.bubble));
+  });
+
+  testWidgets('no badge, no share', (tester) async {
+    await pumpScreen(tester, _celebration());
+    await runEntrance(tester);
+    expect(find.byType(HomeStreakBadge), findsNothing);
+    expect(find.textContaining('Teilen'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('„Weiter so!" calls onDone once', (tester) async {
+    await pumpScreen(tester, _celebration());
+    await runEntrance(tester);
+    await tapContinue(tester);
+    await tapContinue(tester);
+    expect(done, 1);
+  });
+
+  testWidgets('fits a small phone with large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, _celebration());
+    tester.view
+      ..physicalSize = const Size(375, 667) * 2
+      ..devicePixelRatio = 2;
+    await runEntrance(tester);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byKey(StreakCelebrationScreen.continueKey));
+    await tapContinue(tester);
+    expect(done, 1);
+  });
+
+  testWidgets('semantics: the headline is a header, the button is named', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpScreen(tester, _celebration());
+    await runEntrance(tester);
+    expect(
+      tester.getSemantics(find.byKey(StreakCelebrationScreen.headlineKey)),
+      isSemantics(label: '5 Tage am Stück!', isHeader: true),
+    );
+    expect(find.bySemanticsLabel('Weiter so!'), findsOneWidget);
+    handle.dispose();
+  });
+}

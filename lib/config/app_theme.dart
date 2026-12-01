@@ -82,6 +82,12 @@ class AppTheme {
   // Tracker screen background (light blush tint of gradient)
   static const Color screenBackground = Color(0xFFF2D9DD);
 
+  // The streak celebration: its background glow (warm in the middle, then
+  // pink, then the screen's blush) and the light rays turning behind it
+  static const Color celebrationGlowWarm = Color(0xFFFFF3D6);
+  static const Color celebrationGlowPink = Color(0xFFFBE9EC);
+  static const Color celebrationRay = Color(0x55FFC46E);
+
   // Gut feeling colors
   static const Color gutFeelingGood = Color(0xFF40BF40);
   static const Color gutFeelingNeutral = Color(0xFFE6B800);

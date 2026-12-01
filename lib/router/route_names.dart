@@ -45,6 +45,7 @@ class RouteNames {
   static const String healthConsent = 'health-consent';
   static const String buddyOnboarding = 'buddy-onboarding';
   static const String loading = 'loading';
+  static const String streakCelebration = 'streak-celebration';
 }
 
 class RoutePaths {
@@ -138,6 +139,10 @@ class RoutePaths {
   static const String healthConsent = '/health-consent';
   static const String buddyOnboarding = '/buddy-onboarding';
   static const String loading = '/loading';
+
+  /// Today's streak celebration; `extra` carries the `StreakCelebration`
+  /// (without one, Home).
+  static const String streakCelebration = '/streak-celebration';
 }
 
 /// The query parameters of [RoutePaths.collectionWithout]: the subject's

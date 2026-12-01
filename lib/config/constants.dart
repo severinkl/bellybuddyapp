@@ -163,6 +163,65 @@ class AppConstants {
   static const double streakFlameMarkHeight = 20.0;
   static const double streakFlameIgniteHeight = 32.0;
   static const Duration streakFlameIgnite = Duration(milliseconds: 750);
+
+  /// A week row's day that becomes active while shown pops (0.6 → 1.1 → 1).
+  static const Duration streakWeekPop = Duration(milliseconds: 450);
+
+  // The streak celebration's entrance, from the page's first frame: the
+  // flame ignites (and the Buddy jumps), the headline's count ticks on,
+  // today's day fills, the Buddy speaks, the button shows.
+  static const Duration streakCelebrationIgniteAt = Duration(
+    milliseconds: 1000,
+  );
+  static const Duration streakCelebrationCountAt = Duration(milliseconds: 1600);
+  static const Duration streakCelebrationWeekAt = Duration(milliseconds: 2300);
+  static const Duration streakCelebrationLineAt = Duration(milliseconds: 2700);
+  static const Duration streakCelebrationButtonAt = Duration(
+    milliseconds: 3500,
+  );
+
+  /// One full turn of the celebration's light rays.
+  static const Duration streakCelebrationRaysTurn = Duration(seconds: 24);
+
+  /// The rays fading in as the flame ignites.
+  static const Duration streakCelebrationRaysFade = Duration(milliseconds: 600);
+
+  /// The headline's count ticking over.
+  static const Duration streakCelebrationCountSwitch = Duration(
+    milliseconds: 450,
+  );
+
+  /// The button fading in.
+  static const Duration streakCelebrationButtonFade = Duration(
+    milliseconds: 400,
+  );
+
+  /// The celebration's Buddy-and-flame stage: at most this tall, and at
+  /// most this share of the page's height (short phones).
+  static const double streakCelebrationStageMaxDiameter = 330.0;
+  static const double streakCelebrationStageHeightFactor = 0.42;
+
+  /// Room above the stage, for the flame's tips and his bubble; at most
+  /// this share of the page's height.
+  static const double streakCelebrationTopInset = 110.0;
+  static const double streakCelebrationTopInsetFactor = 0.13;
+
+  /// The rays' disc: how far it reaches past each side of the page, how
+  /// far above it it starts, its size, how opaque it shows and the angle
+  /// of one ray plus its gap.
+  static const double streakCelebrationRaysOverhang = 220.0;
+  static const double streakCelebrationRaysRise = 260.0;
+  static const double streakCelebrationRaysSize = 820.0;
+  static const double streakCelebrationRaysOpacity = 0.5;
+  static const double streakCelebrationRayAngle = 0.349; // π / 9
+
+  /// The background glow's centre (an `Alignment` y) and radius.
+  static const double streakCelebrationGlowY = -0.45;
+  static const double streakCelebrationGlowRadius = 1.1;
+
+  /// How long the settled stack waits before it shows a pending
+  /// celebration: a closing tracker or sheet finishes popping first.
+  static const Duration streakCelebrationSettle = Duration(milliseconds: 400);
   static const Duration streakFlameBreath = Duration(milliseconds: 2800);
   static const Duration streakFlameSparks = Duration(milliseconds: 1600);
   static const double streakFlameGlowMinHeight = 40.0;

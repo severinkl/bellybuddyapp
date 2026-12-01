@@ -1,13 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:belly_buddy/screens/dashboard/widgets/care_ring.dart';
+import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
 import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
 import 'package:belly_buddy/widgets/buddy/streak_flame.dart';
 
 /// Holds the app's never-ending ambient animations still: Buddies render
-/// without ticking, the care ring's glow does not pulse and streak flames
-/// neither flicker, breathe nor spark, so `pumpAndSettle` settles on any
-/// screen that shows them.
+/// without ticking, the care ring's glow does not pulse, streak flames
+/// neither flicker, breathe nor spark and the streak celebration's rays
+/// don't turn, so `pumpAndSettle` settles on any screen that shows them.
 ///
 /// The root `flutter_test_config.dart` calls this before every test file.
 /// Tests that need ticking call [tickBuddiesInTests]; one that needs the
@@ -18,6 +19,7 @@ void disableAmbientAnimationsForTests() {
   AnimatedBuddy.tickerEnabled = false;
   CareRing.pulseEnabled = false;
   StreakFlame.ambientEnabled = false;
+  StreakCelebrationScreen.raysEnabled = false;
 }
 
 /// Lets the Buddies of every test in the enclosing group (or file) tick:
