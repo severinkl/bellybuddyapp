@@ -109,6 +109,13 @@ class AppTheme {
   static const Color gutFeelingNeutralIcon = Color(0xFF9A7A00);
   static const Color gutFeelingBadIcon = gutFeelingBad;
 
+  // Day look (Muster and Verlauf): a day's class as a solid fill; the
+  // number on it is Colors.white on good, foreground on medium and hard.
+  static const Color dayGood = Color(0xFF3F8F3F);
+  static const Color dayMedium = Color(0xFFF2C94C);
+  static const Color dayHard = Color(0xFFE07A6B);
+  static const Color dayLoggedNoFeeling = Color(0xFFE8E4DF);
+
   // Buddy mascot colors
   static const Color buddyOutline = Color(0xFF0D0D0F);
   static const Color buddyBody = Color(0xFFFFABB6);

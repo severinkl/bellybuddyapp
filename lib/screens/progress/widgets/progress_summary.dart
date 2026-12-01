@@ -98,7 +98,7 @@ class ProgressSummary extends StatelessWidget {
   }
 }
 
-/// A day class's icon on its fill, and „34 gute Tage".
+/// A day class's swatch, and „34 gute Tage".
 class _ClassTile extends StatelessWidget {
   const _ClassTile({required this.dayClass, required this.count});
 
@@ -107,23 +107,16 @@ class _ClassTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = dayClassLook(dayClass)!;
     return Container(
       padding: const EdgeInsets.all(AppConstants.spacing12),
       decoration: BoxDecoration(
-        color: look.fill,
+        color: AppTheme.muted,
         borderRadius: BorderRadius.circular(AppConstants.radiusMd),
       ),
       child: Column(
         spacing: AppConstants.spacingXs,
         children: [
-          ExcludeSemantics(
-            child: Icon(
-              look.icon,
-              size: AppConstants.iconSizeMd,
-              color: look.color,
-            ),
-          ),
+          ExcludeSemantics(child: DayClassSwatch(dayClass: dayClass)),
           Text(
             ProgressCopy.classTotal(dayClass, count),
             textAlign: TextAlign.center,

@@ -132,27 +132,19 @@ class _DayCell extends StatelessWidget {
       return const SizedBox(height: AppConstants.progressDayCellHeight);
     }
     final look = dayClassLook(day.dayClass);
+    final fill =
+        look?.fill ?? (day.active ? AppTheme.dayLoggedNoFeeling : null);
     return Semantics(
       container: true,
       label: ProgressCopy.daySemantics(day),
       excludeSemantics: true,
       child: Container(
         height: AppConstants.progressDayCellHeight,
-        alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: look?.fill,
+          color: fill,
           borderRadius: BorderRadius.circular(AppConstants.radiusSm),
-          border: look == null ? dayNoneBorder : null,
+          border: fill == null ? dayNoneBorder : null,
         ),
-        child: switch (look) {
-          final look? => Icon(
-            look.icon,
-            size: AppConstants.iconSizeXs,
-            color: look.color,
-          ),
-          null when day.active => const NoGutFeelingDot(),
-          null => null,
-        },
       ),
     );
   }

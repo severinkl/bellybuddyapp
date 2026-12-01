@@ -345,7 +345,7 @@ class AppConstants {
   // „Dein Verlauf": a day cell's height, the dot of a day logged without
   // a gut feeling, and the empty state's Buddy
   static const double progressDayCellHeight = 30.0;
-  static const double progressDayDotSize = 6.0;
+  static const double daySwatchSize = 16.0;
   static const double progressEmptyBuddySize = 120.0;
 
   // Verträglichkeits-Test: a test day's dot and its marker for a day that

@@ -9,9 +9,8 @@ import '../../../utils/date_format_utils.dart';
 import 'day_class_look.dart';
 
 /// The insights window as a calendar, Monday first: each day with its
-/// number and its class's icon (gut, mittel, schwer; an empty outlined
-/// cell without a gut-feeling entry), never by colour alone. Then the
-/// legend.
+/// number on its class's fill (gut, mittel, schwer; an empty outlined
+/// cell without a gut-feeling entry). Then the legend.
 class InsightCalendar extends StatelessWidget {
   const InsightCalendar({super.key, required this.days});
 
@@ -66,7 +65,7 @@ class InsightCalendar extends StatelessWidget {
   );
 }
 
-/// A day: its number over its class's icon, read as „18. Nov: schwer".
+/// A day: its number on its class's fill, read as „18. Nov: schwer".
 class _DayCell extends StatelessWidget {
   const _DayCell(this.day);
 
@@ -80,33 +79,21 @@ class _DayCell extends StatelessWidget {
       label: InsightCopy.daySemantics(day),
       excludeSemantics: true,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingXs),
+        padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingSm),
         decoration: BoxDecoration(
           color: look?.fill,
           borderRadius: BorderRadius.circular(AppConstants.radiusSm),
           border: look == null ? dayNoneBorder : null,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '${day.day.day}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: AppTheme.fontSizeCaption,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.foreground,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-            const SizedBox(height: AppConstants.spacing2),
-            // A day without an entry keeps the icon's room, so every week
-            // row is as tall.
-            if (look == null)
-              const SizedBox.square(dimension: AppConstants.iconSizeXs)
-            else
-              Icon(look.icon, size: AppConstants.iconSizeXs, color: look.color),
-          ],
+        child: Text(
+          '${day.day.day}',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: AppTheme.fontSizeCaption,
+            fontWeight: FontWeight.w600,
+            color: look?.onFill ?? AppTheme.foreground,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ),
     );
@@ -145,32 +132,13 @@ class DayClassLegend extends StatelessWidget {
         for (final c in DayClass.values) ...[
           if (c == DayClass.none && withNoGutFeeling)
             _item(
-              const SizedBox.square(
-                dimension: AppConstants.iconSizeXs,
-                child: Center(child: NoGutFeelingDot()),
-              ),
+              const DayClassSwatch(dayClass: null, logged: true),
               ProgressCopy.noGutFeelingLegend,
             ),
           _item(
-            switch (dayClassLook(c)) {
-              final look? => Icon(
-                look.icon,
-                size: AppConstants.iconSizeXs,
-                color: look.color,
-              ),
-              null =>
-                noneMark ??
-                    Container(
-                      width: AppConstants.iconSizeXs,
-                      height: AppConstants.iconSizeXs,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(
-                          AppConstants.radiusXs,
-                        ),
-                        border: dayNoneBorder,
-                      ),
-                    ),
-            },
+            c == DayClass.none
+                ? noneMark ?? const DayClassSwatch(dayClass: null)
+                : DayClassSwatch(dayClass: c),
             c == DayClass.none
                 ? noneLabel ?? InsightCopy.dayClassLabel(c)
                 : InsightCopy.dayClassLabel(c),
