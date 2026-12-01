@@ -109,4 +109,14 @@ void main() {
     await tester.pump(buddyActionDuration(BuddyAction.hug));
     expect(done, 1);
   });
+
+  testWidgets('the smoke wisp shrinks with the stage on a small phone', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+    final big = tester.getSize(find.byType(SmokeWisp)).height;
+    await pumpScreen(tester, size: const Size(375, 667));
+    final small = tester.getSize(find.byType(SmokeWisp)).height;
+    expect(small, lessThan(big));
+  });
 }

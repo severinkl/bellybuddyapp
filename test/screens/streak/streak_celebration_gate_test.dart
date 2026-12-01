@@ -323,13 +323,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.byKey(StreakCelebrationScreen.continueKey));
       await tester.pumpAndSettle();
-      expect(find.byType(StreakGoalChooser), findsOneWidget);
+      expect(find.byType(StreakGoalPicker), findsOneWidget);
       expect(top(), RoutePaths.streakCelebration);
 
       await tester.ensureVisible(find.byKey(StreakGoalChooser.laterKey));
       await tester.tap(find.byKey(StreakGoalChooser.laterKey));
       await tester.pumpAndSettle();
-      expect(find.byType(StreakGoalChooser), findsNothing);
+      expect(find.byType(StreakGoalPicker), findsNothing);
       expect(top(), RoutePaths.diary);
       expect(find.text('page:${RoutePaths.diary}'), findsOneWidget);
     });

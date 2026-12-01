@@ -320,7 +320,7 @@ void main() {
       // Another day, a fresh start of the app: the saved flag holds.
       await pumpScreen(tester, _celebration(day: 6), signedIn: true);
       await continueToSheet(tester);
-      expect(find.byType(StreakGoalChooser), findsNothing);
+      expect(find.byType(StreakGoalPicker), findsNothing);
       expect(done, 2);
     });
 
@@ -328,23 +328,35 @@ void main() {
       await pumpScreen(tester, _celebration(), signedIn: true);
       await continueToSheet(tester);
       // Swiped away (or the back gesture).
-      Navigator.of(tester.element(find.byType(StreakGoalChooser))).pop();
+      Navigator.of(tester.element(find.byType(StreakGoalPicker))).pop();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byType(StreakGoalChooser), findsNothing);
+      expect(find.byType(StreakGoalPicker), findsNothing);
       expect(buddyNotifier.goals, isEmpty);
       expect(done, 1);
 
       await pumpScreen(tester, _celebration(day: 6), signedIn: true);
       await continueToSheet(tester);
-      expect(find.byType(StreakGoalChooser), findsNothing);
+      expect(find.byType(StreakGoalPicker), findsNothing);
       expect(done, 2);
+    });
+
+    testWidgets('after a calm celebration: closes without a sheet; the next '
+        'celebration asks', (tester) async {
+      await pumpScreen(tester, _celebration(calm: true), signedIn: true);
+      await continueToSheet(tester);
+      expect(find.byType(StreakGoalPicker), findsNothing);
+      expect(done, 1);
+
+      await pumpScreen(tester, _celebration(day: 6), signedIn: true);
+      await continueToSheet(tester);
+      expect(find.byType(StreakGoalPicker), findsOneWidget);
     });
 
     testWidgets('with a goal set: closes without a sheet', (tester) async {
       await pumpScreen(tester, _celebration(), signedIn: true, goal: 30);
       await continueToSheet(tester);
-      expect(find.byType(StreakGoalChooser), findsNothing);
+      expect(find.byType(StreakGoalPicker), findsNothing);
       expect(done, 1);
     });
   });

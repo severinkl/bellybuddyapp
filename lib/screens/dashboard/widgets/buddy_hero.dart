@@ -96,8 +96,8 @@ enum _Cue {
   final BuddyAnnouncement? announcement;
 
   /// Whether the cue ends in a sheet or page (the streak-lost page, the new
-  /// goal, the weekly-tips or first-tip offer, a day's reward, „Muster frei!", the ask for
-  /// reminders, the test offer).
+  /// goal, the weekly-tips or first-tip offer, a day's reward, „Muster
+  /// frei!", the ask for reminders, the test offer).
   final bool endsInSheet;
 }
 
@@ -1154,8 +1154,9 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// status reloaded meanwhile) it ends unshown.
   Future<void> _openStreakLost() async {
     if (_deferSheet(_openStreakLost)) return;
-    final run = ref.read(buddyProvider).value?.brokenRun;
-    if (run == null) return _endUnshown();
+    if (ref.read(buddyProvider).value?.brokenRun == null) {
+      return _endUnshown();
+    }
     var progress = ref.read(progressProvider).settledValue;
     if (progress == null) {
       // The record comes from „Dein Verlauf": wait a moment for it, else
@@ -1171,6 +1172,9 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       // Home was covered meanwhile: it comes once Home is free again.
       if (_deferSheet(_openStreakLost)) return;
     }
+    // Read after the wait: the status may have reloaded meanwhile.
+    final run = ref.read(buddyProvider).value?.brokenRun;
+    if (run == null) return _endUnshown();
     final loss = StreakLoss(
       run: run,
       record: math.max(run, progress?.longestStreak ?? 0),

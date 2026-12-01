@@ -164,15 +164,23 @@ class _StreakCelebrationScreenState
   /// „Weiter so!": while no goal is set and it was never asked
   /// ([StreakCelebrationNotifier.goalAskDue]), the Buddy asks for one first
   /// (once: „Später" and a dismissal count as asked) and a pick is saved;
-  /// then the page closes.
+  /// then the page closes. Not after a calm celebration, nor once its
+  /// entry was undone: then it waits for the next celebration.
   Future<void> _continue() async {
     if (_done) return;
     _done = true;
     final celebrations = ref.read(streakCelebrationProvider.notifier);
     final status = ref.read(buddyProvider).value;
-    final ask = await celebrations.goalAskDue(status, _c.day);
+    // After a hard moment (calm) the question waits for the next
+    // celebration: an in-love ask would jar with his empathy.
+    final ask = !_c.calm && await celebrations.goalAskDue(status, _c.day);
     if (!mounted) return;
-    if (ask) {
+    // Its entry was undone meanwhile: no question for it.
+    if (ask &&
+        !identical(
+          ref.read(streakCelebrationRevokedProvider),
+          widget.celebration,
+        )) {
       unawaited(celebrations.markGoalAsked());
       final goal = await showStreakGoalSheet(
         context,

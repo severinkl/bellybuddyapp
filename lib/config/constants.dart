@@ -236,6 +236,10 @@ class AppConstants {
   static const double smokeWispSway = 0.18;
   static const double smokeWispOpacity = 0.7;
 
+  /// The wisp's height on the streak-lost stage, per the stage's diameter
+  /// (so it shrinks with the Buddy on small phones).
+  static const double smokeWispPerStage = 0.42;
+
   /// How long Home waits for „Dein Verlauf" (the record) before it opens
   /// the streak-lost page without it.
   static const Duration streakLostProgressWait = Duration(seconds: 2);

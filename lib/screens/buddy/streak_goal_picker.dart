@@ -232,20 +232,16 @@ class StreakGoalChooser extends StatefulWidget {
     required this.currentStreak,
     required this.onConfirmed,
     this.initialGoal,
-    this.laterLabel,
-    this.onLater,
-  }) : assert((laterLabel == null) == (onLater == null));
+  });
 
   static const confirmKey = Key('streak_goal_confirm');
+
+  /// „Später" in the goal sheet ([showStreakGoalSheet]).
   static const laterKey = Key('streak_goal_later');
 
   final int currentStreak;
   final int? initialGoal;
   final ValueChanged<int> onConfirmed;
-
-  /// A muted text button under „Ziel festlegen" ([onLater]); none without.
-  final String? laterLabel;
-  final VoidCallback? onLater;
 
   @override
   State<StreakGoalChooser> createState() => _StreakGoalChooserState();
@@ -270,33 +266,36 @@ class _StreakGoalChooserState extends State<StreakGoalChooser> {
           onChanged: (g) => setState(() => _goal = g),
         ),
         AppConstants.gap16,
-        BbButton(
-          tapKey: StreakGoalChooser.confirmKey,
-          label: 'Ziel festlegen',
-          onPressed: selected == null
-              ? null
-              : () => widget.onConfirmed(selected),
-        ),
-        if (widget.laterLabel case final later?) ...[
-          AppConstants.gap8,
-          TextButton(
-            key: StreakGoalChooser.laterKey,
-            onPressed: widget.onLater,
-            style: TextButton.styleFrom(
-              foregroundColor: AppTheme.mutedForeground,
-            ),
-            child: Text(later),
-          ),
-        ],
+        _ConfirmGoalButton(selected: selected, onConfirmed: widget.onConfirmed),
       ],
     );
   }
 }
 
+/// „Ziel festlegen": hands [selected] to [onConfirmed]; disabled without.
+class _ConfirmGoalButton extends StatelessWidget {
+  const _ConfirmGoalButton({required this.selected, required this.onConfirmed});
+
+  final int? selected;
+  final ValueChanged<int> onConfirmed;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = this.selected;
+    return BbButton(
+      tapKey: StreakGoalChooser.confirmKey,
+      label: 'Ziel festlegen',
+      onPressed: selected == null ? null : () => onConfirmed(selected),
+    );
+  }
+}
+
 /// Modal sheet with the Buddy (his bubble asks [title]) and the goal list
-/// to choose from ([StreakGoalChooser]). With [laterLabel] („Später") a text
-/// button under „Ziel festlegen" closes it without a goal. Returns the
-/// chosen goal, or null when dismissed or skipped.
+/// to choose from ([StreakGoalPicker], the Buddy's tip selected). Its
+/// buttons are pinned to the sheet's bottom, so only the list scrolls:
+/// „Ziel festlegen" and, with [laterLabel] („Später"), a text button that
+/// closes it without a goal. Returns the chosen goal, or null when
+/// dismissed or skipped.
 Future<int?> showStreakGoalSheet(
   BuildContext context, {
   required int currentStreak,
@@ -304,14 +303,67 @@ Future<int?> showStreakGoalSheet(
   String? laterLabel,
 }) => showBuddySheet<int>(
   context,
-  builder: (context) => BuddyAskSheet(
-    line: title,
-    mood: BuddyMood.inLove,
-    child: StreakGoalChooser(
-      currentStreak: currentStreak,
-      onConfirmed: (g) => Navigator.pop(context, g),
-      laterLabel: laterLabel,
-      onLater: laterLabel == null ? null : () => Navigator.pop(context),
-    ),
+  builder: (context) => _StreakGoalSheet(
+    currentStreak: currentStreak,
+    title: title,
+    laterLabel: laterLabel,
   ),
 );
+
+class _StreakGoalSheet extends StatefulWidget {
+  const _StreakGoalSheet({
+    required this.currentStreak,
+    required this.title,
+    required this.laterLabel,
+  });
+
+  final int currentStreak;
+  final String title;
+  final String? laterLabel;
+
+  @override
+  State<_StreakGoalSheet> createState() => _StreakGoalSheetState();
+}
+
+class _StreakGoalSheetState extends State<_StreakGoalSheet> {
+  int? _goal;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = streakGoalSelection(
+      streakGoalChoices(widget.currentStreak),
+      _goal,
+    );
+    final later = widget.laterLabel;
+    return BuddyAskSheet(
+      line: widget.title,
+      mood: BuddyMood.inLove,
+      actions: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ConfirmGoalButton(
+            selected: selected,
+            onConfirmed: (g) => Navigator.pop(context, g),
+          ),
+          if (later != null) ...[
+            AppConstants.gap8,
+            TextButton(
+              key: StreakGoalChooser.laterKey,
+              onPressed: () => Navigator.pop(context),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.mutedForeground,
+              ),
+              child: Text(later),
+            ),
+          ],
+        ],
+      ),
+      child: StreakGoalPicker(
+        currentStreak: widget.currentStreak,
+        selected: selected,
+        onChanged: (g) => setState(() => _goal = g),
+      ),
+    );
+  }
+}

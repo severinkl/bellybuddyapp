@@ -260,4 +260,37 @@ void main() {
     expect(returned, isTrue);
     expect(result, isNull);
   });
+
+  testWidgets('sheet on 375×667 at 1.3× text: „Ziel festlegen" and „Später" '
+      'on screen without scrolling', (t) async {
+    addTearDown(t.view.reset);
+    t.view
+      ..physicalSize = const Size(375, 667) * 2
+      ..devicePixelRatio = 2;
+    t.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpSheetOpener(
+      t,
+      (_) {},
+      laterLabel: 'Später',
+      size: const Size(375, 667),
+    );
+    for (final key in [
+      StreakGoalChooser.confirmKey,
+      StreakGoalChooser.laterKey,
+    ]) {
+      final rect = t.getRect(find.byKey(key));
+      expect(rect.top, greaterThanOrEqualTo(0), reason: '$key');
+      expect(rect.bottom, lessThanOrEqualTo(667), reason: '$key');
+    }
+    expect(
+      find.byKey(StreakGoalChooser.laterKey).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(StreakGoalChooser.confirmKey).hitTestable(),
+      findsOneWidget,
+    );
+    expect(t.takeException(), isNull);
+  });
 }

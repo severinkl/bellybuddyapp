@@ -174,8 +174,8 @@ class _WispBesideBuddy extends StatelessWidget {
         constraints.biggest,
         CareRing.buddySideFor(diameter),
       );
-      const height = AppConstants.smokeWispHeight;
-      const width = height * AppConstants.smokeWispWidthFactor;
+      final height = diameter * AppConstants.smokeWispPerStage;
+      final width = height * AppConstants.smokeWispWidthFactor;
       final foot = Offset(
         buddy.center.dx + AppConstants.smokeWispSideShift * buddy.width,
         buddy.bottom - AppConstants.smokeWispFootRise * buddy.height,
@@ -188,7 +188,7 @@ class _WispBesideBuddy extends StatelessWidget {
             top: foot.dy - height,
             width: width,
             height: height,
-            child: const SmokeWisp(),
+            child: SmokeWisp(height: height),
           ),
         ],
       );
