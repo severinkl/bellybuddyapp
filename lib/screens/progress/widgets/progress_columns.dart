@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
-import '../../../models/insights.dart';
 import '../../../models/progress.dart';
 import '../../../services/progress/progress_copy.dart';
 import '../../../utils/date_format_utils.dart';
@@ -74,7 +73,6 @@ class ProgressColumns extends StatelessWidget {
                   button: true,
                   selected: i == selected,
                   excludeSemantics: true,
-                  onTap: () => onSelect(i),
                   child: GestureDetector(
                     key: columnKey(i),
                     behavior: HitTestBehavior.opaque,
@@ -186,11 +184,8 @@ class _Column extends StatelessWidget {
         spacing: AppConstants.spacing2,
         children: [
           if (empty > 0) Spacer(flex: empty),
-          for (final (c, n) in [
-            (DayClass.hard, week.hard),
-            (DayClass.medium, week.medium),
-            (DayClass.good, week.good),
-          ])
+          // Good at the bottom.
+          for (final (c, n) in week.classCounts.reversed)
             if (n > 0)
               Expanded(
                 flex: n,

@@ -45,10 +45,14 @@ abstract final class ProgressCopy {
       '${w.hard} schwer';
 
   /// The streak card: „Tage Streak" (the number beside it), „Tag Streak" for 1.
-  static String streakLabel(int n) => n == 1 ? 'Tag Streak' : 'Tage Streak';
+  static String streakLabel(int n) => _days(n, 'Streak');
 
   /// The streak card: the longest run, „Tage Rekord", „Tag Rekord" for 1.
-  static String recordLabel(int n) => n == 1 ? 'Tag Rekord' : 'Tage Rekord';
+  static String recordLabel(int n) => _days(n, 'Rekord');
+
+  /// „Tag [noun]" for 1, else „Tage [noun]".
+  static String _days(int n, String noun) =>
+      n == 1 ? 'Tag $noun' : 'Tage $noun';
 
   /// The first day counted as „27. Okt"; null when the whole window counts
   /// (the app loads only the window: an older first entry is unknown).

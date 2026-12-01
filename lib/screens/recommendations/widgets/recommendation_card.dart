@@ -19,6 +19,9 @@ class RecommendationCard extends StatelessWidget {
     this.focus = false,
   });
 
+  /// The focus tip's label text.
+  static const focusLabel = 'Tipp der Woche';
+
   /// The „Tipp der Woche" label.
   static const focusLabelKey = Key('recommendation_focus_label');
 
@@ -152,7 +155,7 @@ class _FocusLabel extends StatelessWidget {
             SizedBox(width: AppConstants.spacingXs),
             Flexible(
               child: Text(
-                'Tipp der Woche',
+                RecommendationCard.focusLabel,
                 style: TextStyle(
                   fontSize: AppTheme.fontSizeCaption,
                   fontWeight: FontWeight.w600,

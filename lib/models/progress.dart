@@ -115,6 +115,13 @@ class ProgressWeek {
   final int medium;
   final int hard;
 
+  /// The days per class, good first.
+  List<(DayClass, int)> get classCounts => [
+    (DayClass.good, good),
+    (DayClass.medium, medium),
+    (DayClass.hard, hard),
+  ];
+
   /// Days with any entry.
   final int activeDays;
 
@@ -227,6 +234,13 @@ class Progress {
   final int good;
   final int medium;
   final int hard;
+
+  /// The days per class, good first.
+  List<(DayClass, int)> get classCounts => [
+    (DayClass.good, good),
+    (DayClass.medium, medium),
+    (DayClass.hard, hard),
+  ];
 
   /// Days with any entry in the window …
   final int activeDays;

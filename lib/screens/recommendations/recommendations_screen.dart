@@ -17,6 +17,7 @@ import '../../services/plus/plus_copy.dart';
 import '../../utils/page_controller_utils.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/mascot_image.dart';
+import '../../widgets/common/page_dots.dart';
 import '../../widgets/common/plus_locked_card.dart';
 import '../../widgets/common/weekly_tips_switch.dart';
 import 'widgets/recommendation_card.dart';
@@ -401,7 +402,18 @@ class _SwipeLayout extends ConsumerWidget {
     return Column(
       children: [
         if (recommendations.length > 1 && recommendations.length <= _maxDots)
-          _PageDots(count: recommendations.length, current: currentIndex),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: AppConstants.spacingSm,
+            ),
+            child: PageDots(
+              count: recommendations.length,
+              index: currentIndex,
+              activeColor: AppTheme.foreground,
+              color: AppTheme.border,
+              dotKey: RecommendationsScreen.dotKey,
+            ),
+          ),
         Expanded(
           child: PageView.builder(
             controller: controller,
@@ -427,44 +439,6 @@ class _SwipeLayout extends ConsumerWidget {
 
 /// Above this many sets the dots are left out.
 const _maxDots = 8;
-
-/// One dot per set, the current one wider.
-class _PageDots extends StatelessWidget {
-  const _PageDots({required this.count, required this.current});
-
-  final int count;
-  final int current;
-
-  @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingSm),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < count; i++)
-              AnimatedContainer(
-                key: RecommendationsScreen.dotKey(i),
-                duration: AppConstants.animNormal,
-                margin: const EdgeInsets.symmetric(
-                  horizontal: AppConstants.spacing2,
-                ),
-                width: i == current
-                    ? AppConstants.progressDotActiveWidth
-                    : AppConstants.progressDotSize,
-                height: AppConstants.progressDotSize,
-                decoration: BoxDecoration(
-                  color: i == current ? AppTheme.foreground : AppTheme.border,
-                  borderRadius: BorderRadius.circular(AppConstants.radiusFull),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 /// Leading back button: icon-only inside a subtle tonal pill.
 /// The pill surface is what distinguishes this from the bare chevron

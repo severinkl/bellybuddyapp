@@ -4,6 +4,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/recommendation.dart';
 import '../../../widgets/common/bb_card.dart';
+import '../../recommendations/widgets/recommendation_card.dart';
 import '../../registration/widgets/step_field_label.dart';
 import 'discover_section.dart';
 
@@ -19,8 +20,6 @@ class DiscoverTipsCard extends StatelessWidget {
 
   /// The tips the card lists, the focus one included.
   static const maxTips = 3;
-
-  static const focusLabel = 'Tipp der Woche';
 
   final Recommendation set;
   final VoidCallback onTap;
@@ -75,8 +74,8 @@ class DiscoverTipsCard extends StatelessWidget {
                   Semantics(
                     header: true,
                     child: Text(
-                      StepFieldLabel.capitals(focusLabel),
-                      semanticsLabel: focusLabel,
+                      StepFieldLabel.capitals(RecommendationCard.focusLabel),
+                      semanticsLabel: RecommendationCard.focusLabel,
                       style: StepFieldLabel.style,
                     ),
                   ),

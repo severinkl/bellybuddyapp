@@ -29,9 +29,8 @@ const _relaxedShare = 0.6;
 String progressHeadline(Progress p) {
   final weeks = p.weeks;
   final complete = weeks.isEmpty ? weeks : weeks.sublist(0, weeks.length - 1);
-  if (_sum(complete).rated < _minRatedTotal) {
-    return _firstWeeks;
-  }
+  final basis = _sum(complete);
+  if (basis.rated < _minRatedTotal) return _firstWeeks;
   if (complete.length >= _minCompleteWeeks) {
     final recent = _sum(complete.sublist(complete.length - 2));
     final before = _sum(
@@ -45,7 +44,6 @@ String progressHeadline(Progress p) {
     }
   }
   // No valid comparison: the plain share over all complete weeks.
-  final basis = _sum(complete);
   return basis.share >= _relaxedShare ? _relaxed : _mixed;
 }
 

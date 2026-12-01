@@ -29,38 +29,40 @@ void main() {
       expect(TipsRow.label(set), '✨ Neue Tipps · Woche 47 · 1 Tipp');
     });
 
-    test('no items: the count is left out', () {
-      expect(
-        TipsRow.label(
-          testRecommendation(createdAt: monday, recommendations: []),
-        ),
-        '✨ Neue Tipps · Woche 47',
-      );
-    });
-
-    /// The label of a set made at [createdAt], without items (the week
-    /// alone).
+    /// The label of a one-tip set made at [createdAt].
     String labelFor(DateTime createdAt) => TipsRow.label(
-      testRecommendation(createdAt: createdAt, recommendations: []),
+      testRecommendation(createdAt: createdAt, recommendations: _items(1)),
     );
 
     test('the ISO week across the year boundaries', () {
-      expect(labelFor(DateTime(2025, 12, 28)), '✨ Neue Tipps · Woche 52');
-      expect(labelFor(DateTime(2025, 12, 29)), '✨ Neue Tipps · Woche 1');
-      expect(labelFor(DateTime(2026, 12, 31)), '✨ Neue Tipps · Woche 53');
-      expect(labelFor(DateTime(2027, 1, 3)), '✨ Neue Tipps · Woche 53');
-      expect(labelFor(DateTime(2027, 1, 4)), '✨ Neue Tipps · Woche 1');
+      expect(
+        labelFor(DateTime(2025, 12, 28)),
+        '✨ Neue Tipps · Woche 52 · 1 Tipp',
+      );
+      expect(
+        labelFor(DateTime(2025, 12, 29)),
+        '✨ Neue Tipps · Woche 1 · 1 Tipp',
+      );
+      expect(
+        labelFor(DateTime(2026, 12, 31)),
+        '✨ Neue Tipps · Woche 53 · 1 Tipp',
+      );
+      expect(
+        labelFor(DateTime(2027, 1, 3)),
+        '✨ Neue Tipps · Woche 53 · 1 Tipp',
+      );
+      expect(labelFor(DateTime(2027, 1, 4)), '✨ Neue Tipps · Woche 1 · 1 Tipp');
     });
 
     test('the week of the local day, though stored in UTC', () {
       // Sunday night and Monday just after midnight, local.
       expect(
         labelFor(DateTime(2026, 11, 22, 23, 30).toUtc()),
-        '✨ Neue Tipps · Woche 47',
+        '✨ Neue Tipps · Woche 47 · 1 Tipp',
       );
       expect(
         labelFor(DateTime(2026, 11, 23, 0, 30).toUtc()),
-        '✨ Neue Tipps · Woche 48',
+        '✨ Neue Tipps · Woche 48 · 1 Tipp',
       );
     });
 

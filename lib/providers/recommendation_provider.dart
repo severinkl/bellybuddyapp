@@ -195,7 +195,8 @@ final recommendationProvider =
 /// The loaded sets that have tips, newest first: the Tipps' pages. A set
 /// without tips (core's fallback, or an admin broadcast whose summary is a
 /// link) is skipped as if it weren't there. Without a loaded list: as
-/// [recommendationProvider]; a loaded one stays through a refresh.
+/// [recommendationProvider]; a loaded one stays through a refresh. The raw
+/// [recommendationProvider] stays for seen-marking, which needs every set.
 final tipSetsProvider = Provider<AsyncValue<List<Recommendation>>>((ref) {
   final state = ref.watch(recommendationProvider);
   final sets = state.value;

@@ -8,8 +8,15 @@ import '../../../models/insights.dart';
 import '../../../models/progress.dart';
 import '../../../services/progress/progress_copy.dart';
 import '../../../services/progress/progress_headline.dart';
+import '../../../widgets/common/bb_card.dart';
 import '../../patterns/widgets/day_class_look.dart';
 import 'progress_columns.dart';
+
+const _headlineStyle = TextStyle(
+  fontSize: AppTheme.fontSizeHeadingLG,
+  fontWeight: FontWeight.w800,
+  color: AppTheme.foreground,
+);
 
 /// The top of „Dein Verlauf": the trend headline and its subline, the week
 /// columns with month labels, the totals per day class, and one card with
@@ -50,12 +57,7 @@ class ProgressSummary extends StatelessWidget {
           header: true,
           child: Text(
             progressHeadline(p),
-            style: const TextStyle(
-              fontSize: AppTheme.fontSizeHeadingLG,
-              height: AppTheme.lineHeightSnug,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.foreground,
-            ),
+            style: _headlineStyle.copyWith(height: AppTheme.lineHeightSnug),
           ),
         ),
         AppConstants.gap4,
@@ -72,21 +74,12 @@ class ProgressSummary extends StatelessWidget {
           spacing: AppConstants.spacingMd,
           runSpacing: AppConstants.spacingXs,
           children: [
-            for (final (c, n) in [
-              (DayClass.good, p.good),
-              (DayClass.medium, p.medium),
-              (DayClass.hard, p.hard),
-            ])
-              _Total(dayClass: c, count: n),
+            for (final (c, n) in p.classCounts) _Total(dayClass: c, count: n),
           ],
         ),
         AppConstants.gap16,
-        Container(
-          padding: const EdgeInsets.all(AppConstants.spacingMd),
-          decoration: BoxDecoration(
-            color: AppTheme.card,
-            borderRadius: BorderRadius.circular(AppConstants.radiusLg),
-          ),
+        BbCard(
+          showBorder: false,
           child: IntrinsicHeight(
             child: Row(
               children: [
@@ -95,7 +88,13 @@ class ProgressSummary extends StatelessWidget {
                     child: _StreakHalf(
                       number: streak,
                       label: ProgressCopy.streakLabel(streak),
-                      flame: true,
+                      leading: const ExcludeSemantics(
+                        child: Icon(
+                          Icons.local_fire_department,
+                          size: AppConstants.progressStreakFlameSize,
+                          color: AppTheme.streakFlame,
+                        ),
+                      ),
                     ),
                   ),
                   const VerticalDivider(
@@ -108,7 +107,6 @@ class ProgressSummary extends StatelessWidget {
                   child: _StreakHalf(
                     number: record,
                     label: ProgressCopy.recordLabel(record),
-                    flame: false,
                   ),
                 ),
               ],
@@ -157,17 +155,13 @@ class _Total extends StatelessWidget {
   }
 }
 
-/// One half of the streak card: [flame] and the number, with its label.
+/// One half of the streak card: [leading] and the number, with its label.
 class _StreakHalf extends StatelessWidget {
-  const _StreakHalf({
-    required this.number,
-    required this.label,
-    required this.flame,
-  });
+  const _StreakHalf({required this.number, required this.label, this.leading});
 
   final int number;
   final String label;
-  final bool flame;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -176,22 +170,8 @@ class _StreakHalf extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       spacing: AppConstants.spacingXs,
       children: [
-        if (flame)
-          const ExcludeSemantics(
-            child: Icon(
-              Icons.local_fire_department,
-              size: AppConstants.progressStreakFlameSize,
-              color: AppTheme.streakFlame,
-            ),
-          ),
-        Text(
-          '$number',
-          style: const TextStyle(
-            fontSize: AppTheme.fontSizeHeadingLG,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.foreground,
-          ),
-        ),
+        ?leading,
+        Text('$number', style: _headlineStyle),
         Flexible(child: Text(label, style: AppTheme.bodyMutedStyle)),
       ],
     );

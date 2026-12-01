@@ -15,12 +15,9 @@ class TipsRow extends StatelessWidget {
   final Recommendation set;
   final VoidCallback onTap;
 
-  /// The row's text; the week and the count are left out when unknown.
-  static String label(Recommendation set) => [
-    '✨ Neue Tipps',
-    ?set.weekLabel,
-    if (set.recommendations.isNotEmpty) set.tipCountLabel,
-  ].join(' · ');
+  /// The row's text; the week is left out when unknown.
+  static String label(Recommendation set) =>
+      ['✨ Neue Tipps', ?set.weekLabel, set.tipCountLabel].join(' · ');
 
   @override
   Widget build(BuildContext context) => BbCard(
