@@ -48,6 +48,17 @@ void main() {
     });
   }
 
+  // WCAG 1.4.3: the day number on its class's fill is text.
+  for (final (name, text, fill) in [
+    ('gut', Colors.white, AppTheme.dayGood),
+    ('mittel', AppTheme.foreground, AppTheme.dayMedium),
+    ('schwer', AppTheme.foreground, AppTheme.dayHard),
+  ]) {
+    test('the $name day number has at least 4.5:1 on its fill', () {
+      expect(_contrast(text, fill), greaterThanOrEqualTo(4.5));
+    });
+  }
+
   // WCAG 1.4.11: the „Passt für mich" check on an alternative's picture
   // sits on a white disc.
   test('the „Passt für mich" check has at least 3:1 on white', () {

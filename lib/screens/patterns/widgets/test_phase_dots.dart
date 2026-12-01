@@ -13,8 +13,8 @@ import 'day_class_look.dart';
 /// before today filled, today ringed, the days to come an outline.
 ///
 /// With [days] (the running test screen) a day so far shows its gut
-/// feeling as the Muster calendar does (a fill; a day without one
-/// the logged grey), a leave-out day with the subject („nicht eingehalten") or a
+/// feeling as the Muster calendar does (as a colour fill, a day without
+/// one in the logged grey), a leave-out day with the subject („nicht eingehalten") or a
 /// rated reintroduction day without it („nicht gegessen") carries a small
 /// marker, and each dot is read as „26. Nov: schwer, nicht eingehalten"
 /// (today's with „, heute"). Without (Home), the days so far are plainly
