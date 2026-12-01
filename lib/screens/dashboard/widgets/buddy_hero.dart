@@ -24,6 +24,7 @@ import '../../../providers/journey_rewards_provider.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/rating_provider.dart';
+import '../../../providers/streak_celebration_provider.dart';
 import '../../../providers/today_provider.dart';
 import '../../../providers/tolerance_test_offer_provider.dart';
 import '../../../router/route_names.dart';
@@ -754,13 +755,22 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     final today = startOfDay(_now());
     final event = _loggedEvent;
     final undone = ref.read(buddyEventsProvider.notifier).isWithdrawn(event);
+    // Today's streak celebration thanks for the day (shown or on its way):
+    // he says his mood line instead.
+    final celebrated =
+        ref.read(streakCelebrationProvider.notifier).celebratedOn(today) ||
+        ref.read(streakCelebrationProvider) != null;
     if (!undone &&
         status != null &&
         status.todayCounted &&
-        _countedDay != today) {
+        _countedDay != today &&
+        !celebrated) {
       _countedDay = today;
       _say(BuddyCopy.streakThanks(status.streak));
     } else {
+      if (celebrated && status != null && status.todayCounted) {
+        _countedDay = today;
+      }
       final need = undone || event == null ? null : careNeedOf(event.kind);
       _say(_moodLine(_buddy.mood, justLogged: need));
     }

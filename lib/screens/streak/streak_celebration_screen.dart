@@ -178,6 +178,9 @@ class _StreakCelebrationScreenState
     return Scaffold(
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        // A shortcut through the entrance, not a control: the button
+        // follows on its own.
+        excludeFromSemantics: true,
         onTap: _skip,
         child: DecoratedBox(
           decoration: const BoxDecoration(

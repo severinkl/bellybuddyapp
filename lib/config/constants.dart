@@ -155,13 +155,12 @@ class AppConstants {
   // Streak week row (Mo–So): day circle
   static const double streakWeekDaySize = 36.0;
 
-  // The drawn streak flame: its height in the streak moment, a week row's
-  // day and the success page's ignite; the ignite's burst, the ember's
+  // The drawn streak flame: its height in the streak moment and a week
+  // row's day; the ignite's burst, the ember's
   // breathing and the lit flame's sparks; its glow and sparks only from
   // this height up (smaller, they would only smudge)
   static const double streakFlameMomentHeight = 72.0;
   static const double streakFlameMarkHeight = 20.0;
-  static const double streakFlameIgniteHeight = 32.0;
   static const Duration streakFlameIgnite = Duration(milliseconds: 750);
 
   /// A week row's day that becomes active while shown pops (0.6 → 1.1 → 1).
@@ -393,10 +392,6 @@ class AppConstants {
   static const double careChargeHeightShare = 0.3;
   static const Duration careChargeDuration = Duration(milliseconds: 2000);
   static const Curve careChargeCurve = Curves.easeOut;
-
-  /// In a success-page slot shorter than this, the charging circle and
-  /// „Tag n" stand side by side, so the Buddy keeps a body below them.
-  static const double logSuccessHeroStackedMinHeight = 320.0;
 
   /// The least a success page's hero (illustration) gets when the page's
   /// texts need more than the screen (large text): the page then scrolls.

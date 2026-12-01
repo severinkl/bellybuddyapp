@@ -33,6 +33,7 @@ import 'package:belly_buddy/providers/pattern_stats_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/rating_provider.dart';
+import 'package:belly_buddy/providers/streak_celebration_provider.dart';
 import 'package:belly_buddy/providers/recommendation_provider.dart';
 import 'package:belly_buddy/providers/buddy_offers_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_offer_provider.dart';
@@ -2533,6 +2534,28 @@ void main() {
         expect(controller(tester).bubble, line);
       });
     }
+
+    testWidgets('a log whose day was celebrated → his mood line, no '
+        '„Danke! 🔥"', (tester) async {
+      entries = _FakeEntries(beforeLunch());
+      final container = await pumpHero(tester);
+      final celebrations = container.read(streakCelebrationProvider.notifier);
+      // Flagged in memory at once; the saved flag follows on its own.
+      unawaited(celebrations.markCelebrated(now));
+      expect(celebrations.celebratedOn(now), isTrue);
+
+      emit(container, LogSentiment.good);
+      buddy.push(_status(streak: 5, todayCounted: true));
+      await tester.pump();
+      entries.push(beforeLunch(meals: [testMealEntry(trackedAt: now)]));
+      await tester.pump();
+
+      await tester.pump(const Duration(milliseconds: 600));
+      await tick(tester);
+      expect(controller(tester).bubble, isNotNull);
+      expect(controller(tester).bubble, isNot(startsWith('Danke! 🔥')));
+      await tester.pump(const Duration(seconds: 5));
+    });
 
     testWidgets('fresh log that counts today → „Danke! 🔥 N Tage"', (
       tester,

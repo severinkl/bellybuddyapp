@@ -341,7 +341,6 @@ void main() {
         });
 
         expect(find.byType(ChargingMeter), findsOneWidget);
-        expect(find.byKey(LogSuccessHero.igniteKey), findsOneWidget);
         expect(find.byType(BuddyReactionView), findsOneWidget);
         expect(find.text('Trinken eintragen'), findsOneWidget);
         expect(find.text('Als Rezept speichern'), findsOneWidget);

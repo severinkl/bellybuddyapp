@@ -266,8 +266,9 @@ void main() {
     });
 
     for (final scale in [1.0, 1.3]) {
-      testWidgets('fits 375×667 at text scale $scale with the line and the '
-          'ignite row', (tester) async {
+      testWidgets('fits 375×667 at text scale $scale with the line', (
+        tester,
+      ) async {
         tester.view.physicalSize = const Size(750, 1334);
         tester.view.devicePixelRatio = 2;
         tester.platformDispatcher.textScaleFactorTestValue = scale;
@@ -276,7 +277,6 @@ void main() {
 
         final errors = await collectFlutterErrors(() => saveWithLine(tester));
 
-        expect(find.byKey(LogSuccessHero.igniteKey), findsOneWidget);
         expect(
           tester
               .widget<LogSuccessHero>(find.byType(LogSuccessHero))
@@ -481,7 +481,6 @@ void main() {
         5,
       );
       // … but the calm page cheers no progress.
-      expect(find.byKey(LogSuccessHero.igniteKey), findsNothing);
       expect(find.text('Tag 5'), findsNothing);
     });
 
