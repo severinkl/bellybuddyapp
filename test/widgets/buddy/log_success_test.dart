@@ -9,14 +9,14 @@ void main() {
     moment: moment,
   ).overlay(onDismissed: () {}).autoClose;
 
-  test('the day\'s first flame has more to show: no auto-close', () {
+  test("today's first entry closes itself: its celebration follows", () {
     expect(
       autoCloses(const LogMoment(kind: EntryKind.meal, ignitesDay: 3)),
-      isFalse,
+      isTrue,
     );
   });
 
-  test('a calm page (a hard first entry) shows no flame: it closes itself', () {
+  test('a calm page (a hard first entry) closes itself', () {
     expect(
       autoCloses(
         const LogMoment(

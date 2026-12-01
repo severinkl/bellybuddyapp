@@ -20,6 +20,8 @@ import 'package:belly_buddy/screens/patterns/widgets/patterns_preview.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_taste.dart';
 import 'package:belly_buddy/screens/patterns/widgets/patterns_unlocked.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
+import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
+import 'package:belly_buddy/widgets/common/countdown_boxes.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
 
 import '../../helpers/app_lifecycle.dart';
@@ -174,7 +176,7 @@ void main() {
   });
 
   group('locked', () {
-    testWidgets('2 days, 1 gut feeling: line, both bars, gut hint, preview', (
+    testWidgets('2 days, 1 gut feeling: countdown, Buddy, gut hint, preview', (
       tester,
     ) async {
       await _pump(tester, _entries(2, 1));
@@ -182,14 +184,23 @@ void main() {
       expect(find.text('Muster'), findsOneWidget);
       expect(find.text('Ich sammle noch!'), findsOneWidget);
       expect(
-        find.text('Noch 5 Tage mit Einträgen, dann zeig ich dir erste Muster.'),
+        find.text('Noch 5 Tage, dann sehe ich erste Muster in deinem Bauch.'),
         findsOneWidget,
       );
-      expect(find.text('BIS ZU DEN ERSTEN MUSTERN'), findsOneWidget);
-      expect(find.text('Tage mit Einträgen'), findsOneWidget);
-      expect(find.text('2 von 7'), findsOneWidget);
-      expect(find.text('Bauchgefühl-Einträge'), findsOneWidget);
-      expect(find.text('1 von 3'), findsOneWidget);
+      expect(
+        find.text('Und ich brauch noch 2× dein Bauchgefühl.'),
+        findsOneWidget,
+      );
+      for (var i = 0; i < 7; i++) {
+        expect(find.byKey(CountdownBoxes.boxKey(i)), findsOneWidget);
+      }
+      expect(
+        find.descendant(
+          of: find.byType(PatternsLocked),
+          matching: find.byType(AnimatedBuddy),
+        ),
+        findsOneWidget,
+      );
       expect(find.text(_hintGut), findsOneWidget);
       expect(find.text(_hintKeep), findsNothing);
       expect(find.byType(ImageFiltered), findsOneWidget);
@@ -223,7 +234,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('7 von 7'), findsOneWidget);
+      expect(find.textContaining('Und ich brauch'), findsNothing);
       expect(find.text(_hintGut), findsOneWidget);
     });
 

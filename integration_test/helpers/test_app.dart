@@ -10,6 +10,8 @@ import 'package:belly_buddy/providers/upgrade_gate_provider.dart';
 import 'package:belly_buddy/providers/user_recipes_provider.dart';
 import 'package:belly_buddy/repositories/knowledge_repository.dart';
 import 'package:belly_buddy/repositories/repositories.dart';
+import 'package:belly_buddy/screens/buddy/streak_goal_picker.dart';
+import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
 import 'package:belly_buddy/utils/success_copy.dart';
 import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -167,7 +169,12 @@ ProviderScope buildTestApp({
 /// in the middle would land on the Buddy, who is interactive and gets poked
 /// instead. The page may have closed itself already
 /// ([AppConstants.successAutoCloseDuration]); then there is nothing to tap.
-Future<void> dismissSuccess(WidgetTester tester) async {
+/// Unless not to [celebrate], it then passes today's streak celebration
+/// when it follows ([passStreakCelebration]).
+Future<void> dismissSuccess(
+  WidgetTester tester, {
+  bool celebrate = true,
+}) async {
   final headline = find.descendant(
     of: find.byType(BbSuccessOverlay),
     matching: find.byWidgetPredicate(
@@ -182,6 +189,40 @@ Future<void> dismissSuccess(WidgetTester tester) async {
   }
   await tester.pumpAndSettle();
   expect(find.byType(BbSuccessOverlay), findsNothing);
+  if (celebrate) await passStreakCelebration(tester);
+}
+
+/// Today's first entry: the streak celebration follows its success page
+/// once the tracker has closed (`StreakCelebrationGate`). Waits for it a
+/// moment; when it shows, skips its entrance with a tap and closes it with
+/// „Weiter so!"; the goal question that may follow (no goal yet, never
+/// asked) is put off with „Später". Nothing shows (a later entry): nothing
+/// to do.
+Future<void> passStreakCelebration(WidgetTester tester) async {
+  await tester.pump(
+    AppConstants.streakCelebrationSettle + AppConstants.animMedium,
+  );
+  await tester.pumpAndSettle();
+  if (find.byType(StreakCelebrationScreen).evaluate().isEmpty) return;
+  await tester.tapAt(tester.getCenter(find.byType(StreakCelebrationScreen)));
+  await tester.pump(AppConstants.streakCelebrationButtonFade);
+  await continueStreakCelebration(tester);
+}
+
+/// Taps the streak celebration's „Weiter so!" and puts off the goal
+/// question that may follow (no goal yet, never asked) with „Später"; the
+/// celebration is gone after.
+Future<void> continueStreakCelebration(WidgetTester tester) async {
+  await tester.tap(find.byKey(StreakCelebrationScreen.continueKey));
+  await tester.pumpAndSettle();
+  final later = find.byKey(StreakGoalChooser.laterKey);
+  if (later.evaluate().isNotEmpty) {
+    await tester.ensureVisible(later);
+    await tester.tap(later);
+    await tester.pumpAndSettle();
+  }
+  expect(find.byType(StreakGoalPicker), findsNothing);
+  expect(find.byType(StreakCelebrationScreen), findsNothing);
 }
 
 Future<void> setNotificationModalShown() async {

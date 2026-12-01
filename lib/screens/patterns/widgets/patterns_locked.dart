@@ -4,15 +4,19 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/insight_progress.dart';
 import '../../../services/insights/insight_copy.dart';
+import '../../../widgets/buddy/animated_buddy.dart';
+import '../../../widgets/buddy/buddy_actions.dart';
+import '../../../widgets/buddy/buddy_controller.dart';
 import '../../../widgets/common/bb_card.dart';
-import '../../../widgets/common/insight_progress_row.dart';
+import '../../../widgets/common/countdown_boxes.dart';
 import '../../registration/widgets/step_field_label.dart';
 import 'patterns_preview.dart';
 
-/// The Muster page until the first patterns unlock: the Buddy's line, both
-/// progress bars, a hint on what helps most, and a blurred sample of what
-/// comes ([PatternsPreview]).
-class PatternsLocked extends StatelessWidget {
+/// The Muster page until the first patterns unlock: the thinking Buddy, the
+/// countdown boxes with its line (and the missing Bauchgefühl entries), a
+/// hint on what helps most, and a blurred sample of what comes
+/// ([PatternsPreview]).
+class PatternsLocked extends StatefulWidget {
   const PatternsLocked({
     super.key,
     required this.progress,
@@ -25,7 +29,29 @@ class PatternsLocked extends StatelessWidget {
   final bool loggedToday;
 
   @override
+  State<PatternsLocked> createState() => _PatternsLockedState();
+}
+
+class _PatternsLockedState extends State<PatternsLocked> {
+  /// Thinks once on mount, then idles.
+  final _buddy = BuddyController()..play(BuddyAction.think);
+
+  @override
+  void dispose() {
+    _buddy.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final progress = widget.progress;
+    final daysLeft = progress.daysLeft;
+    final gutLine = InsightCopy.countdownGutLine(progress.gutFeelingsLeft);
+    const lineStyle = TextStyle(
+      fontSize: AppTheme.fontSizeBodyLG,
+      height: AppTheme.lineHeightBody,
+      color: AppTheme.foreground,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -34,30 +60,50 @@ class PatternsLocked extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                InsightCopy.lockedTitle,
-                style: TextStyle(
-                  fontSize: AppTheme.fontSizeTitle,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.foreground,
+              Row(
+                children: [
+                  SizedBox.square(
+                    dimension: AppConstants.countdownBuddySize,
+                    child: AnimatedBuddy(controller: _buddy),
+                  ),
+                  const SizedBox(width: AppConstants.spacingSm),
+                  const Expanded(
+                    child: Text(
+                      InsightCopy.lockedTitle,
+                      style: TextStyle(
+                        fontSize: AppTheme.fontSizeTitle,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              AppConstants.gap12,
+              CountdownBoxes(
+                ticked: progress.activeDays,
+                todayIndex: countdownTodayIndex(
+                  progress,
+                  loggedToday: widget.loggedToday,
                 ),
               ),
-              AppConstants.gap6,
+              AppConstants.gap12,
               Text(
-                InsightCopy.lockedLine(progress, loggedToday: loggedToday),
-                style: const TextStyle(
-                  fontSize: AppTheme.fontSizeBodyLG,
-                  height: AppTheme.lineHeightBody,
-                  color: AppTheme.foreground,
-                ),
+                daysLeft > 0
+                    ? InsightCopy.countdownLine(daysLeft)
+                    : InsightCopy.lockedLine(
+                        progress,
+                        loggedToday: widget.loggedToday,
+                      ),
+                style: lineStyle,
               ),
+              if (daysLeft > 0 && gutLine != null) ...[
+                AppConstants.gap6,
+                Text(gutLine, style: lineStyle),
+              ],
             ],
           ),
         ),
-        AppConstants.gap20,
-        const StepFieldLabel(InsightCopy.progressSection),
-        AppConstants.gap12,
-        InsightProgressBars(progress),
         AppConstants.gap12,
         Text(
           progress.gutFeelingsLeft > 0

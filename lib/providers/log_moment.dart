@@ -9,7 +9,8 @@ import 'insights_provider.dart';
 import 'care_log_provider.dart';
 
 /// The [LogMoment] of an entry of [kind] at [trackedAt] (a Bauchgefühl
-/// felt [gutFeeling]), as Home shows the needs now ([careNowProvider]).
+/// felt [gutFeeling]; a meal whose analysis said [buddyLine]), as Home
+/// shows the needs now ([careNowProvider]).
 /// Trackers call it right before they write the entry.
 LogMoment captureLogMoment(
   WidgetRef ref, {
@@ -17,6 +18,7 @@ LogMoment captureLogMoment(
   required DateTime trackedAt,
   LogSentiment sentiment = LogSentiment.good,
   GutFeelingRatingLevel? gutFeeling,
+  String? buddyLine,
 }) {
   final care = ref.read(careNowProvider);
   return logMomentFor(
@@ -30,5 +32,6 @@ LogMoment captureLogMoment(
     insights: ref.read(insightsProvider).settledValue,
     sentiment: sentiment,
     gutFeeling: gutFeeling,
+    buddyLine: buddyLine,
   );
 }

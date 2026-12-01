@@ -9,6 +9,7 @@ import '../../../services/buddy/care_now.dart';
 import '../../../services/buddy/daily_care.dart';
 import '../../../services/haptic_service.dart';
 import '../../../utils/gut_feeling_rating.dart';
+import '../../../widgets/buddy/buddy_flame_stage.dart';
 import '../../../widgets/buddy/buddy_geometry.dart';
 import '../../../widgets/buddy/need_icon.dart';
 import '../../../widgets/buddy/need_meter.dart';
@@ -171,25 +172,6 @@ class CareRing extends StatelessWidget {
   /// How much each further step shrinks the labels by ([_labelScaler]).
   static const _labelShrinkStep = 0.98;
 
-  /// The Buddy's square and the ring's middle (between the bubbles'
-  /// columns) in a ring of [size], as its row lays them out: he is centred
-  /// in the middle, narrower where it leaves less room than [buddySide].
-  static ({Rect buddy, Rect middle}) _placesIn(Size size, double buddySide) {
-    const column = AppConstants.careNeedWidth + 2 * AppConstants.careNeedGlow;
-    final middle = Rect.fromLTRB(
-      column,
-      0,
-      math.max(column, size.width - column),
-      size.height,
-    );
-    final buddy = Rect.fromCenter(
-      center: middle.center,
-      width: math.min(buddySide, middle.width),
-      height: math.min(buddySide, middle.height),
-    );
-    return (buddy: buddy, middle: middle);
-  }
-
   /// [layer] in a ring-filling box, handed his square and the middle;
   /// [place] puts what it builds into that box. It takes no tap unless
   /// [taps].
@@ -203,7 +185,12 @@ class CareRing extends StatelessWidget {
       ignoring: !taps,
       child: LayoutBuilder(
         builder: (_, constraints) {
-          final (:buddy, :middle) = _placesIn(constraints.biggest, buddySide);
+          final (:buddy, :middle) = buddyPlacesIn(
+            constraints.biggest,
+            buddySide,
+            sideColumn:
+                AppConstants.careNeedWidth + 2 * AppConstants.careNeedGlow,
+          );
           final child = layer(buddy, middle);
           return place == null ? child : place(buddy, child);
         },
@@ -248,7 +235,7 @@ class CareRing extends StatelessWidget {
                 side(CareNeed.food, CareNeed.toilet),
                 // His square, narrower where the bubbles leave less room (he
                 // is drawn narrower than tall, so his height stays):
-                // [_placesIn].
+                // [buddyPlacesIn].
                 Expanded(
                   child: Center(
                     child: SizedBox.square(
@@ -267,7 +254,7 @@ class CareRing extends StatelessWidget {
                 over,
                 buddySide,
                 place: (buddy, child) => CustomSingleChildLayout(
-                  delegate: _OverBuddyLayout(
+                  delegate: OverBuddyLayout(
                     head: buddy.top + BuddyLayout(buddy.size).headTop,
                     room: overBuddyRoom,
                   ),
@@ -279,34 +266,6 @@ class CareRing extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Lays out [CareRing.overBuddy] in the ring: at most the ring's width and
-/// the height down to the Buddy's [head] plus [room], centred on the ring,
-/// its bottom on his head.
-class _OverBuddyLayout extends SingleChildLayoutDelegate {
-  const _OverBuddyLayout({required this.head, required this.room});
-
-  /// The top of his head in the ring.
-  final double head;
-
-  /// How far it may rise above the ring ([CareRing.overBuddyRoom]).
-  final double room;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints(
-        maxWidth: constraints.maxWidth,
-        maxHeight: math.max(0, head + room),
-      );
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) =>
-      Offset((size.width - childSize.width) / 2, head - childSize.height);
-
-  @override
-  bool shouldRelayout(_OverBuddyLayout old) =>
-      old.head != head || old.room != room;
 }
 
 /// A need's corner bubble, a button that logs it ([onTap]): its meter

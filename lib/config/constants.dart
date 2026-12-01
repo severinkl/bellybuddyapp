@@ -155,14 +155,104 @@ class AppConstants {
   // Streak week row (Mo–So): day circle
   static const double streakWeekDaySize = 36.0;
 
-  // The drawn streak flame: its height in the streak moment, a week row's
-  // day and the success page's ignite; the ignite's burst, the ember's
+  // The drawn streak flame: its height in the streak moment and a week
+  // row's day; the ignite's burst, the ember's
   // breathing and the lit flame's sparks; its glow and sparks only from
   // this height up (smaller, they would only smudge)
   static const double streakFlameMomentHeight = 72.0;
   static const double streakFlameMarkHeight = 20.0;
-  static const double streakFlameIgniteHeight = 32.0;
   static const Duration streakFlameIgnite = Duration(milliseconds: 750);
+
+  /// A week row's day that becomes active while shown pops: from this
+  /// scale over a peak back to full size.
+  static const Duration streakWeekPop = Duration(milliseconds: 450);
+  static const double streakWeekPopFrom = 0.6;
+  static const double streakWeekPopPeak = 1.1;
+
+  // The streak celebration's entrance, from the page's first frame: the
+  // flame ignites (and the Buddy jumps), the headline's count ticks on,
+  // today's day fills, the Buddy speaks, the button shows.
+  static const Duration streakCelebrationIgniteAt = Duration(
+    milliseconds: 1000,
+  );
+  static const Duration streakCelebrationCountAt = Duration(milliseconds: 1600);
+  static const Duration streakCelebrationWeekAt = Duration(milliseconds: 2300);
+  static const Duration streakCelebrationLineAt = Duration(milliseconds: 2700);
+  static const Duration streakCelebrationButtonAt = Duration(
+    milliseconds: 3500,
+  );
+
+  /// One full turn of the celebration's light rays.
+  static const Duration streakCelebrationRaysTurn = Duration(seconds: 24);
+
+  /// The rays fading in as the flame ignites.
+  static const Duration streakCelebrationRaysFade = Duration(milliseconds: 600);
+
+  /// The headline's count ticking over.
+  static const Duration streakCelebrationCountSwitch = Duration(
+    milliseconds: 450,
+  );
+
+  /// The button fading in.
+  static const Duration streakCelebrationButtonFade = Duration(
+    milliseconds: 400,
+  );
+
+  /// The celebration's Buddy-and-flame stage: at most this tall, and at
+  /// most this share of the page's height (short phones).
+  static const double streakCelebrationStageMaxDiameter = 330.0;
+  static const double streakCelebrationStageHeightFactor = 0.42;
+
+  /// Room above the stage, for the flame's tips and his bubble; at most
+  /// this share of the page's height.
+  static const double streakCelebrationTopInset = 110.0;
+  static const double streakCelebrationTopInsetFactor = 0.13;
+
+  /// The rays' disc: how far it reaches past each side of the page, how
+  /// far above it it starts, its size, how opaque it shows and the angle
+  /// of one ray plus its gap.
+  static const double streakCelebrationRaysOverhang = 220.0;
+  static const double streakCelebrationRaysRise = 260.0;
+  static const double streakCelebrationRaysSize = 820.0;
+  static const double streakCelebrationRaysOpacity = 0.5;
+  static const double streakCelebrationRayAngle = 0.349; // π / 9
+
+  /// The background glow's centre (an `Alignment` y) and radius.
+  static const double streakCelebrationGlowY = -0.45;
+  static const double streakCelebrationGlowRadius = 1.1;
+
+  /// How long the settled stack waits before it shows a pending
+  /// celebration: a closing tracker or sheet finishes popping first.
+  static const Duration streakCelebrationSettle = Duration(milliseconds: 400);
+
+  /// How often a pending celebration that may not show yet looks again
+  /// (a sheet closing over another tab tells nobody).
+  static const Duration streakCelebrationRepoll = Duration(seconds: 2);
+
+  /// The streak-lost page's smoke wisp: its height, width (per its
+  /// height), stroke, one rise (it loops), how far it climbs while it
+  /// fades and how far it sways (per its size), and how opaque it gets.
+  static const double smokeWispHeight = 140.0;
+  static const double smokeWispWidthFactor = 0.32;
+  static const double smokeWispStroke = 3.0;
+  static const Duration smokeWispRise = Duration(milliseconds: 3200);
+  static const double smokeWispClimb = 0.25;
+  static const double smokeWispSway = 0.18;
+  static const double smokeWispOpacity = 0.7;
+
+  /// The wisp's height on the streak-lost stage, per the stage's diameter
+  /// (so it shrinks with the Buddy on small phones).
+  static const double smokeWispPerStage = 0.42;
+
+  /// How long Home waits for „Dein Verlauf" (the record) before it opens
+  /// the streak-lost page without it.
+  static const Duration streakLostProgressWait = Duration(seconds: 2);
+
+  /// Where the wisp's foot stands on the streak-lost stage: beside the
+  /// Buddy, right of his centre (per his width), above his foot (per his
+  /// height), so it rises next to him from the ember behind him.
+  static const double smokeWispSideShift = 0.3;
+  static const double smokeWispFootRise = 0.3;
   static const Duration streakFlameBreath = Duration(milliseconds: 2800);
   static const Duration streakFlameSparks = Duration(milliseconds: 1600);
   static const double streakFlameGlowMinHeight = 40.0;
@@ -326,7 +416,16 @@ class AppConstants {
   // Buddy reaction on the tracker success screens (bubble slot + Buddy),
   // and the least he is drawn tall in a short slot (the bubble yields)
   static const double buddyReactionSize = 220.0;
+
+  // An empty list's mascot (Meine Rezepte)
+  static const double emptyStateMascotSize = 128.0;
   static const double buddyReactionMinHeight = 24.0;
+
+  // With room to spare (the Buddy still at least [buddyReactionRoomyBuddy]
+  // tall) the reaction's bubble slot holds three lines (a meal analysis'
+  // line of up to 90 characters) instead of [buddyBubbleHeight]'s two
+  static const double buddyReactionTallBubbleHeight = 96.0;
+  static const double buddyReactionRoomyBuddy = 96.0;
 
   // The success page's charging circle: at most this size and this share
   // of the page's slot for it, how long it charges and how it eases
@@ -334,10 +433,6 @@ class AppConstants {
   static const double careChargeHeightShare = 0.3;
   static const Duration careChargeDuration = Duration(milliseconds: 2000);
   static const Curve careChargeCurve = Curves.easeOut;
-
-  /// In a success-page slot shorter than this, the charging circle and
-  /// „Tag n" stand side by side, so the Buddy keeps a body below them.
-  static const double logSuccessHeroStackedMinHeight = 320.0;
 
   /// The least a success page's hero (illustration) gets when the page's
   /// texts need more than the screen (large text): the page then scrolls.
@@ -362,6 +457,27 @@ class AppConstants {
   static const double journeyBuddyHeight = 34.0;
   static const double journeyTrackHeight = 3.0;
   static const Duration journeyDotBump = Duration(milliseconds: 900);
+
+  /// The Muster countdown's day boxes (page, and the compact Home teaser),
+  /// how a check draws itself, how long until the next box's check starts,
+  /// today's pulse loop, and the Buddy beside the page's title.
+  static const double countdownBoxSize = 38.0;
+  static const double countdownBoxSizeCompact = 24.0;
+  static const double countdownBuddySize = 64.0;
+
+  /// The check's corners as fractions of the box, its stroke as a fraction
+  /// of the box (at least the min).
+  static const List<Offset> countdownCheckPoints = [
+    Offset(0.26, 0.52),
+    Offset(0.43, 0.69),
+    Offset(0.74, 0.34),
+  ];
+  static const double countdownCheckStrokeFraction = 0.09;
+  static const double countdownCheckMinStroke = 2.0;
+  static const double countdownPulseScale = 1.12;
+  static const Duration countdownCheckDraw = Duration(milliseconds: 300);
+  static const Duration countdownCheckStagger = Duration(milliseconds: 120);
+  static const Duration countdownPulse = Duration(milliseconds: 1100);
 
   // Registration wizard: above every step a header with the Buddy on the
   // left (this wide; his height follows) and his bubble on the right; with
@@ -632,6 +748,15 @@ class AppConstants {
   /// announcement was shown, so each one shows only once.
   static const String keyBuddyAnnouncedPrefix = 'buddy_announced_';
 
+  /// Prefix of the day whose streak celebration was shown last, per user
+  /// and device (`streak_celebrated_<userId>`, its `yyyy-MM-dd`): only
+  /// today's matters, so one key per user.
+  static const String keyStreakCelebratedPrefix = 'streak_celebrated_';
+
+  /// Prefix of whether the streak goal was asked after a celebration, per
+  /// user and device (`streak_goal_asked_<userId>`, a bool).
+  static const String keyStreakGoalAskedPrefix = 'streak_goal_asked_';
+
   /// Prefix of the findings as last seen, per user and device
   /// (`firmer_snapshot_<userId>`, JSON of snapshot entry to count): what a
   /// finding firming up is compared with.
@@ -644,6 +769,10 @@ class AppConstants {
   /// Maximum length of the Buddy's name, in characters as a person sees
   /// them (grapheme clusters: an emoji is one).
   static const int buddyNameMaxLength = 20;
+
+  /// The longest Buddy line a meal analysis may bring (`buddyLine`, core
+  /// caps it too); a longer one is dropped for the fallback pool.
+  static const int mealBuddyLineMaxLength = 90;
 
   /// What the `buddy_state.name` check takes: the database counts code
   /// points up to 400 (core 0011), so 20 emojis fit, even long ZWJ ones.

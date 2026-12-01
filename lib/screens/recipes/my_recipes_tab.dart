@@ -201,12 +201,12 @@ class _EmptyState extends StatelessWidget {
           children: [
             const MascotImage(
               assetPath: AppConstants.mascotWink,
-              width: 128,
-              height: 128,
+              width: AppConstants.emptyStateMascotSize,
+              height: AppConstants.emptyStateMascotSize,
             ),
             AppConstants.gap24,
             const Text(
-              'Noch keine Rezepte',
+              'Dein Kochbuch ist noch leer',
               style: TextStyle(
                 fontSize: AppTheme.fontSizeTitle,
                 fontWeight: FontWeight.w600,
@@ -215,11 +215,12 @@ class _EmptyState extends StatelessWidget {
             ),
             AppConstants.gap8,
             const Text(
-              'Speichere wiederkehrende Mahlzeiten als Rezepte, um sie später schneller wieder einzutragen.',
+              'Speichere wiederkehrende Mahlzeiten als Rezepte, dann geht das '
+              'Eintragen ruck, zuck. Ich koste auch gern vor.',
               style: TextStyle(
                 fontSize: AppTheme.fontSizeBody,
                 color: AppTheme.mutedForeground,
-                height: 1.5,
+                height: AppTheme.lineHeightRelaxed,
               ),
               textAlign: TextAlign.center,
             ),

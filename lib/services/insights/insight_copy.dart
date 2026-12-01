@@ -37,8 +37,7 @@ class InsightCopy {
   /// Next to every observation: it is not a medical finding.
   static const noFinding = 'kein Befund';
 
-  /// The progress bars' labels (card and page, while locked).
-  static const activeDaysLabel = 'Tage mit Einträgen';
+  /// The Bauchgefühl entries' name in the locked line.
   static const gutFeelingEntriesLabel = 'Bauchgefühl-Einträge';
 
   static const _soonSee = 'dann schau ich nach ersten Mustern.';
@@ -72,6 +71,22 @@ class InsightCopy {
   static String _today(int gutFeelingsLeft) => gutFeelingsLeft > 0
       ? 'Trag heute noch $gutFeelingsLeft× dein Bauchgefühl ein'
       : 'Trag heute noch etwas ein';
+
+  /// The page's countdown line while [daysLeft] days are missing (> 0).
+  static String countdownLine(int daysLeft) =>
+      'Noch $daysLeft ${daysLeft == 1 ? 'Tag' : 'Tage'}, dann sehe ich erste '
+      'Muster in deinem Bauch.';
+
+  /// What the countdown says about missing Bauchgefühl entries; null when
+  /// none are.
+  static String? countdownGutLine(int gutFeelingsLeft) => gutFeelingsLeft > 0
+      ? 'Und ich brauch noch $gutFeelingsLeft× dein Bauchgefühl.'
+      : null;
+
+  /// Home's teaser title while locked: the days to go, else the entries.
+  static String teaserTitle(InsightProgress p) => p.daysLeft > 0
+      ? 'Muster in ${p.daysLeft} ${p.daysLeft == 1 ? 'Tag' : 'Tagen'}'
+      : 'Muster nach ${p.gutFeelingsLeft}× Bauchgefühl';
 
   /// The Buddy's line on the journey card (locked only), by the days so far
   /// (at most [InsightRules.daysNeeded]); on day 6 whether today's entry
@@ -184,9 +199,6 @@ class InsightCopy {
   // The Muster page, while locked.
 
   static const lockedTitle = 'Ich sammle noch!';
-
-  /// Above the progress bars.
-  static const progressSection = 'Bis zu den ersten Mustern';
 
   /// Below the progress bars, while gut-feeling entries are missing.
   static const gutHint =

@@ -785,7 +785,6 @@ void main() {
         });
 
         expect(find.byType(ChargingMeter), findsOneWidget);
-        expect(find.byKey(LogSuccessHero.igniteKey), findsOneWidget);
         expectSuccessPageFits(
           tester,
           errors,

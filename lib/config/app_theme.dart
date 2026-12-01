@@ -82,6 +82,15 @@ class AppTheme {
   // Tracker screen background (light blush tint of gradient)
   static const Color screenBackground = Color(0xFFF2D9DD);
 
+  // The streak celebration: its background glow (warm in the middle, then
+  // pink, then the screen's blush) and the light rays turning behind it
+  static const Color celebrationGlowWarm = Color(0xFFFFF3D6);
+  static const Color celebrationGlowPink = Color(0xFFFBE9EC);
+  static const Color celebrationRay = Color(0x55FFC46E);
+
+  // The smoke wisp rising from the streak-lost page's ember
+  static const Color smoke = Color(0xFF9C928B);
+
   // Gut feeling colors
   static const Color gutFeelingGood = Color(0xFF40BF40);
   static const Color gutFeelingNeutral = Color(0xFFE6B800);
@@ -154,8 +163,6 @@ class AppTheme {
   static const Color streakFlameGlow = Color(0x66FF8C3C);
   static const Color streakEmber = Color(0xFFF4B996);
   static const Color streakEmberCore = Color(0xFFF8DDA6);
-  static const Color streakEmberOnPrimary = Color(0xFFA8431A);
-  static const Color streakEmberCoreOnPrimary = Color(0xFFD2601F);
   static const Color careGlow = Color(0x4DB5CC47);
 
   // Notification previews (the reminder step): an iOS banner's colors
@@ -192,6 +199,7 @@ class AppTheme {
   // Line heights (multiples of the font size)
   /// Running text: notes, summaries, explanations.
   static const double lineHeightBody = 1.4;
+  static const double lineHeightRelaxed = 1.5;
 
   /// Short, dense text: headlines over two lines, speech and tour bubbles,
   /// previews.

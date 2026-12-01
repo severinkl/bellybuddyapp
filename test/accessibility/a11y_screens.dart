@@ -20,6 +20,7 @@ import 'package:belly_buddy/providers/drink_tracker_provider.dart';
 import 'package:belly_buddy/providers/meal_draft_provider.dart';
 import 'package:belly_buddy/widgets/common/note_field.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
+import 'package:belly_buddy/services/buddy/streak_celebration.dart';
 import 'package:belly_buddy/services/meals/recent_meals.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/services/outbox/outbox_item.dart';
@@ -86,6 +87,7 @@ class A11yScreen {
     this.afterOpen,
     this.cue = false,
     this.open,
+    this.extra,
   });
 
   /// German screen name, e.g. 'Tagebuch'.
@@ -121,6 +123,10 @@ class A11yScreen {
   /// Run once the screen settled, e.g. to open a sheet the checks then
   /// read.
   final Future<void> Function(WidgetTester tester)? open;
+
+  /// Builds the route's `extra` (a page that needs one, e.g. the streak
+  /// celebration's `StreakCelebration`).
+  final Object? Function()? extra;
 }
 
 /// How long [A11yScreen.cue] waits.
@@ -133,6 +139,19 @@ DateTime _today(int hour) =>
     DateTime(a11yNow.year, a11yNow.month, a11yNow.day, hour);
 
 // -- Seeds ------------------------------------------------------------------
+
+/// Day 5 of a streak, Monday to Thursday already counted.
+/// A 12-day streak lost, the record 15 days.
+StreakLoss _streakLoss() => const StreakLoss(run: 12, record: 15);
+
+StreakCelebration _celebration() => StreakCelebration(
+  day: 5,
+  today: DateTime(a11yNow.year, a11yNow.month, a11yNow.day),
+  weekBefore: {
+    for (var d = 1; d <= 4; d++)
+      DateTime(a11yNow.year, a11yNow.month, a11yNow.day - d),
+  },
+);
 
 /// Offline: a Klo entry waiting in the outbox and a kept meal draft.
 List<Override> _offlineSeed() => [
@@ -732,6 +751,20 @@ const a11yScreens = <A11yScreen>[
     base: _patternsTasteBase,
   ),
   A11yScreen('Muster frei!', RoutePaths.patternsUnlocked),
+  // Its end state: the entrance only plays with animations on.
+  A11yScreen(
+    'Streak-Feier',
+    RoutePaths.streakCelebration,
+    reducedMotion: true,
+    extra: _celebration,
+  ),
+  // Still: the smoke wisp only rises with animations on.
+  A11yScreen(
+    'Streak weg',
+    RoutePaths.streakLost,
+    reducedMotion: true,
+    extra: _streakLoss,
+  ),
   A11yScreen(
     'Verträglichkeits-Test',
     RoutePaths.toleranceTest,
@@ -864,7 +897,8 @@ Future<void> pumpA11yScreen(
     ),
   );
   await tester.pump();
-  final router = container.read(routerProvider)..go(s.path);
+  final router = container.read(routerProvider)
+    ..go(s.path, extra: s.extra?.call());
   await _settle(tester);
   if (s.cue) {
     for (var t = Duration.zero; t < a11yCueWait; t += _settleStep) {

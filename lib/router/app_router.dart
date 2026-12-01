@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
+import '../config/constants.dart';
 import '../providers/meal_tracker_provider.dart' show MealTrackerState;
 import '../providers/auth_provider.dart';
 import '../providers/buddy_onboarding_gate_provider.dart';
@@ -15,6 +16,7 @@ import '../providers/relief_provider.dart';
 import '../providers/upgrade_gate_provider.dart';
 import '../utils/logger.dart';
 import '../screens/screens.dart';
+import '../services/buddy/streak_celebration.dart';
 import '../services/relief/relief_content.dart';
 import '../widgets/common/bb_bottom_nav.dart';
 import 'route_names.dart';
@@ -516,6 +518,41 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: RoutePaths.loading,
         name: RouteNames.loading,
         builder: (_, _) => const LoadingScreen(),
+      ),
+      // Today's streak celebration, pushed by the app's gate
+      // (`StreakCelebrationGate`) with its `StreakCelebration`; without one
+      // (a cold start, a deep link) Home.
+      GoRoute(
+        path: RoutePaths.streakCelebration,
+        name: RouteNames.streakCelebration,
+        redirect: (context, state) =>
+            state.extra is StreakCelebration ? null : RoutePaths.dashboard,
+        pageBuilder: (context, state) => CustomTransitionPage<void>(
+          key: state.pageKey,
+          transitionDuration: AppConstants.animMedium,
+          reverseTransitionDuration: AppConstants.animMedium,
+          transitionsBuilder: (context, animation, _, child) =>
+              FadeTransition(opacity: animation, child: child),
+          child: StreakCelebrationScreen(
+            celebration: state.extra! as StreakCelebration,
+          ),
+        ),
+      ),
+      // The streak-lost moment, pushed by Home's Buddy with its
+      // `StreakLoss`; without one (a cold start, a deep link) Home.
+      GoRoute(
+        path: RoutePaths.streakLost,
+        name: RouteNames.streakLost,
+        redirect: (context, state) =>
+            state.extra is StreakLoss ? null : RoutePaths.dashboard,
+        pageBuilder: (context, state) => CustomTransitionPage<void>(
+          key: state.pageKey,
+          transitionDuration: AppConstants.animMedium,
+          reverseTransitionDuration: AppConstants.animMedium,
+          transitionsBuilder: (context, animation, _, child) =>
+              FadeTransition(opacity: animation, child: child),
+          child: StreakLostScreen(loss: state.extra! as StreakLoss),
+        ),
       ),
       GoRoute(
         path: RoutePaths.buddyOnboarding,

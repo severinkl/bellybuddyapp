@@ -16,63 +16,71 @@ TimeSlot timeSlotForHour(int hour) {
 class ReminderCopy {
   static const mealPools = <TimeSlot, List<String>>{
     TimeSlot.morning: [
-      "🥐 Frühstück schon drin? Trag's ein.",
-      '🍳 Was hat dein Bauch zum Frühstück bekommen?',
-      '☕ Morgenmuffel-Frühstück: Kaffee zählt nicht als Mahlzeit.',
-      '🥄 Erster Bissen des Tages — notiert?',
-      "💨 Frühstück oder Luft? Sag's.",
+      "🥐 Frühstück schon drin? Trag's ein, ich will's wissen.",
+      '🍳 Was hat dein Bauch zum Frühstück bekommen? Er fragt für sich.',
+      "☕ Nur Kaffee oder auch was dazu? Trag's ein.",
+      '🥄 Erster Bissen des Tages – schon notiert?',
+      "💨 Frühstück oder nur Luft? Sag's mir.",
+      '🍞 Guten Morgen! Dein Tagebuch hat auch Hunger.',
     ],
     TimeSlot.midday: [
-      '🍽️ Mittagspause — was lag auf dem Teller?',
-      '🥗 Was hat dein Bauch zu Mittag bekommen?',
-      '🍪 Snack oder richtige Mahlzeit? Beides eintragen.',
-      "📓 Mittag im Tagebuch? Sonst vergisst du's.",
-      '🍴 Zwischendurch gefuttert? Kurz notieren.',
+      '🍽️ Mittagspause! Was lag auf dem Teller?',
+      '🥗 Was hat dein Bauch zu Mittag bekommen? Er ist neugierig.',
+      '🍪 Snack oder richtige Mahlzeit? Beides darf ins Tagebuch.',
+      "📓 Mittag im Tagebuch? Sonst vergisst du's. Ich nicht.",
+      '🍴 Zwischendurch gefuttert? Kurz notieren, ich freu mich drüber.',
       '✍️ Zeit zum Eintragen! Was hast du gegessen?',
-      '📖 Erinnerung: Halte dein Tagebuch aktuell.',
+      "📖 Dein Tagebuch fühlt sich vernachlässigt. Was gab's mittags?",
     ],
     TimeSlot.evening: [
-      '🌙 Abendessen notieren — bevor der Tag vorbei ist.',
-      "🍲 Was hat's heute Abend gegeben?",
-      "🍕 Abendessen, Pizza oder Resteverwertung? Trag's ein.",
-      '🌆 Letzte Mahlzeit des Tages im Kasten?',
+      '🌙 Abendessen notieren, bevor der Tag sich verdrückt.',
+      "🍲 Was hat's heute Abend gegeben? Ich bin ganz Ohr.",
+      "🍕 Pizza, Pasta oder Resteverwertung? Trag's ein.",
+      '🌆 Letzte Mahlzeit des Tages schon im Kasten?',
       '🍽️ Was hat dein Bauch heute Abend abbekommen?',
-      '📝 Vergiss nicht, dein Essen einzutragen!',
-      '🥘 Was hast du heute gegessen? Trag es ein!',
+      '📝 Psst: Dein Abendessen will noch ins Tagebuch!',
+      '🥘 Was gab es heute Abend? Trag es ein!',
     ],
   };
 
   /// Buddy-voiced meal lines; `{name}` is replaced by the Buddy's name.
   static const buddyMealPools = <TimeSlot, List<String>>{
     TimeSlot.morning: [
-      '🥄 {name} wartet aufs Frühstück!',
+      '🥄 {name} wartet aufs Frühstück. Ungeduldig.',
       '🥐 {name} hat Frühstückshunger. Was gab es bei dir?',
       '☕ {name} fragt: Was hast du heute früh gegessen?',
       '🍳 {name} knurrt der Magen. Trag dein Frühstück ein!',
+      "🥣 {name} sitzt schon mit Lätzchen da. Was gab's zum Frühstück?",
+      '🍞 Guten Morgen von {name}! Erst Frühstück, dann Eintrag, okay?',
     ],
     TimeSlot.midday: [
-      "🍽️ {name} hat Hunger! Was gab's zu Mittag?",
+      "🍽️ {name} sagt: Hey. Ich verhungere hier. Nur so als Info. Was gab's?",
       '🥗 {name} würde gern wissen, was auf deinem Teller lag.',
-      '🍴 {name} wartet auf deinen Mittags-Eintrag.',
+      '🍴 {name} wartet auf deinen Mittags-Eintrag. Und wartet. Und wartet.',
       '📓 {name} schaut ins Tagebuch: Was hast du gegessen?',
+      '🥪 {name} hat am Tellerrand geschnuppert. Was gab es mittags?',
+      "🍝 {name} fragt höflich, aber hungrig: Was gab's zu Mittag?",
     ],
     TimeSlot.evening: [
       '🌙 {name} möchte wissen, was es heute Abend gab.',
-      '🍲 {name} ist gespannt auf dein Abendessen!',
+      "🍲 {name} hat den Löffel schon gezückt. Was gab's zum Abendessen?",
       '🌆 {name} fragt: Schon die letzte Mahlzeit eingetragen?',
-      '📝 {name} wartet auf deinen Eintrag zum Abendessen.',
+      '📝 {name} wartet auf deinen Eintrag zum Abendessen. Geduldig. Fast.',
+      '🍕 {name} tippt auf Pizza. Was gab es heute Abend wirklich?',
+      '🌛 {name} kann nicht schlafen, ohne dein Abendessen zu kennen.',
     ],
   };
 
   /// The evening reminder today before a Bauchgefühl (spec §6).
   static const eveningGutFeeling =
-      "Wie geht's deinem Bauch heute? Trag kurz dein Bauchgefühl ein.";
+      "Bauch-Check! Wie geht's ihm heute? Trag kurz dein Bauchgefühl ein.";
 
   /// The evening reminder today once the Bauchgefühl is in.
   static const eveningReview = 'Dein Tagesrückblick ist da.';
 
   /// The evening reminder on the days ahead (today's state not known yet).
-  static const eveningAhead = 'Wie war dein Tag? Ich bin gespannt.';
+  static const eveningAhead =
+      'Wie war dein Tag? Erzähl mal, ich bin ganz Bauch.';
 
   /// The Monday notice of the Wochenrückblick.
   static const weeklyRecap =

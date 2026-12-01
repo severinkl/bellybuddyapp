@@ -37,7 +37,6 @@ import '../helpers/fixtures.dart';
 import '../helpers/reduce_motion.dart';
 
 const _introLine = 'Hi! Ich bin neu hier — dein Belly Buddy.';
-const _streakTitle = 'Wie viele Tage schaffen wir zusammen?';
 const _reminderTitle = 'Darf ich mich melden, wenn ich Hunger hab?';
 const _noStreakLine = 'Mit deinem nächsten Eintrag startet unser Streak!';
 const _welcomeModalTitle = 'Willkommen bei Belly Buddy!';
@@ -152,12 +151,6 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-/// On the goal step: selects [goal] and confirms with „Ziel festlegen".
-Future<void> _pickGoal(WidgetTester tester, String goal) async {
-  await _tap(tester, find.text(goal));
-  await _tap(tester, find.byKey(BuddyOnboardingScreen.goalConfirmKey));
-}
-
 /// The Buddy's bubble. (Buddies don't tick here and the bubble only
 /// rebuilds on a tick, so read it from the controller.)
 String? _bubble(WidgetTester tester) =>
@@ -220,8 +213,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_bubble(tester), _noStreakLine);
       await _tap(tester, find.byKey(BuddyOnboardingScreen.momentNextKey));
-      expect(_bubble(tester), _streakTitle);
-      await _pickGoal(tester, '7 Tage');
+      // No goal step: it follows a later day's celebration.
       expect(_bubble(tester), _reminderTitle);
 
       // Not completed before the last answer.
@@ -261,15 +253,13 @@ void main() {
       expect(find.text(_introLine), findsNothing);
       expect(find.byKey(BuddyNameStep.titleKey), findsNothing);
       expect(_bubble(tester), _noStreakLine);
+      // Push is on: the streak moment is the last step.
       await _tap(tester, find.byKey(BuddyOnboardingScreen.momentNextKey));
-
-      // Push is on: the goal is the last step.
-      await _pickGoal(tester, '14 Tage');
 
       expect(_currentPath(container), RoutePaths.dashboard);
       final stored = buddies.store[testUserId]!;
       expect(stored.name, 'Bauchi');
-      expect(stored.streakGoal, 14);
+      expect(stored.streakGoal, 7);
       expect(stored.savers, 0);
       expect(stored.onboardingCompletedAt, isNotNull);
 
@@ -435,7 +425,6 @@ void main() {
       await _tap(tester, find.byKey(BuddyOnboardingScreen.introNextKey));
       await _tap(tester, find.byKey(BuddyOnboardingScreen.nameNextKey));
       await _tap(tester, find.byKey(BuddyOnboardingScreen.momentNextKey));
-      await _pickGoal(tester, '7 Tage');
 
       expect(_currentPath(container), RoutePaths.dashboard);
       // His welcome first, uncovered …
@@ -468,9 +457,8 @@ void main() {
 
       await _tap(tester, find.byKey(BuddyOnboardingScreen.introNextKey));
       await _tap(tester, find.byKey(BuddyOnboardingScreen.nameNextKey));
+      // Push is on: no reminder step; the streak moment finishes.
       await _tap(tester, find.byKey(BuddyOnboardingScreen.momentNextKey));
-      // Push is on: no reminder step; the goal finishes.
-      await _pickGoal(tester, '7 Tage');
       expect(find.text(_reminderTitle), findsNothing);
 
       expect(_currentPath(container), RoutePaths.dashboard);

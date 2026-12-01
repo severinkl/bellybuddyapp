@@ -44,7 +44,10 @@ void main() {
   group('previews', () {
     test('a fixed Buddy-voiced line from the real pools, with his name', () {
       final meal = ReminderCopy.previewMealBody(18, 'Bauchi');
-      expect(meal, '🍲 Bauchi ist gespannt auf dein Abendessen!');
+      expect(
+        meal,
+        "🍲 Bauchi hat den Löffel schon gezückt. Was gab's zum Abendessen?",
+      );
       expect(ReminderCopy.previewMealBody(18, 'Bauchi'), meal);
     });
   });
@@ -100,6 +103,51 @@ void main() {
     test('without a name the classic pools are used', () {
       final meal = ReminderCopy.pickMealBody(12, Random(1));
       expect(ReminderCopy.mealPools[TimeSlot.midday], contains(meal));
+    });
+  });
+
+  group('cheeky pools', () {
+    test('every slot has at least 6 lines', () {
+      for (final pools in [
+        ReminderCopy.mealPools,
+        ReminderCopy.buddyMealPools,
+      ]) {
+        for (final slot in TimeSlot.values) {
+          expect(pools[slot]!.length, greaterThanOrEqualTo(6), reason: '$slot');
+        }
+      }
+    });
+
+    test('every body fits 100 characters with a 20-character name', () {
+      const name = 'Maximilian Bauchwohl';
+      expect(name.length, 20);
+      final bodies = [
+        for (final pool in ReminderCopy.mealPools.values) ...pool,
+        for (final pool in ReminderCopy.buddyMealPools.values)
+          for (final line in pool) line.replaceAll('{name}', name),
+        ReminderCopy.eveningGutFeeling,
+        ReminderCopy.eveningReview,
+        ReminderCopy.eveningAhead,
+        ReminderCopy.weeklyRecap,
+      ];
+      for (final body in bodies) {
+        expect(body.length, lessThanOrEqualTo(100), reason: body);
+      }
+    });
+
+    test('no line mentions Gewicht, dick, Kalorien', () {
+      final banned = RegExp(r'gewicht|\bdick|kalorie', caseSensitive: false);
+      final all = [
+        for (final pool in ReminderCopy.mealPools.values) ...pool,
+        for (final pool in ReminderCopy.buddyMealPools.values) ...pool,
+        ReminderCopy.eveningGutFeeling,
+        ReminderCopy.eveningReview,
+        ReminderCopy.eveningAhead,
+        ReminderCopy.weeklyRecap,
+      ];
+      for (final line in all) {
+        expect(line, isNot(matches(banned)), reason: line);
+      }
     });
   });
 }
