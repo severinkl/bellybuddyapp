@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -225,8 +226,9 @@ void main() {
     expect(labelIn(DateTime(2026, 11, 16), '16.–22. Nov'), findsOneWidget);
     expect(labelIn(DateTime(2026, 9, 28), '28. Sep – 4. Okt'), findsOneWidget);
     // The legend, with the dot of a day without gut feeling.
-    expect(find.text('ohne Bauchgefühl'), findsOneWidget);
-    expect(find.text('kein Eintrag'), findsOneWidget);
+    expect(find.text('eingetragen, ohne Bauchgefühl'), findsOneWidget);
+    expect(find.text('nichts eingetragen'), findsOneWidget);
+    expect(find.text('kein Eintrag'), findsNothing);
     // The footer, as on the Muster page.
     expect(
       find.text(
@@ -323,7 +325,28 @@ void main() {
 
     await pump(tester, progress: _withLongest(_full(), 9), streak: 0);
     expect(find.text('9'), findsOneWidget);
-    expect(find.text('0'), findsOneWidget);
+    expect(find.text('0'), findsNothing);
+    expect(find.text('Startet mit deinem nächsten Eintrag'), findsOneWidget);
+    expect(find.byIcon(Icons.local_fire_department), findsOneWidget);
+
+    await pump(tester, progress: _withLongest(_full(), 0), streak: 0);
+    expect(find.text('Noch kein Rekord'), findsOneWidget);
+    expect(find.text('Tage Rekord'), findsNothing);
+  });
+
+  testWidgets('week columns are tappable for screen readers', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester, progress: _full());
+
+    final node = tester.getSemantics(find.byKey(ProgressColumns.columnKey(5)));
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    final before = tester.widget<ProgressWeeks>(find.byType(ProgressWeeks));
+    tester.semantics.tap(find.semantics.byPredicate((n) => n.id == node.id));
+    await tester.pump();
+    final after = tester.widget<ProgressWeeks>(find.byType(ProgressWeeks));
+    expect(after.selected, 5);
+    expect(before.selected, isNot(5));
+    handle.dispose();
   });
 
   testWidgets('tapping a column selects its week; the current week first', (

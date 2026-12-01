@@ -4,7 +4,6 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/insights.dart';
 import '../../../services/insights/insight_copy.dart';
-import '../../../services/progress/progress_copy.dart';
 import '../../../utils/date_format_utils.dart';
 import 'day_class_look.dart';
 
@@ -104,21 +103,18 @@ class _DayCell extends StatelessWidget {
 typedef DayClassLegendItem = ({Widget mark, String label});
 
 /// „gut · mittel · schwer · kein Eintrag", each with its cell's mark;
-/// [withNoGutFeeling] adds „ohne Bauchgefühl" with its dot before „kein
-/// Eintrag" („Dein Verlauf"). [noneMark] replaces the „kein Eintrag" mark
+/// [noneMark] replaces the „kein Eintrag" mark
 /// and [extra] follows it (the test page's own marks). [noneLabel]
 /// replaces „kein Eintrag" (the Muster calendar: „kein Bauchgefühl", true
 /// also for days with other entries).
 class DayClassLegend extends StatelessWidget {
   const DayClassLegend({
     super.key,
-    this.withNoGutFeeling = false,
     this.noneMark,
     this.noneLabel,
     this.extra = const [],
   });
 
-  final bool withNoGutFeeling;
   final Widget? noneMark;
   final String? noneLabel;
   final List<DayClassLegendItem> extra;
@@ -130,11 +126,6 @@ class DayClassLegend extends StatelessWidget {
       runSpacing: AppConstants.spacing6,
       children: [
         for (final c in DayClass.values) ...[
-          if (c == DayClass.none && withNoGutFeeling)
-            _item(
-              const DayClassSwatch(dayClass: null, logged: true),
-              ProgressCopy.noGutFeelingLegend,
-            ),
           _item(
             c == DayClass.none
                 ? noneMark ?? const DayClassSwatch(dayClass: null)

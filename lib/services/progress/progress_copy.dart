@@ -97,7 +97,7 @@ abstract final class ProgressCopy {
     if (d.dayClass != DayClass.none) {
       what = InsightCopy.dayClassLabel(d.dayClass);
     } else if (d.active) {
-      what = 'eingetragen, $noGutFeelingLegend';
+      what = legendLogged;
     } else {
       what = InsightCopy.dayClassLabel(DayClass.none);
     }
@@ -106,6 +106,14 @@ abstract final class ProgressCopy {
 
   /// The legend's label of an active day without a gut feeling.
   static const noGutFeelingLegend = 'ohne Bauchgefühl';
+
+  /// The raster legend's two non-class marks.
+  static const legendLogged = 'eingetragen, $noGutFeelingLegend';
+  static const legendNone = 'nichts eingetragen';
+
+  /// The streak card without a value.
+  static const noStreakYet = 'Startet mit deinem nächsten Eintrag';
+  static const noRecordYet = 'Noch kein Rekord';
 
   static const emptyTitle = 'Dein Verlauf füllt sich bald';
   static const emptyBody =

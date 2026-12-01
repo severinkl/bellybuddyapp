@@ -88,6 +88,7 @@ class ProgressSummary extends StatelessWidget {
                     child: _StreakHalf(
                       number: streak,
                       label: ProgressCopy.streakLabel(streak),
+                      emptyText: ProgressCopy.noStreakYet,
                       leading: const ExcludeSemantics(
                         child: Icon(
                           Icons.local_fire_department,
@@ -107,6 +108,7 @@ class ProgressSummary extends StatelessWidget {
                   child: _StreakHalf(
                     number: record,
                     label: ProgressCopy.recordLabel(record),
+                    emptyText: ProgressCopy.noRecordYet,
                   ),
                 ),
               ],
@@ -157,10 +159,18 @@ class _Total extends StatelessWidget {
 
 /// One half of the streak card: [leading] and the number, with its label.
 class _StreakHalf extends StatelessWidget {
-  const _StreakHalf({required this.number, required this.label, this.leading});
+  const _StreakHalf({
+    required this.number,
+    required this.label,
+    required this.emptyText,
+    this.leading,
+  });
 
   final int number;
   final String label;
+
+  /// Shown instead of the number and label while [number] is 0.
+  final String emptyText;
   final Widget? leading;
 
   @override
@@ -171,8 +181,17 @@ class _StreakHalf extends StatelessWidget {
       spacing: AppConstants.spacingXs,
       children: [
         ?leading,
-        Text('$number', style: _headlineStyle),
-        Flexible(child: Text(label, style: AppTheme.bodyMutedStyle)),
+        if (number > 0) ...[
+          Text('$number', style: _headlineStyle),
+          Flexible(child: Text(label, style: AppTheme.bodyMutedStyle)),
+        ] else
+          Flexible(
+            child: Text(
+              emptyText,
+              textAlign: TextAlign.center,
+              style: AppTheme.captionMutedStyle,
+            ),
+          ),
       ],
     );
   }

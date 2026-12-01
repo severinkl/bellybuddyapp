@@ -518,7 +518,7 @@ void main() {
     expect(find.text('page:${RoutePaths.recommendations}'), findsOneWidget);
   });
 
-  testWidgets('a seen set has no „Neu" and one tip reads „Alle 1 lesen"', (
+  testWidgets('a seen set has no „Neu" and one tip reads „Lesen"', (
     tester,
   ) async {
     await pump(
@@ -533,7 +533,7 @@ void main() {
     );
 
     expect(inSection(DiscoverScreen.tipsKey, find.text('Neu')), findsNothing);
-    expect(find.text('Alle 1 lesen'), findsOneWidget);
+    expect(find.text('Lesen'), findsOneWidget);
   });
 
   for (final seen in [true, false]) {
@@ -563,7 +563,7 @@ void main() {
       );
       expect(find.text('Woche 47'), findsNothing);
       expect(
-        inSection(DiscoverScreen.tipsKey, find.text('Alle 1 lesen')),
+        inSection(DiscoverScreen.tipsKey, find.text('Lesen')),
         findsOneWidget,
       );
       expect(

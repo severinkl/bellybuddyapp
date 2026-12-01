@@ -42,6 +42,7 @@ Future<void> _pump(
   int selected = -1,
   double width = 400,
   double scale = 1.0,
+  List<ProgressWeek>? weeks,
 }) async {
   tester.view.physicalSize = Size(width, 2000);
   tester.view.devicePixelRatio = 1;
@@ -54,7 +55,7 @@ Future<void> _pump(
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: ProgressWeeks(
-              weeks: _weeks(),
+              weeks: weeks ?? _weeks(),
               today: _today,
               selected: selected,
             ),
@@ -121,6 +122,25 @@ void main() {
     expect(find.byKey(ProgressWeeks.weekKey(DateTime(2026, 11, 9))), findsOne);
     expect(find.text('2.–8. Nov: nichts eingetragen'), findsOneWidget);
     expect(find.text('16.–22. Nov: nichts eingetragen'), findsOneWidget);
+  });
+
+  testWidgets('the current week stays even when empty and unselected', (
+    tester,
+  ) async {
+    final weeks = _weeks().sublist(0, 6)..add(_week(DateTime(2026, 11, 23)));
+    await _pump(tester, selected: 2, weeks: weeks);
+
+    expect(find.byKey(ProgressWeeks.weekKey(DateTime(2026, 11, 23))), findsOne);
+    expect(find.text('Diese Woche'), findsOneWidget);
+  });
+
+  testWidgets('the legend shows only the two non-class marks', (tester) async {
+    await _pump(tester, selected: 6);
+
+    expect(find.text('eingetragen, ohne Bauchgefühl'), findsOneWidget);
+    expect(find.text('nichts eingetragen'), findsOneWidget);
+    expect(find.text('gut'), findsNothing);
+    expect(find.text('kein Eintrag'), findsNothing);
   });
 
   testWidgets('day semantics stay per day', (tester) async {

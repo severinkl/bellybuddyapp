@@ -25,12 +25,10 @@ void main() {
 
   testWidgets('DayClassLegend shows swatches, no smiley icons', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: DayClassLegend(withNoGutFeeling: true)),
-      ),
+      const MaterialApp(home: Scaffold(body: DayClassLegend())),
     );
     expect(find.byType(Icon), findsNothing);
-    expect(find.byType(DayClassSwatch), findsNWidgets(5));
+    expect(find.byType(DayClassSwatch), findsNWidgets(4));
   });
 
   testWidgets('DayClassSwatch fills by class, logged, or outlines', (

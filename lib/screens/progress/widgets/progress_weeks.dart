@@ -6,7 +6,6 @@ import '../../../models/progress.dart';
 import '../../../services/progress/progress_copy.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../patterns/widgets/day_class_look.dart';
-import '../../patterns/widgets/insight_calendar.dart';
 
 /// „Woche für Woche", newest first: a weekday header, then per week its
 /// label and seven day cells (a class's fill; an active day without gut
@@ -100,13 +99,53 @@ class ProgressWeeks extends StatelessWidget {
         ),
         ...rows,
         AppConstants.gap4,
-        const DayClassLegend(withNoGutFeeling: true),
+        const _RasterLegend(),
       ],
     );
   }
 
-  /// A week without entries folds into a run, unless it is the selected one.
-  bool _collapsible(int i) => weeks[i].activeDays == 0 && i != selected;
+  /// A week without entries folds into a run, unless it is the selected one
+  /// or the current (last) one.
+  bool _collapsible(int i) =>
+      weeks[i].activeDays == 0 && i != selected && i != weeks.length - 1;
+}
+
+/// The raster's two non-class marks: an entry without a gut feeling, and no
+/// entry.
+class _RasterLegend extends StatelessWidget {
+  const _RasterLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: AppConstants.spacing14,
+      runSpacing: AppConstants.spacing6,
+      children: [
+        _item(
+          const DayClassSwatch(dayClass: null, logged: true),
+          ProgressCopy.legendLogged,
+        ),
+        _item(const DayClassSwatch(dayClass: null), ProgressCopy.legendNone),
+      ],
+    );
+  }
+
+  static Widget _item(Widget mark, String label) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: AppConstants.spacing6,
+    children: [
+      mark,
+      Flexible(
+        child: Text(
+          label,
+          style: const TextStyle(
+            fontSize: AppTheme.fontSizeCaptionLG,
+            color: AppTheme.mutedForeground,
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 Widget _line(Widget label, List<Widget> days) => Row(

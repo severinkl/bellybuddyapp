@@ -73,6 +73,7 @@ class ProgressColumns extends StatelessWidget {
                   button: true,
                   selected: i == selected,
                   excludeSemantics: true,
+                  onTap: () => onSelect(i),
                   child: GestureDetector(
                     key: columnKey(i),
                     behavior: HitTestBehavior.opaque,

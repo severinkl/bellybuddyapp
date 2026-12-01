@@ -41,6 +41,15 @@ void main() {
     expect(find.text('Reis'), findsOneWidget);
   });
 
+  testWidgets('one tip reads „Lesen", not „Alle 1 lesen"', (tester) async {
+    await pumpCard(tester, [
+      testRecommendationItem(type: 'try', ingredient: 'A'),
+    ]);
+
+    expect(find.text('Lesen'), findsOneWidget);
+    expect(find.textContaining('Alle'), findsNothing);
+  });
+
   testWidgets('an older set: at most three lines, no focus box', (
     tester,
   ) async {

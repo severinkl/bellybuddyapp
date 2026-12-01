@@ -54,7 +54,9 @@ class DiscoverTipsCard extends StatelessWidget {
                 ),
               ),
               Text(
-                'Alle ${set.recommendations.length} lesen',
+                set.recommendations.length == 1
+                    ? 'Lesen'
+                    : 'Alle ${set.recommendations.length} lesen',
                 style: AppTheme.captionMutedStyle,
               ),
               const Icon(Icons.chevron_right, color: AppTheme.mutedForeground),
