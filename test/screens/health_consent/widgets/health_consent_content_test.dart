@@ -2,7 +2,6 @@ import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/screens/health_consent/widgets/health_consent_content.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../helpers/fakes.dart';
 
@@ -32,20 +31,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('„Wer das ist: Dienstleister" opens the Dienstleister page in '
-      'the browser', (tester) async {
-    await pump(tester);
-
-    await tapLink(tester, HealthConsentProvidersLink.label);
-
-    expect(launches.urls, [Uri.parse(AppConstants.serviceProvidersUrl)]);
-    expect(
-      AppConstants.serviceProvidersUrl,
-      'https://app.bellybuddy.at/dienstleister',
-    );
-    expect(launches.modes, [LaunchMode.externalApplication]);
-  });
-
   testWidgets('„Datenschutzerklärung lesen" opens the privacy policy', (
     tester,
   ) async {
@@ -56,27 +41,35 @@ void main() {
     expect(launches.urls, [Uri.parse(AppConstants.privacyPolicyUrl)]);
   });
 
-  testWidgets('a Dienstleister page that fails to open shows a German '
-      'snackbar', (tester) async {
+  testWidgets('a privacy policy that fails to open shows a German snackbar', (
+    tester,
+  ) async {
     launches.result = false;
     await pump(tester);
 
-    await tapLink(tester, HealthConsentProvidersLink.label);
+    await tapLink(tester, HealthConsentPrivacyLink.label);
 
     expect(
-      find.text('Die Dienstleister-Seite konnte nicht geöffnet werden.'),
+      find.text('Die Datenschutzerklärung konnte nicht geöffnet werden.'),
       findsOneWidget,
     );
   });
 
-  testWidgets('the Dienstleister link follows the KI-Dienstleister copy, '
-      'before the patterns line', (tester) async {
+  testWidgets('names the safeguards and the AI without naming the provider', (
+    tester,
+  ) async {
     await pump(tester);
 
-    final ai = tester.getRect(find.textContaining('KI-Dienstleister'));
-    final link = tester.getRect(find.text(HealthConsentProvidersLink.label));
-    final patterns = tester.getRect(find.textContaining('Muster rechnen'));
-    expect(ai.bottom, lessThanOrEqualTo(link.top));
-    expect(link.bottom, lessThanOrEqualTo(patterns.top));
+    expect(find.text('So passen wir darauf auf:'), findsOneWidget);
+    expect(find.textContaining('Servern in Deutschland'), findsOneWidget);
+    expect(find.textContaining('verkaufen deine Daten nicht'), findsOneWidget);
+    expect(find.textContaining('Nur du siehst deine Einträge'), findsOneWidget);
+    expect(find.textContaining('jederzeit widerrufen'), findsOneWidget);
+    expect(
+      find.textContaining('KI eines Dienstleisters in den USA'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Anthropic'), findsNothing);
+    expect(find.textContaining('Gesundheitsdaten'), findsNothing);
   });
 }

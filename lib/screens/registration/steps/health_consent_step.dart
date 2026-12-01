@@ -34,7 +34,7 @@ class HealthConsentStep extends StatelessWidget {
               children: [
                 const Text(
                   key: titleKey,
-                  'Deine Gesundheitsdaten',
+                  HealthConsentContent.title,
                   style: TextStyle(
                     fontSize: AppTheme.fontSizeHeading,
                     fontWeight: FontWeight.w700,

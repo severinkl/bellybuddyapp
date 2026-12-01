@@ -144,7 +144,7 @@ class _HealthConsentScreenState extends ConsumerState<HealthConsentScreen> {
                 ),
                 AppConstants.gap16,
                 const Text(
-                  'Deine Gesundheitsdaten',
+                  HealthConsentContent.title,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: AppTheme.fontSizeHeadingLG,
