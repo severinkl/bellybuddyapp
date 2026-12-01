@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import '../config/constants.dart';
 import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
 import '../models/product.dart';
@@ -22,6 +23,18 @@ import 'ingredient_autocomplete_provider.dart';
 /// since), it failed, it failed for want of a network ([isNetworkFailure]),
 /// or it found no ingredients.
 enum AnalysisOutcome { none, failed, offline, empty }
+
+/// The Buddy's line about the meal from a photo analysis' `buddyLine`: the
+/// trimmed text when it has 1 to [AppConstants.mealBuddyLineMaxLength]
+/// characters, else null (absent on an older server, empty, too long or
+/// not a string), and the success page falls back to its pool.
+String? mealBuddyLine(Object? raw) {
+  if (raw is! String) return null;
+  final line = raw.trim();
+  return line.isEmpty || line.length > AppConstants.mealBuddyLineMaxLength
+      ? null
+      : line;
+}
 
 class MealTrackerState {
   final MealEntry? seed; // null = create; non-null = edit
@@ -53,6 +66,12 @@ class MealTrackerState {
   /// added ingredient.
   final AnalysisOutcome analysisOutcome;
 
+  /// What the Buddy says about the meal on its success page, from the
+  /// current photo's analysis ([mealBuddyLine]); null without one. A
+  /// removed, replaced or re-analysed photo drops it; title and ingredient
+  /// edits keep it.
+  final String? buddyLine;
+
   MealTrackerState({
     this.seed,
     this.imageUrl,
@@ -69,6 +88,7 @@ class MealTrackerState {
     this.savedMealId,
     this.analysisNotice,
     this.analysisOutcome = AnalysisOutcome.none,
+    this.buddyLine,
   }) : trackedAt = trackedAt ?? DateTime.now();
 
   /// True only in edit mode when any seeded field has been modified.
@@ -146,6 +166,8 @@ class MealTrackerState {
     String? analysisNotice,
     bool clearAnalysisNotice = false,
     AnalysisOutcome? analysisOutcome,
+    String? buddyLine,
+    bool clearBuddyLine = false,
   }) {
     return MealTrackerState(
       seed: seed ?? this.seed,
@@ -169,6 +191,7 @@ class MealTrackerState {
           ? null
           : (analysisNotice ?? this.analysisNotice),
       analysisOutcome: analysisOutcome ?? this.analysisOutcome,
+      buddyLine: clearBuddyLine ? null : (buddyLine ?? this.buddyLine),
     );
   }
 }
@@ -193,6 +216,9 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     _analysisGeneration++;
     _running?.complete();
     _running = null;
+    if (state.buddyLine != null) {
+      state = state.copyWith(clearBuddyLine: true);
+    }
   }
 
   /// The running photo analysis: completes (never with an error) once its
@@ -368,6 +394,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         aiIngredients: rawIngredients?.map((e) => e.toString()).toList(),
       );
       if (merged.title != state.title) _photoTitle = merged.title;
+      final buddyLine = mealBuddyLine(result['buddyLine']);
       final n = merged.added;
       final notice = state.ingredients.isNotEmpty && n > 0
           ? (n == 1
@@ -383,6 +410,8 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
         analysisOutcome: merged.ingredients.isEmpty
             ? AnalysisOutcome.empty
             : AnalysisOutcome.none,
+        buddyLine: buddyLine,
+        clearBuddyLine: buddyLine == null,
       );
     } catch (e, st) {
       _log.error('photo analysis failed', e, st);

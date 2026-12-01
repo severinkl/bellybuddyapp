@@ -246,6 +246,16 @@ void main() {
       }
     });
 
+    test('a meal: he eats, then is in love, with a line of the meal pool', () {
+      final meal = r(EntryKind.meal, LogSentiment.good);
+      expect(meal.action, BuddyAction.eat);
+      expect(meal.moodAfter, BuddyMood.inLove);
+      expect(
+        BuddyCopy.meal.map((l) => BuddyCopy.fill(l, name: 'Bubu')),
+        contains(meal.line),
+      );
+    });
+
     test('actions', () {
       expect(r(EntryKind.meal, LogSentiment.bad).action, BuddyAction.eat);
       expect(r(EntryKind.drink, LogSentiment.good).action, BuddyAction.drink);

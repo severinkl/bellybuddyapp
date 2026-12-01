@@ -244,9 +244,11 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     // the dashboard picks the event up. A failure leaves the user on the
     // form.
     if (widget.mealId == null) {
+      final current = ref.read(mealTrackerProvider);
       await logEntry(
         kind: EntryKind.meal,
-        trackedAt: ref.read(mealTrackerProvider).trackedAt,
+        trackedAt: current.trackedAt,
+        buddyLine: current.buddyLine,
         save: () async {
           final result = await notifier.save();
           // Sent or waiting in the outbox: the draft it came from is done.
@@ -757,6 +759,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     final logged = await logEntry(
       kind: EntryKind.meal,
       trackedAt: at,
+      // No analysis (and so no buddyLine): a line of the reaction's pool.
       save: () async {
         final saved = await notifier.saveRecent(meal, at);
         id = saved.id;

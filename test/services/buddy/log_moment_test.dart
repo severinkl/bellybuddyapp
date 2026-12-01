@@ -230,4 +230,27 @@ void main() {
       );
     });
   });
+
+  group("logMomentFor: the meal's line", () {
+    test("the analysis' line is said", () {
+      final m = logMomentFor(
+        kind: EntryKind.meal,
+        trackedAt: _now,
+        care: const CareLog(),
+        now: _now,
+        buddyLine: 'X',
+      );
+      expect(m.buddyLine, 'X');
+    });
+
+    test("without one: none (the reaction's pool speaks)", () {
+      final m = logMomentFor(
+        kind: EntryKind.meal,
+        trackedAt: _now,
+        care: const CareLog(),
+        now: _now,
+      );
+      expect(m.buddyLine, isNull);
+    });
+  });
 }

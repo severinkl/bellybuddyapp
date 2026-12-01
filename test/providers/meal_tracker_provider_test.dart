@@ -290,6 +290,98 @@ void main() {
     });
   });
 
+  group('mealBuddyLine', () {
+    test('a trimmed line of 1 to 90 characters, else null', () {
+      expect(mealBuddyLine('  Lecker!  '), 'Lecker!');
+      expect(mealBuddyLine(''), isNull);
+      expect(mealBuddyLine('   '), isNull);
+      expect(mealBuddyLine(42), isNull);
+      expect(mealBuddyLine(null), isNull);
+      expect(mealBuddyLine('a' * 91), isNull);
+      expect(mealBuddyLine('a' * 90), 'a' * 90);
+    });
+  });
+
+  group("MealTrackerNotifier: the analysis' Buddy line", () {
+    final bytes = Uint8List.fromList([1, 2, 3]);
+
+    void answer(Map<String, dynamic> result) => when(
+      () => mockMealMediaRepo.analyzeMealImage(any(), any()),
+    ).thenAnswer((_) async => result);
+
+    const withLine = {
+      'title': 'Pizza',
+      'ingredients': ['Teig', 'Käse'],
+      'buddyLine': 'Pizza! Ich hab extra Platz gelassen.',
+    };
+
+    test('an analysis with a line sets it; title and ingredient edits keep '
+        'it', () async {
+      answer(withLine);
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier);
+      await notifier.analyzeImage(bytes, 'photo.jpg');
+      expect(
+        container.read(mealTrackerProvider).buddyLine,
+        'Pizza! Ich hab extra Platz gelassen.',
+      );
+
+      notifier
+        ..setTitle('Margherita')
+        ..addIngredient('Basilikum')
+        ..removeIngredient('Teig');
+      expect(
+        container.read(mealTrackerProvider).buddyLine,
+        'Pizza! Ich hab extra Platz gelassen.',
+      );
+    });
+
+    test('removing the photo drops it', () async {
+      answer(withLine);
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier);
+      await notifier.analyzeImage(bytes, 'photo.jpg');
+      notifier.clearImage();
+      expect(container.read(mealTrackerProvider).buddyLine, isNull);
+    });
+
+    test('a second photo whose analysis has none: null', () async {
+      answer(withLine);
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier);
+      await notifier.analyzeImage(bytes, 'photo.jpg');
+      answer({
+        'title': 'Salat',
+        'ingredients': ['Gurke'],
+      });
+      notifier.setImage(bytes, 'second.jpg');
+      expect(container.read(mealTrackerProvider).buddyLine, isNull);
+      await notifier.analyzeImage(bytes, 'second.jpg');
+      expect(container.read(mealTrackerProvider).buddyLine, isNull);
+    });
+
+    test('a failed analysis: null', () async {
+      answer(withLine);
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier);
+      await notifier.analyzeImage(bytes, 'photo.jpg');
+      when(
+        () => mockMealMediaRepo.analyzeMealImage(any(), any()),
+      ).thenThrow(Exception('analyze failed'));
+      await notifier.analyzeImage(bytes, 'photo.jpg');
+      expect(container.read(mealTrackerProvider).buddyLine, isNull);
+    });
+
+    test('reset drops it', () async {
+      answer(withLine);
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier);
+      await notifier.analyzeImage(bytes, 'photo.jpg');
+      notifier.reset();
+      expect(container.read(mealTrackerProvider).buddyLine, isNull);
+    });
+  });
+
   group('MealTrackerNotifier.addIngredient', () {
     test('adds ingredient to state.ingredients', () {
       final container = makeContainer();

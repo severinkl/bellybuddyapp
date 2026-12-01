@@ -82,7 +82,7 @@ BuddyReaction reactionFor(
 
   switch (kind) {
     case EntryKind.meal:
-      return make(BuddyAction.eat, BuddyCopy.meal);
+      return make(BuddyAction.eat, BuddyCopy.meal, after: BuddyMood.inLove);
     case EntryKind.drink:
       return make(BuddyAction.drink, BuddyCopy.drink);
     case EntryKind.toilet:

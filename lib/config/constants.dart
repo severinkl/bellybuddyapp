@@ -735,6 +735,10 @@ class AppConstants {
   /// them (grapheme clusters: an emoji is one).
   static const int buddyNameMaxLength = 20;
 
+  /// The longest Buddy line a meal analysis may bring (`buddyLine`, core
+  /// caps it too); a longer one is dropped for the fallback pool.
+  static const int mealBuddyLineMaxLength = 90;
+
   /// What the `buddy_state.name` check takes: the database counts code
   /// points up to 400 (core 0011), so 20 emojis fit, even long ZWJ ones.
   static const int buddyNameMaxCodePoints = 400;

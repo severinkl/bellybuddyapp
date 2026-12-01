@@ -69,12 +69,14 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// True when it did. An entry more than a few minutes ahead of now is
   /// refused with an error SnackBar ([futureTimeError]) before anything
   /// happens. A failed save's SnackBar offers „Nochmal", which runs
-  /// [onRetry] (the tracker's own save, as if tapped again).
+  /// [onRetry] (the tracker's own save, as if tapped again). A meal's
+  /// [buddyLine] (its analysis') is what the success page's Buddy says.
   Future<bool> logEntry({
     required EntryKind kind,
     required DateTime trackedAt,
     LogSentiment sentiment = LogSentiment.good,
     GutFeelingRatingLevel? gutFeeling,
+    String? buddyLine,
     required Future<WriteResult?> Function() save,
     bool Function()? stored,
     VoidCallback? onRetry,
@@ -91,6 +93,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       trackedAt: trackedAt,
       sentiment: sentiment,
       gutFeeling: gutFeeling,
+      buddyLine: buddyLine,
     );
     WriteResult? result;
     final saved = await saveWithFeedback(context, () async {
