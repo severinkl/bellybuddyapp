@@ -88,6 +88,9 @@ class AppTheme {
   static const Color celebrationGlowPink = Color(0xFFFBE9EC);
   static const Color celebrationRay = Color(0x55FFC46E);
 
+  // The smoke wisp rising from the streak-lost page's ember
+  static const Color smoke = Color(0xFF9C928B);
+
   // Gut feeling colors
   static const Color gutFeelingGood = Color(0xFF40BF40);
   static const Color gutFeelingNeutral = Color(0xFFE6B800);

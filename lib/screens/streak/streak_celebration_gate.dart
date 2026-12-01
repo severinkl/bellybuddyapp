@@ -19,10 +19,6 @@ const _trackerPaths = [
   RoutePaths.gutFeelingTracker,
 ];
 
-/// The streak-lost moment's path; its page and route come with it
-/// (`RoutePaths.streakLost` then replaces this).
-const streakLostPath = '/streak-lost';
-
 /// The gates and full-screen moments it never shows over.
 const _gatePaths = {
   RoutePaths.loading,
@@ -33,7 +29,7 @@ const _gatePaths = {
   RoutePaths.buddyOnboarding,
   RoutePaths.upgradeRequired,
   RoutePaths.streakCelebration,
-  streakLostPath,
+  RoutePaths.streakLost,
   RoutePaths.patternsUnlocked,
   RoutePaths.plus,
 };

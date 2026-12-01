@@ -9,7 +9,9 @@ import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/buddy_welcome_provider.dart';
+import 'package:belly_buddy/screens/streak/streak_lost_screen.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
+import 'package:belly_buddy/services/buddy/streak_celebration.dart';
 import 'package:belly_buddy/services/buddy/streak_copy.dart';
 import 'package:belly_buddy/services/journey/journey_copy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy.dart';
@@ -164,6 +166,45 @@ void main() {
         }
       }
       expect(failures, isEmpty, reason: failures.join('\n'));
+      expect(tester.takeException(), isNull);
+    }, skip: !available);
+
+    // The spec's exact words are longer than Home's three lines: the page's
+    // stage has the room (the bubble may rise into the page's top inset).
+    testWidgets('${phone.name}: the streak-lost line shows whole on its '
+        'page, never drawn below the base text size', (tester) async {
+      tester.view
+        ..physicalSize = phone.size * phone.dpr
+        ..devicePixelRatio = phone.dpr
+        ..padding = FakeViewPadding(
+          top: phone.top * phone.dpr,
+          bottom: phone.bottom * phone.dpr,
+        );
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = phone.textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: const StreakLostScreen(
+            loss: StreakLoss(run: 1000, record: 1000),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(AppConstants.animNormal);
+      await tester.pump(const Duration(milliseconds: 16));
+      final text = find.descendant(
+        of: find.byType(BuddySpeechBubble),
+        matching: find.byType(RichText),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      expect(paragraph.text.toPlainText(), StreakCopy.lostLine);
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(
+        drawnScale(tester.element(text)) * phone.textScale,
+        greaterThanOrEqualTo(1 - 1e-6),
+      );
       expect(tester.takeException(), isNull);
     }, skip: !available);
   }

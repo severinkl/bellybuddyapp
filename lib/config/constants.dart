@@ -224,6 +224,27 @@ class AppConstants {
   /// How long the settled stack waits before it shows a pending
   /// celebration: a closing tracker or sheet finishes popping first.
   static const Duration streakCelebrationSettle = Duration(milliseconds: 400);
+
+  /// The streak-lost page's smoke wisp: its height, width (per its
+  /// height), stroke, one rise (it loops), how far it climbs while it
+  /// fades and how far it sways (per its size), and how opaque it gets.
+  static const double smokeWispHeight = 140.0;
+  static const double smokeWispWidthFactor = 0.32;
+  static const double smokeWispStroke = 3.0;
+  static const Duration smokeWispRise = Duration(milliseconds: 3200);
+  static const double smokeWispClimb = 0.25;
+  static const double smokeWispSway = 0.18;
+  static const double smokeWispOpacity = 0.7;
+
+  /// How long Home waits for „Dein Verlauf" (the record) before it opens
+  /// the streak-lost page without it.
+  static const Duration streakLostProgressWait = Duration(seconds: 2);
+
+  /// Where the wisp's foot stands on the streak-lost stage: beside the
+  /// Buddy, right of his centre (per his width), above his foot (per his
+  /// height), so it rises next to him from the ember behind him.
+  static const double smokeWispSideShift = 0.3;
+  static const double smokeWispFootRise = 0.3;
   static const Duration streakFlameBreath = Duration(milliseconds: 2800);
   static const Duration streakFlameSparks = Duration(milliseconds: 1600);
   static const double streakFlameGlowMinHeight = 40.0;

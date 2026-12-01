@@ -27,6 +27,7 @@ export 'recipes/recipes_screen.dart';
 export 'registration/registration_wizard_screen.dart';
 export 'settings/settings_screen.dart';
 export 'streak/streak_celebration_screen.dart';
+export 'streak/streak_lost_screen.dart';
 export 'settings/widgets/settings_account_screen.dart';
 export 'settings/widgets/settings_notifications_screen.dart';
 export 'settings/widgets/settings_profile_screen.dart';

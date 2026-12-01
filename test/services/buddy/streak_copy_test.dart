@@ -76,4 +76,14 @@ void main() {
     };
     expect(day7.any((l) => l.startsWith(StreakCopy.firstWeekOnly)), isTrue);
   });
+
+  test('the streak-lost words', () {
+    expect(StreakCopy.lostHeadline(12), 'Unser 12-Tage-Streak ist weg.');
+    expect(StreakCopy.record(12), 'Rekord bleibt: 12 Tage');
+    expect(
+      StreakCopy.lostLine,
+      'Egal – dein Bauch geht vor. Ich bin nicht beleidigt. Okay, ein bisschen.',
+    );
+    expect(StreakCopy.restartLabel, 'Neuer Anlauf');
+  });
 }

@@ -34,6 +34,9 @@ import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/providers/streak_celebration_provider.dart';
+import 'package:belly_buddy/providers/progress_provider.dart';
+import 'package:belly_buddy/models/progress.dart';
+import 'package:belly_buddy/services/buddy/streak_celebration.dart';
 import 'package:belly_buddy/providers/recommendation_provider.dart';
 import 'package:belly_buddy/providers/buddy_offers_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_offer_provider.dart';
@@ -198,7 +201,9 @@ BuddyStatus _status({
   bool hasRow = true,
   List<BuddyAnnouncement> announcements = const [],
   Map<BuddyAnnouncement, String> announcementKeys = const {},
+  int? brokenRun,
 }) => buddyStatus(
+  brokenRun: brokenRun,
   savers: savers,
   hasRow: hasRow,
   streak: streak,
@@ -210,7 +215,6 @@ BuddyStatus _status({
 
 const _halfSecond = Duration(milliseconds: 500);
 const _saverUsedLine = 'Puh! Dein Streak-Saver hat uns gestern gerettet 🛡';
-const _streakBrokenLine = 'Neuer Anlauf — ich bin dabei!';
 const _saverEarnedLine = 'Du hast einen Streak-Saver verdient! 🛡';
 const _goalTitle = "Wir haben's geschafft! Neues Ziel?";
 const _tipsArrivedLine = 'Neue Tipps sind da! ✨';
@@ -285,6 +289,9 @@ void main() {
   /// The extra the test page (`/patterns/test`) was pushed with.
   Object? testPageExtra;
 
+  /// The `extra` the streak-lost page was pushed with.
+  Object? streakLossExtra;
+
   // The hero's bubble and actions need ticking Buddies.
   tickBuddiesInTests();
 
@@ -304,6 +311,7 @@ void main() {
     showsBubble = true;
     review = null;
     testPageExtra = null;
+    streakLossExtra = null;
   });
 
   tearDown(() {
@@ -411,6 +419,13 @@ void main() {
         GoRoute(
           path: RoutePaths.diary,
           builder: (_, _) => const Scaffold(body: Text('diary-page')),
+        ),
+        GoRoute(
+          path: RoutePaths.streakLost,
+          builder: (_, state) {
+            streakLossExtra = state.extra;
+            return const Scaffold(body: Text('lost-page'));
+          },
         ),
         GoRoute(
           path: RoutePaths.toleranceTest,
@@ -1205,34 +1220,99 @@ void main() {
       expect(buddy.shown, [BuddyAnnouncement.saverUsed]);
     });
 
-    testWidgets('streakBroken then saverEarned play one after another', (
-      tester,
-    ) async {
+    testWidgets('streakBroken pushes /streak-lost with the run and the '
+        'record; saverEarned plays once Home is back', (tester) async {
       buddy = _FakeBuddy(
         () => _status(
+          brokenRun: 12,
           announcements: const [
             BuddyAnnouncement.streakBroken,
             BuddyAnnouncement.saverEarned,
           ],
         ),
       );
-      await pumpHero(tester);
+      await pumpHero(
+        tester,
+        extra: [progressProvider.overrideWith(() => _FixedProgress(15))],
+      );
       await tick(tester);
+      await tester.pump(_halfSecond);
 
+      expect(location(), RoutePaths.streakLost);
+      final loss = streakLossExtra! as StreakLoss;
+      expect((loss.run, loss.record), (12, 15));
+      expect(buddy.shown, [BuddyAnnouncement.streakBroken]);
+      // His old line is gone: the page says it.
+      expect(find.text('Neuer Anlauf — ich bin dabei!'), findsNothing);
+
+      router.pop();
+      await tester.pump();
+      await tester.pump(_halfSecond);
+      await tick(tester);
       final c = controller(tester);
-      expect(c.bubble, _streakBrokenLine);
-      expect(buddy.shown, isEmpty);
-
-      await tester.pump(const Duration(seconds: 4));
-      await tick(tester);
       expect(c.bubble, _saverEarnedLine);
       expect(c.currentAction, BuddyAction.celebrate);
-      expect(buddy.shown, [BuddyAnnouncement.streakBroken]);
       await tester.pump(const Duration(seconds: 5));
       expect(buddy.shown, [
         BuddyAnnouncement.streakBroken,
         BuddyAnnouncement.saverEarned,
       ]);
+    });
+
+    testWidgets('streakBroken: a record below the run shows the run', (
+      tester,
+    ) async {
+      buddy = _FakeBuddy(
+        () => _status(
+          brokenRun: 12,
+          announcements: const [BuddyAnnouncement.streakBroken],
+        ),
+      );
+      await pumpHero(
+        tester,
+        extra: [progressProvider.overrideWith(() => _FixedProgress(9))],
+      );
+      await tick(tester);
+      await tester.pump(_halfSecond);
+      final loss = streakLossExtra! as StreakLoss;
+      expect((loss.run, loss.record), (12, 12));
+    });
+
+    testWidgets('streakBroken without „Dein Verlauf" in time: the run is '
+        'the record', (tester) async {
+      buddy = _FakeBuddy(
+        () => _status(
+          brokenRun: 12,
+          announcements: const [BuddyAnnouncement.streakBroken],
+        ),
+      );
+      final never = _FixedProgress(30)..gate = Completer<void>();
+      await pumpHero(
+        tester,
+        extra: [progressProvider.overrideWith(() => never)],
+      );
+      await tick(tester);
+      expect(location(), RoutePaths.dashboard);
+      await tester.pump(AppConstants.streakLostProgressWait);
+      await tester.pump(_halfSecond);
+      expect(location(), RoutePaths.streakLost);
+      final loss = streakLossExtra! as StreakLoss;
+      expect((loss.run, loss.record), (12, 12));
+    });
+
+    testWidgets('streakBroken without its run ends unshown', (tester) async {
+      buddy = _FakeBuddy(
+        () => _status(announcements: const [BuddyAnnouncement.streakBroken]),
+      );
+      await pumpHero(
+        tester,
+        extra: [progressProvider.overrideWith(() => _FixedProgress(15))],
+      );
+      await tick(tester);
+      await tester.pump(_halfSecond);
+      expect(location(), RoutePaths.dashboard);
+      expect(buddy.shown, isEmpty);
+      expect(controller(tester).bubble, isNot('Neuer Anlauf — ich bin dabei!'));
     });
 
     testWidgets('goalReached → celebrate in love, then the new-goal sheet', (
@@ -5441,5 +5521,29 @@ class _RecordingChoices extends AlternativeChoicesNotifier {
   }) async {
     chosen.add((ingredientId, replacement.id, kind));
     return true;
+  }
+}
+
+/// „Dein Verlauf" with a longest streak of [longest] (once [gate], when
+/// set, completes).
+class _FixedProgress extends ProgressNotifier {
+  _FixedProgress(this.longest);
+
+  final int longest;
+  Completer<void>? gate;
+
+  @override
+  Future<Progress?> build() async {
+    await gate?.future;
+    return Progress(
+      weeks: const [],
+      good: 0,
+      medium: 0,
+      hard: 0,
+      activeDays: 0,
+      elapsedDays: 0,
+      longestStreak: longest,
+      recent: const RecentSignals(klo: 0, kloHard: 0, kloLoose: 0),
+    );
   }
 }

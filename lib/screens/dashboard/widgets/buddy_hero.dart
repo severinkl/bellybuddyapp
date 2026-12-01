@@ -23,6 +23,7 @@ import '../../../providers/journey_provider.dart';
 import '../../../providers/journey_rewards_provider.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../providers/profile_provider.dart';
+import '../../../providers/progress_provider.dart';
 import '../../../providers/rating_provider.dart';
 import '../../../providers/streak_celebration_provider.dart';
 import '../../../providers/today_provider.dart';
@@ -33,12 +34,14 @@ import '../../../services/buddy/buddy_copy.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/buddy/care_now.dart';
 import '../../../services/buddy/daily_care.dart';
+import '../../../services/buddy/streak_celebration.dart';
 import '../../../services/daily_review/daily_review_copy.dart';
 import '../../../services/insights/test_copy.dart';
 import '../../../services/journey/journey_copy.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/error_copy.dart';
 import '../../../utils/logger.dart';
+import '../../../utils/settled_value.dart';
 import '../../../utils/url_utils.dart';
 import '../../../widgets/buddy/buddy.dart';
 import '../../../widgets/buddy/need_icon.dart';
@@ -69,7 +72,7 @@ enum _Cue {
   welcome(null),
   followUp(null),
   saverUsed(BuddyAnnouncement.saverUsed),
-  streakBroken(BuddyAnnouncement.streakBroken),
+  streakBroken(BuddyAnnouncement.streakBroken, endsInSheet: true),
   saverEarned(BuddyAnnouncement.saverEarned),
   goalReached(BuddyAnnouncement.goalReached, endsInSheet: true),
   tipsArrived(BuddyAnnouncement.tipsArrived),
@@ -92,8 +95,8 @@ enum _Cue {
   /// The announcement this cue plays, if any.
   final BuddyAnnouncement? announcement;
 
-  /// Whether the cue ends in a sheet or page (the new goal, the weekly-tips
-  /// or first-tip offer, a day's reward, „Muster frei!", the ask for
+  /// Whether the cue ends in a sheet or page (the streak-lost page, the new
+  /// goal, the weekly-tips or first-tip offer, a day's reward, „Muster frei!", the ask for
   /// reminders, the test offer).
   final bool endsInSheet;
 }
@@ -874,7 +877,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         _buddy.play(BuddyAction.hug);
         _sayAnnouncement(cue);
       case _Cue.streakBroken:
-        _sayAnnouncement(cue);
+        unawaited(_openStreakLost());
       case _Cue.saverEarned:
         _buddy.play(BuddyAction.celebrate);
         _sayAnnouncement(cue);
@@ -1139,6 +1142,43 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       () => _topLocation == RoutePaths.patternsUnlocked
           ? _nextCue()
           : _endUnshown(),
+    );
+  }
+
+  /// The streak broke: the streak-lost page over Home with the broken run
+  /// and the record, then continues once Home is free again; waits like
+  /// every cue's sheet ([_deferSheet]). The record is the longer of the
+  /// run and „Dein Verlauf"'s longest streak ([progressProvider], waited
+  /// for up to [AppConstants.streakLostProgressWait]). It counts as shown
+  /// like „Muster frei!" ([_openPatternsUnlocked]); without the run (the
+  /// status reloaded meanwhile) it ends unshown.
+  Future<void> _openStreakLost() async {
+    if (_deferSheet(_openStreakLost)) return;
+    final run = ref.read(buddyProvider).value?.brokenRun;
+    if (run == null) return _endUnshown();
+    var progress = ref.read(progressProvider).settledValue;
+    if (progress == null) {
+      // The record comes from „Dein Verlauf": wait a moment for it, else
+      // the broken run is the record shown.
+      try {
+        progress = await ref
+            .read(progressProvider.future)
+            .timeout(AppConstants.streakLostProgressWait);
+      } catch (_) {
+        // Not loaded in time (or failed): without it.
+      }
+      if (!mounted) return;
+      // Home was covered meanwhile: it comes once Home is free again.
+      if (_deferSheet(_openStreakLost)) return;
+    }
+    final loss = StreakLoss(
+      run: run,
+      record: math.max(run, progress?.longestStreak ?? 0),
+    );
+    // Covers Home as it is pushed ([_onRoute]).
+    unawaited(context.push(RoutePaths.streakLost, extra: loss));
+    _afterFrame(
+      () => _topLocation == RoutePaths.streakLost ? _nextCue() : _endUnshown(),
     );
   }
 

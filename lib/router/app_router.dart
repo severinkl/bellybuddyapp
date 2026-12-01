@@ -538,6 +538,22 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ),
       ),
+      // The streak-lost moment, pushed by Home's Buddy with its
+      // `StreakLoss`; without one (a cold start, a deep link) Home.
+      GoRoute(
+        path: RoutePaths.streakLost,
+        name: RouteNames.streakLost,
+        redirect: (context, state) =>
+            state.extra is StreakLoss ? null : RoutePaths.dashboard,
+        pageBuilder: (context, state) => CustomTransitionPage<void>(
+          key: state.pageKey,
+          transitionDuration: AppConstants.animMedium,
+          reverseTransitionDuration: AppConstants.animMedium,
+          transitionsBuilder: (context, animation, _, child) =>
+              FadeTransition(opacity: animation, child: child),
+          child: StreakLostScreen(loss: state.extra! as StreakLoss),
+        ),
+      ),
       GoRoute(
         path: RoutePaths.buddyOnboarding,
         name: RouteNames.buddyOnboarding,

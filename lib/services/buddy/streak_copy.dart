@@ -19,6 +19,19 @@ abstract final class StreakCopy {
   /// Skips the goal question (it is not asked again).
   static const goalAskLater = 'Später';
 
+  /// The streak-lost page's headline for a [run]-day streak that broke.
+  static String lostHeadline(int run) => 'Unser $run-Tage-Streak ist weg.';
+
+  /// The Buddy's bubble on the streak-lost page.
+  static const lostLine =
+      'Egal – dein Bauch geht vor. Ich bin nicht beleidigt. Okay, ein bisschen.';
+
+  /// The record that stays after a break.
+  static String record(int days) => 'Rekord bleibt: $days Tage';
+
+  /// The streak-lost page's button.
+  static const restartLabel = 'Neuer Anlauf';
+
   /// Day 1: a streak starts.
   static const first = [
     'Tag 1. Ich hab schon mal die Kerze angezündet.',

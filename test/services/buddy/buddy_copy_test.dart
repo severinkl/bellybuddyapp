@@ -28,7 +28,6 @@ void main() {
     String? line(BuddyAnnouncement a, {bool weeklyTipsOn = false}) =>
         BuddyCopy.announcementLine(a, weeklyTipsOn: weeklyTipsOn);
     expect(line(BuddyAnnouncement.saverUsed), BuddyCopy.saverUsed);
-    expect(line(BuddyAnnouncement.streakBroken), BuddyCopy.streakBroken);
     expect(line(BuddyAnnouncement.saverEarned), BuddyCopy.saverEarned);
     expect(line(BuddyAnnouncement.tipsArrived), BuddyCopy.tipsArrived);
     for (final on in [true, false]) {
@@ -39,6 +38,7 @@ void main() {
     }
     for (final a in [
       BuddyAnnouncement.goalReached,
+      BuddyAnnouncement.streakBroken,
       BuddyAnnouncement.weeklyTipsOffer,
       BuddyAnnouncement.firstTipOffer,
       BuddyAnnouncement.journeyReward,

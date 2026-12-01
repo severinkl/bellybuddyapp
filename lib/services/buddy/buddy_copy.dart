@@ -148,7 +148,7 @@ class BuddyCopy {
   };
 
   /// What the dashboard's Buddy says for [announcement]: a streak-saver
-  /// used or earned, a broken streak, new tips, a failed first tip (whether
+  /// used or earned, new tips, a failed first tip (whether
   /// the weekly tips stay on, [weeklyTipsOn]); null for those that end in
   /// a sheet or page instead.
   static String? announcementLine(
@@ -156,13 +156,14 @@ class BuddyCopy {
     required bool weeklyTipsOn,
   }) => switch (announcement) {
     BuddyAnnouncement.saverUsed => saverUsed,
-    BuddyAnnouncement.streakBroken => streakBroken,
     BuddyAnnouncement.saverEarned => saverEarned,
     BuddyAnnouncement.tipsArrived => tipsArrived,
     BuddyAnnouncement.firstTipFailed => JourneyCopy.firstTipFailed(
       weeklyTipsOn: weeklyTipsOn,
     ),
     BuddyAnnouncement.goalReached ||
+    // The streak-lost page says it.
+    BuddyAnnouncement.streakBroken ||
     BuddyAnnouncement.weeklyTipsOffer ||
     BuddyAnnouncement.firstTipOffer ||
     BuddyAnnouncement.journeyReward ||
@@ -178,7 +179,6 @@ class BuddyCopy {
   };
 
   static const saverUsed = 'Puh! Dein Streak-Saver hat uns gestern gerettet 🛡';
-  static const streakBroken = 'Neuer Anlauf — ich bin dabei!';
   static const saverEarned = 'Du hast einen Streak-Saver verdient! 🛡';
   static const tipsArrived = 'Neue Tipps sind da! ✨';
 

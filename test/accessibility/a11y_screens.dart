@@ -141,6 +141,9 @@ DateTime _today(int hour) =>
 // -- Seeds ------------------------------------------------------------------
 
 /// Day 5 of a streak, Monday to Thursday already counted.
+/// A 12-day streak lost, the record 15 days.
+StreakLoss _streakLoss() => const StreakLoss(run: 12, record: 15);
+
 StreakCelebration _celebration() => StreakCelebration(
   day: 5,
   today: DateTime(a11yNow.year, a11yNow.month, a11yNow.day),
@@ -754,6 +757,13 @@ const a11yScreens = <A11yScreen>[
     RoutePaths.streakCelebration,
     reducedMotion: true,
     extra: _celebration,
+  ),
+  // Still: the smoke wisp only rises with animations on.
+  A11yScreen(
+    'Streak weg',
+    RoutePaths.streakLost,
+    reducedMotion: true,
+    extra: _streakLoss,
   ),
   A11yScreen(
     'Verträglichkeits-Test',

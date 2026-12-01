@@ -10,6 +10,7 @@ import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/dashboard/dashboard_screen.dart';
 import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
+import 'package:belly_buddy/screens/streak/streak_lost_screen.dart';
 import 'package:belly_buddy/services/buddy/streak_celebration.dart';
 
 import '../helpers/app_host.dart';
@@ -75,5 +76,39 @@ void main() {
     expect(find.byType(StreakCelebrationScreen), findsNothing);
     expect(location(container), RoutePaths.dashboard);
     expect(find.byType(DashboardScreen), findsOneWidget);
+  });
+
+  testWidgets('streak lost without a loss (a deep link) is Home', (
+    tester,
+  ) async {
+    final container = await pumpApp(tester);
+    container.read(routerProvider).go(RoutePaths.streakLost);
+    await tester.pumpAndSettle();
+    expect(location(container), RoutePaths.dashboard);
+    expect(find.byType(StreakLostScreen), findsNothing);
+  });
+
+  testWidgets('streak lost pushed over Home, „Neuer Anlauf" goes back to it', (
+    tester,
+  ) async {
+    final container = await pumpApp(tester);
+    unawaited(
+      container
+          .read(routerProvider)
+          .push(
+            RoutePaths.streakLost,
+            extra: const StreakLoss(run: 12, record: 15),
+          ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(location(container), RoutePaths.streakLost);
+    expect(find.text('Rekord bleibt: 15 Tage'), findsOneWidget);
+
+    await tester.tap(find.byKey(StreakLostScreen.restartKey));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.byType(StreakLostScreen), findsNothing);
+    expect(location(container), RoutePaths.dashboard);
   });
 }

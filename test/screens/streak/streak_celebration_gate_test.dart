@@ -93,7 +93,7 @@ void main() {
       RoutePaths.buddyOnboarding,
       RoutePaths.upgradeRequired,
       RoutePaths.streakCelebration,
-      streakLostPath,
+      RoutePaths.streakLost,
       RoutePaths.patternsUnlocked,
       RoutePaths.plus,
     ]) {
