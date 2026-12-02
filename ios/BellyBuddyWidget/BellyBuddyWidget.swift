@@ -118,7 +118,7 @@ struct BellyBuddyWidgetView: View {
         .accessibilityLabel("\(entry.look.streak) Tage in Folge")
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      Link(destination: URL(string: "bellybuddy://widget/log?homeWidget")!) {
+      Link(destination: URL(string: "bellybuddy://widget/log")!) {
         Image(systemName: "plus")
           .font(.system(size: 16, weight: .bold))
           .foregroundStyle(ink)
@@ -127,7 +127,7 @@ struct BellyBuddyWidgetView: View {
       }
       .accessibilityLabel("Eintragen")
     }
-    .widgetURL(URL(string: "bellybuddy://widget/home?homeWidget"))
+    .widgetURL(URL(string: "bellybuddy://widget/home"))
     .containerBackground(for: .widget) { cardFill }
   }
 

@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.widget.RemoteViews
-import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetProvider
 import java.util.Calendar
 import java.util.Locale
@@ -45,16 +44,24 @@ class BellyBuddyWidgetProvider : HomeWidgetProvider() {
             )
             views.setOnClickPendingIntent(
                 R.id.widget_root,
-                HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse(HOME_URI)),
+                openApp(context, HOME_URI),
             )
             views.setOnClickPendingIntent(
                 R.id.widget_plus,
-                HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse(LOG_URI)),
+                openApp(context, LOG_URI),
             )
             appWidgetManager.updateAppWidget(id, views)
         }
         scheduleNextChange(context, look.facts, now)
     }
+
+    /** A VIEW intent for [uri] to the app: Flutter hands it to the router. */
+    private fun openApp(context: Context, uri: String): PendingIntent = PendingIntent.getActivity(
+        context,
+        uri.hashCode(),
+        Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(uri)),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     /** Redraws at the next wake-up, night or midnight (inexact: no permission needed). */
     private fun scheduleNextChange(context: Context, facts: Facts, now: Calendar) {

@@ -131,7 +131,8 @@ const buddyOnboardingGatedPaths = {
   RoutePaths.me,
 };
 
-/// The query parameter of `/loading` naming the gated path it holds.
+/// The query parameter of `/loading` naming the gated location (path and
+/// query) it holds.
 const _heldPathParam = 'to';
 
 /// The redirect for [location], or null (stay). A gated path waits on
@@ -151,7 +152,10 @@ String? buddyOnboardingRedirect({
   if (path == RoutePaths.loading) {
     if (isPending) return null;
     final held = location.queryParameters[_heldPathParam];
-    return buddyOnboardingGatedPaths.contains(held)
+    final heldUri = held == null ? null : Uri.tryParse(held);
+    return heldUri != null &&
+            !heldUri.hasScheme &&
+            buddyOnboardingGatedPaths.contains(heldUri.path)
         ? held
         : RoutePaths.dashboard;
   }
@@ -159,7 +163,9 @@ String? buddyOnboardingRedirect({
   if (isPending) {
     return Uri(
       path: RoutePaths.loading,
-      queryParameters: {_heldPathParam: path},
+      queryParameters: {
+        _heldPathParam: location.hasQuery ? '$path?${location.query}' : path,
+      },
     ).toString();
   }
   return isRequired ? RoutePaths.buddyOnboarding : null;

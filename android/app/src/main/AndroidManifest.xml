@@ -30,13 +30,15 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- The home-screen widget's links reach the app through
-                 home_widget (lib/providers/widget_launch_provider.dart), not
-                 the router. -->
-            <meta-data
-              android:name="flutter_deeplinking_enabled"
-              android:value="false"
-              />
+            <!-- Home-screen widget links (bellybuddy://widget/home, /log):
+                 Flutter hands them to the router (lib/router/widget_link.dart).
+                 Flutter only accepts a VIEW intent that matches a filter. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="bellybuddy" android:host="widget"/>
+            </intent-filter>
         </activity>
         <receiver
             android:name=".BellyBuddyWidgetProvider"

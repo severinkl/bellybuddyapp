@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
-import 'package:belly_buddy/providers/widget_launch_provider.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/tutorial/tutorial_keys.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
@@ -39,7 +38,7 @@ GoRouter _buildRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) =>
-            BbTabScaffold(navigationShell: shell),
+            BbTabScaffold(navigationShell: shell, location: state.uri),
         branches: [
           branch('/home', 'Home'),
           branch('/diary', 'Diary'),
@@ -177,18 +176,29 @@ void main() {
       });
     });
 
-    testWidgets('a pending widget „+" opens the sheet once', (tester) async {
-      await _pumpNav(tester);
+    testWidgets('?log=1 (the widget\'s „+") opens the sheet once and is '
+        'dropped', (tester) async {
+      final router = _buildRouter();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            buddyClockProvider.overrideWithValue(() => _now),
+            entriesProvider.overrideWith(() => _HomeLoaded(startOfDay(_now))),
+          ],
+          child: germanRouterApp(router),
+        ),
+      );
+      await tester.pumpAndSettle();
       expect(find.byType(LogSheet), findsNothing);
 
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(BbBottomNav)),
-      );
-      container.read(pendingLogSheetProvider.notifier).request();
+      router.go('/home?log=1');
       await tester.pumpAndSettle();
 
       expect(find.byType(LogSheet), findsOneWidget);
-      expect(container.read(pendingLogSheetProvider), isFalse);
+      expect(
+        router.routerDelegate.currentConfiguration.uri.toString(),
+        '/home',
+      );
     });
 
     testWidgets('the active tab shows its filled icon', (tester) async {

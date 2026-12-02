@@ -10,10 +10,10 @@ import '../../providers/care_log_provider.dart';
 import '../../providers/diary_provider.dart';
 import '../../providers/discover_news_provider.dart';
 import '../../providers/entries_provider.dart';
-import '../../providers/widget_launch_provider.dart';
 import '../../services/buddy/daily_care.dart';
 import '../../utils/date_format_utils.dart';
 import '../../screens/dashboard/widgets/tutorial/tutorial_keys.dart';
+import '../../router/widget_link.dart';
 import '../../services/haptic_service.dart';
 import '../log_sheet/log_sheet.dart';
 import 'bb_tap_area.dart';
@@ -23,18 +23,61 @@ import 'bb_tap_area.dart';
 /// above the wave; its MediaQuery bottom padding is then the bar's height,
 /// which the tabs' scroll views add to their bottom padding
 /// (`BottomInsetPadding`) to scroll clear of it.
-class BbTabScaffold extends StatelessWidget {
-  const BbTabScaffold({super.key, required this.navigationShell});
+///
+/// A [location] carrying [openLogSheetParam] (the home-screen widget's
+/// „+") opens the „Eintragen" sheet once and drops the parameter.
+class BbTabScaffold extends ConsumerStatefulWidget {
+  const BbTabScaffold({
+    super.key,
+    required this.navigationShell,
+    required this.location,
+  });
 
   final StatefulNavigationShell navigationShell;
+
+  /// The shell's current location.
+  final Uri location;
+
+  @override
+  ConsumerState<BbTabScaffold> createState() => _BbTabScaffoldState();
+}
+
+class _BbTabScaffoldState extends ConsumerState<BbTabScaffold> {
+  @override
+  void initState() {
+    super.initState();
+    _maybeOpenLogSheet();
+  }
+
+  @override
+  void didUpdateWidget(BbTabScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.location != oldWidget.location) _maybeOpenLogSheet();
+  }
+
+  void _maybeOpenLogSheet() {
+    final location = widget.location;
+    if (!location.queryParameters.containsKey(openLogSheetParam)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final rest = Map.of(location.queryParameters)..remove(openLogSheetParam);
+      GoRouter.of(context).go(
+        Uri(
+          path: location.path,
+          queryParameters: rest.isEmpty ? null : rest,
+        ).toString(),
+      );
+      _openLogSheet(context, ref, widget.navigationShell);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
       extendBody: true,
-      body: navigationShell,
-      bottomNavigationBar: BbBottomNav(navigationShell: navigationShell),
+      body: widget.navigationShell,
+      bottomNavigationBar: BbBottomNav(navigationShell: widget.navigationShell),
     );
   }
 }
@@ -68,16 +111,6 @@ class BbBottomNav extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // The widget's „+" asked for the sheet (before the shell was up, or
-    // while it is): open it once.
-    if (ref.watch(pendingLogSheetProvider)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted) return;
-        if (ref.read(pendingLogSheetProvider.notifier).consume()) {
-          _openLogSheet(context, ref);
-        }
-      });
-    }
     final currentIndex = navigationShell.currentIndex;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
     final waveSize = Size(MediaQuery.sizeOf(context).width, _waveHeight);
@@ -119,7 +152,7 @@ class BbBottomNav extends ConsumerWidget {
           onTapUp: (details) {
             if (!wave.inPlus(details.localPosition)) return;
             HapticService.light();
-            _openLogSheet(context, ref);
+            _openLogSheet(context, ref, navigationShell);
           },
           child: CustomPaint(key: waveKey, size: waveSize, painter: wave),
         ),
@@ -178,7 +211,7 @@ class BbBottomNav extends ConsumerWidget {
                         tapKey: centerButtonKey,
                         onTap: () {
                           HapticService.light();
-                          _openLogSheet(context, ref);
+                          _openLogSheet(context, ref, navigationShell);
                         },
                       ),
                     ),
@@ -219,24 +252,28 @@ class BbBottomNav extends ConsumerWidget {
       ],
     );
   }
+}
 
-  /// Opens the „Eintragen" sheet: on the Tagebuch for the day it shows,
-  /// on the other tabs for now. For today, the need Home suggests next
-  /// ([nextCareAction]) is highlighted, but only while Home holds today's
-  /// entries: before its first load, or still on yesterday after midnight,
-  /// its meters say nothing about today.
-  void _openLogSheet(BuildContext context, WidgetRef ref) {
-    final now = ref.read(buddyClockProvider)();
-    final day = navigationShell.currentIndex == _diaryBranch
-        ? ref.read(diaryDateProvider)
-        : now;
-    final homeDay = ref.read(entriesProvider).day;
-    final suggested =
-        isSameDay(day, now) && homeDay != null && isSameDay(homeDay, now)
-        ? ref.read(careNowProvider).action.need
-        : null;
-    unawaited(showLogSheet(context, day: day, now: now, suggested: suggested));
-  }
+/// Opens the „Eintragen" sheet: on the Tagebuch for the day it shows,
+/// on the other tabs for now. For today, the need Home suggests next
+/// ([nextCareAction]) is highlighted, but only while Home holds today's
+/// entries: before its first load, or still on yesterday after midnight,
+/// its meters say nothing about today.
+void _openLogSheet(
+  BuildContext context,
+  WidgetRef ref,
+  StatefulNavigationShell navigationShell,
+) {
+  final now = ref.read(buddyClockProvider)();
+  final day = navigationShell.currentIndex == BbBottomNav._diaryBranch
+      ? ref.read(diaryDateProvider)
+      : now;
+  final homeDay = ref.read(entriesProvider).day;
+  final suggested =
+      isSameDay(day, now) && homeDay != null && isSameDay(homeDay, now)
+      ? ref.read(careNowProvider).action.need
+      : null;
+  unawaited(showLogSheet(context, day: day, now: now, suggested: suggested));
 }
 
 /// The wave: the nav gradient below a curve that dips to the bar in the

@@ -4,7 +4,6 @@ import 'package:belly_buddy/providers/splash_screen_provider.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:home_widget/home_widget.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'config/app_localizations.dart';
 import 'config/app_theme.dart';
@@ -20,10 +19,8 @@ import 'providers/profile_provider.dart';
 import 'providers/recommendation_provider.dart';
 import 'providers/upgrade_gate_provider.dart';
 import 'providers/user_recipes_provider.dart';
-import 'providers/widget_launch_provider.dart';
 import 'providers/tolerance_test_provider.dart';
 import 'router/app_router.dart';
-import 'router/route_names.dart';
 import 'screens/splash/splash_screen.dart';
 import 'screens/streak/streak_celebration_gate.dart';
 import 'providers/pending_route_provider.dart';
@@ -42,7 +39,6 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
   bool _showSplash = true;
   StreamSubscription<RemoteMessage>? _foregroundSub;
   StreamSubscription<RemoteMessage>? _openedAppSub;
-  StreamSubscription<Uri?>? _widgetClickSub;
 
   @override
   void initState() {
@@ -63,21 +59,6 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
         ref.read(pendingRouteProvider.notifier).consume();
         ref.read(routerProvider).go(pendingRoute);
       });
-    }
-
-    // Taps on the home-screen widget: one that started the app, then any
-    // while it runs. No plugin (tests): nothing to listen to.
-    HomeWidget.initiallyLaunchedFromHomeWidget().then(
-      _onWidgetLaunch,
-      onError: (Object e) => _log.debug('no widget launch: $e'),
-    );
-    try {
-      _widgetClickSub = HomeWidget.widgetClicked.listen(
-        _onWidgetLaunch,
-        onError: (Object e) => _log.debug('widget clicks: $e'),
-      );
-    } catch (e) {
-      _log.debug('widget clicks unavailable: $e');
     }
 
     final notificationRepo = ref.read(notificationRepositoryProvider);
@@ -138,22 +119,8 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
     });
   }
 
-  /// A tap on the home-screen widget: Home, with the „Eintragen" sheet for
-  /// the „+". Signed out, the normal start (the router's gates) stands.
-  void _onWidgetLaunch(Uri? uri) {
-    final launch = widgetLaunchOf(uri);
-    if (launch == null || !mounted) return;
-    if (!ref.read(isAuthenticatedProvider)) return;
-    _log.debug('widget tapped → ${launch.name}');
-    ref.read(routerProvider).go(RoutePaths.dashboard);
-    if (launch == WidgetLaunch.log) {
-      ref.read(pendingLogSheetProvider.notifier).request();
-    }
-  }
-
   @override
   void dispose() {
-    _widgetClickSub?.cancel();
     _foregroundSub?.cancel();
     _openedAppSub?.cancel();
     super.dispose();
