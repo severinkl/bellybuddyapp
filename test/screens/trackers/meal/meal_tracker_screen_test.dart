@@ -17,9 +17,8 @@ import 'package:belly_buddy/widgets/scanner/barcode_scanner.dart';
 import 'package:belly_buddy/screens/trackers/meal/widgets/product_finder_sheet.dart';
 import 'package:belly_buddy/providers/user_recipes_provider.dart';
 import 'package:belly_buddy/screens/trackers/meal/widgets/meal_image_section.dart';
-import 'package:belly_buddy/screens/trackers/meal/widgets/meal_photo_picker.dart';
+import 'package:belly_buddy/services/photo_picker.dart';
 import 'package:belly_buddy/screens/trackers/meal/widgets/product_ingredients_hint.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:belly_buddy/widgets/common/ingredient_search.dart';
 import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
@@ -55,6 +54,7 @@ import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helpers/app_host.dart';
+import '../../../helpers/fake_photo_picker.dart';
 import '../../../helpers/outbox_fakes.dart';
 import '../../../helpers/fakes.dart';
 import '../../../helpers/fixtures.dart';
@@ -63,11 +63,7 @@ import '../../../helpers/riverpod_helpers.dart';
 /// Builds a 2-route GoRouter so the tracker screen (reached via /edit) can
 /// `context.pop()` back to a sentinel home screen. This lets tests assert on
 /// the pop behaviour without mocking the navigator directly.
-GoRouter _buildRouter(
-  String? mealId, {
-  MealPrefill? recipe,
-  MealImagePicker? pickLabelImage,
-}) {
+GoRouter _buildRouter(String? mealId, {MealPrefill? recipe}) {
   return GoRouter(
     initialLocation: '/home',
     routes: [
@@ -77,11 +73,8 @@ GoRouter _buildRouter(
       ),
       GoRoute(
         path: '/edit',
-        builder: (_, _) => MealTrackerScreen(
-          mealId: mealId,
-          initialRecipe: recipe,
-          pickLabelImage: pickLabelImage ?? pickWithImagePicker,
-        ),
+        builder: (_, _) =>
+            MealTrackerScreen(mealId: mealId, initialRecipe: recipe),
       ),
     ],
   );
@@ -92,13 +85,8 @@ Future<void> _pumpEditScreen(
   required String? mealId,
   required List<Override> overrides,
   MealPrefill? recipe,
-  MealImagePicker? pickLabelImage,
 }) async {
-  final router = _buildRouter(
-    mealId,
-    recipe: recipe,
-    pickLabelImage: pickLabelImage,
-  );
+  final router = _buildRouter(mealId, recipe: recipe);
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: ProviderContainer.test(overrides: overrides),
@@ -154,22 +142,6 @@ const _product = ProductPrefill(
 class _FoundProductService implements ProductService {
   @override
   Future<ProductLookup> lookup(String barcode) async => ProductFound(_product);
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-/// A picked photo held in memory (a path-less [XFile] has no name here).
-class _MemoryXFile implements XFile {
-  _MemoryXFile(this._bytes, this.name);
-
-  final Uint8List _bytes;
-
-  @override
-  final String name;
-
-  @override
-  Future<Uint8List> readAsBytes() async => _bytes;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -409,7 +381,7 @@ void _productTests() {
       Future<void> pumpScanned(
         WidgetTester tester,
         ProductService service, {
-        MealImagePicker? pick,
+        FakePhotoPicker? pick,
         FakeEntryRepository? entries,
       }) async {
         tester.view
@@ -419,14 +391,17 @@ void _productTests() {
         await _pumpEditScreen(
           tester,
           mealId: null,
-          pickLabelImage: pick,
-          overrides: _productOverrides(service: service, entries: entries),
+          overrides: [
+            ..._productOverrides(service: service, entries: entries),
+            if (pick != null) photoPickerProvider.overrideWithValue(pick),
+          ],
         );
         await _scanAndTake(tester);
       }
 
-      Future<XFile?> pickLabel(ImageSource _) async =>
-          _MemoryXFile(Uint8List.fromList([1, 2, 3]), 'liste.jpg');
+      FakePhotoPicker labelPhoto() => FakePhotoPicker(
+        result: MemoryXFile(Uint8List.fromList([1, 2, 3]), 'liste.jpg'),
+      );
 
       testWidgets('similar: hint shown and Speichern is enabled', (
         tester,
@@ -472,7 +447,7 @@ void _productTests() {
             ProductIngredient(name: 'Zimt', ingredientId: 'i-3'),
           ],
         );
-        await pumpScanned(tester, service, pick: pickLabel);
+        await pumpScanned(tester, service, pick: labelPhoto());
         final container = ProviderScope.containerOf(
           tester.element(find.byType(MealTrackerScreen)),
           listen: false,
@@ -499,6 +474,26 @@ void _productTests() {
         expect(find.byType(ProductIngredientsHint), findsNothing);
       });
 
+      testWidgets('the hint rests while the form is locked', (tester) async {
+        final entries = _HangingEntryRepository();
+        final picker = labelPhoto();
+        await pumpScanned(
+          tester,
+          _EstimatedProductService(ProductIngredientSource.similar),
+          pick: picker,
+          entries: entries,
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MealTrackerScreen)),
+          listen: false,
+        );
+        unawaited(container.read(mealTrackerProvider.notifier).save());
+        await tester.pump();
+        await tester.tap(find.text(ProductIngredientsHint.photoLabel));
+        await tester.pump();
+        expect(picker.picks, isEmpty);
+      });
+
       testWidgets('a failed read shows core text and keeps the hint', (
         tester,
       ) async {
@@ -509,7 +504,7 @@ void _productTests() {
             message: 'Keine Liste da.',
           ),
         );
-        await pumpScanned(tester, service, pick: pickLabel);
+        await pumpScanned(tester, service, pick: labelPhoto());
         await tester.tap(find.text(ProductIngredientsHint.photoLabel));
         await tester.pumpAndSettle();
         expect(find.text('Keine Liste da.'), findsOneWidget);

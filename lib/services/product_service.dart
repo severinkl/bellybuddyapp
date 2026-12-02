@@ -27,7 +27,9 @@ class ProductService {
   static const _log = AppLogger('ProductService');
 
   Future<ProductLookup> lookup(String barcode) async {
-    final data = await _invoke('lookup', {'barcode': barcode});
+    final data = await _invoke('lookup', {
+      'barcode': barcode,
+    }, function: 'product-lookup');
     return _parse('lookup', data, (map) {
       if (map['found'] == true) {
         final p = map['product'];
@@ -71,7 +73,9 @@ class ProductService {
   ];
 
   Future<List<ProductHit>> search(String query) async {
-    final data = await _invoke('search', {'q': query});
+    final data = await _invoke('search', {
+      'q': query,
+    }, function: 'product-lookup');
     return _parse('search', data, (map) {
       return [
         for (final h in map['results'] as List)
@@ -100,7 +104,7 @@ class ProductService {
   Future<Object?> _invoke(
     String op,
     Map<String, Object?> body, {
-    String function = 'product-lookup',
+    required String function,
   }) async {
     try {
       final response = await _client.functions.invoke(function, body: body);

@@ -37,7 +37,6 @@ import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../../../widgets/common/ingredient_search.dart';
 import '../entry_logger.dart';
 import 'widgets/meal_image_section.dart';
-import 'widgets/meal_photo_picker.dart';
 import 'widgets/meal_title_sheet.dart';
 import 'widgets/product_finder_sheet.dart';
 import 'widgets/product_ingredients_hint.dart';
@@ -57,7 +56,6 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
     this.draft,
     this.repeatOf,
     this.repeatMealId,
-    this.pickLabelImage = pickWithImagePicker,
   });
 
   /// When non-null, the screen renders in edit mode for the meal with this ID.
@@ -92,10 +90,6 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   /// The meal to log again when [repeatOf] is absent (a deep link): looked
   /// up in [entriesProvider]; a new empty meal when it is not there.
   final String? repeatMealId;
-
-  /// Picks the photo of a product's label (default: the system camera /
-  /// photo picker).
-  final MealImagePicker pickLabelImage;
 
   static const appBarTitle = 'Was hast du gegessen?';
   static const mealTrackerTitleKey = Key('meal_tracker_title');
@@ -435,7 +429,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       onKeepDraft: offersDraft ? _keepDraft : null,
       onDiscard: _discardOwnDraft,
       child: TrackerScreenScaffold(
-        titleWidget: _buildTitle(state),
+        titleWidget: _MealTitle(locked: _formLocked(state)),
         showSuccess: state.showSuccess,
         logSuccess: logSuccess(
           EntryKind.meal,
@@ -587,22 +581,6 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     }
   }
 
-  /// The meal's name as the page title, editable there; unnamed it is the
-  /// question, without the pencil (tapping it still names the meal).
-  Widget _buildTitle(MealTrackerState state) {
-    final notifier = ref.read(mealTrackerProvider.notifier);
-    return IgnorePointer(
-      ignoring: _formLocked(state),
-      child: EditableAppBarTitle(
-        key: MealTrackerScreen.mealTrackerTitleKey,
-        initialTitle: state.title == kDefaultMealTitle ? '' : state.title,
-        placeholder: MealTrackerScreen.appBarTitle,
-        placeholderIsTitle: true,
-        onChanged: (v) => notifier.setTitle(v.isEmpty ? kDefaultMealTitle : v),
-      ),
-    );
-  }
-
   Widget _buildContent(MealTrackerState state, {required bool offersDraft}) {
     final notifier = ref.read(mealTrackerProvider.notifier);
     final locked = _formLocked(state);
@@ -655,13 +633,12 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
               onRetry: notifier.retryAnalysis,
             ),
         ],
-        if (state.ingredientsEstimated && state.productSource != null) ...[
+        if (state.product?.estimated == true) ...[
           AppConstants.gap12,
           ProductIngredientsHint(
-            source: state.productSource!,
+            source: state.product!.source,
             busy: _readingLabel,
             enabled: !locked,
-            pickImage: widget.pickLabelImage,
             onPhoto: _readLabel,
           ),
         ],
@@ -824,7 +801,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// product; it replaces the estimated ingredients. A failure shows core's
   /// German text.
   Future<void> _readLabel(Uint8List bytes, String name) async {
-    final barcode = ref.read(mealTrackerProvider).productBarcode;
+    final barcode = ref.read(mealTrackerProvider).product?.barcode;
     if (barcode == null || _readingLabel) return;
     setState(() => _readingLabel = true);
     try {
@@ -833,7 +810,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
           .readLabel(barcode, MealHelpers.buildImageBase64(bytes, name));
       if (!mounted) return;
       // Another product (or a recipe) was put in meanwhile.
-      if (ref.read(mealTrackerProvider).productBarcode != barcode) return;
+      if (ref.read(mealTrackerProvider).product?.barcode != barcode) return;
       ref.read(mealTrackerProvider.notifier).applyLabel(ingredients);
     } on ProductException catch (e) {
       if (!mounted) return;
@@ -849,6 +826,32 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     await _replaceForm(
       (notifier) =>
           notifier.prefillFromRecipe(MealPrefill.ofUserRecipe(recipe)),
+    );
+  }
+}
+
+/// The meal's name as the page title, editable there; unnamed it is the
+/// question, without the pencil (tapping it still names the meal). Rests
+/// while the form is [locked]. Rebuilds with the title, not with every
+/// change of the meal.
+class _MealTitle extends ConsumerWidget {
+  const _MealTitle({required this.locked});
+
+  final bool locked;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final title = ref.watch(mealTrackerProvider.select((s) => s.title));
+    final notifier = ref.read(mealTrackerProvider.notifier);
+    return IgnorePointer(
+      ignoring: locked,
+      child: EditableAppBarTitle(
+        key: MealTrackerScreen.mealTrackerTitleKey,
+        initialTitle: title == kDefaultMealTitle ? '' : title,
+        placeholder: MealTrackerScreen.appBarTitle,
+        placeholderIsTitle: true,
+        onChanged: (v) => notifier.setTitle(v.isEmpty ? kDefaultMealTitle : v),
+      ),
     );
   }
 }

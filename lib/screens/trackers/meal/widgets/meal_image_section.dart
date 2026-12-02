@@ -2,20 +2,18 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../utils/reduced_motion.dart';
-import '../../../../utils/url_utils.dart';
+import '../../../../services/photo_picker.dart';
 import '../../../../widgets/common/bb_card.dart';
 import '../../../../widgets/common/circle_icon_button.dart';
 import '../../../../widgets/common/signed_path_image.dart';
 import 'entry_way_options.dart';
 import 'meal_photo_picker.dart';
 
-export 'meal_photo_picker.dart' show MealImagePicker;
-
-class MealImageSection extends StatelessWidget {
+class MealImageSection extends ConsumerWidget {
   final Uint8List? imageBytes;
   final bool isAnalyzing;
 
@@ -38,12 +36,6 @@ class MealImageSection extends StatelessWidget {
   /// False while a photo is analysed or the meal is saved: no option reacts.
   final bool enabled;
 
-  /// Picks the photo (default: the system camera / photo picker).
-  final MealImagePicker pickImage;
-
-  /// Opens the Settings app when photo access was denied.
-  final UrlOpener openUrl;
-
   const MealImageSection({
     super.key,
     required this.imageBytes,
@@ -55,16 +47,17 @@ class MealImageSection extends StatelessWidget {
     this.onPickRecipe,
     this.barcodeKey,
     this.enabled = true,
-    this.pickImage = pickWithImagePicker,
-    this.openUrl = launchUrl,
   });
 
-  Future<void> _pick(BuildContext context, ImageSource source) async {
+  Future<void> _pick(
+    BuildContext context,
+    WidgetRef ref,
+    ImageSource source,
+  ) async {
     final photo = await pickMealPhoto(
       context,
+      ref.read(photoPickerProvider),
       source,
-      pick: pickImage,
-      openUrl: openUrl,
     );
     if (photo != null) await onImagePicked(photo.bytes, photo.name);
   }
@@ -72,7 +65,7 @@ class MealImageSection extends StatelessWidget {
   /// A compact white card: the photo on top once there is one, then the
   /// row of ways into a meal ([EntryWayOptions]; a new photo replaces it).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final bytes = imageBytes;
     final url = initialImageUrl;
     final Widget? image = bytes != null
@@ -106,8 +99,8 @@ class MealImageSection extends StatelessWidget {
             AppConstants.gap12,
           ],
           EntryWayOptions(
-            onPhoto: () => _pick(context, ImageSource.camera),
-            onGallery: () => _pick(context, ImageSource.gallery),
+            onPhoto: () => _pick(context, ref, ImageSource.camera),
+            onGallery: () => _pick(context, ref, ImageSource.gallery),
             onRecipe: onPickRecipe,
             onBarcode: onScanBarcode,
             barcodeKey: barcodeKey,

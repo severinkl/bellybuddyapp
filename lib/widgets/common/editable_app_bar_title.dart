@@ -129,6 +129,9 @@ class _EditableAppBarTitleState extends State<EditableAppBarTitle> {
 
     final text = _controller.text.trim();
     final isEmpty = text.isEmpty;
+    // A placeholder that is the title itself reads as one: normal colour,
+    // no pencil.
+    final asTitle = isEmpty && widget.placeholderIsTitle;
     // The shown title names the app bar heading (and the route) it merges
     // into; the edit button is its own node, named for what it does.
     return Semantics(
@@ -156,13 +159,13 @@ class _EditableAppBarTitleState extends State<EditableAppBarTitle> {
                     style: TextStyle(
                       fontSize: AppTheme.fontSizeTitle,
                       fontWeight: FontWeight.w600,
-                      color: isEmpty && !widget.placeholderIsTitle
+                      color: isEmpty && !asTitle
                           ? AppTheme.mutedForeground
                           : null,
                     ),
                   ),
                 ),
-                if (!(isEmpty && widget.placeholderIsTitle)) ...[
+                if (!asTitle) ...[
                   const SizedBox(width: AppConstants.spacingXs),
                   const Icon(Icons.edit, size: AppConstants.iconSizeXs),
                 ],

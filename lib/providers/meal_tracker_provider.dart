@@ -37,6 +37,28 @@ String? mealBuddyLine(Object? raw) {
       : line;
 }
 
+/// The scanned product a meal's ingredients partly came from: which one
+/// ([barcode]), where its ingredients came from ([source]) and which of the
+/// meal's ingredients it brought ([keys], lower case): a label photo
+/// replaces exactly those.
+class ProductProvenance {
+  const ProductProvenance({
+    required this.barcode,
+    required this.source,
+    required this.keys,
+  });
+
+  final String barcode;
+  final ProductIngredientSource source;
+  final Set<String> keys;
+
+  /// The ingredients are a guess the user should check; the screen asks
+  /// to, and offers the label photo.
+  bool get estimated => source.isEstimated;
+}
+
+String _key(String name) => name.trim().toLowerCase();
+
 class MealTrackerState {
   final MealEntry? seed; // null = create; non-null = edit
   final String? imageUrl; // existing remote URL (edit mode seed)
@@ -73,21 +95,9 @@ class MealTrackerState {
   /// edits keep it.
   final String? buddyLine;
 
-  /// The barcode of the product last applied ([applyProduct]); null without
-  /// one. [applyLabel] needs it to know which product a label photo is of.
-  final String? productBarcode;
-
-  /// Where that product's ingredients came from.
-  final ProductIngredientSource? productSource;
-
-  /// The ingredients that product added to the meal (not the ones the user
-  /// had already); a label photo replaces exactly these.
-  final List<String> productIngredientNames;
-
-  /// The product's ingredients are a guess (typical ones of similar
-  /// products, or none): the screen asks to check them, or to photograph
-  /// the label.
-  final bool ingredientsEstimated;
+  /// The product last applied ([MealTrackerNotifier.applyProduct]); null
+  /// without one.
+  final ProductProvenance? product;
 
   MealTrackerState({
     this.seed,
@@ -106,10 +116,7 @@ class MealTrackerState {
     this.analysisNotice,
     this.analysisOutcome = AnalysisOutcome.none,
     this.buddyLine,
-    this.productBarcode,
-    this.productSource,
-    this.productIngredientNames = const [],
-    this.ingredientsEstimated = false,
+    this.product,
   }) : trackedAt = trackedAt ?? DateTime.now();
 
   /// True only in edit mode when any seeded field has been modified.
@@ -189,10 +196,7 @@ class MealTrackerState {
     AnalysisOutcome? analysisOutcome,
     String? buddyLine,
     bool clearBuddyLine = false,
-    String? productBarcode,
-    ProductIngredientSource? productSource,
-    List<String>? productIngredientNames,
-    bool? ingredientsEstimated,
+    ProductProvenance? product,
     bool clearProduct = false,
   }) {
     return MealTrackerState(
@@ -218,18 +222,7 @@ class MealTrackerState {
           : (analysisNotice ?? this.analysisNotice),
       analysisOutcome: analysisOutcome ?? this.analysisOutcome,
       buddyLine: clearBuddyLine ? null : (buddyLine ?? this.buddyLine),
-      productBarcode: clearProduct
-          ? null
-          : (productBarcode ?? this.productBarcode),
-      productSource: clearProduct
-          ? null
-          : (productSource ?? this.productSource),
-      productIngredientNames: clearProduct
-          ? const []
-          : (productIngredientNames ?? this.productIngredientNames),
-      ingredientsEstimated: clearProduct
-          ? false
-          : (ingredientsEstimated ?? this.ingredientsEstimated),
+      product: clearProduct ? null : (product ?? this.product),
     );
   }
 }
@@ -503,48 +496,24 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// the catalogue also go to the user's own ingredient list, as typing does.
   /// Photo, date and notes are left alone.
   void applyProduct(ProductPrefill product) {
-    final seen = state.ingredients.map((i) => i.toLowerCase()).toSet();
-    final added = <String>[];
-    final unmatched = <String>[];
-    for (final ingredient in product.ingredients) {
-      final name = ingredient.name.trim();
-      if (name.isEmpty || !seen.add(name.toLowerCase())) continue;
-      added.add(name);
-      if (ingredient.ingredientId == null) unmatched.add(name);
-    }
+    final added = _addNew(state.ingredients, product.ingredients);
+    final previous = state.product;
+    final addedKeys = added.map(_key);
     state = state.copyWith(
       title: state.title.trim() == kDefaultMealTitle ? product.title : null,
       ingredients: [...state.ingredients, ...added],
       analysisOutcome: added.isEmpty ? null : AnalysisOutcome.none,
-      productBarcode: product.barcode,
-      productSource: product.source,
-      productIngredientNames: _productNames(product, added),
-      ingredientsEstimated: product.source.isEstimated,
+      // A rescan adds nothing but still owns what it added the first time.
+      product: ProductProvenance(
+        barcode: product.barcode,
+        source: product.source,
+        keys: {
+          if (previous != null && previous.barcode == product.barcode)
+            ...previous.keys,
+          ...addedKeys,
+        },
+      ),
     );
-    final autocomplete = ref.read(ingredientAutocompleteProvider.notifier);
-    unmatched.forEach(autocomplete.addIngredient);
-  }
-
-  /// What of the meal's ingredients came from [product]: the [added] ones
-  /// and, of the product's own names, those that were already product names
-  /// (a rescan finds them present and adds nothing). The user's own
-  /// ingredients never count.
-  List<String> _productNames(ProductPrefill product, List<String> added) {
-    final before = state.productIngredientNames
-        .map((n) => n.toLowerCase())
-        .toSet();
-    final fromProduct = product.ingredients
-        .map((i) => i.name.trim().toLowerCase())
-        .toSet();
-    final sameProduct = product.barcode == state.productBarcode;
-    final addedKeys = added.map((n) => n.toLowerCase()).toSet();
-    return {
-      for (final name in [...state.ingredients, ...added])
-        if (addedKeys.contains(name.toLowerCase()) ||
-            (before.contains(name.toLowerCase()) &&
-                (sameProduct || fromProduct.contains(name.toLowerCase()))))
-          name,
-    }.toList();
   }
 
   /// Puts the ingredients read from the product's label in place of the
@@ -552,39 +521,50 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// user added stay. The meal's ingredients are then no longer estimated.
   void applyLabel(List<ProductIngredient> label) {
     if (label.every((i) => i.name.trim().isEmpty)) return;
-    final replaced = state.productIngredientNames
-        .map((n) => n.toLowerCase())
-        .toSet();
-    final kept = [
-      for (final i in state.ingredients)
-        if (!replaced.contains(i.toLowerCase())) i,
-    ];
-    final seen = kept.map((i) => i.toLowerCase()).toSet();
-    final added = <String>[];
-    final unmatched = <String>[];
-    for (final ingredient in label) {
-      final name = ingredient.name.trim();
-      if (name.isEmpty || !seen.add(name.toLowerCase())) continue;
-      added.add(name);
-      if (ingredient.ingredientId == null) unmatched.add(name);
-    }
+    final product = state.product;
+    final kept = product == null
+        ? state.ingredients
+        : [
+            for (final i in state.ingredients)
+              if (!product.keys.contains(_key(i))) i,
+          ];
+    final added = _addNew(kept, label);
     state = state.copyWith(
       ingredients: [...kept, ...added],
       analysisOutcome: AnalysisOutcome.none,
-      productSource: ProductIngredientSource.photo,
-      productIngredientNames: added,
-      ingredientsEstimated: false,
+      product: product == null
+          ? null
+          : ProductProvenance(
+              barcode: product.barcode,
+              source: ProductIngredientSource.photo,
+              keys: added.map(_key).toSet(),
+            ),
     );
+  }
+
+  /// The names of [incoming] not yet in [existing] (case-insensitive,
+  /// trimmed, no empty ones, none twice), in order. Those core did not
+  /// match to the catalogue also go to the user's own ingredient list, as
+  /// typing does.
+  List<String> _addNew(
+    Iterable<String> existing,
+    List<ProductIngredient> incoming,
+  ) {
+    final seen = existing.map(_key).toSet();
+    final added = <String>[];
     final autocomplete = ref.read(ingredientAutocompleteProvider.notifier);
-    unmatched.forEach(autocomplete.addIngredient);
+    for (final ingredient in incoming) {
+      final name = ingredient.name.trim();
+      if (name.isEmpty || !seen.add(_key(name))) continue;
+      added.add(name);
+      if (ingredient.ingredientId == null) autocomplete.addIngredient(name);
+    }
+    return added;
   }
 
   void removeIngredient(String name) {
     state = state.copyWith(
       ingredients: state.ingredients.where((i) => i != name).toList(),
-      productIngredientNames: state.productIngredientNames
-          .where((i) => i != name)
-          .toList(),
     );
   }
 

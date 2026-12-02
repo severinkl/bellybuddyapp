@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/product.dart';
-import '../../../../utils/url_utils.dart';
+import '../../../../services/photo_picker.dart';
 import '../../../../widgets/common/bb_button.dart';
 import '../../../../widgets/common/bb_card.dart';
 import 'meal_photo_picker.dart';
@@ -16,15 +16,13 @@ import 'meal_photo_picker.dart';
 /// asks to check them, and offers a photo of the label's ingredient list
 /// ([onPhoto]; the camera, the gallery as fallback), which replaces them.
 /// While [busy] (the photo is being read) it shows a spinner and rests.
-class ProductIngredientsHint extends StatelessWidget {
+class ProductIngredientsHint extends ConsumerWidget {
   const ProductIngredientsHint({
     super.key,
     required this.source,
     required this.busy,
     this.enabled = true,
     required this.onPhoto,
-    this.pickImage = pickWithImagePicker,
-    this.openUrl = launchUrl,
   });
 
   final ProductIngredientSource source;
@@ -36,30 +34,28 @@ class ProductIngredientsHint extends StatelessWidget {
   /// Gets the picked label photo.
   final Future<void> Function(Uint8List bytes, String name) onPhoto;
 
-  /// Picks the photo (default: the system camera / photo picker).
-  final MealImagePicker pickImage;
-
-  /// Opens the Settings app when photo access was denied.
-  final UrlOpener openUrl;
-
   static const typicalText = 'Typische Zutaten – bitte prüfen';
   static const noneText = 'Zutaten bitte ergänzen';
   static const photoLabel = 'Zutatenliste fotografieren';
   static const galleryLabel = 'Aus der Galerie';
   static const hintKey = Key('product_ingredients_hint');
 
-  Future<void> _pick(BuildContext context, ImageSource from) async {
+  Future<void> _pick(
+    BuildContext context,
+    WidgetRef ref,
+    ImageSource from,
+  ) async {
     final photo = await pickMealPhoto(
       context,
+      ref.read(photoPickerProvider),
       from,
-      pick: pickImage,
-      openUrl: openUrl,
+      maxWidth: PhotoPicker.labelMaxWidth,
     );
     if (photo != null) await onPhoto(photo.bytes, photo.name);
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return BbCard(
       key: hintKey,
       color: AppTheme.primarySoft,
@@ -92,12 +88,12 @@ class ProductIngredientsHint extends StatelessWidget {
               icon: Icons.camera_alt,
               isOutlined: true,
               onPressed: enabled
-                  ? () => _pick(context, ImageSource.camera)
+                  ? () => _pick(context, ref, ImageSource.camera)
                   : null,
             ),
             TextButton(
               onPressed: enabled
-                  ? () => _pick(context, ImageSource.gallery)
+                  ? () => _pick(context, ref, ImageSource.gallery)
                   : null,
               child: const Text(galleryLabel),
             ),

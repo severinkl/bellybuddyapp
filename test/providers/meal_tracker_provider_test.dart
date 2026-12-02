@@ -1048,8 +1048,9 @@ void main() {
     ProductPrefill product(
       List<ProductIngredient> ingredients, {
       ProductIngredientSource source = ProductIngredientSource.similar,
+      String barcode = '4000000000000',
     }) => ProductPrefill(
-      barcode: '4000000000000',
+      barcode: barcode,
       title: 'Zimt Milchreis',
       ingredients: ingredients,
       source: source,
@@ -1075,15 +1076,15 @@ void main() {
             .applyProduct(
               product(const [ProductIngredient(name: 'Milch')], source: source),
             );
-        final state = container.read(mealTrackerProvider);
-        expect(state.ingredientsEstimated, estimated, reason: '$source');
-        expect(state.productBarcode, '4000000000000');
-        expect(state.productSource, source);
-        expect(state.productIngredientNames, ['Milch']);
+        final p = container.read(mealTrackerProvider).product!;
+        expect(p.estimated, estimated, reason: '$source');
+        expect(p.barcode, '4000000000000');
+        expect(p.source, source);
+        expect(p.keys, {'milch'});
       }
     });
 
-    test('productIngredientNames holds only what the product added', () {
+    test('the product owns only what it added', () {
       final container = makeContainer();
       final notifier = container.read(mealTrackerProvider.notifier)
         ..addIngredient('milch');
@@ -1093,9 +1094,7 @@ void main() {
           ProductIngredient(name: 'Reis'),
         ]),
       );
-      expect(container.read(mealTrackerProvider).productIngredientNames, [
-        'Reis',
-      ]);
+      expect(container.read(mealTrackerProvider).product!.keys, {'reis'});
     });
 
     test('applyLabel replaces the product ingredients, keeps user-added', () {
@@ -1118,19 +1117,21 @@ void main() {
 
       final state = container.read(mealTrackerProvider);
       expect(state.ingredients, ['Banane', 'Honig', 'reis', 'Zimt']);
-      expect(state.ingredientsEstimated, isFalse);
-      expect(state.productIngredientNames, ['reis', 'Zimt']);
+      expect(state.product!.estimated, isFalse);
+      expect(state.product!.keys, {'reis', 'zimt'});
       verify(
         () => mockIngredientRepo.insertIfNew('Zimt', userId: testUserId),
       ).called(1);
     });
 
-    test('applyLabel without a product does nothing harmful', () {
+    test('applyLabel without a product only adds', () {
       final container = makeContainer();
       container.read(mealTrackerProvider.notifier).applyLabel(const [
         ProductIngredient(name: 'Zimt'),
       ]);
-      expect(container.read(mealTrackerProvider).ingredients, ['Zimt']);
+      final state = container.read(mealTrackerProvider);
+      expect(state.ingredients, ['Zimt']);
+      expect(state.product, isNull);
     });
 
     test(
@@ -1145,10 +1146,10 @@ void main() {
         ]);
         notifier.applyProduct(p);
         notifier.applyProduct(p);
-        expect(container.read(mealTrackerProvider).productIngredientNames, [
-          'Milch',
-          'Reis',
-        ]);
+        expect(container.read(mealTrackerProvider).product!.keys, {
+          'milch',
+          'reis',
+        });
         notifier.applyLabel(const [ProductIngredient(name: 'Zimt')]);
         expect(container.read(mealTrackerProvider).ingredients, [
           'Banane',
@@ -1157,28 +1158,21 @@ void main() {
       },
     );
 
-    test('another product keeps only previous product names it shares', () {
+    test('another product starts over with what it added', () {
       final container = makeContainer();
       final notifier = container.read(mealTrackerProvider.notifier)
         ..addIngredient('Reis');
       notifier.applyProduct(product(const [ProductIngredient(name: 'Milch')]));
       notifier.applyProduct(
-        const ProductPrefill(
-          barcode: '5000',
-          title: 'Anderes',
-          ingredients: [
-            ProductIngredient(name: 'Milch'),
-            ProductIngredient(name: 'Reis'),
-            ProductIngredient(name: 'Salz'),
-          ],
-          source: ProductIngredientSource.similar,
-        ),
+        product(const [
+          ProductIngredient(name: 'Milch'),
+          ProductIngredient(name: 'Reis'),
+          ProductIngredient(name: 'Salz'),
+        ], barcode: '5000'),
       );
-      // Reis was the user's own: not a product name.
-      expect(container.read(mealTrackerProvider).productIngredientNames, [
-        'Milch',
-        'Salz',
-      ]);
+      final p = container.read(mealTrackerProvider).product!;
+      expect(p.barcode, '5000');
+      expect(p.keys, {'salz'});
     });
 
     test('applyLabel with an empty list changes nothing', () {
@@ -1188,10 +1182,10 @@ void main() {
       notifier.applyLabel(const []);
       final state = container.read(mealTrackerProvider);
       expect(state.ingredients, ['Milch']);
-      expect(state.ingredientsEstimated, isTrue);
+      expect(state.product!.estimated, isTrue);
     });
 
-    test('removing an ingredient drops it from the product names', () {
+    test('an ingredient the user removed is not put back by the label', () {
       final container = makeContainer();
       final notifier = container.read(mealTrackerProvider.notifier)
         ..applyProduct(
@@ -1201,9 +1195,8 @@ void main() {
           ]),
         );
       notifier.removeIngredient('Milch');
-      expect(container.read(mealTrackerProvider).productIngredientNames, [
-        'Reis',
-      ]);
+      notifier.applyLabel(const [ProductIngredient(name: 'Zimt')]);
+      expect(container.read(mealTrackerProvider).ingredients, ['Zimt']);
     });
 
     test('reset clears the product', () {
@@ -1211,9 +1204,7 @@ void main() {
       final notifier = container.read(mealTrackerProvider.notifier)
         ..applyProduct(product(const [ProductIngredient(name: 'Milch')]));
       notifier.reset();
-      final state = container.read(mealTrackerProvider);
-      expect(state.productBarcode, isNull);
-      expect(state.ingredientsEstimated, isFalse);
+      expect(container.read(mealTrackerProvider).product, isNull);
     });
   });
 

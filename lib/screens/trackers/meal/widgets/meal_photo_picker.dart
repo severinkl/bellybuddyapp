@@ -1,35 +1,27 @@
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../services/photo_picker.dart';
 import '../../../../utils/error_copy.dart';
 import '../../../../utils/logger.dart';
 import '../../../../utils/url_utils.dart';
 
-/// Picks a photo from [source]; null when the user cancels.
-typedef MealImagePicker = Future<XFile?> Function(ImageSource source);
-
-/// The system camera / photo picker, scaled and compressed the way every
-/// photo the app sends to the server is.
-Future<XFile?> pickWithImagePicker(ImageSource source) =>
-    ImagePicker().pickImage(source: source, maxWidth: 1024, imageQuality: 85);
-
 const _log = AppLogger('MealPhotoPicker');
 
-/// Picks a photo from [source] with [pick]; null when the user cancels or
+/// Picks a photo from [source] with [picker]; null when the user cancels or
 /// the picker failed. A denied camera / photo access explains itself and
-/// offers the Settings app (via [openUrl]); any other failure shows a
+/// offers the Settings app; any other failure shows a
 /// snack bar.
 Future<({Uint8List bytes, String name})?> pickMealPhoto(
   BuildContext context,
+  PhotoPicker picker,
   ImageSource source, {
-  MealImagePicker pick = pickWithImagePicker,
-  UrlOpener openUrl = launchUrl,
+  double maxWidth = PhotoPicker.mealMaxWidth,
 }) async {
   final XFile? file;
   try {
-    file = await pick(source);
+    file = await picker.pick(source, maxWidth: maxWidth);
   } on PlatformException catch (e, st) {
     if (!context.mounted) return null;
     // image_picker: camera_access_denied / photo_access_denied.
@@ -37,7 +29,7 @@ Future<({Uint8List bytes, String name})?> pickMealPhoto(
       await _showAccessDenied(
         context,
         camera: source == ImageSource.camera,
-        openUrl: openUrl,
+        openUrl: picker.openUrl,
       );
     } else {
       _log.error('picking an image failed', e, st);
