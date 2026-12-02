@@ -89,7 +89,12 @@ class BuddyStatus {
     this.announcements = const [],
     this.announcementKeys = const {},
     this.brokenRun,
+    this.day,
   });
+
+  /// The local day this status was evaluated for (null: unknown, e.g. a
+  /// test double). A status from before midnight says nothing about today.
+  final DateTime? day;
 
   /// Evaluated state; the defaults while [hasRow] is false.
   final BuddyState state;
@@ -143,6 +148,7 @@ class BuddyStatus {
     announcements: announcements ?? this.announcements,
     announcementKeys: announcementKeys ?? this.announcementKeys,
     brokenRun: brokenRun,
+    day: day,
   );
 }
 
@@ -489,6 +495,7 @@ class BuddyNotifier extends AsyncNotifier<BuddyStatus?> {
       announcements: announcements.keys.toList(),
       announcementKeys: announcements,
       brokenRun: evaluation.brokenRun,
+      day: today,
     );
   }
 

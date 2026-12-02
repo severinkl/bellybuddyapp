@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../../models/product.dart';
 import '../../providers/meal_tracker_provider.dart';
 import '../../utils/logger.dart';
 import '../../utils/serial_queue.dart';
@@ -12,7 +13,7 @@ import 'file_io.dart';
 /// Lives in the user's outbox directory ([Outbox]): `draft.json` (written
 /// atomically) and its photo beside it, so clearing the outbox or dropping
 /// another user's idle directory takes the draft along. Keeps only what the
-/// tracker restores (title, ingredients, notes, time, photo), never an
+/// tracker restores (title, ingredients, notes, time, photo, scanned product), never an
 /// analysis: a restored draft is not analysed again on its own. Logs only
 /// the kind of a failure, never content.
 class MealDraftStore {
@@ -40,6 +41,7 @@ class MealDraftStore {
     imageUrl: s.imageUrl,
     imageBytes: s.imageBytes,
     imageFileName: s.imageBytes == null ? null : s.imageFileName,
+    product: s.product,
   );
 
   /// Keeps [s] as the draft, replacing the one before.
@@ -62,6 +64,7 @@ class MealDraftStore {
       'imageUrl': s.imageUrl,
       'photo': photo,
       'photoName': photo == null ? null : s.imageFileName,
+      'product': _productToJson(s.product),
     };
     await writeJsonAtomic(_file, json);
     await _deletePhoto(old?['photo'] as String?);
@@ -83,12 +86,34 @@ class MealDraftStore {
             ? null
             : await File('${_dir.path}/$photo').readAsBytes(),
         imageFileName: json['photoName'] as String?,
+        product: _productFromJson(json['product']),
       );
     } catch (e) {
       _log.warn('draft unreadable (${e.runtimeType})');
       return null;
     }
   });
+
+  static Map<String, Object?>? _productToJson(ProductProvenance? p) => p == null
+      ? null
+      : {
+          'barcode': p.barcode,
+          'source': p.source.name,
+          'keys': p.keys.toList(),
+        };
+
+  /// The kept product; null when there is none (or it is not readable).
+  static ProductProvenance? _productFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final barcode = raw['barcode'];
+    final keys = raw['keys'];
+    if (barcode is! String || keys is! List) return null;
+    return ProductProvenance(
+      barcode: barcode,
+      source: ProductIngredientSource.parse(raw['source']),
+      keys: {for (final k in keys) k.toString()},
+    );
+  }
 
   /// Removes the draft and its photo.
   Future<void> clear() => _lock.run(() async {

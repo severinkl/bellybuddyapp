@@ -27,7 +27,9 @@ class ProductService {
   static const _log = AppLogger('ProductService');
 
   Future<ProductLookup> lookup(String barcode) async {
-    final data = await _invoke('lookup', {'barcode': barcode});
+    final data = await _invoke('lookup', {
+      'barcode': barcode,
+    }, function: 'product-lookup');
     return _parse('lookup', data, (map) {
       if (map['found'] == true) {
         final p = map['product'];
@@ -37,13 +39,8 @@ class ProductService {
             barcode: p['barcode'] as String,
             title: p['name'] as String,
             brand: p['brand'] as String?,
-            ingredients: [
-              for (final i in p['ingredients'] as List)
-                ProductIngredient(
-                  name: (i as Map)['name'] as String,
-                  ingredientId: i['ingredientId'] as String?,
-                ),
-            ],
+            ingredients: _ingredients(p['ingredients']),
+            source: ProductIngredientSource.parse(p['source']),
           ),
         );
       }
@@ -54,8 +51,31 @@ class ProductService {
     });
   }
 
+  /// Has core read the ingredient list on [imageDataUrl] (a photo of
+  /// [barcode]'s label) and store it for the product.
+  Future<List<ProductIngredient>> readLabel(
+    String barcode,
+    String imageDataUrl,
+  ) async {
+    final data = await _invoke('label', {
+      'barcode': barcode,
+      'imageBase64': imageDataUrl,
+    }, function: 'product-label');
+    return _parse('label', data, (map) => _ingredients(map['ingredients']));
+  }
+
+  static List<ProductIngredient> _ingredients(Object? raw) => [
+    for (final i in raw as List)
+      ProductIngredient(
+        name: (i as Map)['name'] as String,
+        ingredientId: i['ingredientId'] as String?,
+      ),
+  ];
+
   Future<List<ProductHit>> search(String query) async {
-    final data = await _invoke('search', {'q': query});
+    final data = await _invoke('search', {
+      'q': query,
+    }, function: 'product-lookup');
     return _parse('search', data, (map) {
       return [
         for (final h in map['results'] as List)
@@ -81,12 +101,13 @@ class ProductService {
     }
   }
 
-  Future<Object?> _invoke(String op, Map<String, Object?> body) async {
+  Future<Object?> _invoke(
+    String op,
+    Map<String, Object?> body, {
+    required String function,
+  }) async {
     try {
-      final response = await _client.functions.invoke(
-        'product-lookup',
-        body: body,
-      );
+      final response = await _client.functions.invoke(function, body: body);
       return response.data;
     } on FunctionException catch (e) {
       _log.warn('$op failed (${e.status})');

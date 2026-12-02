@@ -17,6 +17,9 @@ import 'package:belly_buddy/widgets/scanner/barcode_scanner.dart';
 import 'package:belly_buddy/screens/trackers/meal/widgets/product_finder_sheet.dart';
 import 'package:belly_buddy/providers/user_recipes_provider.dart';
 import 'package:belly_buddy/screens/trackers/meal/widgets/meal_image_section.dart';
+import 'package:belly_buddy/services/photo_picker.dart';
+import 'package:belly_buddy/services/outbox/meal_draft.dart';
+import 'package:belly_buddy/screens/trackers/meal/widgets/product_ingredients_hint.dart';
 import 'package:belly_buddy/widgets/common/ingredient_search.dart';
 import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
@@ -52,6 +55,7 @@ import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helpers/app_host.dart';
+import '../../../helpers/fake_photo_picker.dart';
 import '../../../helpers/outbox_fakes.dart';
 import '../../../helpers/fakes.dart';
 import '../../../helpers/fixtures.dart';
@@ -144,6 +148,54 @@ class _FoundProductService implements ProductService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A product whose label read never answers (until [answer] completes).
+class _HangingLabelService extends _EstimatedProductService {
+  _HangingLabelService() : super(ProductIngredientSource.similar);
+
+  final answer = Completer<List<ProductIngredient>>();
+
+  @override
+  Future<List<ProductIngredient>> readLabel(
+    String barcode,
+    String imageDataUrl,
+  ) => answer.future;
+}
+
+/// A scanned product with [source]; its label read answers [label] or throws.
+class _EstimatedProductService implements ProductService {
+  _EstimatedProductService(this.source, {this.label, this.error});
+
+  final ProductIngredientSource source;
+  final List<ProductIngredient>? label;
+  final ProductException? error;
+  final labelCalls = <(String, String)>[];
+
+  @override
+  Future<ProductLookup> lookup(String barcode) async => ProductFound(
+    ProductPrefill(
+      barcode: _barcode,
+      title: 'Zimt Milchreis',
+      ingredients: source == ProductIngredientSource.none
+          ? const []
+          : const [ProductIngredient(name: 'Milch', ingredientId: 'i-1')],
+      source: source,
+    ),
+  );
+
+  @override
+  Future<List<ProductIngredient>> readLabel(
+    String barcode,
+    String imageDataUrl,
+  ) async {
+    labelCalls.add((barcode, imageDataUrl));
+    if (error != null) throw error!;
+    return label!;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Widget _scannerStub(
   BuildContext context, {
   required bool active,
@@ -184,6 +236,7 @@ List<Override> _productOverrides({
   List<MealEntry> meals = const [],
   FakeEntryRepository? entries,
   FakeMealMediaRepository? media,
+  ProductService? service,
 }) => [
   entriesProviderSeededWith(meals),
   entryRepositoryProvider.overrideWithValue(entries ?? FakeEntryRepository()),
@@ -192,7 +245,7 @@ List<Override> _productOverrides({
     media ?? FakeMealMediaRepository(),
   ),
   currentUserIdProvider.overrideWithValue('user-1'),
-  productServiceProvider.overrideWithValue(_FoundProductService()),
+  productServiceProvider.overrideWithValue(service ?? _FoundProductService()),
   barcodeScannerProvider.overrideWithValue(_scannerStub),
 ];
 
@@ -204,6 +257,82 @@ Future<void> _scanAndTake(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(ProductFinderSheet.applyKey));
   await tester.pumpAndSettle();
+}
+
+void _titleTests() {
+  group('MealTrackerScreen meal title as page title', () {
+    Finder inAppBar(Finder f) =>
+        find.descendant(of: find.byType(AppBar), matching: f);
+
+    Future<ProviderContainer> pump(WidgetTester tester) async {
+      await _pumpEditScreen(
+        tester,
+        mealId: null,
+        overrides: _productOverrides(),
+      );
+      return ProviderScope.containerOf(
+        tester.element(find.byType(MealTrackerScreen)),
+        listen: false,
+      );
+    }
+
+    testWidgets('unnamed: the question in the AppBar, no pencil, no second '
+        'title line', (tester) async {
+      await pump(tester);
+      expect(
+        inAppBar(find.text(MealTrackerScreen.appBarTitle)),
+        findsOneWidget,
+      );
+      expect(find.text(MealTrackerScreen.appBarTitle), findsOneWidget);
+      expect(find.text(kDefaultMealTitle), findsNothing);
+      expect(inAppBar(find.byIcon(Icons.edit)), findsNothing);
+      expect(
+        inAppBar(find.byKey(MealTrackerScreen.mealTrackerTitleKey)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('named: the name in the AppBar with a pencil, once', (
+      tester,
+    ) async {
+      final container = await pump(tester);
+      container.read(mealTrackerProvider.notifier).setTitle('Milchreis');
+      await tester.pumpAndSettle();
+      expect(inAppBar(find.text('Milchreis')), findsOneWidget);
+      expect(find.text('Milchreis'), findsOneWidget);
+      expect(find.text(MealTrackerScreen.appBarTitle), findsNothing);
+      expect(inAppBar(find.byIcon(Icons.edit)), findsOneWidget);
+    });
+
+    testWidgets('tapping the unnamed title edits it in the AppBar', (
+      tester,
+    ) async {
+      final container = await pump(tester);
+      await tester.tap(find.byKey(MealTrackerScreen.mealTrackerTitleKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(inAppBar(find.byType(TextField)), 'Pasta');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(container.read(mealTrackerProvider).title, 'Pasta');
+      expect(inAppBar(find.text('Pasta')), findsOneWidget);
+    });
+
+    testWidgets('clearing the name goes back to the question', (tester) async {
+      final container = await pump(tester);
+      container.read(mealTrackerProvider.notifier).setTitle('Pasta');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(MealTrackerScreen.mealTrackerTitleKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(inAppBar(find.byType(TextField)), '');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(container.read(mealTrackerProvider).title, kDefaultMealTitle);
+      expect(
+        inAppBar(find.text(MealTrackerScreen.appBarTitle)),
+        findsOneWidget,
+      );
+    });
+  });
 }
 
 void _productTests() {
@@ -260,6 +389,247 @@ void _productTests() {
       expect(saved.title, 'Testjoghurt');
       expect(saved.ingredients, ['Milch', 'Zucker']);
       expect(saved.imageUrl, isNull);
+    });
+
+    group('estimated ingredients', () {
+      Future<void> pumpScanned(
+        WidgetTester tester,
+        ProductService service, {
+        FakePhotoPicker? pick,
+        FakeEntryRepository? entries,
+      }) async {
+        tester.view
+          ..physicalSize = const Size(1170, 2532)
+          ..devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        await _pumpEditScreen(
+          tester,
+          mealId: null,
+          overrides: [
+            ..._productOverrides(service: service, entries: entries),
+            if (pick != null) photoPickerProvider.overrideWithValue(pick),
+          ],
+        );
+        await _scanAndTake(tester);
+      }
+
+      FakePhotoPicker labelPhoto() => FakePhotoPicker(
+        result: MemoryXFile(Uint8List.fromList([1, 2, 3]), 'liste.jpg'),
+      );
+
+      testWidgets('similar: hint shown and Speichern is enabled', (
+        tester,
+      ) async {
+        await pumpScanned(
+          tester,
+          _EstimatedProductService(ProductIngredientSource.similar),
+        );
+        expect(find.text(ProductIngredientsHint.typicalText), findsOneWidget);
+        expect(find.text(ProductIngredientsHint.photoLabel), findsOneWidget);
+        final save = tester.widget<BbButton>(
+          find.byKey(MealTrackerScreen.mealEditSaveKey),
+        );
+        expect(save.onPressed, isNotNull);
+      });
+
+      testWidgets('none: asks to add ingredients, Speichern waits', (
+        tester,
+      ) async {
+        await pumpScanned(
+          tester,
+          _EstimatedProductService(ProductIngredientSource.none),
+        );
+        expect(find.text(ProductIngredientsHint.noneText), findsOneWidget);
+      });
+
+      for (final source in [
+        ProductIngredientSource.off,
+        ProductIngredientSource.photo,
+      ]) {
+        testWidgets('$source: no hint', (tester) async {
+          await pumpScanned(tester, _EstimatedProductService(source));
+          expect(find.byType(ProductIngredientsHint), findsNothing);
+        });
+      }
+
+      testWidgets('the label photo replaces the guess, keeps own ones, '
+          'hides the hint', (tester) async {
+        final service = _EstimatedProductService(
+          ProductIngredientSource.similar,
+          label: const [
+            ProductIngredient(name: 'Reis', ingredientId: 'i-2'),
+            ProductIngredient(name: 'Zimt', ingredientId: 'i-3'),
+          ],
+        );
+        await pumpScanned(tester, service, pick: labelPhoto());
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MealTrackerScreen)),
+          listen: false,
+        );
+        container.read(mealTrackerProvider.notifier).addIngredient('Honig');
+        await tester.pump();
+
+        await tester.tap(find.text(ProductIngredientsHint.photoLabel));
+        await tester.pumpAndSettle();
+
+        expect(service.labelCalls.single.$1, _barcode);
+        expect(
+          service.labelCalls.single.$2,
+          MealHelpers.buildImageBase64(
+            Uint8List.fromList([1, 2, 3]),
+            'liste.jpg',
+          ),
+        );
+        expect(container.read(mealTrackerProvider).ingredients, [
+          'Honig',
+          'Reis',
+          'Zimt',
+        ]);
+        expect(find.byType(ProductIngredientsHint), findsNothing);
+      });
+
+      testWidgets('the hint rests while the form is locked', (tester) async {
+        final entries = _HangingEntryRepository();
+        final picker = labelPhoto();
+        await pumpScanned(
+          tester,
+          _EstimatedProductService(ProductIngredientSource.similar),
+          pick: picker,
+          entries: entries,
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MealTrackerScreen)),
+          listen: false,
+        );
+        unawaited(container.read(mealTrackerProvider.notifier).save());
+        await tester.pump();
+        await tester.tap(find.text(ProductIngredientsHint.photoLabel));
+        await tester.pump();
+        expect(picker.picks, isEmpty);
+      });
+
+      testWidgets('a label read that hangs ends with a message and frees '
+          'the form', (tester) async {
+        final service = _HangingLabelService();
+        await pumpScanned(tester, service, pick: labelPhoto());
+        await tester.tap(find.text(ProductIngredientsHint.photoLabel));
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+        await tester.pump(
+          MealTrackerScreen.labelTimeout + const Duration(seconds: 1),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(MealTrackerScreen.labelTimeoutMessage),
+          findsOneWidget,
+        );
+        expect(find.text(ProductIngredientsHint.photoLabel), findsOneWidget);
+        final save = tester.widget<BbButton>(
+          find.byKey(MealTrackerScreen.mealEditSaveKey),
+        );
+        expect(save.onPressed, isNotNull);
+      });
+
+      testWidgets('an empty label result says there is no list', (
+        tester,
+      ) async {
+        final service = _EstimatedProductService(
+          ProductIngredientSource.similar,
+          label: const [],
+        );
+        await pumpScanned(tester, service, pick: labelPhoto());
+        await tester.tap(find.text(ProductIngredientsHint.photoLabel));
+        await tester.pumpAndSettle();
+        expect(find.text(MealTrackerScreen.noListMessage), findsOneWidget);
+        expect(find.text(ProductIngredientsHint.typicalText), findsOneWidget);
+      });
+
+      testWidgets('„Nochmal versuchen" of a failed analysis rests while the '
+          'form is locked', (tester) async {
+        final service = _HangingLabelService();
+        final media = _ScriptedMediaRepository(null);
+        tester.view
+          ..physicalSize = const Size(1170, 2532)
+          ..devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        await _pumpEditScreen(
+          tester,
+          mealId: null,
+          overrides: [
+            ..._productOverrides(service: service, media: media),
+            photoPickerProvider.overrideWithValue(labelPhoto()),
+          ],
+        );
+        await _scanAndTake(tester);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MealTrackerScreen)),
+          listen: false,
+        );
+        final notifier = container.read(mealTrackerProvider.notifier);
+        notifier.setImage(_png, 'a.png');
+        await notifier.analyzeImage(_png, 'a.png');
+        await tester.pump();
+        TextButton retry() => tester.widget<TextButton>(
+          find.byKey(MealTrackerScreen.analysisRetryKey),
+        );
+        expect(retry().onPressed, isNotNull);
+
+        await tester.ensureVisible(
+          find.text(ProductIngredientsHint.photoLabel),
+        );
+        await tester.tap(find.text(ProductIngredientsHint.photoLabel));
+        await tester.pump();
+        await tester.pump();
+        expect(retry().onPressed, isNull);
+        service.answer.complete(const [ProductIngredient(name: 'Zimt')]);
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('a draft with the product brings the hint back', (
+        tester,
+      ) async {
+        final service = _EstimatedProductService(
+          ProductIngredientSource.similar,
+        );
+        await pumpScanned(tester, service);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MealTrackerScreen)),
+          listen: false,
+        );
+        final draft = MealDraftStore.restorable(
+          container.read(mealTrackerProvider),
+        );
+        container.read(mealTrackerProvider.notifier).reset();
+        await tester.pumpAndSettle();
+        expect(find.byType(ProductIngredientsHint), findsNothing);
+        container.read(mealTrackerProvider.notifier).restoreDraft(draft);
+        await tester.pumpAndSettle();
+        expect(find.byType(ProductIngredientsHint), findsOneWidget);
+      });
+
+      testWidgets('a failed read shows core text and keeps the hint', (
+        tester,
+      ) async {
+        final service = _EstimatedProductService(
+          ProductIngredientSource.similar,
+          error: const ProductException(
+            status: 422,
+            message: 'Keine Liste da.',
+          ),
+        );
+        await pumpScanned(tester, service, pick: labelPhoto());
+        await tester.tap(find.text(ProductIngredientsHint.photoLabel));
+        await tester.pumpAndSettle();
+        expect(find.text('Keine Liste da.'), findsOneWidget);
+        expect(find.text(ProductIngredientsHint.typicalText), findsOneWidget);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MealTrackerScreen)),
+          listen: false,
+        );
+        expect(container.read(mealTrackerProvider).ingredients, ['Milch']);
+      });
     });
 
     testWidgets('dismissing the sheet changes nothing', (tester) async {
@@ -1051,6 +1421,7 @@ void _photoOnlySaveTests() {
 }
 
 void main() {
+  _titleTests();
   _productTests();
   _explainTests();
   _recentTests();

@@ -12,10 +12,15 @@ import 'tap_target.dart';
 /// optional and fires per keystroke with the raw value — useful for callers
 /// that need the value before commit (e.g. enabling a save button live).
 /// At least one of the two must be provided.
+///
+/// With [placeholderIsTitle] the [placeholder] is itself the page's title
+/// (not a prompt): while empty it shows in the normal title colour and
+/// without the pencil; tapping it still edits.
 class EditableAppBarTitle extends StatefulWidget {
   final String initialTitle;
   final String placeholder;
   final bool autofocusOnMount;
+  final bool placeholderIsTitle;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onTextChanged;
 
@@ -25,6 +30,7 @@ class EditableAppBarTitle extends StatefulWidget {
     required this.placeholder,
     this.onChanged,
     this.autofocusOnMount = false,
+    this.placeholderIsTitle = false,
     this.onTextChanged,
   }) : assert(
          onChanged != null || onTextChanged != null,
@@ -123,6 +129,9 @@ class _EditableAppBarTitleState extends State<EditableAppBarTitle> {
 
     final text = _controller.text.trim();
     final isEmpty = text.isEmpty;
+    // A placeholder that is the title itself reads as one: normal colour,
+    // no pencil.
+    final asTitle = isEmpty && widget.placeholderIsTitle;
     // The shown title names the app bar heading (and the route) it merges
     // into; the edit button is its own node, named for what it does.
     return Semantics(
@@ -150,12 +159,16 @@ class _EditableAppBarTitleState extends State<EditableAppBarTitle> {
                     style: TextStyle(
                       fontSize: AppTheme.fontSizeTitle,
                       fontWeight: FontWeight.w600,
-                      color: isEmpty ? AppTheme.mutedForeground : null,
+                      color: isEmpty && !asTitle
+                          ? AppTheme.mutedForeground
+                          : null,
                     ),
                   ),
                 ),
-                const SizedBox(width: AppConstants.spacingXs),
-                const Icon(Icons.edit, size: AppConstants.iconSizeXs),
+                if (!asTitle) ...[
+                  const SizedBox(width: AppConstants.spacingXs),
+                  const Icon(Icons.edit, size: AppConstants.iconSizeXs),
+                ],
               ],
             ),
           ),

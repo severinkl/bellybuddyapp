@@ -32,6 +32,16 @@
 				<string>com.googleusercontent.apps.920554558032-m2curfdn4m6rd346okvaust9ngf3s2ht</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.bellybuddy.bellyBuddy.widget</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>bellybuddy</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>

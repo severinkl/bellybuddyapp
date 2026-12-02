@@ -51,12 +51,28 @@ class LogSheet extends ConsumerStatefulWidget {
   final DateTime now;
   final CareNeed? suggested;
 
+  /// Whether a sheet is on screen (counted while mounted).
+  static bool get isOpen => _mounted > 0;
+  static var _mounted = 0;
+
   @override
   ConsumerState<LogSheet> createState() => _LogSheetState();
 }
 
 class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    LogSheet._mounted++;
+  }
+
+  @override
+  void dispose() {
+    LogSheet._mounted--;
+    super.dispose();
+  }
 
   /// „Alles gut" at the moment of the tap (the sheet may have been open a
   /// while since [LogSheet.now]); the sheet closes once it is saved (the

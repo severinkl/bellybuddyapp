@@ -2,18 +2,24 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shimmer/shimmer.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
+import 'package:belly_buddy/services/photo_picker.dart';
 import 'package:belly_buddy/screens/trackers/meal/widgets/meal_image_section.dart';
 
+import '../../../../helpers/fake_photo_picker.dart';
 import '../../../../helpers/fakes.dart';
 import '../../../../helpers/reduce_motion.dart';
 
-Widget _wrap(Widget child) => MaterialApp(
-  home: Scaffold(body: SingleChildScrollView(child: child)),
-);
+Widget _wrap(Widget child, {List<Override> overrides = const []}) =>
+    ProviderScope(
+      overrides: overrides,
+      child: MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: child)),
+      ),
+    );
 
 void main() {
   group('MealImageSection empty state', () {
@@ -63,32 +69,23 @@ void main() {
   });
 
   group('MealImageSection without photo access', () {
-    late List<Uri> opened;
+    late FakePhotoPicker picker;
 
-    Future<bool> recordOpen(
-      Uri url, {
-      LaunchMode mode = LaunchMode.platformDefault,
-    }) async {
-      opened.add(url);
-      return true;
-    }
-
-    setUp(() => opened = []);
-
-    Future<void> pumpDenied(WidgetTester tester, String code) =>
-        tester.pumpWidget(
-          _wrap(
-            MealImageSection(
-              imageBytes: null,
-              isAnalyzing: false,
-              onImagePicked: (_, _) async => fail('nothing was picked'),
-              onClearImage: () {},
-              onScanBarcode: () {},
-              pickImage: (_) async => throw PlatformException(code: code),
-              openUrl: recordOpen,
-            ),
+    Future<void> pumpDenied(WidgetTester tester, String code) {
+      picker = FakePhotoPicker(error: PlatformException(code: code));
+      return tester.pumpWidget(
+        _wrap(
+          MealImageSection(
+            imageBytes: null,
+            isAnalyzing: false,
+            onImagePicked: (_, _) async => fail('nothing was picked'),
+            onClearImage: () {},
+            onScanBarcode: () {},
           ),
-        );
+          overrides: [photoPickerProvider.overrideWithValue(picker)],
+        ),
+      );
+    }
 
     testWidgets('camera denied explains it and opens the Settings app', (
       tester,
@@ -104,7 +101,7 @@ void main() {
       await tester.tap(find.text('Einstellungen öffnen'));
       await tester.pumpAndSettle();
 
-      expect(opened, [Uri.parse('app-settings:')]);
+      expect(picker.opened, [Uri.parse('app-settings:')]);
       expect(find.text('Kein Zugriff auf die Kamera'), findsNothing);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
@@ -139,7 +136,7 @@ void main() {
       expect(find.text('Kein Zugriff auf deine Fotos'), findsOneWidget);
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
-      expect(opened, isEmpty);
+      expect(picker.opened, isEmpty);
       expect(find.text('Kein Zugriff auf deine Fotos'), findsNothing);
     });
 

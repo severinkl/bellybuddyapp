@@ -20,6 +20,7 @@ import '../services/buddy/streak_celebration.dart';
 import '../services/relief/relief_content.dart';
 import '../widgets/common/bb_bottom_nav.dart';
 import 'route_names.dart';
+import 'widget_link.dart';
 
 class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
@@ -143,6 +144,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       // shows before the onboarding. No redirect away once it is done: the
       // onboarding completes on its last step and leaves for the dashboard
       // itself.
+      // A home-screen widget link (bellybuddy://widget/…): Home, with the
+      // „Eintragen" sheet for the „+". Past the auth and consent gates; the
+      // Buddy gate below then holds the target like any other.
+      final widgetTarget = widgetLinkRedirect(state.uri);
+      if (widgetTarget != null) return widgetTarget;
+
       final buddyRedirect = buddyOnboardingRedirect(
         isRequired: ref.read(buddyOnboardingRequiredProvider),
         isPending: ref.read(buddyOnboardingGatePendingProvider),
@@ -194,7 +201,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       // between tabs: the Tagebuch swipes between days.
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return BbTabScaffold(navigationShell: navigationShell);
+          return BbTabScaffold(
+            navigationShell: navigationShell,
+            location: state.uri,
+          );
         },
         branches: [
           StatefulShellBranch(

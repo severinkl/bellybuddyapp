@@ -1,0 +1,2 @@
+// The widget extension reads only the Flutter build name/number (no Pods).
+#include? "../Flutter/Generated.xcconfig"
