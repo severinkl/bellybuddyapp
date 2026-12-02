@@ -40,12 +40,23 @@ class HomeWidgetData {
   /// The last local day with an entry or a saved day; null for none.
   final DateTime? countedDay;
 
+  // The store keys. Mirrored by `BuddyFacts.load` in
+  // ios/BellyBuddyWidget/BellyBuddyWidget.swift and `Facts.load` in
+  // android/app/src/main/kotlin/com/bellybuddy/belly_buddy/BellyBuddyWidgetProvider.kt.
+  static const streakKey = 'streak';
+  static const countedDayKey = 'countedDay';
+  static const awakeFromKey = 'awakeFrom';
+  static const nightFromKey = 'nightFrom';
+
+  /// No streak and no counted day (signed out, or nothing logged yet).
+  bool get isEmpty => streak == 0 && countedDay == null;
+
   /// The key/value pairs stored for the native widgets.
   Map<String, Object> toStore() => {
-    'streak': streak,
-    'countedDay': countedDay == null ? '' : formatIsoDate(countedDay!),
-    'awakeFrom': DayParts.awakeFrom,
-    'nightFrom': DayParts.nightFrom,
+    streakKey: streak,
+    countedDayKey: countedDay == null ? '' : formatIsoDate(countedDay!),
+    awakeFromKey: DayParts.awakeFrom,
+    nightFromKey: DayParts.nightFrom,
   };
 
   @override

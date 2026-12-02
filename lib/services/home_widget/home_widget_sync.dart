@@ -21,6 +21,9 @@ class HomeWidgetPluginSync implements HomeWidgetSync {
 
   bool _grouped = false;
 
+  /// Writes [data] and redraws the widget, unless the store already holds
+  /// it (an earlier launch pushed the same) or holds nothing and [data] is
+  /// empty (signed out, never signed in on this device).
   @override
   Future<void> push(HomeWidgetData data) async {
     try {
@@ -28,9 +31,20 @@ class HomeWidgetPluginSync implements HomeWidgetSync {
         await HomeWidget.setAppGroupId(appGroupId);
         _grouped = true;
       }
-      for (final e in data.toStore().entries) {
-        await HomeWidget.saveWidgetData<Object>(e.key, e.value);
-      }
+      final next = data.toStore();
+      final keys = next.keys.toList();
+      final stored = await Future.wait([
+        for (final k in keys) HomeWidget.getWidgetData<Object>(k),
+      ]);
+      final unchanged = [
+        for (var i = 0; i < keys.length; i++) stored[i] == next[keys[i]],
+      ].every((same) => same);
+      final neverStored = stored.every((v) => v == null);
+      if (unchanged || (neverStored && data.isEmpty)) return;
+      await Future.wait([
+        for (final e in next.entries)
+          HomeWidget.saveWidgetData<Object>(e.key, e.value),
+      ]);
       await HomeWidget.updateWidget(iOSName: iOSName, androidName: androidName);
     } catch (e, st) {
       _log.error('Updating the home-screen widget failed', e, st);
