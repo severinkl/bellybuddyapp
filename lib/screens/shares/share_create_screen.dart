@@ -16,6 +16,7 @@ import '../../utils/logger.dart';
 import '../../widgets/common/bb_button.dart';
 import '../../widgets/common/bb_card.dart';
 import '../../widgets/common/bb_chip_selector.dart';
+import 'dietitian_connect_screen.dart' show maxActiveDietitians;
 import 'plus_required.dart';
 import 'widgets/share_explainers.dart';
 import 'widgets/share_terms_form.dart';
@@ -107,8 +108,12 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const _PracticeCodeHint(),
-                  AppConstants.gap24,
+                  // A dietitian can only be connected while there is room.
+                  if (ref.watch(activeDietitianCountProvider) <
+                      maxActiveDietitians) ...[
+                    _PracticeCodeHint(enabled: !_submitting),
+                    AppConstants.gap24,
+                  ],
                   const Text(
                     'Wer deinen Link und Code hat, kann dein Tagebuch '
                     'ansehen, aber nichts ändern.',
@@ -176,7 +181,10 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
 /// code. Replaces this screen with the connect flow, so back leads to the
 /// list.
 class _PracticeCodeHint extends StatelessWidget {
-  const _PracticeCodeHint();
+  const _PracticeCodeHint({required this.enabled});
+
+  /// Off while the link is being created.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -196,8 +204,9 @@ class _PracticeCodeHint extends StatelessWidget {
               label: 'Mit Praxis-Code verbinden',
               isOutlined: true,
               compact: true,
-              onPressed: () =>
-                  context.pushReplacement(RoutePaths.dietitianConnect),
+              onPressed: enabled
+                  ? () => context.pushReplacement(RoutePaths.dietitianConnect)
+                  : null,
             ),
           ],
         ),

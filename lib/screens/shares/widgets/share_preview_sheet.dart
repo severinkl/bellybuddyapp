@@ -86,7 +86,8 @@ class SharePreviewSheet extends ConsumerWidget {
           AppConstants.gap12,
           Text(
             categories.showsPatterns
-                ? 'Dazu: Muster aus den letzten $sharePatternDays Tagen.'
+                ? 'Dazu: Muster aus den letzten $sharePatternDays Tagen und '
+                      '$shareProfileWords.'
                 : 'Dazu: $shareProfileWords.',
             style: AppTheme.bodyRelaxedStyle,
           ),

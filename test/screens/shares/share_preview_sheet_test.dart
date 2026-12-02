@@ -207,7 +207,9 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('Dazu: deine Angaben zu Ernährung und Unverträglichkeiten.'),
+      find.text(
+        'Dazu: deine Angaben zu Ernährung, Unverträglichkeiten und Symptomen.',
+      ),
       findsOneWidget,
     );
   });

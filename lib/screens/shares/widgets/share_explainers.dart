@@ -38,7 +38,9 @@ class SharePeriodTimeline extends StatelessWidget {
           children: [
             Expanded(
               child: Container(
-                height: AppConstants.shareTimelineHeight,
+                constraints: const BoxConstraints(
+                  minHeight: AppConstants.shareTimelineHeight,
+                ),
                 decoration: BoxDecoration(
                   color: AppTheme.muted,
                   borderRadius: BorderRadius.circular(AppConstants.radiusFull),
@@ -46,9 +48,15 @@ class SharePeriodTimeline extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: FractionallySizedBox(
                   widthFactor: fraction,
-                  heightFactor: 1,
                   child: Container(
                     alignment: Alignment.center,
+                    constraints: const BoxConstraints(
+                      minHeight: AppConstants.shareTimelineHeight,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppConstants.spacingSm,
+                      vertical: AppConstants.spacingXs,
+                    ),
                     decoration: BoxDecoration(
                       color: AppTheme.primary,
                       borderRadius: BorderRadius.circular(

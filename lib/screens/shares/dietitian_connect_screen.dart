@@ -277,6 +277,16 @@ class _DietitianConnectScreenState
                   viewer: card.name,
                   endsAt: endsAt,
                 ),
+                AppConstants.gap16,
+                const Text(
+                  'Du gibst Gesundheitsdaten frei. Du kannst das jederzeit '
+                  'unter „Deine Freigaben" beenden.',
+                  style: TextStyle(
+                    fontSize: AppTheme.fontSizeCaptionLG,
+                    color: AppTheme.mutedForeground,
+                    height: AppTheme.lineHeightBody,
+                  ),
+                ),
               ],
             ),
           ),

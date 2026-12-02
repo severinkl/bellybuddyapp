@@ -27,6 +27,7 @@ final sharePreviewDayProvider = FutureProvider.autoDispose<SharePreviewDay?>((
         before: addDays(today, 1),
         withToilet: true,
       );
+  if (!ref.mounted) return null;
   final at = latest.latest;
   if (at == null) return null;
   final day = startOfDay(at);

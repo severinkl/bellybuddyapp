@@ -73,6 +73,7 @@ void main() {
         'Bauchgefühl',
         'Klo-Einträge',
         'Muster',
+        'deine Angaben zu Ernährung, Unverträglichkeiten und Symptomen',
       ]);
       expect(
         sharedCategoryWords(cats(photos: true)).first,
@@ -85,7 +86,7 @@ void main() {
         'Getränke',
         'Bauchgefühl',
         'Klo-Einträge',
-        'deine Angaben zu Ernährung und Unverträglichkeiten',
+        'deine Angaben zu Ernährung, Unverträglichkeiten und Symptomen',
       ]);
     });
 
@@ -109,6 +110,12 @@ void main() {
         ['Getränke', 'Klo-Einträge', 'Muster', 'Fotos'],
       );
       expect(notSharedCategoryWords(cats(photos: true)), isEmpty);
+      // Patterns on but no meals: only the profile goes, the patterns not.
+      expect(notSharedCategoryWords(cats(meals: false)), [
+        'Mahlzeiten',
+        'Muster',
+        'Fotos',
+      ]);
     });
   });
 
@@ -123,7 +130,8 @@ void main() {
           link: true,
         ),
         'Bis 1. Jan. sieht deine Berater:in immer deine letzten 30 Tage: '
-        'Mahlzeiten, Getränke, Bauchgefühl, Klo-Einträge und Muster. Ältere '
+        'Mahlzeiten, Getränke, Bauchgefühl, Klo-Einträge, Muster und deine '
+        'Angaben zu Ernährung, Unverträglichkeiten und Symptomen. Ältere '
         'Einträge fallen raus. Du kannst die Freigabe jederzeit beenden.',
       );
     });
@@ -139,8 +147,9 @@ void main() {
           link: false,
         ),
         'Bis 1. Jan. sieht Anna Berger immer deine letzten 14 Tage: '
-        'Mahlzeiten mit Fotos, Getränke, Bauchgefühl, Klo-Einträge und '
-        'Muster. Ältere Einträge fallen raus. Muster kommen immer aus den '
+        'Mahlzeiten mit Fotos, Getränke, Bauchgefühl, Klo-Einträge, Muster '
+        'und deine Angaben zu Ernährung, Unverträglichkeiten und Symptomen. '
+        'Ältere Einträge fallen raus. Muster kommen immer aus den '
         'letzten 30 Tagen. Du kannst die Freigabe jederzeit unter „Deine '
         'Freigaben" beenden.',
       );
@@ -172,8 +181,9 @@ void main() {
           link: true,
         ),
         'Bis 1. Jan. sieht deine Berater:in alle deine Einträge seit deinem '
-        'Start, auch neue: Mahlzeiten, Getränke, Bauchgefühl, Klo-Einträge '
-        'und Muster. Muster kommen immer aus den letzten 30 Tagen. Du kannst '
+        'Start, auch neue: Mahlzeiten, Getränke, Bauchgefühl, Klo-Einträge, '
+        'Muster und deine Angaben zu Ernährung, Unverträglichkeiten und '
+        'Symptomen. Muster kommen immer aus den letzten 30 Tagen. Du kannst '
         'die Freigabe jederzeit beenden.',
       );
     });
@@ -208,7 +218,8 @@ void main() {
           link: true,
         ),
         'Bis 1. Jan. sieht deine Berater:in immer deine letzten 14 Tage: '
-        'Bauchgefühl und deine Angaben zu Ernährung und Unverträglichkeiten. '
+        'Bauchgefühl und deine Angaben zu Ernährung, Unverträglichkeiten und '
+        'Symptomen. '
         'Ältere Einträge fallen raus. Du kannst die Freigabe jederzeit '
         'beenden.',
       );
@@ -249,7 +260,7 @@ void main() {
       expect(
         shareSwitchSubtitle(ShareCategory.patterns, cats()),
         'Häufige Auslöser, immer aus den letzten 30 Tagen berechnet, und '
-        'deine Angaben zu Unverträglichkeiten',
+        'deine Angaben zu Ernährung, Unverträglichkeiten und Symptomen',
       );
       expect(
         shareSwitchSubtitle(ShareCategory.photos, cats()),
@@ -264,8 +275,8 @@ void main() {
       );
       expect(
         shareSwitchSubtitle(ShareCategory.patterns, cats(meals: false)),
-        'Ohne Mahlzeiten nur deine Angaben zu Ernährung und '
-        'Unverträglichkeiten',
+        'Ohne Mahlzeiten nur deine Angaben zu Ernährung, '
+        'Unverträglichkeiten und Symptomen',
       );
       expect(
         shareSwitchSubtitle(ShareCategory.photos, cats(meals: false)),

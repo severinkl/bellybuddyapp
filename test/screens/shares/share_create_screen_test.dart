@@ -59,6 +59,7 @@ void main() {
     bool openCreate = true,
     bool paywallOn = true,
     SharePreviewDay? previewDay,
+    int activeDietitians = 0,
   }) async {
     SharedPreferences.setMockInitialValues({});
     if (savedName != null) {
@@ -79,6 +80,7 @@ void main() {
         buddyClockProvider.overrideWithValue(() => DateTime(2026, 11, 26, 12)),
         shareLauncherProvider.overrideWithValue((_, _) async {}),
         sharePreviewDayProvider.overrideWith((_) async => previewDay),
+        activeDietitianCountProvider.overrideWithValue(activeDietitians),
       ],
     );
     router = GoRouter(
@@ -159,7 +161,8 @@ void main() {
       'heute',
       'wandert mit: neue Tage kommen dazu, ältere als 30 Tage fallen raus',
       'Bis 26. Dez. sieht deine Berater:in immer deine letzten 30 Tage: '
-          'Mahlzeiten, Getränke, Bauchgefühl, Klo-Einträge und Muster. Ältere '
+          'Mahlzeiten, Getränke, Bauchgefühl, Klo-Einträge, Muster und deine '
+          'Angaben zu Ernährung, Unverträglichkeiten und Symptomen. Ältere '
           'Einträge fallen raus. Du kannst die Freigabe jederzeit beenden.',
       'So sieht es deine Berater:in',
     ]) {
@@ -191,7 +194,7 @@ void main() {
       'Bauchgefühl, Beschwerden, Stimmung und Notizen',
       'Konsistenz, Uhrzeit und Notizen',
       'Häufige Auslöser, immer aus den letzten 30 Tagen berechnet, und '
-          'deine Angaben zu Unverträglichkeiten',
+          'deine Angaben zu Ernährung, Unverträglichkeiten und Symptomen',
       'Deine Mahlzeitfotos',
     ]) {
       expect(find.text(t), findsOneWidget, reason: t);
@@ -200,8 +203,8 @@ void main() {
     expect(find.text('Braucht Mahlzeiten'), findsOneWidget);
     expect(
       find.text(
-        'Ohne Mahlzeiten nur deine Angaben zu Ernährung und '
-        'Unverträglichkeiten',
+        'Ohne Mahlzeiten nur deine Angaben zu Ernährung, '
+        'Unverträglichkeiten und Symptomen',
       ),
       findsOneWidget,
     );
@@ -226,7 +229,8 @@ void main() {
     expect(
       find.text(
         'Bis 3. Dez. sieht deine Berater:in immer deine letzten 14 Tage: '
-        'Mahlzeiten, Bauchgefühl, Klo-Einträge und Muster. Ältere Einträge '
+        'Mahlzeiten, Bauchgefühl, Klo-Einträge, Muster und deine Angaben zu '
+        'Ernährung, Unverträglichkeiten und Symptomen. Ältere Einträge '
         'fallen raus. Muster kommen immer aus den letzten 30 Tagen. Du '
         'kannst die Freigabe jederzeit beenden.',
       ),
@@ -251,6 +255,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SharesScreen), findsOneWidget);
     expect(find.byType(ShareCreateScreen), findsNothing);
+  });
+
+  Finder hintButton() =>
+      find.widgetWithText(OutlinedButton, 'Mit Praxis-Code verbinden');
+
+  testWidgets('no practice-code hint while the dietitians are full', (
+    tester,
+  ) async {
+    await pump(tester, activeDietitians: 3);
+    expect(hintButton(), findsNothing);
+    expect(find.textContaining('Belly Buddy Connect'), findsNothing);
+  });
+
+  testWidgets('the practice-code hint is off while the link is created', (
+    tester,
+  ) async {
+    await pump(tester);
+    service.gate = Completer<void>();
+    await typeName(tester, 'Dr. A');
+    expect(tester.widget<OutlinedButton>(hintButton()).onPressed, isNotNull);
+    await tester.tap(button());
+    await tester.pump();
+    expect(tester.widget<OutlinedButton>(hintButton()).onPressed, isNull);
+    service.gate!.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the timeline bar grows with the text', (tester) async {
+    await pump(tester);
+    final bar = find.ancestor(
+      of: find.text('Letzte 30 Tage'),
+      matching: find.byType(FractionallySizedBox),
+    );
+    final normal = tester.getSize(bar).height;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(bar).height, greaterThan(normal));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the preview shows the latest day as the switches share it', (
@@ -311,7 +354,13 @@ void main() {
     expect(find.text('Weich'), findsOneWidget);
     expect(find.text('Kaffee, 200 ml'), findsNothing);
     expect(find.text('nicht geteilt: Getränke, Fotos'), findsOneWidget);
-    expect(find.text('Dazu: Muster aus den letzten 30 Tagen.'), findsOneWidget);
+    expect(
+      find.text(
+        'Dazu: Muster aus den letzten 30 Tagen und deine Angaben zu '
+        'Ernährung, Unverträglichkeiten und Symptomen.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the name is prefilled from the last one', (tester) async {

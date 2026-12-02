@@ -256,8 +256,11 @@ void main() {
       }
       expect(find.text('Maria'), findsOneWidget);
       expect(
-        find.textContaining('Du gibst Gesundheitsdaten frei'),
-        findsNothing,
+        find.text(
+          'Du gibst Gesundheitsdaten frei. Du kannst das jederzeit unter '
+          '„Deine Freigaben" beenden.',
+        ),
+        findsOneWidget,
       );
       expect(tester.widget<ElevatedButton>(submit()).onPressed, isNotNull);
     },
@@ -274,7 +277,8 @@ void main() {
       find.text(
         'Solange ihr verbunden seid, sieht Anna Berger alle deine Einträge '
         'seit deinem Start, auch neue: Mahlzeiten mit Fotos, Getränke, '
-        'Bauchgefühl, Klo-Einträge und Muster. Muster kommen immer aus den '
+        'Bauchgefühl, Klo-Einträge, Muster und deine Angaben zu Ernährung, '
+        'Unverträglichkeiten und Symptomen. Muster kommen immer aus den '
         'letzten 30 Tagen. Du kannst die Freigabe jederzeit unter „Deine '
         'Freigaben" beenden.',
       ),

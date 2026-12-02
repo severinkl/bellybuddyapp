@@ -6,9 +6,10 @@ import 'widgets/share_terms.dart';
 /// The viewer when the share names none.
 const shareDefaultViewer = 'deine Berater:in';
 
-/// What a share with patterns but without meals shows instead of them:
-/// the profile (core's `profile`: diet, intolerances, symptoms).
-const shareProfileWords = 'deine Angaben zu Ernährung und Unverträglichkeiten';
+/// The profile every share with the patterns switch shows (core's
+/// `profile`: diet, intolerances, symptoms), with or without patterns.
+const shareProfileWords =
+    'deine Angaben zu Ernährung, Unverträglichkeiten und Symptomen';
 
 /// The line under „Zeitraum": what the window does over time.
 String shareWindowCaption(SharePeriod period) {
@@ -32,8 +33,8 @@ List<String> sharedCategoryWords(ShareCategories c) => [
   if (c.drinks) ShareCategory.drinks.word,
   if (c.gut) ShareCategory.gut.word,
   if (c.toilet) ShareCategory.toilet.word,
-  if (c.patterns)
-    c.showsPatterns ? ShareCategory.patterns.word : shareProfileWords,
+  if (c.showsPatterns) ShareCategory.patterns.word,
+  if (c.patterns) shareProfileWords,
 ];
 
 /// The categories [c] keeps back, for the preview's „nicht geteilt: …".
@@ -42,7 +43,7 @@ List<String> notSharedCategoryWords(ShareCategories c) => [
   if (!c.drinks) ShareCategory.drinks.word,
   if (!c.gut) ShareCategory.gut.word,
   if (!c.toilet) ShareCategory.toilet.word,
-  if (!c.patterns) ShareCategory.patterns.word,
+  if (!c.showsPatterns) ShareCategory.patterns.word,
   if (!c.photos) ShareCategory.photos.word,
 ];
 
@@ -94,7 +95,7 @@ String shareSwitchSubtitle(ShareCategory category, ShareCategories c) =>
             : !c.meals
             ? 'Ohne Mahlzeiten nur $shareProfileWords'
             : 'Häufige Auslöser, immer aus den letzten $sharePatternDays '
-                  'Tagen berechnet, und deine Angaben zu Unverträglichkeiten',
+                  'Tagen berechnet, und $shareProfileWords',
       ShareCategory.photos =>
         c.meals ? 'Deine Mahlzeitfotos' : 'Braucht Mahlzeiten',
     };
