@@ -227,6 +227,7 @@ class _NewestTip extends StatelessWidget {
                 name: tip.senderName,
                 url: tip.logoUrl,
                 size: AppConstants.iconBadgeSm,
+                radius: AppConstants.radiusFull,
               ),
               const SizedBox(width: AppConstants.spacing12),
               Expanded(

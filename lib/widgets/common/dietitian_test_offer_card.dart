@@ -46,6 +46,7 @@ class DietitianTestOfferCard extends ConsumerWidget {
     final answering = ref.watch(dietitianTestOfferAnsweringProvider);
     final busy = answering != null;
     final note = offer.note;
+    final badgeName = offer.practiceName ?? offer.dietitianName;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
       child: BbCard(
@@ -58,12 +59,15 @@ class DietitianTestOfferCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppConstants.spacing12,
               children: [
-                PracticeLogo(
-                  key: logoKey,
-                  name: offer.dietitianName ?? _fallbackName,
-                  url: offer.logoUrl,
-                  size: AppConstants.iconBadgeXs,
-                ),
+                if (badgeName != null || offer.logoUrl != null)
+                  PracticeLogo(
+                    key: logoKey,
+                    name: badgeName ?? '',
+                    url: offer.logoUrl,
+                    size: AppConstants.iconBadgeXs,
+                    radius: AppConstants.radiusSm,
+                    fontSize: AppTheme.fontSizeSM,
+                  ),
                 Expanded(
                   child: Semantics(
                     container: true,

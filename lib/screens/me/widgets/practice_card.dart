@@ -9,6 +9,7 @@ import '../../../providers/practice_provider.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/url_utils.dart';
 import '../../../widgets/common/bb_card.dart';
+import '../../../widgets/common/bb_tap_area.dart';
 import '../../../widgets/common/practice_logo.dart';
 
 /// „Begleitet von" and the practice name on „Ich": the card of
@@ -53,57 +54,44 @@ class PracticeCard extends StatelessWidget {
     return 'Nächster Termin: ${formatWeekdayDayMonth(at)}$time';
   }
 
-  static String _webUrl(String site) =>
-      isHttpUrl(site) ? site : 'https://$site';
-
-  static String _display(String site) =>
-      site.replaceFirst(RegExp(r'^https?://'), '');
-
   @override
   Widget build(BuildContext context) {
     final contact = practice.contact;
     final termin = practice.nextTermin;
-    Widget link(
-      Key key,
-      IconData icon,
-      String? value,
-      String semanticsPrefix, {
-      required String url,
-      String? label,
-    }) => _ContactLink(
-      key: key,
-      icon: icon,
-      label: label ?? value!,
-      semantics: '$semanticsPrefix: ${label ?? value}',
-      url: url,
-      open: openUrl,
-    );
+    final phoneUrl = contact.phoneDialUrl;
+    final websiteUrl = contact.websiteUrl;
     final links = <Widget>[
-      if (contact.phone != null)
-        link(
-          phoneKey,
-          Icons.phone_outlined,
-          contact.phone,
-          'Praxis anrufen',
-          url: 'tel:${contact.phone!.replaceAll(RegExp(r'[^0-9+]'), '')}',
-        ),
+      if (contact.phone != null && phoneUrl != null)
+        _ContactLink(
+          key: phoneKey,
+          icon: Icons.phone_outlined,
+          label: contact.phone!,
+          semanticsPrefix: 'Praxis anrufen',
+          url: phoneUrl,
+          open: openUrl,
+        )
+      else if (contact.phone != null)
+        Text(contact.phone!, style: AppTheme.bodyStyle),
       if (contact.email != null)
-        link(
-          emailKey,
-          Icons.mail_outline,
-          contact.email,
-          'E-Mail an die Praxis',
+        _ContactLink(
+          key: emailKey,
+          icon: Icons.mail_outline,
+          label: contact.email!,
+          semanticsPrefix: 'E-Mail an die Praxis',
           url: 'mailto:${contact.email}',
+          open: openUrl,
         ),
-      if (contact.website != null)
-        link(
-          websiteKey,
-          Icons.language,
-          contact.website,
-          'Website der Praxis öffnen',
-          url: _webUrl(contact.website!),
-          label: _display(contact.website!),
-        ),
+      if (contact.website != null && websiteUrl != null)
+        _ContactLink(
+          key: websiteKey,
+          icon: Icons.language,
+          label: contact.websiteDisplay!,
+          semanticsPrefix: 'Website der Praxis öffnen',
+          url: websiteUrl,
+          open: openUrl,
+        )
+      else if (contact.website != null)
+        Text(contact.website!, style: AppTheme.bodyStyle),
     ];
     return BbCard(
       padding: AppConstants.paddingMd,
@@ -143,56 +131,51 @@ class PracticeCard extends StatelessWidget {
 }
 
 class _ContactLink extends StatelessWidget {
-  static const _failed = 'Der Link konnte nicht geöffnet werden.';
-
   const _ContactLink({
     super.key,
     required this.icon,
     required this.label,
-    required this.semantics,
+    required this.semanticsPrefix,
     required this.url,
     required this.open,
   });
 
+  static const _failed = 'Der Link konnte nicht geöffnet werden.';
+
   final IconData icon;
   final String label;
-  final String semantics;
+  final String semanticsPrefix;
   final String url;
   final UrlOpener open;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: semantics,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: () =>
-            openExternalUrl(context, url, failureMessage: _failed, open: open),
-        borderRadius: BorderRadius.circular(AppConstants.radiusSm),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: AppConstants.minTapTarget,
+    return BbTapArea(
+      onTap: () =>
+          openExternalUrl(context, url, failureMessage: _failed, open: open),
+      label: '$semanticsPrefix: $label',
+      excludeChild: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: AppConstants.spacing6,
+        children: [
+          Icon(
+            icon,
+            size: AppConstants.iconSizeSm,
+            color: AppTheme.primaryText,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: AppConstants.spacing6,
-            children: [
-              Icon(
-                icon,
-                size: AppConstants.iconSizeSm,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.bodyStyle.copyWith(
                 color: AppTheme.primaryText,
+                decoration: TextDecoration.underline,
               ),
-              Text(
-                label,
-                style: AppTheme.bodyStyle.copyWith(
-                  color: AppTheme.primaryText,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

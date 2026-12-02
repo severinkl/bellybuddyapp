@@ -6,11 +6,22 @@ import '../../config/constants.dart';
 import '../../utils/reduced_motion.dart';
 import '../../utils/url_utils.dart';
 
+const _titles = {
+  'mag', 'dr', 'di', 'dipl', 'bsc', 'msc', 'ba', 'ma', 'prof', //
+};
+
+bool _isTitle(String word) =>
+    word.endsWith('.') || _titles.contains(word.toLowerCase());
+
 /// „JB" for „Julia Berger": the first letters of the first and the last
 /// word; „?" for a blank name.
 String nameInitials(String name) {
-  final words = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
-  if (words.isEmpty) return '?';
+  final all = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+  if (all.isEmpty) return '?';
+  // Leading titles („Mag.", „Dr", „DI") are no initials; a name of titles
+  // alone keeps them.
+  final named = all.skipWhile(_isTitle);
+  final words = named.isEmpty ? all : named;
   String first(String w) => String.fromCharCode(w.runes.first).toUpperCase();
   if (words.length == 1) return first(words.first);
   return first(words.first) + first(words.last);
@@ -25,6 +36,8 @@ class PracticeLogo extends StatelessWidget {
     required this.name,
     this.url,
     this.size = AppConstants.iconBadgeMd,
+    this.radius = AppConstants.radiusMd,
+    this.fontSize = AppTheme.fontSizeBody,
   });
 
   static const placeholderKey = Key('practice_logo_placeholder');
@@ -33,10 +46,13 @@ class PracticeLogo extends StatelessWidget {
   final String? url;
   final double size;
 
+  /// The tile's corner radius ([AppConstants.radiusFull]: a circle).
+  final double radius;
+  final double fontSize;
+
   @override
   Widget build(BuildContext context) {
     final url = this.url;
-    final small = size < AppConstants.iconBadgeMd;
     final fallback = Container(
       width: size,
       height: size,
@@ -45,7 +61,7 @@ class PracticeLogo extends StatelessWidget {
       child: Text(
         nameInitials(name),
         style: TextStyle(
-          fontSize: small ? AppTheme.fontSizeSM : AppTheme.fontSizeBody,
+          fontSize: fontSize,
           fontWeight: FontWeight.w700,
           color: AppTheme.foreground,
         ),
@@ -54,9 +70,7 @@ class PracticeLogo extends StatelessWidget {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return ExcludeSemantics(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(
-          small ? AppConstants.radiusSm : AppConstants.radiusMd,
-        ),
+        borderRadius: BorderRadius.circular(radius),
         child: url == null || !isHttpUrl(url)
             ? fallback
             : ColoredBox(

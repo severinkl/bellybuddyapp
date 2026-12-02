@@ -76,4 +76,14 @@ void main() {
     );
     expect(DietitianTestOffer.tryParse(_json())!.logoUrl, isNull);
   });
+
+  test('practice_name is parsed, trimmed; missing is null', () {
+    expect(
+      DietitianTestOffer.tryParse(
+        _json(over: {'practice_name': ' Praxis B '}),
+      )!.practiceName,
+      'Praxis B',
+    );
+    expect(DietitianTestOffer.tryParse(_json())!.practiceName, isNull);
+  });
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -136,5 +137,55 @@ void main() {
       'mailto:a@b.test',
       'https://praxis.test',
     ]);
+  });
+
+  testWidgets('contact links are buttons with a tap action', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _pump(
+      tester,
+      const PracticeInfo(
+        name: 'P',
+        contact: PracticeContact(phone: '0316 123 45 67'),
+      ),
+    );
+    final node = tester.getSemantics(find.byKey(PracticeCard.phoneKey));
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(node.label, contains('Praxis anrufen'));
+    handle.dispose();
+  });
+
+  testWidgets('a phone that cannot be dialled is plain text', (tester) async {
+    await _pump(
+      tester,
+      const PracticeInfo(
+        name: 'P',
+        contact: PracticeContact(phone: 'nach Vereinbarung'),
+      ),
+    );
+    expect(find.text('nach Vereinbarung'), findsOneWidget);
+    expect(find.byKey(PracticeCard.phoneKey), findsNothing);
+  });
+
+  testWidgets('long address and website ellipsize at 360 dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _pump(
+      tester,
+      const PracticeInfo(
+        name: 'P',
+        contact: PracticeContact(
+          email: 'sehr.lange.adresse.der.praxis.berger@praxis-berger.example',
+          website:
+              'https://www.sehr-lange-adresse-der-praxis-berger.example/team',
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(find.byKey(PracticeCard.emailKey)).width,
+      lessThanOrEqualTo(360),
+    );
   });
 }

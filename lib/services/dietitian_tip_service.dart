@@ -16,23 +16,36 @@ class DietitianTipService {
   static const _log = AppLogger('DietitianTipService');
   static const _table = 'dietitian_recommendations';
 
-  static const columns =
+  static const columnsWithoutLogo =
       'id, sender_name, sender_profession, body, created_at, seen_at, '
-      'trying_at, dietitian:dietitians(logo_url)';
+      'trying_at';
+
+  /// With the dietitian's logo (core 0039 and later).
+  static const columns = '$columnsWithoutLogo, dietitian:dietitians(logo_url)';
 
   static String _now() => DateTime.now().toUtc().toIso8601String();
 
   Future<List<DietitianTip>> list() async {
     try {
-      final rows = await _client
-          .from(_table)
-          .select(columns)
-          .order('created_at', ascending: false);
-      return rows.map(DietitianTip.fromRow).toList();
+      try {
+        return await _select(columns);
+      } on PostgrestException catch (e) {
+        // An older core without the logo embed: the tips load without logos.
+        _log.warn('list with logos failed (${e.code}), retrying without');
+        return await _select(columnsWithoutLogo);
+      }
     } catch (e, st) {
       _log.error('list failed', e, st);
       rethrow;
     }
+  }
+
+  Future<List<DietitianTip>> _select(String cols) async {
+    final rows = await _client
+        .from(_table)
+        .select(cols)
+        .order('created_at', ascending: false);
+    return rows.map(DietitianTip.fromRow).toList();
   }
 
   /// Stamps the tips [ids] seen, those not seen yet; a tip that arrived

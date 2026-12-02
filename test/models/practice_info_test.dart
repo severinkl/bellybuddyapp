@@ -34,6 +34,24 @@ void main() {
       expect(p.nextTermin, DateTime(2026, 12, 4, 10));
     });
 
+    test('an offset does not shift the wall-clock parts', () {
+      final p = PracticeInfo.tryParse({
+        'name': 'P',
+        'next_termin': '2026-12-04T23:30:00+02:00',
+      })!;
+      expect(p.nextTermin, DateTime(2026, 12, 4, 23, 30));
+    });
+
+    test('an impossible date is no Termin', () {
+      expect(
+        PracticeInfo.tryParse({
+          'name': 'P',
+          'next_termin': '2026-13-45',
+        })!.nextTermin,
+        isNull,
+      );
+    });
+
     test('a date alone has no time', () {
       final p = PracticeInfo.tryParse({
         'name': 'P',
@@ -67,6 +85,50 @@ void main() {
       expect(PracticeInfo.tryParse({'logo_url': 'x'}), isNull);
       expect(PracticeInfo.tryParse(null), isNull);
       expect(PracticeInfo.tryParse('x'), isNull);
+    });
+  });
+
+  group('PracticeContact phone', () {
+    String? dial(String phone) => PracticeContact(phone: phone).phoneDialUrl;
+
+    test('digits and a leading plus only', () {
+      expect(dial('0316 123 45 67'), 'tel:03161234567');
+      expect(
+        dial('+43 316 / 12 34-567'),
+        'tel:+4331612 34567'.replaceAll(' ', ''),
+      );
+    });
+
+    test('drops (0) after an international prefix, not elsewhere', () {
+      expect(dial('+43 (0)316 123456'), 'tel:+43316123456');
+      expect(dial('0043 (0)316 123456'), 'tel:0043316123456');
+      expect(dial('(0)316 123456'), 'tel:0316123456');
+    });
+
+    test('letters or too few digits: no link', () {
+      expect(dial('0316 123 45 Praxis'), isNull);
+      expect(dial('12345'), isNull);
+      expect(dial('nach Vereinbarung'), isNull);
+    });
+  });
+
+  group('PracticeContact website', () {
+    PracticeContact c(String w) => PracticeContact(website: w);
+
+    test('scheme is case-insensitive and normalised', () {
+      expect(c('HTTPS://Praxis.test/A').websiteUrl, 'https://Praxis.test/A');
+      expect(c('Http://praxis.test').websiteUrl, 'http://praxis.test');
+      expect(c('praxis.test').websiteUrl, 'https://praxis.test');
+    });
+
+    test('display has no scheme', () {
+      expect(c('HTTPS://praxis.test').websiteDisplay, 'praxis.test');
+      expect(c('praxis.test').websiteDisplay, 'praxis.test');
+    });
+
+    test('another scheme is no link', () {
+      expect(c('javascript:alert(1)').websiteUrl, isNull);
+      expect(c('ftp://x.test').websiteUrl, isNull);
     });
   });
 
