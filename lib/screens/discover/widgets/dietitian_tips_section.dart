@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
@@ -13,8 +12,6 @@ import '../../../utils/date_format_utils.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_card.dart';
 import 'discover_section.dart';
-
-final _day = DateFormat('d. MMM', 'de_DE');
 
 /// How many older tips show before „Alle anzeigen".
 const _olderShown = 5;
@@ -323,7 +320,7 @@ class _OlderTip extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${tip.senderName} · ${_day.format(tip.createdAt.toLocal())}',
+                    '${tip.senderName} · ${formatDayMonthShort(tip.createdAt.toLocal())}',
                     style: const TextStyle(
                       fontSize: AppTheme.fontSizeCaption,
                       color: AppTheme.mutedForeground,

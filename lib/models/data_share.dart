@@ -8,17 +8,35 @@ part 'data_share.g.dart';
 /// How far back a share reaches; json `14d` | `30d` | `all`.
 @JsonEnum(valueField: 'jsonValue')
 enum SharePeriod {
-  days14('14d', 'Letzte 14 Tage'),
-  days30('30d', 'Letzte 30 Tage'),
-  all('all', 'Alle Einträge');
+  days14('14d', 'Letzte 14 Tage', 14),
+  days30('30d', 'Letzte 30 Tage', 30),
+  all('all', 'Alle Einträge', null);
 
-  const SharePeriod(this.jsonValue, this.label);
+  const SharePeriod(this.jsonValue, this.label, this.days);
 
   final String jsonValue;
 
-  /// The period phrase of [DataShare.description].
+  /// The period phrase of [DataShare.description] and the share screens.
   final String label;
+
+  /// The local days a rolling period shows, counted back from the day it
+  /// is viewed, that day included (core's `_PERIOD_DAYS`); null for all.
+  final int? days;
+
+  /// The first local day the share shows when viewed at [now] (core's
+  /// `period_first_day`: today minus [days] − 1); null for [all].
+  DateTime? firstDay(DateTime now) {
+    final n = days;
+    return n == null ? null : DateTime(now.year, now.month, now.day - (n - 1));
+  }
 }
+
+/// The days the share view computes patterns over (core's
+/// `insights.WINDOW_DAYS`), whatever the share's period.
+const sharePatternDays = 30;
+
+/// A „90 Tage" connection's length (core's `CONNECTION_DAYS`).
+const shareConnectionDays = 90;
 
 enum ShareState { active, ended, expired, locked }
 
@@ -34,6 +52,13 @@ enum ShareDuration {
   const ShareDuration(this.jsonValue);
 
   final String jsonValue;
+
+  /// When a connection for this duration made at [now] ends (core's
+  /// `connection_end`); null for [open].
+  DateTime? endFrom(DateTime now) => switch (this) {
+    days90 => now.add(const Duration(days: shareConnectionDays)),
+    open => null,
+  };
 }
 
 /// A share of the user's diary, as PostgREST's `data_shares` returns it
