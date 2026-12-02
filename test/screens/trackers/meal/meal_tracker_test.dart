@@ -61,14 +61,17 @@ const _onePixelPng = <int>[
 
 void main() {
   group('MealTrackerScreen', () {
-    testWidgets('renders Neue Mahlzeit title text', (tester) async {
+    testWidgets('an unnamed meal shows the question as the page title', (
+      tester,
+    ) async {
       await tester.pumpWithProviders(
         const MealTrackerScreen(),
         overrides: _overrides(),
       );
       await tester.pump();
 
-      expect(find.text('Neue Mahlzeit'), findsOneWidget);
+      expect(find.text(MealTrackerScreen.appBarTitle), findsOneWidget);
+      expect(find.text('Neue Mahlzeit'), findsNothing);
     });
 
     testWidgets('renders Speichern button', (tester) async {
@@ -91,14 +94,16 @@ void main() {
       expect(find.text('Trinken eintragen'), findsNothing);
     });
 
-    testWidgets('renders edit icon next to title', (tester) async {
+    testWidgets('an unnamed meal has no edit icon next to the title', (
+      tester,
+    ) async {
       await tester.pumpWithProviders(
         const MealTrackerScreen(),
         overrides: _overrides(),
       );
       await tester.pump();
 
-      expect(find.byIcon(Icons.edit), findsOneWidget);
+      expect(find.byIcon(Icons.edit), findsNothing);
     });
 
     testWidgets('tapping save with the default title opens the naming sheet', (

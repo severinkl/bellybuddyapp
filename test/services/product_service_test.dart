@@ -144,4 +144,99 @@ void main() {
     stubAnswer({'found': true});
     await expectLater(service.search('x'), throwsA(isA<ProductException>()));
   });
+
+  group('source', () {
+    Future<ProductPrefill> lookupWith(Map<String, Object?> extra) async {
+      stubAnswer({
+        'found': true,
+        'product': {
+          'barcode': '1',
+          'name': 'A',
+          'brand': null,
+          'ingredients': <Object>[],
+          ...extra,
+        },
+      });
+      return ((await service.lookup('1')) as ProductFound).product;
+    }
+
+    test('off, photo, similar and none are parsed', () async {
+      for (final (raw, expected) in [
+        ('off', ProductIngredientSource.off),
+        ('photo', ProductIngredientSource.photo),
+        ('similar', ProductIngredientSource.similar),
+        ('none', ProductIngredientSource.none),
+      ]) {
+        expect((await lookupWith({'source': raw})).source, expected);
+      }
+    });
+
+    test('missing or unknown source is off', () async {
+      expect((await lookupWith({})).source, ProductIngredientSource.off);
+      expect(
+        (await lookupWith({'source': 'xyz'})).source,
+        ProductIngredientSource.off,
+      );
+      expect(
+        (await lookupWith({'source': null})).source,
+        ProductIngredientSource.off,
+      );
+    });
+  });
+
+  group('readLabel', () {
+    test('sends barcode and data URL to product-label', () async {
+      stubAnswer({
+        'ingredients': [
+          {'name': 'Milch', 'ingredientId': 'i-1'},
+          {'name': 'Zimt', 'ingredientId': null},
+        ],
+      });
+
+      final result = await service.readLabel(
+        '4001',
+        'data:image/jpeg;base64,AA',
+      );
+
+      expect(result.map((i) => i.name), ['Milch', 'Zimt']);
+      expect(result.map((i) => i.ingredientId), ['i-1', null]);
+      final body =
+          verify(
+                () => functions.invoke(
+                  'product-label',
+                  body: captureAny(named: 'body'),
+                ),
+              ).captured.single
+              as Map;
+      expect(body, {
+        'barcode': '4001',
+        'imageBase64': 'data:image/jpeg;base64,AA',
+      });
+    });
+
+    test('422 carries core text', () async {
+      when(() => functions.invoke(any(), body: any(named: 'body'))).thenThrow(
+        const FunctionException(
+          status: 422,
+          details: {'error': 'Keine Liste.', 'code': 'no_list'},
+        ),
+      );
+      await expectLater(
+        service.readLabel('1', 'x'),
+        throwsA(
+          isA<ProductException>()
+              .having((e) => e.status, 'status', 422)
+              .having((e) => e.message, 'message', 'Keine Liste.'),
+        ),
+      );
+    });
+
+    test('an unreadable answer is a ProductException', () async {
+      stubAnswer({'nope': 1});
+      await expectLater(
+        service.readLabel('1', 'x'),
+        throwsA(isA<ProductException>()),
+      );
+    });
+  });
 }

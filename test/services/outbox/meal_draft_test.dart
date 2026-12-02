@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:belly_buddy/models/diary_entry.dart';
+import 'package:belly_buddy/models/product.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
 import 'package:belly_buddy/services/outbox/meal_draft.dart';
 import 'package:belly_buddy/services/outbox/outbox.dart';
@@ -51,6 +52,30 @@ void main() {
     expect(loaded.imageFileName, 'IMG_1.jpg');
     expect(loaded.isAnalyzing, isFalse);
     expect(loaded.analysisOutcome, AnalysisOutcome.none);
+  });
+
+  test('the scanned product (hint, label button) survives', () async {
+    await MealDraftStore(root, 'u1').save(
+      MealTrackerState(
+        trackedAt: at,
+        ingredients: const ['Milch'],
+        product: const ProductProvenance(
+          barcode: '4001',
+          source: ProductIngredientSource.similar,
+          keys: {'milch'},
+        ),
+      ),
+    );
+    final p = (await MealDraftStore(root, 'u1').load())!.product!;
+    expect(p.barcode, '4001');
+    expect(p.source, ProductIngredientSource.similar);
+    expect(p.keys, {'milch'});
+    expect(p.estimated, isTrue);
+  });
+
+  test('a draft without a product (or an old one) loads without', () async {
+    await MealDraftStore(root, 'u1').save(draft());
+    expect((await MealDraftStore(root, 'u1').load())!.product, isNull);
   });
 
   test('the time is stored as the wall clock (no zone shift)', () async {
