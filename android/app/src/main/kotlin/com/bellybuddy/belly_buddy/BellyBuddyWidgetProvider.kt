@@ -3,6 +3,7 @@ package com.bellybuddy.belly_buddy
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -50,7 +51,7 @@ class BellyBuddyWidgetProvider : HomeWidgetProvider() {
             setOnClickPendingIntent(R.id.widget_plus, openApp(context, LOG_URI))
         }
         appWidgetManager.updateAppWidget(appWidgetIds, views)
-        scheduleNextChange(context, appWidgetIds, nextChange(facts, now))
+        scheduleNextChange(context, nextChange(facts, now))
     }
 
     /** A VIEW intent for [uri] to the app: Flutter hands it to the router. */
@@ -61,18 +62,30 @@ class BellyBuddyWidgetProvider : HomeWidgetProvider() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** Redraws [ids] at [at] (inexact: no alarm permission needed). */
-    private fun scheduleNextChange(context: Context, ids: IntArray, at: Calendar) {
+    /** The last widget is gone: no more redraws. */
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        context.getSystemService(AlarmManager::class.java)?.cancel(redraw(context))
+    }
+
+    /** Redraws every widget of this provider at [at] (inexact: no alarm permission needed). */
+    private fun scheduleNextChange(context: Context, at: Calendar) {
+        context.getSystemService(AlarmManager::class.java)?.set(AlarmManager.RTC, at.timeInMillis, redraw(context))
+    }
+
+    /** The update broadcast for all of this provider's widgets (the ids as of now). */
+    private fun redraw(context: Context): PendingIntent {
+        val ids = AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, BellyBuddyWidgetProvider::class.java))
         val intent = Intent(context, BellyBuddyWidgetProvider::class.java)
             .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-        val pending = PendingIntent.getBroadcast(
+        return PendingIntent.getBroadcast(
             context,
             0,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        context.getSystemService(AlarmManager::class.java)?.set(AlarmManager.RTC, at.timeInMillis, pending)
     }
 
     /** What the app stored; the keys mirror HomeWidgetData's store keys. */
@@ -115,19 +128,25 @@ class BellyBuddyWidgetProvider : HomeWidgetProvider() {
             c.get(Calendar.DAY_OF_MONTH),
         )
 
-        /** The first of today's wake-up or night mark after [now], else tomorrow 00:00. */
+        /**
+         * The first of today's wake-up or night mark after [now], else tomorrow
+         * 00:00 — set on the wall clock (a DST day is 23 or 25 hours long) and
+         * never at or before [now], so the alarm can't fire in a loop.
+         */
         fun nextChange(facts: Facts, now: Calendar): Calendar {
-            val midnight = (now.clone() as Calendar).apply {
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
+            fun at(dayOffset: Int, minute: Int) = (now.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_MONTH, dayOffset)
+                set(Calendar.HOUR_OF_DAY, minute / 60)
+                set(Calendar.MINUTE, minute % 60)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }
-            val nowMinute = minuteOf(now)
-            val mark = listOf(facts.awakeFrom, facts.nightFrom).sorted().firstOrNull { it > nowMinute }
-            return midnight.apply {
-                if (mark != null) add(Calendar.MINUTE, mark) else add(Calendar.DAY_OF_MONTH, 1)
-            }
+            val next = listOf(facts.awakeFrom, facts.nightFrom).sorted()
+                .map { at(0, it) }
+                .firstOrNull { it.after(now) }
+                ?: at(1, 0)
+            val earliest = (now.clone() as Calendar).apply { add(Calendar.MINUTE, 1) }
+            return if (next.after(earliest)) next else earliest
         }
     }
 }

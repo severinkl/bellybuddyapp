@@ -15,12 +15,14 @@ class _RecordingSync implements HomeWidgetSync {
   Future<void> push(HomeWidgetData data) async => pushed.add(data);
 }
 
-BuddyStatus _status(int streak, {bool today = true}) => BuddyStatus(
-  state: const BuddyState(),
-  hasRow: true,
-  streak: streak,
-  todayCounted: today,
-);
+BuddyStatus _status(int streak, {bool today = true, DateTime? day}) =>
+    BuddyStatus(
+      state: const BuddyState(),
+      hasRow: true,
+      streak: streak,
+      todayCounted: today,
+      day: day,
+    );
 
 void main() {
   final now = DateTime(2026, 12, 2, 12);
@@ -58,6 +60,24 @@ void main() {
       sync.pushed.last,
       HomeWidgetData(streak: 4, countedDay: DateTime(2026, 12, 2)),
     );
+  });
+
+  test('a status evaluated for yesterday is not stamped with today', () async {
+    final sync = _RecordingSync();
+    final buddy = FakeBuddyNotifier(
+      () => _status(3, day: DateTime(2026, 12, 1)),
+    );
+    final c = container(buddy, sync);
+    c.read(homeWidgetUpdaterProvider);
+    await c.read(buddyProvider.future);
+
+    expect(sync.pushed, isEmpty);
+
+    buddy.push(_status(3, today: false, day: DateTime(2026, 12, 2)));
+    await Future<void>.delayed(Duration.zero);
+    expect(sync.pushed, [
+      HomeWidgetData(streak: 3, countedDay: DateTime(2026, 12, 1)),
+    ]);
   });
 
   test('signed out pushes an empty widget', () async {

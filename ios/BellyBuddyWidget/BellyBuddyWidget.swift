@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -93,12 +94,17 @@ struct Provider: TimelineProvider {
     let now = Date()
     let today = cal.startOfDay(for: now)
     var marks: [Date] = []
+    // Wall-clock marks (set, not added: a DST day is 23 or 25 hours long).
     for dayOffset in 0...1 {
       guard let day = cal.date(byAdding: .day, value: dayOffset, to: today) else { continue }
-      for minute in [0, facts.awakeFrom, facts.nightFrom] {
-        if let d = cal.date(byAdding: .minute, value: minute, to: day), d > now { marks.append(d) }
+      marks.append(cal.startOfDay(for: day))
+      for minute in [facts.awakeFrom, facts.nightFrom] {
+        if let d = cal.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day) {
+          marks.append(d)
+        }
       }
     }
+    marks = marks.filter { $0 > now }
     var entries = [BuddyEntry(date: now, look: BuddyLook(facts, at: now))]
     for date in marks.sorted() {
       let look = BuddyLook(facts, at: date)
@@ -125,6 +131,23 @@ private let ink = Color(hex: 0x302820)
 private let plusFill = Color(hex: 0xB5CC47)
 private let cardFill = Color(hex: 0xF9F7F4)
 
+private let logURL = URL(string: "bellybuddy://widget/log")!
+private let homeURL = URL(string: "bellybuddy://widget/home")!
+
+/// The „+": opens the app on „Eintragen". A small widget honours no `Link`,
+/// only a button with an intent (iOS 17+); opening a URL from an intent
+/// needs iOS 18 (`OpenURLIntent`). It runs in the extension (no
+/// `openAppWhenRun`: the app target doesn't carry this intent); the URL
+/// then opens the app through its `bellybuddy` scheme.
+@available(iOS 18.0, *)
+struct OpenLogIntent: AppIntent {
+  static var title: LocalizedStringResource = "Eintragen"
+
+  func perform() async throws -> some IntentResult & OpensIntent {
+    .result(opensIntent: OpenURLIntent(logURL))
+  }
+}
+
 struct BellyBuddyWidgetView: View {
   let entry: BuddyEntry
 
@@ -143,20 +166,35 @@ struct BellyBuddyWidgetView: View {
             .foregroundStyle(ink)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(entry.look.streak) Tage in Folge")
+        .accessibilityLabel(entry.look.streak == 1 ? "1 Tag in Folge" : "\(entry.look.streak) Tage in Folge")
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      Link(destination: URL(string: "bellybuddy://widget/log")!) {
-        Image(systemName: "plus")
-          .font(.system(size: 16, weight: .bold))
-          .foregroundStyle(ink)
-          .frame(width: 32, height: 32)
-          .background(Circle().fill(plusFill))
-      }
-      .accessibilityLabel("Eintragen")
+      plus
     }
-    .widgetURL(URL(string: "bellybuddy://widget/home"))
+    // iOS 17 has no way to open a URL from the „+": there the whole widget
+    // opens „Eintragen", the widget's main job.
+    .widgetURL(Self.plusOpensLog ? homeURL : logURL)
     .containerBackground(for: .widget) { cardFill }
+  }
+
+  private static var plusOpensLog: Bool {
+    if #available(iOS 18.0, *) { return true }
+    return false
+  }
+
+  @ViewBuilder private var plus: some View {
+    let badge = Image(systemName: "plus")
+      .font(.system(size: 16, weight: .bold))
+      .foregroundStyle(ink)
+      .frame(width: 32, height: 32)
+      .background(Circle().fill(plusFill))
+    if #available(iOS 18.0, *) {
+      Button(intent: OpenLogIntent()) { badge }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Eintragen")
+    } else {
+      badge.accessibilityHidden(true)
+    }
   }
 }
 

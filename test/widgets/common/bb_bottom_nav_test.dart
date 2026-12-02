@@ -201,6 +201,33 @@ void main() {
       );
     });
 
+    testWidgets('?log=1 while the sheet is open adds no second one', (
+      tester,
+    ) async {
+      final router = _buildRouter();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            buddyClockProvider.overrideWithValue(() => _now),
+            entriesProvider.overrideWith(() => _HomeLoaded(startOfDay(_now))),
+          ],
+          child: germanRouterApp(router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      router.go('/home?log=1');
+      await tester.pumpAndSettle();
+      router.go('/home?log=1');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LogSheet), findsOneWidget);
+      expect(
+        router.routerDelegate.currentConfiguration.uri.toString(),
+        '/home',
+      );
+    });
+
     testWidgets('the active tab shows its filled icon', (tester) async {
       await _pumpNav(tester);
       // Home active, the others outlined.

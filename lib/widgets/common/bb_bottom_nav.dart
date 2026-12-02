@@ -67,7 +67,8 @@ class _BbTabScaffoldState extends ConsumerState<BbTabScaffold> {
           queryParameters: rest.isEmpty ? null : rest,
         ).toString(),
       );
-      _openLogSheet(context, ref, widget.navigationShell);
+      // Already open (a second tap on the widget's „+"): just the one.
+      if (!LogSheet.isOpen) _openLogSheet(context, ref, widget.navigationShell);
     });
   }
 

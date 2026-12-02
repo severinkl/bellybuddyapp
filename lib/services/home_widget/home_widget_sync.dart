@@ -21,34 +21,49 @@ class HomeWidgetPluginSync implements HomeWidgetSync {
 
   bool _grouped = false;
 
+  /// Pushes run one after another, so a slow one can't overwrite a newer.
+  Future<void> _tail = Future<void>.value();
+
+  /// What this session last wrote (or found stored); null before the first
+  /// push read the store.
+  Map<String, Object?>? _stored;
+
   /// Writes [data] and redraws the widget, unless the store already holds
-  /// it (an earlier launch pushed the same) or holds nothing and [data] is
-  /// empty (signed out, never signed in on this device).
+  /// it (an earlier push or launch wrote the same) or holds nothing and
+  /// [data] is empty (signed out, never signed in on this device).
   @override
-  Future<void> push(HomeWidgetData data) async {
+  Future<void> push(HomeWidgetData data) =>
+      _tail = _tail.then((_) => _push(data));
+
+  Future<void> _push(HomeWidgetData data) async {
     try {
       if (!_grouped) {
         await HomeWidget.setAppGroupId(appGroupId);
         _grouped = true;
       }
       final next = data.toStore();
-      final keys = next.keys.toList();
-      final stored = await Future.wait([
-        for (final k in keys) HomeWidget.getWidgetData<Object>(k),
-      ]);
-      final unchanged = [
-        for (var i = 0; i < keys.length; i++) stored[i] == next[keys[i]],
-      ].every((same) => same);
-      final neverStored = stored.every((v) => v == null);
+      final stored = _stored ??= await _read(next.keys);
+      final unchanged = next.entries.every((e) => stored[e.key] == e.value);
+      final neverStored = stored.values.every((v) => v == null);
       if (unchanged || (neverStored && data.isEmpty)) return;
       await Future.wait([
         for (final e in next.entries)
           HomeWidget.saveWidgetData<Object>(e.key, e.value),
       ]);
+      _stored = next;
       await HomeWidget.updateWidget(iOSName: iOSName, androidName: androidName);
     } catch (e, st) {
+      _stored = null; // Unknown now: read again next time.
       _log.error('Updating the home-screen widget failed', e, st);
     }
+  }
+
+  Future<Map<String, Object?>> _read(Iterable<String> keys) async {
+    final list = keys.toList();
+    final values = await Future.wait([
+      for (final k in list) HomeWidget.getWidgetData<Object>(k),
+    ]);
+    return {for (var i = 0; i < list.length; i++) list[i]: values[i]};
   }
 }
 
