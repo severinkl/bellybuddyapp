@@ -120,4 +120,26 @@ void main() {
     expect(find.text('Zutatenliste fotografieren'), findsNothing);
     expect(find.text('Aus der Galerie'), findsNothing);
   });
+
+  testWidgets('disabled: both buttons rest', (tester) async {
+    var picks = 0;
+    await tester.pumpWidget(
+      _wrap(
+        ProductIngredientsHint(
+          source: ProductIngredientSource.similar,
+          busy: false,
+          enabled: false,
+          pickImage: (_) async {
+            picks++;
+            return null;
+          },
+          onPhoto: (_, _) async {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('Zutatenliste fotografieren'));
+    await tester.tap(find.text('Aus der Galerie'));
+    await tester.pump();
+    expect(picks, 0);
+  });
 }

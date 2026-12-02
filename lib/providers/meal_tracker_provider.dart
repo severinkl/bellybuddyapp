@@ -518,17 +518,40 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       analysisOutcome: added.isEmpty ? null : AnalysisOutcome.none,
       productBarcode: product.barcode,
       productSource: product.source,
-      productIngredientNames: added,
+      productIngredientNames: _productNames(product, added),
       ingredientsEstimated: product.source.isEstimated,
     );
     final autocomplete = ref.read(ingredientAutocompleteProvider.notifier);
     unmatched.forEach(autocomplete.addIngredient);
   }
 
+  /// What of the meal's ingredients came from [product]: the [added] ones
+  /// and, of the product's own names, those that were already product names
+  /// (a rescan finds them present and adds nothing). The user's own
+  /// ingredients never count.
+  List<String> _productNames(ProductPrefill product, List<String> added) {
+    final before = state.productIngredientNames
+        .map((n) => n.toLowerCase())
+        .toSet();
+    final fromProduct = product.ingredients
+        .map((i) => i.name.trim().toLowerCase())
+        .toSet();
+    final sameProduct = product.barcode == state.productBarcode;
+    final addedKeys = added.map((n) => n.toLowerCase()).toSet();
+    return {
+      for (final name in [...state.ingredients, ...added])
+        if (addedKeys.contains(name.toLowerCase()) ||
+            (before.contains(name.toLowerCase()) &&
+                (sameProduct || fromProduct.contains(name.toLowerCase()))))
+          name,
+    }.toList();
+  }
+
   /// Puts the ingredients read from the product's label in place of the
   /// ones the product itself brought (which were a guess); ingredients the
   /// user added stay. The meal's ingredients are then no longer estimated.
   void applyLabel(List<ProductIngredient> label) {
+    if (label.every((i) => i.name.trim().isEmpty)) return;
     final replaced = state.productIngredientNames
         .map((n) => n.toLowerCase())
         .toSet();
@@ -559,6 +582,9 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   void removeIngredient(String name) {
     state = state.copyWith(
       ingredients: state.ingredients.where((i) => i != name).toList(),
+      productIngredientNames: state.productIngredientNames
+          .where((i) => i != name)
+          .toList(),
     );
   }
 

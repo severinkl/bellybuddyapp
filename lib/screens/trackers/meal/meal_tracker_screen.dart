@@ -660,6 +660,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
           ProductIngredientsHint(
             source: state.productSource!,
             busy: _readingLabel,
+            enabled: !locked,
             pickImage: widget.pickLabelImage,
             onPhoto: _readLabel,
           ),

@@ -1133,6 +1133,79 @@ void main() {
       expect(container.read(mealTrackerProvider).ingredients, ['Zimt']);
     });
 
+    test(
+      'the same estimated product twice: a label photo still replaces it',
+      () {
+        final container = makeContainer();
+        final notifier = container.read(mealTrackerProvider.notifier)
+          ..addIngredient('Banane');
+        final p = product(const [
+          ProductIngredient(name: 'Milch'),
+          ProductIngredient(name: 'Reis'),
+        ]);
+        notifier.applyProduct(p);
+        notifier.applyProduct(p);
+        expect(container.read(mealTrackerProvider).productIngredientNames, [
+          'Milch',
+          'Reis',
+        ]);
+        notifier.applyLabel(const [ProductIngredient(name: 'Zimt')]);
+        expect(container.read(mealTrackerProvider).ingredients, [
+          'Banane',
+          'Zimt',
+        ]);
+      },
+    );
+
+    test('another product keeps only previous product names it shares', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..addIngredient('Reis');
+      notifier.applyProduct(product(const [ProductIngredient(name: 'Milch')]));
+      notifier.applyProduct(
+        const ProductPrefill(
+          barcode: '5000',
+          title: 'Anderes',
+          ingredients: [
+            ProductIngredient(name: 'Milch'),
+            ProductIngredient(name: 'Reis'),
+            ProductIngredient(name: 'Salz'),
+          ],
+          source: ProductIngredientSource.similar,
+        ),
+      );
+      // Reis was the user's own: not a product name.
+      expect(container.read(mealTrackerProvider).productIngredientNames, [
+        'Milch',
+        'Salz',
+      ]);
+    });
+
+    test('applyLabel with an empty list changes nothing', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..applyProduct(product(const [ProductIngredient(name: 'Milch')]));
+      notifier.applyLabel(const []);
+      final state = container.read(mealTrackerProvider);
+      expect(state.ingredients, ['Milch']);
+      expect(state.ingredientsEstimated, isTrue);
+    });
+
+    test('removing an ingredient drops it from the product names', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..applyProduct(
+          product(const [
+            ProductIngredient(name: 'Milch'),
+            ProductIngredient(name: 'Reis'),
+          ]),
+        );
+      notifier.removeIngredient('Milch');
+      expect(container.read(mealTrackerProvider).productIngredientNames, [
+        'Reis',
+      ]);
+    });
+
     test('reset clears the product', () {
       final container = makeContainer();
       final notifier = container.read(mealTrackerProvider.notifier)

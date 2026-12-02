@@ -21,6 +21,7 @@ class ProductIngredientsHint extends StatelessWidget {
     super.key,
     required this.source,
     required this.busy,
+    this.enabled = true,
     required this.onPhoto,
     this.pickImage = pickWithImagePicker,
     this.openUrl = launchUrl,
@@ -28,6 +29,9 @@ class ProductIngredientsHint extends StatelessWidget {
 
   final ProductIngredientSource source;
   final bool busy;
+
+  /// False while the form rests (a save): the buttons do not react.
+  final bool enabled;
 
   /// Gets the picked label photo.
   final Future<void> Function(Uint8List bytes, String name) onPhoto;
@@ -87,10 +91,14 @@ class ProductIngredientsHint extends StatelessWidget {
               label: photoLabel,
               icon: Icons.camera_alt,
               isOutlined: true,
-              onPressed: () => _pick(context, ImageSource.camera),
+              onPressed: enabled
+                  ? () => _pick(context, ImageSource.camera)
+                  : null,
             ),
             TextButton(
-              onPressed: () => _pick(context, ImageSource.gallery),
+              onPressed: enabled
+                  ? () => _pick(context, ImageSource.gallery)
+                  : null,
               child: const Text(galleryLabel),
             ),
           ],
