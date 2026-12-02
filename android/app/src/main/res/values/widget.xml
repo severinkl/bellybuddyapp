@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widget; colours match AppTheme (card, foreground, primary, streakFlame). -->
+    <color name="widget_card">#FFF9F7F4</color>
+    <color name="widget_ink">#FF302820</color>
+    <color name="widget_plus">#FFB5CC47</color>
+    <color name="widget_flame_lit">#FFFF7A2E</color>
+    <color name="widget_flame_ember">#FFB8B0A8</color>
+
+    <dimen name="widget_padding">10dp</dimen>
+    <dimen name="widget_gap">4dp</dimen>
+    <dimen name="widget_radius">22dp</dimen>
+    <dimen name="widget_flame_size">18dp</dimen>
+    <dimen name="widget_streak_text">17sp</dimen>
+    <dimen name="widget_plus_size">32dp</dimen>
+    <dimen name="widget_plus_padding">7dp</dimen>
+
+    <string name="widget_description">Dein Buddy und deine Serie auf einen Blick.</string>
+    <string name="widget_log">Eintragen</string>
+    <string name="widget_buddy_hungry">Belly Buddy hat Hunger</string>
+    <string name="widget_buddy_content">Belly Buddy ist zufrieden</string>
+    <string name="widget_buddy_asleep">Belly Buddy schläft</string>
+    <plurals name="widget_streak_days">
+        <item quantity="one">%d Tag in Folge</item>
+        <item quantity="other">%d Tage in Folge</item>
+    </plurals>
+</resources>

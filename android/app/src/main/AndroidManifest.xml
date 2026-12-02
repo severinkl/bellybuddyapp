@@ -30,7 +30,25 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- The home-screen widget's links reach the app through
+                 home_widget (lib/providers/widget_launch_provider.dart), not
+                 the router. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
         </activity>
+        <receiver
+            android:name=".BellyBuddyWidgetProvider"
+            android:exported="false"
+            android:label="Belly Buddy">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/belly_buddy_widget_info"/>
+        </receiver>
         <!-- Sentry: enable tombstone collection for richer NDK crash reports.
              Effective on Android 12+ (API 31); silently no-ops below. -->
         <meta-data
