@@ -435,7 +435,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       onKeepDraft: offersDraft ? _keepDraft : null,
       onDiscard: _discardOwnDraft,
       child: TrackerScreenScaffold(
-        title: MealTrackerScreen.appBarTitle,
+        titleWidget: _buildTitle(state),
         showSuccess: state.showSuccess,
         logSuccess: logSuccess(
           EntryKind.meal,
@@ -587,6 +587,22 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     }
   }
 
+  /// The meal's name as the page title, editable there; unnamed it is the
+  /// question, without the pencil (tapping it still names the meal).
+  Widget _buildTitle(MealTrackerState state) {
+    final notifier = ref.read(mealTrackerProvider.notifier);
+    return IgnorePointer(
+      ignoring: _formLocked(state),
+      child: EditableAppBarTitle(
+        key: MealTrackerScreen.mealTrackerTitleKey,
+        initialTitle: state.title == kDefaultMealTitle ? '' : state.title,
+        placeholder: MealTrackerScreen.appBarTitle,
+        placeholderIsTitle: true,
+        onChanged: (v) => notifier.setTitle(v.isEmpty ? kDefaultMealTitle : v),
+      ),
+    );
+  }
+
   Widget _buildContent(MealTrackerState state, {required bool offersDraft}) {
     final notifier = ref.read(mealTrackerProvider.notifier);
     final locked = _formLocked(state);
@@ -594,17 +610,6 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        IgnorePointer(
-          ignoring: locked,
-          child: EditableAppBarTitle(
-            key: MealTrackerScreen.mealTrackerTitleKey,
-            initialTitle: state.title == kDefaultMealTitle ? '' : state.title,
-            placeholder: kDefaultMealTitle,
-            onChanged: (v) =>
-                notifier.setTitle(v.isEmpty ? kDefaultMealTitle : v),
-          ),
-        ),
-        AppConstants.gap12,
         DateTimePill(
           value: state.trackedAt,
           onChanged: notifier.setTrackedAt,

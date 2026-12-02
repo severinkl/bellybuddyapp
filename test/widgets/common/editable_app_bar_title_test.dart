@@ -211,5 +211,25 @@ void main() {
         expect(committed, equals('Pizza'));
       },
     );
+
+    testWidgets('titleWhenEmpty: the placeholder reads as a title, no pencil', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          EditableAppBarTitle(
+            initialTitle: '',
+            placeholder: 'Was hast du gegessen?',
+            placeholderIsTitle: true,
+            onChanged: (_) {},
+          ),
+        ),
+      );
+      expect(find.text('Was hast du gegessen?'), findsOneWidget);
+      expect(find.byIcon(Icons.edit), findsNothing);
+      await tester.tap(find.text('Was hast du gegessen?'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+    });
   });
 }

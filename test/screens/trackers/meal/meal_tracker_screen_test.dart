@@ -273,6 +273,82 @@ Future<void> _scanAndTake(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+void _titleTests() {
+  group('MealTrackerScreen meal title as page title', () {
+    Finder inAppBar(Finder f) =>
+        find.descendant(of: find.byType(AppBar), matching: f);
+
+    Future<ProviderContainer> pump(WidgetTester tester) async {
+      await _pumpEditScreen(
+        tester,
+        mealId: null,
+        overrides: _productOverrides(),
+      );
+      return ProviderScope.containerOf(
+        tester.element(find.byType(MealTrackerScreen)),
+        listen: false,
+      );
+    }
+
+    testWidgets('unnamed: the question in the AppBar, no pencil, no second '
+        'title line', (tester) async {
+      await pump(tester);
+      expect(
+        inAppBar(find.text(MealTrackerScreen.appBarTitle)),
+        findsOneWidget,
+      );
+      expect(find.text(MealTrackerScreen.appBarTitle), findsOneWidget);
+      expect(find.text(kDefaultMealTitle), findsNothing);
+      expect(inAppBar(find.byIcon(Icons.edit)), findsNothing);
+      expect(
+        inAppBar(find.byKey(MealTrackerScreen.mealTrackerTitleKey)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('named: the name in the AppBar with a pencil, once', (
+      tester,
+    ) async {
+      final container = await pump(tester);
+      container.read(mealTrackerProvider.notifier).setTitle('Milchreis');
+      await tester.pumpAndSettle();
+      expect(inAppBar(find.text('Milchreis')), findsOneWidget);
+      expect(find.text('Milchreis'), findsOneWidget);
+      expect(find.text(MealTrackerScreen.appBarTitle), findsNothing);
+      expect(inAppBar(find.byIcon(Icons.edit)), findsOneWidget);
+    });
+
+    testWidgets('tapping the unnamed title edits it in the AppBar', (
+      tester,
+    ) async {
+      final container = await pump(tester);
+      await tester.tap(find.byKey(MealTrackerScreen.mealTrackerTitleKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(inAppBar(find.byType(TextField)), 'Pasta');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(container.read(mealTrackerProvider).title, 'Pasta');
+      expect(inAppBar(find.text('Pasta')), findsOneWidget);
+    });
+
+    testWidgets('clearing the name goes back to the question', (tester) async {
+      final container = await pump(tester);
+      container.read(mealTrackerProvider.notifier).setTitle('Pasta');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(MealTrackerScreen.mealTrackerTitleKey));
+      await tester.pumpAndSettle();
+      await tester.enterText(inAppBar(find.byType(TextField)), '');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(container.read(mealTrackerProvider).title, kDefaultMealTitle);
+      expect(
+        inAppBar(find.text(MealTrackerScreen.appBarTitle)),
+        findsOneWidget,
+      );
+    });
+  });
+}
+
 void _productTests() {
   group('MealTrackerScreen product button', () {
     for (final edit in [false, true]) {
@@ -1235,6 +1311,7 @@ void _photoOnlySaveTests() {
 }
 
 void main() {
+  _titleTests();
   _productTests();
   _explainTests();
   _recentTests();
