@@ -256,11 +256,8 @@ void main() {
       }
       expect(find.text('Maria'), findsOneWidget);
       expect(
-        find.text(
-          'Du gibst Gesundheitsdaten frei. Du kannst das jederzeit unter '
-          '„Deine Freigaben" beenden.',
-        ),
-        findsOneWidget,
+        find.textContaining('Du gibst Gesundheitsdaten frei'),
+        findsNothing,
       );
       expect(tester.widget<ElevatedButton>(submit()).onPressed, isNotNull);
     },
@@ -272,21 +269,26 @@ void main() {
     await pump(tester, savedName: 'Maria');
     await lookUp(tester, 'BERGER-7K2');
     expect(find.text('alle Einträge seit deinem Start'), findsOneWidget);
-    expect(find.textContaining('Verbindung endet am'), findsNothing);
+    expect(find.byIcon(Icons.event_busy_outlined), findsNothing);
     expect(
       find.text(
         'Solange ihr verbunden seid, sieht Anna Berger alle deine Einträge '
         'seit deinem Start, auch neue: Mahlzeiten mit Fotos, Getränke, '
         'Bauchgefühl, Klo-Einträge und Muster. Muster kommen immer aus den '
-        'letzten 30 Tagen. Du kannst die Freigabe jederzeit beenden.',
+        'letzten 30 Tagen. Du kannst die Freigabe jederzeit unter „Deine '
+        'Freigaben" beenden.',
       ),
       findsOneWidget,
     );
     expect(find.text('Name, Zutaten, Uhrzeit und Notizen'), findsOneWidget);
     await tester.tap(find.text('90 Tage'));
     await tester.pump();
-    expect(find.textContaining('Verbindung endet am'), findsOneWidget);
-    expect(find.textContaining('sieht Anna Berger alle'), findsOneWidget);
+    // The clock is 26 Nov. 2026, 12:00.
+    expect(find.byTooltip('Verbindung endet am 24. Feb.'), findsOneWidget);
+    expect(
+      find.textContaining('Bis 24. Feb. sieht Anna Berger alle'),
+      findsOneWidget,
+    );
     expect(find.textContaining('Solange ihr verbunden seid'), findsNothing);
   });
 

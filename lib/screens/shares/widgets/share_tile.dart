@@ -7,6 +7,7 @@ import '../../../config/constants.dart';
 import '../../../models/data_share.dart';
 import '../../../providers/shares_provider.dart';
 import '../../../widgets/common/bb_button.dart';
+import '../../../utils/date_format_utils.dart';
 
 /// The German word for a share's state.
 String shareStateWord(ShareState state) => switch (state) {
@@ -16,7 +17,6 @@ String shareStateWord(ShareState state) => switch (state) {
   ShareState.locked => 'Gesperrt',
 };
 
-final _day = DateFormat('d. MMM', 'de_DE');
 final _time = DateFormat('HH:mm', 'de_DE');
 
 const _caption = TextStyle(
@@ -28,13 +28,14 @@ const _caption = TextStyle(
 /// 25. Nov., 16:40" and, from the second opening, „ · 3-mal geöffnet". The
 /// times are real instants, shown in local time.
 String shareInfoLine(DataShare share) {
-  final created = 'Erstellt am ${_day.format(share.createdAt.toLocal())}';
+  final created =
+      'Erstellt am ${formatDayMonthShort(share.createdAt.toLocal())}';
   final opened = share.lastOpenedAt?.toLocal();
   if (share.openCount == 0 || opened == null) {
     return '$created · noch nicht geöffnet';
   }
   final last =
-      'zuletzt geöffnet ${_day.format(opened)}, ${_time.format(opened)}';
+      'zuletzt geöffnet ${formatDayMonthShort(opened)}, ${_time.format(opened)}';
   final count = share.openCount > 1 ? ' · ${share.openCount}-mal geöffnet' : '';
   return '$created · $last$count';
 }
@@ -116,7 +117,7 @@ class ShareTile extends ConsumerWidget {
           if (active && expiresAt != null) ...[
             AppConstants.gap6,
             Text(
-              'gültig bis ${_day.format(expiresAt.toLocal())}',
+              'gültig bis ${formatDayMonthShort(expiresAt.toLocal())}',
               style: _caption,
             ),
           ],

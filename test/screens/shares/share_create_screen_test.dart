@@ -155,10 +155,9 @@ void main() {
       '90 Tage',
       'Nutzt deine Berater:in Belly Buddy Connect? Dann verbinde dich '
           'lieber mit ihrem Praxis-Code, das ist sicherer und bequemer.',
-      'letzte 30 Tage',
+      'Letzte 30 Tage',
       'heute',
       'wandert mit: neue Tage kommen dazu, ältere als 30 Tage fallen raus',
-      'Link endet am 26. Dez.',
       'Bis 26. Dez. sieht deine Berater:in immer deine letzten 30 Tage: '
           'Mahlzeiten, Getränke, Bauchgefühl, Klo-Einträge und Muster. Ältere '
           'Einträge fallen raus. Du kannst die Freigabe jederzeit beenden.',
@@ -179,6 +178,8 @@ void main() {
     expect(switchOn(tester, 'Fotos der Mahlzeiten'), isFalse);
     expect(find.text('Braucht Bauchgefühl'), findsNothing);
     expect(find.textContaining('Gesundheitsdaten'), findsNothing);
+    expect(find.byTooltip('Link endet am 26. Dez.'), findsOneWidget);
+    expect(find.text('Link endet am 26. Dez.'), findsNothing);
     expect(buttonEnabled(tester), isFalse);
   });
 
@@ -211,7 +212,7 @@ void main() {
     await pump(tester);
     await tester.tap(find.widgetWithText(FilterChip, '14 Tage'));
     await tester.pump();
-    expect(find.text('letzte 14 Tage'), findsOneWidget);
+    expect(find.text('Letzte 14 Tage'), findsOneWidget);
     expect(
       find.text(
         'wandert mit: neue Tage kommen dazu, ältere als 14 Tage fallen raus',
@@ -220,7 +221,7 @@ void main() {
     );
     await tester.tap(find.widgetWithText(FilterChip, '7 Tage'));
     await tester.pump();
-    expect(find.text('Link endet am 3. Dez.'), findsOneWidget);
+    expect(find.byTooltip('Link endet am 3. Dez.'), findsOneWidget);
     await tapSwitch(tester, 'Getränke');
     expect(
       find.text(
@@ -233,7 +234,7 @@ void main() {
     );
     await tester.tap(find.widgetWithText(FilterChip, 'Alles'));
     await tester.pump();
-    expect(find.text('alle Einträge'), findsOneWidget);
+    expect(find.text('Alle Einträge'), findsOneWidget);
     expect(find.text('alle Einträge seit deinem Start'), findsOneWidget);
     expect(find.text('dein Start'), findsOneWidget);
   });
@@ -297,10 +298,10 @@ void main() {
       find.widgetWithText(OutlinedButton, 'So sieht es deine Berater:in'),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Mittwoch, 25. November'), findsOneWidget);
+    expect(find.text('Mittwoch, 25. November 2026'), findsOneWidget);
     expect(
       find.text(
-        'Letzte 30 Tage: wandert mit: neue Tage kommen dazu, ältere als 30 '
+        'Letzte 30 Tage · wandert mit: neue Tage kommen dazu, ältere als 30 '
         'Tage fallen raus',
       ),
       findsOneWidget,

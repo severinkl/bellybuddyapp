@@ -15,7 +15,6 @@ import '../../utils/logger.dart';
 import '../../utils/practice_code.dart';
 import '../../widgets/common/bb_button.dart';
 import '../../widgets/common/bb_card.dart';
-import 'share_terms_copy.dart';
 import 'widgets/practice_code_scanner.dart';
 import 'widgets/share_explainers.dart';
 import 'widgets/share_duration_picker.dart';
@@ -224,7 +223,7 @@ class _DietitianConnectScreenState
   }
 
   Widget _stepTwo(DietitianCard card) {
-    final endsAt = connectionEnd(_duration, ref.read(buddyClockProvider)());
+    final endsAt = _duration.endFrom(ref.read(buddyClockProvider)());
     return Column(
       children: [
         Expanded(
@@ -265,9 +264,7 @@ class _DietitianConnectScreenState
                   controller: _terms,
                   switchesHeading: 'Das sieht ${card.name}',
                   prefillLastName: true,
-                  endLine: endsAt == null
-                      ? null
-                      : shareEndLine(endsAt, link: false),
+                  endsAt: endsAt,
                 ),
                 AppConstants.gap24,
                 ShareDurationPicker(
@@ -279,16 +276,6 @@ class _DietitianConnectScreenState
                   controller: _terms,
                   viewer: card.name,
                   endsAt: endsAt,
-                ),
-                AppConstants.gap16,
-                const Text(
-                  'Du gibst Gesundheitsdaten frei. Du kannst das jederzeit '
-                  'unter „Deine Freigaben" beenden.',
-                  style: TextStyle(
-                    fontSize: AppTheme.fontSizeCaptionLG,
-                    color: AppTheme.mutedForeground,
-                    height: AppTheme.lineHeightBody,
-                  ),
                 ),
               ],
             ),

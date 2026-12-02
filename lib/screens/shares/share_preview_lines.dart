@@ -3,7 +3,7 @@ import '../../models/diary_entry.dart';
 import '../../models/gut_feeling_entry.dart';
 import '../../utils/date_format_utils.dart';
 import '../../utils/gut_feeling_rating.dart';
-import 'share_terms_copy.dart';
+import 'widgets/share_terms.dart';
 
 /// One row of a day as the dietitian's view shows it (Connect's
 /// `DayList`): time, kind, what it says, the note, a meal's photo. A toilet
@@ -54,20 +54,25 @@ int _order(DiaryEntryType t) => switch (t) {
 String? _note(String? notes) =>
     (notes == null || notes.trim().isEmpty) ? null : notes.trim();
 
+/// Meal, drink and toilet read like the Tagebuch's card (its title and
+/// subtitle, `DiaryHelpers.buildEntries`); the Bauchgefühl like core.
 SharePreviewLine? _line(DiaryEntry e, ShareCategories c) {
-  final time = formatTime(e.trackedAt);
+  SharePreviewLine line(String kind, String detail, String? notes) =>
+      SharePreviewLine(
+        time: formatTime(e.trackedAt),
+        kind: kind,
+        detail: detail,
+        notes: _note(notes),
+      );
   switch (e.data) {
     case MealDiaryData(:final meal) when c.meals:
-      final ingredients = [
-        for (final i in meal.ingredients)
-          if (i.trim().isNotEmpty) i.trim(),
-      ];
+      final ingredients = meal.ingredients.where((i) => i.trim().isNotEmpty);
       final image = meal.imageUrl;
       return SharePreviewLine(
-        time: time,
+        time: formatTime(e.trackedAt),
         kind: 'Mahlzeit',
         detail: [
-          meal.title,
+          e.title,
           if (ingredients.isNotEmpty) ingredients.join(', '),
         ].join('\n'),
         notes: _note(meal.notes),
@@ -76,28 +81,11 @@ SharePreviewLine? _line(DiaryEntry e, ShareCategories c) {
             : null,
       );
     case DrinkDiaryData(:final drink) when c.drinks:
-      return SharePreviewLine(
-        time: time,
-        kind: 'Getränk',
-        detail: '${drink.drinkName}, ${drink.amountMl} ml',
-        notes: _note(drink.notes),
-      );
+      return line('Getränk', '${e.title}, ${e.subtitle}', drink.notes);
     case GutFeelingDiaryData(:final gutFeeling) when c.gut:
-      return SharePreviewLine(
-        time: time,
-        kind: 'Bauchgefühl',
-        detail: _gutDetail(gutFeeling),
-        notes: _note(gutFeeling.notes),
-      );
+      return line('Bauchgefühl', _gutDetail(gutFeeling), gutFeeling.notes);
     case ToiletDiaryData(:final toilet) when c.toilet:
-      return SharePreviewLine(
-        time: time,
-        kind: 'Klo',
-        detail:
-            AppConstants.stoolTypeDescriptions[toilet.stoolType] ??
-            'Stufe ${toilet.stoolType}',
-        notes: _note(toilet.notes),
-      );
+      return line('Klo', e.subtitle, toilet.notes);
     default:
       return null;
   }

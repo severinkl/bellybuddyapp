@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
@@ -7,12 +6,14 @@ import '../../../config/constants.dart';
 import '../../../models/data_share.dart';
 import '../../../providers/buddy_provider.dart';
 import '../../../providers/share_preview_provider.dart';
+import '../../../utils/date_format_utils.dart';
 import '../../../utils/error_copy.dart';
 import '../../../widgets/common/bb_bottom_sheet.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../diary/widgets/meal_thumbnail.dart';
 import '../share_preview_lines.dart';
 import '../share_terms_copy.dart';
+import 'share_terms.dart';
 
 /// Opens „So sieht es deine Berater:in": the user's latest day with an
 /// entry as the share [categories] shows it.
@@ -47,51 +48,37 @@ class SharePreviewSheet extends ConsumerWidget {
   final String displayName;
   final ScrollController? scrollController;
 
-  static const _bodyStyle = TextStyle(
-    fontSize: AppTheme.fontSizeBody,
-    color: AppTheme.foreground,
-    height: AppTheme.lineHeightBody,
-  );
-  static const _mutedStyle = TextStyle(
-    fontSize: AppTheme.fontSizeCaptionLG,
-    color: AppTheme.mutedForeground,
-    height: AppTheme.lineHeightBody,
-  );
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final preview = ref.watch(sharePreviewDayProvider);
     final now = ref.read(buddyClockProvider)();
     final hidden = notSharedCategoryWords(categories);
-    final days = sharePeriodDays(period);
     return ListView(
       controller: scrollController,
       padding: AppConstants.paddingMd,
       children: [
         const Text(
           'So sieht es deine Berater:in',
-          style: TextStyle(
-            fontSize: AppTheme.fontSizeTitle,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.foreground,
-          ),
+          style: AppTheme.cardTitleStyle,
         ),
         AppConstants.gap4,
         Text(
-          '${days == null ? 'Alles' : 'Letzte $days Tage'}: '
-          '${shareWindowCaption(period)}',
-          style: _mutedStyle,
+          '${period.label} · ${shareWindowCaption(period)}',
+          style: AppTheme.captionMutedStyle,
         ),
         if (displayName.isNotEmpty) ...[
           AppConstants.gap4,
-          Text('Angezeigt als: $displayName', style: _mutedStyle),
+          Text(
+            'Angezeigt als: $displayName',
+            style: AppTheme.captionMutedStyle,
+          ),
         ],
         AppConstants.gap16,
         switch (preview) {
           AsyncData(:final value) => _day(value, now),
           AsyncError() => Text(
             ErrorCopy.loadFailed('Dein letzter Tag'),
-            style: _bodyStyle,
+            style: AppTheme.bodyRelaxedStyle,
           ),
           _ => const Center(child: CircularProgressIndicator()),
         },
@@ -100,13 +87,16 @@ class SharePreviewSheet extends ConsumerWidget {
           Text(
             categories.showsPatterns
                 ? 'Dazu: Muster aus den letzten $sharePatternDays Tagen.'
-                : 'Dazu: deine Angaben zu Ernährung und Unverträglichkeiten.',
-            style: _bodyStyle,
+                : 'Dazu: $shareProfileWords.',
+            style: AppTheme.bodyRelaxedStyle,
           ),
         ],
         if (hidden.isNotEmpty) ...[
           AppConstants.gap12,
-          Text('nicht geteilt: ${hidden.join(', ')}', style: _mutedStyle),
+          Text(
+            'nicht geteilt: ${hidden.join(', ')}',
+            style: AppTheme.captionMutedStyle,
+          ),
         ],
       ],
     );
@@ -117,34 +107,30 @@ class SharePreviewSheet extends ConsumerWidget {
       return const Text(
         'Du hast noch keine Einträge. Sobald du etwas einträgst, erscheint es '
         'hier.',
-        style: _bodyStyle,
+        style: AppTheme.bodyRelaxedStyle,
       );
     }
-    final first = shareWindowFirstDay(period, now);
+    final first = period.firstDay(now);
     final outside = first != null && preview.day.isBefore(first);
     final lines = sharePreviewLines(preview.entries, categories);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          DateFormat('EEEE, d. MMMM', 'de_DE').format(preview.day),
-          style: const TextStyle(
-            fontSize: AppTheme.fontSizeSubtitle,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.foreground,
-          ),
+          formatDateWeekdayLong(preview.day),
+          style: AppTheme.cardTitleStyle,
         ),
         AppConstants.gap8,
         if (outside)
           const Text(
             'Dieser Tag liegt vor dem Zeitraum: deine Berater:in sieht ihn '
             'nicht.',
-            style: _bodyStyle,
+            style: AppTheme.bodyRelaxedStyle,
           )
         else if (lines.isEmpty)
           const Text(
             'An diesem Tag gibt es nichts, das du teilst.',
-            style: _bodyStyle,
+            style: AppTheme.bodyRelaxedStyle,
           )
         else
           BbCard(
@@ -185,24 +171,18 @@ class _LineRow extends StatelessWidget {
               children: [
                 TextSpan(
                   text: '${line.time}  ',
-                  style: const TextStyle(color: AppTheme.mutedForeground),
+                  style: AppTheme.captionMutedStyle,
                 ),
-                TextSpan(
-                  text: line.kind,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
+                TextSpan(text: line.kind),
               ],
             ),
-            style: const TextStyle(
-              fontSize: AppTheme.fontSizeCaptionLG,
-              color: AppTheme.foreground,
-            ),
+            style: AppTheme.captionStrongStyle,
           ),
           AppConstants.gap4,
-          Text(line.detail, style: SharePreviewSheet._bodyStyle),
+          Text(line.detail, style: AppTheme.bodyRelaxedStyle),
           if (notes != null) ...[
             AppConstants.gap4,
-            Text('Notiz: $notes', style: SharePreviewSheet._mutedStyle),
+            Text('Notiz: $notes', style: AppTheme.captionMutedStyle),
           ],
           if (image != null) ...[
             AppConstants.gap8,

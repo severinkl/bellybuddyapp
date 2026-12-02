@@ -11,7 +11,7 @@ import 'package:belly_buddy/models/toilet_entry.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/share_preview_provider.dart';
 import 'package:belly_buddy/screens/shares/share_preview_lines.dart';
-import 'package:belly_buddy/screens/shares/share_terms_copy.dart';
+import 'package:belly_buddy/screens/shares/widgets/share_terms.dart';
 import 'package:belly_buddy/screens/shares/widgets/share_preview_sheet.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/utils/diary_helpers.dart';
@@ -44,7 +44,7 @@ void main() {
         ToiletEntry(
           id: 't1',
           trackedAt: DateTime(2026, 11, 25, 7),
-          stoolType: 9,
+          stoolType: 4,
         ),
       ],
       gutFeelings: [
@@ -80,7 +80,7 @@ void main() {
         [for (final l in lines) '${l.time} ${l.kind}'],
         ['07:00 Klo', '07:30 Getränk', '12:00 Mahlzeit', '12:00 Bauchgefühl'],
       );
-      expect(lines[0].detail, 'Stufe 9');
+      expect(lines[0].detail, 'Weich');
       expect(lines[1].detail, 'Tee, 250 ml');
       expect(lines[1].notes, 'heiß');
       expect(lines[2].detail, 'Pasta\nNudeln');
@@ -96,7 +96,14 @@ void main() {
     test('switched-off categories and photos are left out', () {
       final lines = sharePreviewLines(
         entries,
-        everything.copyWith(gut: false, toilet: false, photos: false),
+        const ShareCategories(
+          meals: true,
+          drinks: true,
+          gut: false,
+          toilet: false,
+          patterns: true,
+          photos: false,
+        ),
       );
       expect([for (final l in lines) l.kind], ['Getränk', 'Mahlzeit']);
       expect(lines[1].imageUrl, isNull);
@@ -186,7 +193,14 @@ void main() {
     await pumpSheet(
       tester,
       preview: (day: day, entries: const []),
-      categories: everything.copyWith(meals: false, photos: false),
+      categories: const ShareCategories(
+        meals: false,
+        drinks: true,
+        gut: true,
+        toilet: true,
+        patterns: true,
+        photos: false,
+      ),
     );
     expect(
       find.text('An diesem Tag gibt es nichts, das du teilst.'),

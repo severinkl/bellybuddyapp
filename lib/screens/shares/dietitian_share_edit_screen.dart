@@ -115,7 +115,7 @@ class _DietitianShareEditScreenState
     final kept = share?.expiresAt;
     final endsAt = _duration == ShareDuration.days90 && kept != null
         ? kept.toLocal()
-        : connectionEnd(_duration, now);
+        : _duration.endFrom(now);
     return Column(
       children: [
         Expanded(
@@ -127,9 +127,7 @@ class _DietitianShareEditScreenState
                 ShareTermsForm(
                   controller: terms,
                   switchesHeading: 'Das sieht ${name ?? shareDefaultViewer}',
-                  endLine: endsAt == null
-                      ? null
-                      : shareEndLine(endsAt, link: false),
+                  endsAt: endsAt,
                 ),
                 AppConstants.gap24,
                 ShareDurationPicker(

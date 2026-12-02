@@ -10,12 +10,13 @@ import '../../models/data_share.dart';
 import '../../providers/buddy_provider.dart';
 import '../../providers/plus_provider.dart';
 import '../../providers/shares_provider.dart';
+import '../../router/route_names.dart';
 import '../../services/share_service.dart';
 import '../../utils/logger.dart';
 import '../../widgets/common/bb_button.dart';
+import '../../widgets/common/bb_card.dart';
 import '../../widgets/common/bb_chip_selector.dart';
 import 'plus_required.dart';
-import 'share_terms_copy.dart';
 import 'widgets/share_explainers.dart';
 import 'widgets/share_terms_form.dart';
 
@@ -106,7 +107,7 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const PracticeCodeHint(),
+                  const _PracticeCodeHint(),
                   AppConstants.gap24,
                   const Text(
                     'Wer deinen Link und Code hat, kann dein Tagebuch '
@@ -122,7 +123,8 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
                     controller: _terms,
                     switchesHeading: 'Was wird geteilt?',
                     prefillLastName: true,
-                    endLine: shareEndLine(endsAt, link: true),
+                    endsAt: endsAt,
+                    link: true,
                   ),
                   AppConstants.gap24,
                   const ShareFormHeading('Link gültig für'),
@@ -142,6 +144,7 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
                     controller: _terms,
                     viewer: null,
                     endsAt: endsAt,
+                    link: true,
                   ),
                 ],
               ),
@@ -164,6 +167,40 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A dietitian on Belly Buddy Connect is better reached by their practice
+/// code. Replaces this screen with the connect flow, so back leads to the
+/// list.
+class _PracticeCodeHint extends StatelessWidget {
+  const _PracticeCodeHint();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: BbCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Nutzt deine Berater:in Belly Buddy Connect? Dann verbinde dich '
+              'lieber mit ihrem Praxis-Code, das ist sicherer und bequemer.',
+              style: AppTheme.bodyRelaxedStyle,
+            ),
+            AppConstants.gap12,
+            BbButton(
+              label: 'Mit Praxis-Code verbinden',
+              isOutlined: true,
+              compact: true,
+              onPressed: () =>
+                  context.pushReplacement(RoutePaths.dietitianConnect),
+            ),
+          ],
+        ),
       ),
     );
   }
