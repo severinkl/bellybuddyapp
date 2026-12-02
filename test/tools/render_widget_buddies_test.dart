@@ -12,7 +12,8 @@ import 'package:belly_buddy/widgets/buddy/buddy_shape_data.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _height = 480.0;
+/// About 3× the Buddy's on-screen height in the 2×2 widget (~120 pt / dp).
+const _height = 360.0;
 const _pictures = {
   'hungry': BuddyMood.hungry,
   'content': BuddyMood.happy,
