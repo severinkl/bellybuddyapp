@@ -49,17 +49,13 @@ class ToleranceTestActions {
 
   /// Fetches the test's source again: the stats while the Muster are open,
   /// else core's `tolerance-tests` ([lockedTestsProvider]).
-  Future<void> _refresh() async {
+  Future<void> refresh() async {
     if (_locked) {
       _ref.invalidate(lockedTestsProvider);
       return;
     }
     await _ref.read(patternStatsProvider.notifier).refresh();
   }
-
-  /// Fetches the test again, after core started one (a dietitian's offer
-  /// was accepted).
-  Future<void> refresh() => _refresh();
 
   /// Starts a test of [s] tomorrow (the wall-clock date after
   /// [todayProvider]'s day) and refreshes the stats (its reminders follow
@@ -82,14 +78,14 @@ class ToleranceTestActions {
           .start(s, origin: origin, startsOn: startsOn);
     } on TestConflict {
       _log.debug('start: another test is active');
-      await _refresh();
+      await refresh();
       return StartOutcome.conflict;
     } catch (e) {
       // The type only: an error's details may carry the subject.
       _log.error('start failed: ${e.runtimeType}');
       return StartOutcome.failed;
     }
-    await _refresh();
+    await refresh();
     return StartOutcome.started;
   }
 
@@ -101,10 +97,10 @@ class ToleranceTestActions {
     try {
       await _ref.read(toleranceTestRepositoryProvider).stop(id);
     } on TestNotEnded {
-      unawaited(_refresh());
+      unawaited(refresh());
       rethrow;
     }
-    await _refresh();
+    await refresh();
   }
 
   /// Completes [test] when it is still active but over (`phase: done`),
@@ -125,7 +121,7 @@ class ToleranceTestActions {
       _completions.remove(id);
       return false;
     }
-    unawaited(_refresh());
+    unawaited(refresh());
     return true;
   }
 }

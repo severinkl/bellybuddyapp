@@ -66,10 +66,12 @@ void main() {
     expect(out.fetches, 0);
     final failing = FakeDietitianTestOfferService()
       ..fetchError = Exception('offline');
-    expect(
-      await _container(failing).read(dietitianTestOfferProvider.future),
-      isNull,
+    final c = _container(failing);
+    await expectLater(
+      c.read(dietitianTestOfferProvider.future),
+      throwsException,
     );
+    expect(c.read(dietitianTestOfferProvider).value, isNull);
   });
 
   test('accepting posts, drops the offer and refreshes the test', () async {
@@ -109,6 +111,7 @@ void main() {
           .read(dietitianTestOfferProvider.notifier)
           .answer(accept: true);
       expect(error, 'Es läuft schon ein Test.');
+      await Future<void>.delayed(Duration.zero);
       expect((c.read(toleranceTestActionsProvider) as _Actions).refreshes, 0);
       await c.read(dietitianTestOfferProvider.future);
       expect(service.fetches, 2);

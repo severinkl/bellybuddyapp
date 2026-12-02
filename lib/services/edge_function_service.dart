@@ -13,16 +13,9 @@ class EdgeFunctionService {
   Future<Map<String, dynamic>> invoke(
     String functionName, {
     Map<String, dynamic>? body,
-    HttpMethod? method,
   }) async {
     try {
-      final response = method == null
-          ? await _client.functions.invoke(functionName, body: body)
-          : await _client.functions.invoke(
-              functionName,
-              body: body,
-              method: method,
-            );
+      final response = await _client.functions.invoke(functionName, body: body);
       if (response.data is Map<String, dynamic>) {
         return response.data as Map<String, dynamic>;
       }

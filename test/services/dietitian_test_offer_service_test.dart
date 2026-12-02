@@ -16,9 +16,9 @@ void main() {
     service = DietitianTestOfferService(edge);
   });
 
-  test('fetch GETs the function and parses the offers', () async {
+  test('fetch lists via the action and parses the offers', () async {
     when(
-      () => edge.invoke('tolerance-test-offers', method: HttpMethod.get),
+      () => edge.invoke('tolerance-test-offers', body: {'action': 'list'}),
     ).thenAnswer(
       (_) async => {
         'offers': [
@@ -38,12 +38,12 @@ void main() {
 
   test('fetch with no offers key is empty', () async {
     when(
-      () => edge.invoke('tolerance-test-offers', method: HttpMethod.get),
+      () => edge.invoke('tolerance-test-offers', body: {'action': 'list'}),
     ).thenAnswer((_) async => {});
     expect(await service.fetch(), isEmpty);
   });
 
-  test('answer POSTs id and answer', () async {
+  test('answer sends the action, id and answer', () async {
     when(
       () => edge.invoke('tolerance-test-offers', body: any(named: 'body')),
     ).thenAnswer((_) async => {});
@@ -52,13 +52,13 @@ void main() {
     verify(
       () => edge.invoke(
         'tolerance-test-offers',
-        body: {'id': 'o1', 'answer': 'accept'},
+        body: {'action': 'answer', 'id': 'o1', 'answer': 'accept'},
       ),
     ).called(1);
     verify(
       () => edge.invoke(
         'tolerance-test-offers',
-        body: {'id': 'o1', 'answer': 'decline'},
+        body: {'action': 'answer', 'id': 'o1', 'answer': 'decline'},
       ),
     ).called(1);
   });

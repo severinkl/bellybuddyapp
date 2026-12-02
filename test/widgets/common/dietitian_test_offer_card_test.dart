@@ -8,11 +8,11 @@ import 'package:belly_buddy/models/dietitian_test_offer.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_provider.dart';
-import 'package:belly_buddy/screens/dashboard/widgets/dietitian_test_offer_card.dart';
+import 'package:belly_buddy/widgets/common/dietitian_test_offer_card.dart';
 import 'package:belly_buddy/services/dietitian_test_offer_service.dart';
 
-import '../../../helpers/app_host.dart';
-import '../../../helpers/fake_dietitian_test_offer_service.dart';
+import '../../helpers/app_host.dart';
+import '../../helpers/fake_dietitian_test_offer_service.dart';
 
 DietitianTestOffer _offer({String? note}) => DietitianTestOffer(
   id: 'o1',

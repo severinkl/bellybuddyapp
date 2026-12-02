@@ -27,7 +27,7 @@ import '../../router/route_names.dart';
 import '../../providers/tutorial_provider.dart';
 import 'widgets/buddy_hero.dart';
 import 'widgets/daily_review_card.dart';
-import 'widgets/dietitian_test_offer_card.dart';
+import '../../widgets/common/dietitian_test_offer_card.dart';
 import 'widgets/draft_row.dart';
 import '../patterns/widgets/finding_next_steps.dart';
 import 'widgets/insight_card.dart';

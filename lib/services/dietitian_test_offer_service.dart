@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/dietitian_test_offer.dart';
 import 'edge_function_service.dart';
 
 /// Core's `tolerance-test-offers`: the open offers of the user's
-/// dietitians (GET) and the answer to one (POST).
+/// dietitians and the answer to one. The function takes POST only: the
+/// body's `action` says which.
 class DietitianTestOfferService {
   DietitianTestOfferService(this._functions);
 
@@ -17,7 +17,7 @@ class DietitianTestOfferService {
   /// (offline, 403) are rethrown.
   Future<List<DietitianTestOffer>> fetch() async =>
       DietitianTestOffer.listFromJson(
-        await _functions.invoke(_function, method: HttpMethod.get),
+        await _functions.invoke(_function, body: {'action': 'list'}),
       );
 
   /// Accepts ([accept]) or declines the offer [id]. A [FunctionException]
@@ -25,7 +25,11 @@ class DietitianTestOfferService {
   Future<void> answer(String id, {required bool accept}) async {
     await _functions.invoke(
       _function,
-      body: {'id': id, 'answer': accept ? 'accept' : 'decline'},
+      body: {
+        'action': 'answer',
+        'id': id,
+        'answer': accept ? 'accept' : 'decline',
+      },
     );
   }
 }

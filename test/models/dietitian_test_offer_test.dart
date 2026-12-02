@@ -30,7 +30,7 @@ void main() {
       _json(over: {'note': null, 'dietitian_name': null, 'subject_key': null}),
     )!;
     expect(o.note, isNull);
-    expect(o.dietitianName, DietitianTestOffer.fallbackDietitianName);
+    expect(o.dietitianName, isNull);
     expect(o.subject.key, 'Fruktane');
   });
 
