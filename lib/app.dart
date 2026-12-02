@@ -11,6 +11,7 @@ import 'providers/auth_provider.dart';
 import 'providers/diary_provider.dart';
 import 'providers/discover_news_provider.dart';
 import 'providers/entries_provider.dart';
+import 'providers/home_widget_provider.dart';
 import 'providers/ingredient_suggestion_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/outbox_triggers_provider.dart';
@@ -133,6 +134,8 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
     ref.watch(notificationSyncProvider);
     // Records the opt-in of an existing user whose device allows them.
     ref.watch(notificationOptInMarkerProvider);
+    // Keeps the home-screen widget in step with the Buddy.
+    ref.watch(homeWidgetUpdaterProvider);
     // Registers this device's push token: signed in and allowed.
     ref.watch(pushTokenRegistrationProvider);
     // Completes a tolerance test that is over (`phase: done`) on first sight.

@@ -38,7 +38,7 @@ GoRouter _buildRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) =>
-            BbTabScaffold(navigationShell: shell),
+            BbTabScaffold(navigationShell: shell, location: state.uri),
         branches: [
           branch('/home', 'Home'),
           branch('/diary', 'Diary'),
@@ -174,6 +174,58 @@ void main() {
         expect(_pageTaps, 0);
         expect(find.byType(LogSheet), findsOneWidget);
       });
+    });
+
+    testWidgets('?log=1 (the widget\'s „+") opens the sheet once and is '
+        'dropped', (tester) async {
+      final router = _buildRouter();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            buddyClockProvider.overrideWithValue(() => _now),
+            entriesProvider.overrideWith(() => _HomeLoaded(startOfDay(_now))),
+          ],
+          child: germanRouterApp(router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(LogSheet), findsNothing);
+
+      router.go('/home?log=1');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LogSheet), findsOneWidget);
+      expect(
+        router.routerDelegate.currentConfiguration.uri.toString(),
+        '/home',
+      );
+    });
+
+    testWidgets('?log=1 while the sheet is open adds no second one', (
+      tester,
+    ) async {
+      final router = _buildRouter();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            buddyClockProvider.overrideWithValue(() => _now),
+            entriesProvider.overrideWith(() => _HomeLoaded(startOfDay(_now))),
+          ],
+          child: germanRouterApp(router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      router.go('/home?log=1');
+      await tester.pumpAndSettle();
+      router.go('/home?log=1');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LogSheet), findsOneWidget);
+      expect(
+        router.routerDelegate.currentConfiguration.uri.toString(),
+        '/home',
+      );
     });
 
     testWidgets('the active tab shows its filled icon', (tester) async {

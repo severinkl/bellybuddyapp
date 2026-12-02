@@ -203,6 +203,13 @@ void main() {
       }
     });
 
+    test('pending: the held root keeps its query (the widget\'s sheet '
+        'request)', () {
+      final held = redirect('/dashboard?log=1', isPending: true)!;
+      expect(Uri.parse(held).queryParameters['to'], '/dashboard?log=1');
+      expect(redirect(held), '/dashboard?log=1');
+    });
+
     test('pending: everything else stays, /loading too', () {
       for (final path in [
         RoutePaths.loading,

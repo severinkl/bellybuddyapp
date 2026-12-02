@@ -30,7 +30,27 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Home-screen widget links (bellybuddy://widget/home, /log):
+                 Flutter hands them to the router (lib/router/widget_link.dart).
+                 Flutter only accepts a VIEW intent that matches a filter. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="bellybuddy" android:host="widget"/>
+            </intent-filter>
         </activity>
+        <receiver
+            android:name=".BellyBuddyWidgetProvider"
+            android:exported="false"
+            android:label="Belly Buddy">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/belly_buddy_widget_info"/>
+        </receiver>
         <!-- Sentry: enable tombstone collection for richer NDK crash reports.
              Effective on Android 12+ (API 31); silently no-ops below. -->
         <meta-data
