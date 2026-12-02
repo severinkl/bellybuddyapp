@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -90,6 +91,18 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   /// The meal to log again when [repeatOf] is absent (a deep link): looked
   /// up in [entriesProvider]; a new empty meal when it is not there.
   final String? repeatMealId;
+
+  /// How long reading a label photo may take before it counts as failed
+  /// (the photo is larger than a meal photo's: longer than its analysis).
+  static const labelTimeout = Duration(seconds: 45);
+  static const labelTimeoutMessage =
+      'Das Lesen der Zutatenliste hat zu lange gedauert. '
+      'Versuch es bitte nochmal.';
+
+  /// The label photo showed no ingredient list (core's `no_list` text).
+  static const noListMessage =
+      'Auf dem Foto finde ich keine Zutatenliste. '
+      'Versuch es mit einem schärferen Foto der Rückseite.';
 
   static const appBarTitle = 'Was hast du gegessen?';
   static const mealTrackerTitleKey = Key('meal_tracker_title');
@@ -630,7 +643,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
           else
             _AnalysisOutcomeNote(
               outcome: state.analysisOutcome,
-              onRetry: notifier.retryAnalysis,
+              onRetry: locked ? null : notifier.retryAnalysis,
             ),
         ],
         if (state.product?.estimated == true) ...[
@@ -807,11 +820,20 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     try {
       final ingredients = await ref
           .read(productServiceProvider)
-          .readLabel(barcode, MealHelpers.buildImageBase64(bytes, name));
+          .readLabel(barcode, MealHelpers.buildImageBase64(bytes, name))
+          // A hanging request must not lock the form for ever.
+          .timeout(MealTrackerScreen.labelTimeout);
       if (!mounted) return;
       // Another product (or a recipe) was put in meanwhile.
       if (ref.read(mealTrackerProvider).product?.barcode != barcode) return;
+      if (ingredients.every((i) => i.name.trim().isEmpty)) {
+        showErrorSnack(context, MealTrackerScreen.noListMessage);
+        return;
+      }
       ref.read(mealTrackerProvider.notifier).applyLabel(ingredients);
+    } on TimeoutException {
+      if (!mounted) return;
+      showErrorSnack(context, MealTrackerScreen.labelTimeoutMessage);
     } on ProductException catch (e) {
       if (!mounted) return;
       showErrorSnack(context, e.message ?? ErrorCopy.generic);
@@ -862,7 +884,7 @@ class _AnalysisOutcomeNote extends StatelessWidget {
   const _AnalysisOutcomeNote({required this.outcome, required this.onRetry});
 
   final AnalysisOutcome outcome;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {

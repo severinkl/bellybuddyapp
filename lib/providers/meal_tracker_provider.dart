@@ -308,6 +308,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       imageUrl: draft.imageUrl,
       imageBytes: draft.imageBytes,
       imageFileName: draft.imageFileName,
+      product: draft.product,
       analysisOutcome:
           draft.imageBytes != null &&
               draft.imageFileName != null &&
@@ -479,6 +480,8 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   void addIngredient(String name) {
     final trimmed = name.trim();
     final key = trimmed.toLowerCase();
+    // Typed by the user: no longer the product's to replace.
+    _disown(key);
     if (trimmed.isEmpty ||
         state.ingredients.any((i) => i.trim().toLowerCase() == key)) {
       return;
@@ -496,22 +499,38 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// the catalogue also go to the user's own ingredient list, as typing does.
   /// Photo, date and notes are left alone.
   void applyProduct(ProductPrefill product) {
-    final added = _addNew(state.ingredients, product.ingredients);
     final previous = state.product;
-    final addedKeys = added.map(_key);
+    // The previous product's guesses were for it: another product, or the
+    // same one with a real list now, replaces them.
+    final replacesGuesses =
+        previous != null &&
+        previous.estimated &&
+        (previous.barcode != product.barcode || !product.source.isEstimated);
+    final base = replacesGuesses
+        ? [
+            for (final i in state.ingredients)
+              if (!previous.keys.contains(_key(i))) i,
+          ]
+        : state.ingredients;
+    final added = _addNew(
+      base,
+      product.ingredients,
+      // A guess is no name the user typed: it stays out of their list.
+      register: !product.source.isEstimated,
+    );
+    final keepsOwned =
+        previous != null &&
+        previous.barcode == product.barcode &&
+        !replacesGuesses;
     state = state.copyWith(
       title: state.title.trim() == kDefaultMealTitle ? product.title : null,
-      ingredients: [...state.ingredients, ...added],
+      ingredients: [...base, ...added],
       analysisOutcome: added.isEmpty ? null : AnalysisOutcome.none,
       // A rescan adds nothing but still owns what it added the first time.
       product: ProductProvenance(
         barcode: product.barcode,
         source: product.source,
-        keys: {
-          if (previous != null && previous.barcode == product.barcode)
-            ...previous.keys,
-          ...addedKeys,
-        },
+        keys: {if (keepsOwned) ...previous.keys, ...added.map(_key)},
       ),
     );
   }
@@ -545,11 +564,12 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
   /// The names of [incoming] not yet in [existing] (case-insensitive,
   /// trimmed, no empty ones, none twice), in order. Those core did not
   /// match to the catalogue also go to the user's own ingredient list, as
-  /// typing does.
+  /// typing does ([register]).
   List<String> _addNew(
     Iterable<String> existing,
-    List<ProductIngredient> incoming,
-  ) {
+    List<ProductIngredient> incoming, {
+    bool register = true,
+  }) {
     final seen = existing.map(_key).toSet();
     final added = <String>[];
     final autocomplete = ref.read(ingredientAutocompleteProvider.notifier);
@@ -557,12 +577,28 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       final name = ingredient.name.trim();
       if (name.isEmpty || !seen.add(_key(name))) continue;
       added.add(name);
-      if (ingredient.ingredientId == null) autocomplete.addIngredient(name);
+      if (register && ingredient.ingredientId == null) {
+        autocomplete.addIngredient(name);
+      }
     }
     return added;
   }
 
+  /// Takes [key] from what the scanned product owns.
+  void _disown(String key) {
+    final product = state.product;
+    if (product == null || !product.keys.contains(key)) return;
+    state = state.copyWith(
+      product: ProductProvenance(
+        barcode: product.barcode,
+        source: product.source,
+        keys: {...product.keys}..remove(key),
+      ),
+    );
+  }
+
   void removeIngredient(String name) {
+    _disown(_key(name));
     state = state.copyWith(
       ingredients: state.ingredients.where((i) => i != name).toList(),
     );

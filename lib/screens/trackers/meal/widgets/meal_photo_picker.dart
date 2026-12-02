@@ -9,6 +9,9 @@ import '../../../../utils/url_utils.dart';
 
 const _log = AppLogger('MealPhotoPicker');
 
+/// What a photo is for; the access-denied dialog says so.
+enum PhotoPurpose { meal, label }
+
 /// Picks a photo from [source] with [picker]; null when the user cancels or
 /// the picker failed. A denied camera / photo access explains itself and
 /// offers the Settings app; any other failure shows a
@@ -18,6 +21,7 @@ Future<({Uint8List bytes, String name})?> pickMealPhoto(
   PhotoPicker picker,
   ImageSource source, {
   double maxWidth = PhotoPicker.mealMaxWidth,
+  PhotoPurpose purpose = PhotoPurpose.meal,
 }) async {
   final XFile? file;
   try {
@@ -29,6 +33,7 @@ Future<({Uint8List bytes, String name})?> pickMealPhoto(
       await _showAccessDenied(
         context,
         camera: source == ImageSource.camera,
+        purpose: purpose,
         openUrl: picker.openUrl,
       );
     } else {
@@ -48,6 +53,7 @@ Future<({Uint8List bytes, String name})?> pickMealPhoto(
 Future<void> _showAccessDenied(
   BuildContext context, {
   required bool camera,
+  required PhotoPurpose purpose,
   required UrlOpener openUrl,
 }) async {
   final openSettings = await showDialog<bool>(
@@ -56,13 +62,20 @@ Future<void> _showAccessDenied(
       title: Text(
         camera ? 'Kein Zugriff auf die Kamera' : 'Kein Zugriff auf deine Fotos',
       ),
-      content: Text(
-        camera
-            ? 'Erlaube Belly Buddy in den Einstellungen den Zugriff auf die '
-                  'Kamera, um deine Mahlzeit zu fotografieren.'
-            : 'Erlaube Belly Buddy in den Einstellungen den Zugriff auf '
-                  'deine Fotos, um ein Bild deiner Mahlzeit auszuwählen.',
-      ),
+      content: Text(switch ((camera, purpose)) {
+        (true, PhotoPurpose.meal) =>
+          'Erlaube Belly Buddy in den Einstellungen den Zugriff auf die '
+              'Kamera, um deine Mahlzeit zu fotografieren.',
+        (true, PhotoPurpose.label) =>
+          'Erlaube Belly Buddy in den Einstellungen den Zugriff auf die '
+              'Kamera, um die Zutatenliste zu fotografieren.',
+        (false, PhotoPurpose.meal) =>
+          'Erlaube Belly Buddy in den Einstellungen den Zugriff auf '
+              'deine Fotos, um ein Bild deiner Mahlzeit auszuwählen.',
+        (false, PhotoPurpose.label) =>
+          'Erlaube Belly Buddy in den Einstellungen den Zugriff auf '
+              'deine Fotos, um ein Bild der Zutatenliste auszuwählen.',
+      }),
       // Too wide for one row on a phone: stacked, centered, the way out
       // („Einstellungen öffnen") on top.
       actionsOverflowAlignment: OverflowBarAlignment.center,

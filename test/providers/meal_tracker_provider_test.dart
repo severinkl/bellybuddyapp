@@ -1170,9 +1170,10 @@ void main() {
           ProductIngredient(name: 'Salz'),
         ], barcode: '5000'),
       );
-      final p = container.read(mealTrackerProvider).product!;
-      expect(p.barcode, '5000');
-      expect(p.keys, {'salz'});
+      final state = container.read(mealTrackerProvider);
+      expect(state.product!.barcode, '5000');
+      expect(state.product!.keys, {'milch', 'salz'});
+      expect(state.ingredients, ['Reis', 'Milch', 'Salz']);
     });
 
     test('applyLabel with an empty list changes nothing', () {
@@ -1197,6 +1198,121 @@ void main() {
       notifier.removeIngredient('Milch');
       notifier.applyLabel(const [ProductIngredient(name: 'Zimt')]);
       expect(container.read(mealTrackerProvider).ingredients, ['Zimt']);
+    });
+
+    test('another product replaces the previous one\'s guesses', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..addIngredient('Banane');
+      notifier.applyProduct(
+        product(const [
+          ProductIngredient(name: 'Milch'),
+          ProductIngredient(name: 'Reis'),
+        ]),
+      );
+      notifier.applyProduct(
+        product(const [ProductIngredient(name: 'Salz')], barcode: '5000'),
+      );
+      expect(container.read(mealTrackerProvider).ingredients, [
+        'Banane',
+        'Salz',
+      ]);
+    });
+
+    test(
+      'another product keeps the previous one\'s names when it was no guess',
+      () {
+        final container = makeContainer();
+        final notifier = container.read(mealTrackerProvider.notifier)
+          ..applyProduct(
+            product(const [
+              ProductIngredient(name: 'Milch'),
+            ], source: ProductIngredientSource.off),
+          );
+        notifier.applyProduct(
+          product(const [ProductIngredient(name: 'Salz')], barcode: '5000'),
+        );
+        expect(container.read(mealTrackerProvider).ingredients, [
+          'Milch',
+          'Salz',
+        ]);
+      },
+    );
+
+    test('the same product again with a real list replaces its guesses', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..applyProduct(product(const [ProductIngredient(name: 'Milch')]));
+      notifier.applyProduct(
+        product(const [
+          ProductIngredient(name: 'Reis'),
+        ], source: ProductIngredientSource.off),
+      );
+      expect(container.read(mealTrackerProvider).ingredients, ['Reis']);
+    });
+
+    test(
+      'guessed names stay out of the user\'s autocomplete list; real ones go in',
+      () {
+        final container = makeContainer();
+        final notifier = container.read(mealTrackerProvider.notifier);
+        notifier.applyProduct(
+          product(const [ProductIngredient(name: 'Milch')]),
+        );
+        verifyNever(
+          () => mockIngredientRepo.insertIfNew(
+            'Milch',
+            userId: any(named: 'userId'),
+          ),
+        );
+        notifier.applyProduct(
+          product(
+            const [ProductIngredient(name: 'Hafer')],
+            source: ProductIngredientSource.off,
+            barcode: '5000',
+          ),
+        );
+        verify(
+          () => mockIngredientRepo.insertIfNew('Hafer', userId: testUserId),
+        ).called(1);
+      },
+    );
+
+    test('typing or removing an ingredient takes it from the product', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..applyProduct(
+          product(const [
+            ProductIngredient(name: 'Milch'),
+            ProductIngredient(name: 'Reis'),
+          ]),
+        );
+      notifier.removeIngredient('Milch');
+      expect(container.read(mealTrackerProvider).product!.keys, {'reis'});
+      notifier.removeIngredient('Reis');
+      notifier.addIngredient('Reis'); // the user typed it now
+      expect(container.read(mealTrackerProvider).product!.keys, isEmpty);
+      notifier.applyLabel(const [ProductIngredient(name: 'Zimt')]);
+      expect(container.read(mealTrackerProvider).ingredients, ['Reis', 'Zimt']);
+    });
+
+    test('restoreDraft brings the product back', () {
+      final container = makeContainer();
+      container
+          .read(mealTrackerProvider.notifier)
+          .restoreDraft(
+            MealTrackerState(
+              ingredients: const ['Milch'],
+              product: const ProductProvenance(
+                barcode: '4000000000000',
+                source: ProductIngredientSource.similar,
+                keys: {'milch'},
+              ),
+            ),
+          );
+      final p = container.read(mealTrackerProvider).product!;
+      expect(p.estimated, isTrue);
+      expect(p.keys, {'milch'});
     });
 
     test('reset clears the product', () {

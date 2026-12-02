@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
@@ -112,5 +111,30 @@ void main() {
     await tester.tap(find.text('Aus der Galerie'));
     await tester.pump();
     expect(picker.picks, isEmpty);
+  });
+
+  testWidgets('denied camera access names the label as the purpose', (
+    tester,
+  ) async {
+    final picker = FakePhotoPicker(
+      error: PlatformException(code: 'camera_access_denied'),
+    );
+    await tester.pumpWidget(
+      _hint(source: ProductIngredientSource.similar, picker: picker),
+    );
+    await tester.tap(find.text('Zutatenliste fotografieren'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('um die Zutatenliste zu fotografieren'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aus der Galerie'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('ein Bild der Zutatenliste auszuwählen'),
+      findsOneWidget,
+    );
   });
 }

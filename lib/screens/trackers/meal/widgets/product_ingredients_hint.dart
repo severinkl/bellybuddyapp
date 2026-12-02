@@ -50,6 +50,7 @@ class ProductIngredientsHint extends ConsumerWidget {
       ref.read(photoPickerProvider),
       from,
       maxWidth: PhotoPicker.labelMaxWidth,
+      purpose: PhotoPurpose.label,
     );
     if (photo != null) await onPhoto(photo.bytes, photo.name);
   }
