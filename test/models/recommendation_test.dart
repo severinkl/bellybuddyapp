@@ -123,6 +123,13 @@ void main() {
       expect(const Recommendation(id: 'r').weekLabel, isNull);
     });
 
+    test('positionLabel: „neueste von n", „k von n", none for one set', () {
+      expect(RecommendationLabels.positionLabel(0, 1), isNull);
+      expect(RecommendationLabels.positionLabel(2, 3), 'neueste von 3');
+      expect(RecommendationLabels.positionLabel(0, 3), '1 von 3');
+      expect(RecommendationLabels.positionLabel(1, 3), '2 von 3');
+    });
+
     test('tipCountLabel: „1 Tipp", „n Tipps"', () {
       expect(
         const Recommendation(id: 'r', recommendations: [item]).tipCountLabel,

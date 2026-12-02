@@ -7,186 +7,192 @@ import '../../../config/constants.dart';
 import '../../../models/insights.dart';
 import '../../../models/progress.dart';
 import '../../../services/progress/progress_copy.dart';
+import '../../../services/progress/progress_headline.dart';
+import '../../../widgets/common/bb_card.dart';
 import '../../patterns/widgets/day_class_look.dart';
+import 'progress_columns.dart';
 
-/// The top of „Dein Verlauf": the header, a tile per day class with its
-/// total, the positive line when it holds, the current and longest streak
-/// and how many days were logged.
+const _headlineStyle = TextStyle(
+  fontSize: AppTheme.fontSizeHeadingLG,
+  fontWeight: FontWeight.w800,
+  color: AppTheme.foreground,
+);
+
+/// The top of „Dein Verlauf": the trend headline and its subline, the week
+/// columns with month labels, the totals per day class, and one card with
+/// the current streak and the record.
 class ProgressSummary extends StatelessWidget {
   const ProgressSummary({
     super.key,
     required this.progress,
     required this.currentStreak,
+    required this.selected,
+    required this.onSelect,
+    required this.today,
   });
 
   final Progress progress;
 
   /// The Buddy's streak, the same number as Home's; null while the Buddy
-  /// loads or failed (the tile is then left out, never shown as 0).
+  /// loads or failed (its half of the card is then left out, never 0).
   final int? currentStreak;
+
+  /// The selected week's index ([ProgressColumns]).
+  final int selected;
+
+  final ValueChanged<int> onSelect;
+
+  final DateTime today;
 
   @override
   Widget build(BuildContext context) {
     final p = progress;
+    final streak = currentStreak;
+    // A run longer than the window shows as the current one.
+    final record = math.max(p.longestStreak, streak ?? 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           header: true,
-          child: Text(ProgressCopy.header(p), style: AppTheme.bodyMutedStyle),
-        ),
-        AppConstants.gap12,
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppConstants.spacingSm,
-            children: [
-              for (final (c, n) in [
-                (DayClass.good, p.good),
-                (DayClass.medium, p.medium),
-                (DayClass.hard, p.hard),
-              ])
-                Expanded(
-                  child: _ClassTile(dayClass: c, count: n),
-                ),
-            ],
+          child: Text(
+            progressHeadline(p),
+            style: _headlineStyle.copyWith(height: AppTheme.lineHeightSnug),
           ),
         ),
-        if (p.moreGoodDaysLastWeek) ...[
-          AppConstants.gap12,
-          const Text(
-            ProgressCopy.moreGoodDays,
-            style: TextStyle(
-              fontSize: AppTheme.fontSizeBody,
-              height: AppTheme.lineHeightSnug,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.foreground,
-            ),
-          ),
-        ],
+        AppConstants.gap4,
+        Text(ProgressCopy.subline(p), style: AppTheme.bodyMutedStyle),
+        AppConstants.gap16,
+        ProgressColumns(
+          weeks: p.weeks,
+          selected: selected,
+          onSelect: onSelect,
+          today: today,
+        ),
         AppConstants.gap12,
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppConstants.spacingSm,
-            children: [
-              if (currentStreak case final current?)
+        Wrap(
+          spacing: AppConstants.spacingMd,
+          runSpacing: AppConstants.spacingXs,
+          children: [
+            for (final (c, n) in p.classCounts) _Total(dayClass: c, count: n),
+          ],
+        ),
+        AppConstants.gap16,
+        BbCard(
+          showBorder: false,
+          child: IntrinsicHeight(
+            child: Row(
+              children: [
+                if (streak != null) ...[
+                  Expanded(
+                    child: _StreakHalf(
+                      number: streak,
+                      label: ProgressCopy.streakLabel(streak),
+                      emptyText: ProgressCopy.noStreakYet,
+                      leading: const ExcludeSemantics(
+                        child: Icon(
+                          Icons.local_fire_department,
+                          size: AppConstants.progressStreakFlameSize,
+                          color: AppTheme.streakFlame,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const VerticalDivider(
+                    width: AppConstants.spacingLg,
+                    thickness: AppConstants.borderWidthMd,
+                    color: AppTheme.border,
+                  ),
+                ],
                 Expanded(
-                  child: _StreakTile(
-                    label: ProgressCopy.currentStreak,
-                    days: current,
+                  child: _StreakHalf(
+                    number: record,
+                    label: ProgressCopy.recordLabel(record),
+                    emptyText: ProgressCopy.noRecordYet,
                   ),
                 ),
-              Expanded(
-                child: _StreakTile(
-                  label: ProgressCopy.longestStreak,
-                  // A run longer than the window shows as the current one.
-                  days: math.max(p.longestStreak, currentStreak ?? 0),
-                  sub: ProgressCopy.longestSub(p),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        AppConstants.gap12,
-        Text(
-          ProgressCopy.loggedTotal(p.activeDays, p.elapsedDays),
-          style: AppTheme.bodyMutedStyle,
         ),
       ],
     );
   }
 }
 
-/// A day class's icon on its fill, and „34 gute Tage".
-class _ClassTile extends StatelessWidget {
-  const _ClassTile({required this.dayClass, required this.count});
+/// A day class's dot and „31 gut".
+class _Total extends StatelessWidget {
+  const _Total({required this.dayClass, required this.count});
 
   final DayClass dayClass;
   final int count;
 
   @override
   Widget build(BuildContext context) {
-    final look = dayClassLook(dayClass)!;
-    return Container(
-      padding: const EdgeInsets.all(AppConstants.spacing12),
-      decoration: BoxDecoration(
-        color: look.fill,
-        borderRadius: BorderRadius.circular(AppConstants.radiusMd),
-      ),
-      child: Column(
-        spacing: AppConstants.spacingXs,
-        children: [
-          ExcludeSemantics(
-            child: Icon(
-              look.icon,
-              size: AppConstants.iconSizeMd,
-              color: look.color,
-            ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppConstants.spacing6,
+      children: [
+        ExcludeSemantics(child: DayClassSwatch(dayClass: dayClass)),
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: '$count',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.foreground,
+                ),
+              ),
+              TextSpan(text: ' ${ProgressCopy.classWord(dayClass)}'),
+            ],
           ),
-          Text(
-            ProgressCopy.classTotal(dayClass, count),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: AppTheme.fontSizeBody,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.foreground,
-            ),
+          style: const TextStyle(
+            fontSize: AppTheme.fontSizeBody,
+            color: AppTheme.mutedForeground,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-/// „Aktueller Streak" / „Längster Streak" with its days.
-class _StreakTile extends StatelessWidget {
-  const _StreakTile({required this.label, required this.days, this.sub});
+/// One half of the streak card: [leading] and the number, with its label.
+class _StreakHalf extends StatelessWidget {
+  const _StreakHalf({
+    required this.number,
+    required this.label,
+    required this.emptyText,
+    this.leading,
+  });
 
+  final int number;
   final String label;
-  final int days;
-  final String? sub;
+
+  /// Shown instead of the number and label while [number] is 0.
+  final String emptyText;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
-    final sub = this.sub;
-    return Container(
-      padding: const EdgeInsets.all(AppConstants.spacing12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppConstants.radiusMd),
-        border: Border.all(color: AppTheme.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppConstants.spacing2,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: AppTheme.fontSizeCaption,
-              color: AppTheme.mutedForeground,
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      spacing: AppConstants.spacingXs,
+      children: [
+        ?leading,
+        if (number > 0) ...[
+          Text('$number', style: _headlineStyle),
+          Flexible(child: Text(label, style: AppTheme.bodyMutedStyle)),
+        ] else
+          Flexible(
+            child: Text(
+              emptyText,
+              textAlign: TextAlign.center,
+              style: AppTheme.captionMutedStyle,
             ),
           ),
-          Text(
-            ProgressCopy.streakDays(days),
-            style: TextStyle(
-              fontSize: days == 0
-                  ? AppTheme.fontSizeBody
-                  : AppTheme.fontSizeTitle,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.foreground,
-            ),
-          ),
-          if (sub != null)
-            Text(
-              sub,
-              style: const TextStyle(
-                fontSize: AppTheme.fontSizeCaption,
-                color: AppTheme.mutedForeground,
-              ),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }

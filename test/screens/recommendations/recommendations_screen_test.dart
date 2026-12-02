@@ -23,7 +23,7 @@ import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/recommendations/recommendations_screen.dart';
 import 'package:belly_buddy/screens/recommendations/widgets/recommendation_card.dart';
 import 'package:belly_buddy/screens/recommendations/widgets/tip_recipe_link.dart';
-import 'package:belly_buddy/utils/date_format_utils.dart';
+import 'package:belly_buddy/utils/date_format_utils.dart' show isoWeekOf;
 import 'package:belly_buddy/widgets/common/bb_async_state.dart';
 import 'package:belly_buddy/widgets/common/bb_card.dart';
 import 'package:belly_buddy/widgets/common/plus_locked_card.dart';
@@ -55,6 +55,11 @@ Recommendation _rec(String id, {String? summary, DateTime? createdAt}) =>
       summary: summary ?? 'Tipp $id',
       createdAt: createdAt,
     );
+
+bool _isDot(Widget w) => w.key.toString().contains('recommendations_dot_');
+
+/// The title a set shows: its ISO week.
+String _week(DateTime d) => 'Woche ${isoWeekOf(d)}';
 
 void main() {
   setUpAll(() {
@@ -114,8 +119,8 @@ void main() {
     testWidgets('a failed reload (offline resume) keeps the open set: title '
         'and page', (tester) async {
       final recs = [
-        _rec('2', createdAt: DateTime(2026, 4, 22)),
-        _rec('1', createdAt: DateTime(2026, 4, 20)),
+        _rec('2', createdAt: DateTime(2026, 4, 20)),
+        _rec('1', createdAt: DateTime(2026, 4, 6)),
       ];
       final mock = MockRecommendationRepository();
       when(() => mock.fetchByUserId(any())).thenAnswer((_) async => recs);
@@ -130,7 +135,7 @@ void main() {
       await tester.pumpAndSettle();
       final title = find.descendant(
         of: find.byType(AppBar),
-        matching: find.text(formatDateWeekdayShort(recs[0].createdAt!)),
+        matching: find.text(_week(recs[0].createdAt!)),
       );
       expect(title, findsOneWidget);
 
@@ -409,9 +414,9 @@ void main() {
       tester,
     ) async {
       final recs = [
-        _rec('3', createdAt: DateTime(2026, 4, 22)), // newest-first (latest)
-        _rec('2', createdAt: DateTime(2026, 4, 21)),
-        _rec('1', createdAt: DateTime(2026, 4, 20)), // oldest
+        _rec('3', createdAt: DateTime(2026, 4, 20)), // newest-first (latest)
+        _rec('2', createdAt: DateTime(2026, 4, 13)),
+        _rec('1', createdAt: DateTime(2026, 4, 6)), // oldest
       ];
       await tester.pumpWithProviders(
         const RecommendationsScreen(),
@@ -423,10 +428,7 @@ void main() {
 
       // Initial page is the latest (pageIndex = total-1 = 2, listIndex = 0 → recs[0]).
       // Date appears in AppBar title only (inline row removed in Task 5).
-      expect(
-        find.text(formatDateWeekdayShort(recs[0].createdAt!)),
-        findsAtLeast(1),
-      );
+      expect(find.text(_week(recs[0].createdAt!)), findsAtLeast(1));
       // At the latest page, the next button is present but disabled.
       final appBar = find.byType(AppBar);
       final nextBtn = tester.widget<IconButton>(
@@ -450,9 +452,9 @@ void main() {
       'swiping rightward on the PageView retreats to an older recommendation',
       (tester) async {
         final recs = [
-          _rec('3', createdAt: DateTime(2026, 4, 22)),
-          _rec('2', createdAt: DateTime(2026, 4, 21)),
-          _rec('1', createdAt: DateTime(2026, 4, 20)),
+          _rec('3', createdAt: DateTime(2026, 4, 20)),
+          _rec('2', createdAt: DateTime(2026, 4, 13)),
+          _rec('1', createdAt: DateTime(2026, 4, 6)),
         ];
         await tester.pumpWithProviders(
           const RecommendationsScreen(),
@@ -469,10 +471,7 @@ void main() {
 
         // After fling: pageIndex=1, listIndex=(3-1)-1=1 → recs[1].
         // Date appears in AppBar title only.
-        expect(
-          find.text(formatDateWeekdayShort(recs[1].createdAt!)),
-          findsAtLeast(1),
-        );
+        expect(find.text(_week(recs[1].createdAt!)), findsAtLeast(1));
       },
     );
 
@@ -480,9 +479,9 @@ void main() {
       'tapping the previous chevron advances to the older recommendation',
       (tester) async {
         final recs = [
-          _rec('3', createdAt: DateTime(2026, 4, 22)),
-          _rec('2', createdAt: DateTime(2026, 4, 21)),
-          _rec('1', createdAt: DateTime(2026, 4, 20)),
+          _rec('3', createdAt: DateTime(2026, 4, 20)),
+          _rec('2', createdAt: DateTime(2026, 4, 13)),
+          _rec('1', createdAt: DateTime(2026, 4, 6)),
         ];
         await tester.pumpWithProviders(
           const RecommendationsScreen(),
@@ -499,10 +498,7 @@ void main() {
 
         // After tap previous: pageIndex=1, listIndex=1 → recs[1].
         // Date appears in AppBar title only.
-        expect(
-          find.text(formatDateWeekdayShort(recs[1].createdAt!)),
-          findsAtLeast(1),
-        );
+        expect(find.text(_week(recs[1].createdAt!)), findsAtLeast(1));
       },
     );
 
@@ -510,9 +506,9 @@ void main() {
       tester,
     ) async {
       final recs = [
-        _rec('3', createdAt: DateTime(2026, 4, 22)),
-        _rec('2', createdAt: DateTime(2026, 4, 21)),
-        _rec('1', createdAt: DateTime(2026, 4, 20)),
+        _rec('3', createdAt: DateTime(2026, 4, 20)),
+        _rec('2', createdAt: DateTime(2026, 4, 13)),
+        _rec('1', createdAt: DateTime(2026, 4, 6)),
       ];
       final mock = MockRecommendationRepository();
       when(() => mock.fetchByUserId(any())).thenAnswer((_) async => recs);
@@ -545,10 +541,7 @@ void main() {
 
       // After tap next from pageIndex=1: pageIndex=2, listIndex=0 → recs[0] (latest).
       // Date appears in AppBar title only.
-      expect(
-        find.text(formatDateWeekdayShort(recs[0].createdAt!)),
-        findsAtLeast(1),
-      );
+      expect(find.text(_week(recs[0].createdAt!)), findsAtLeast(1));
     });
 
     testWidgets(
@@ -559,9 +552,9 @@ void main() {
         // left in a half-initialised state and the first swipe did
         // nothing until the user tapped a chevron to force a re-settle.
         final recs = [
-          _rec('3', createdAt: DateTime(2026, 4, 22)),
-          _rec('2', createdAt: DateTime(2026, 4, 21)),
-          _rec('1', createdAt: DateTime(2026, 4, 20)),
+          _rec('3', createdAt: DateTime(2026, 4, 20)),
+          _rec('2', createdAt: DateTime(2026, 4, 13)),
+          _rec('1', createdAt: DateTime(2026, 4, 6)),
         ];
         await tester.pumpWithProviders(
           const RecommendationsScreen(),
@@ -573,17 +566,14 @@ void main() {
 
         // Precondition: we're on the latest (pageIndex=2, listIndex=0 → recs[0]).
         // Date appears in AppBar title only.
-        expect(
-          find.text(formatDateWeekdayShort(recs[0].createdAt!)),
-          findsAtLeast(1),
-        );
+        expect(find.text(_week(recs[0].createdAt!)), findsAtLeast(1));
 
         // Swipe rightward (positive X) — goes to older (pageIndex - 1).
         await tester.fling(find.byType(PageView), const Offset(600, 0), 1000);
         await tester.pumpAndSettle();
 
         expect(
-          find.text(formatDateWeekdayShort(recs[1].createdAt!)),
+          find.text(_week(recs[1].createdAt!)),
           findsAtLeast(1),
           reason:
               'First swipe at cold start must advance the PageView. '
@@ -604,9 +594,9 @@ void main() {
         // the provider keeping cached data visible during re-fetch, the
         // PageView stays mounted throughout and the anchor lands.
         final recs = [
-          _rec('3', createdAt: DateTime(2026, 4, 22)),
-          _rec('2', createdAt: DateTime(2026, 4, 21)),
-          _rec('1', createdAt: DateTime(2026, 4, 20)),
+          _rec('3', createdAt: DateTime(2026, 4, 20)),
+          _rec('2', createdAt: DateTime(2026, 4, 13)),
+          _rec('1', createdAt: DateTime(2026, 4, 6)),
         ];
         final mock = MockRecommendationRepository();
         when(() => mock.fetchByUserId(any())).thenAnswer((_) async => recs);
@@ -638,7 +628,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.text(formatDateWeekdayShort(recs[0].createdAt!)),
+          find.text(_week(recs[0].createdAt!)),
           findsAtLeast(1),
           reason:
               'Every screen entry must land on the newest recommendation. '
@@ -670,15 +660,15 @@ void main() {
         // arrives via refresh, the reader shouldn't be teleported off
         // the entry they're currently on.
         final initial = [
-          _rec('3', createdAt: DateTime(2026, 4, 22)),
-          _rec('2', createdAt: DateTime(2026, 4, 21)),
-          _rec('1', createdAt: DateTime(2026, 4, 20)),
+          _rec('3', createdAt: DateTime(2026, 4, 20)),
+          _rec('2', createdAt: DateTime(2026, 4, 13)),
+          _rec('1', createdAt: DateTime(2026, 4, 6)),
         ];
         final afterRefresh = [
-          _rec('4', createdAt: DateTime(2026, 4, 23)),
-          _rec('3', createdAt: DateTime(2026, 4, 22)),
-          _rec('2', createdAt: DateTime(2026, 4, 21)),
-          _rec('1', createdAt: DateTime(2026, 4, 20)),
+          _rec('4', createdAt: DateTime(2026, 4, 27)),
+          _rec('3', createdAt: DateTime(2026, 4, 20)),
+          _rec('2', createdAt: DateTime(2026, 4, 13)),
+          _rec('1', createdAt: DateTime(2026, 4, 6)),
         ];
 
         final mock = MockRecommendationRepository();
@@ -712,10 +702,7 @@ void main() {
         await tester.pumpAndSettle();
         // On oldest in initial list: pageIndex=0, listIndex=(3-1)-0=2 → initial[2].
         // Date appears in AppBar title only.
-        expect(
-          find.text(formatDateWeekdayShort(initial[2].createdAt!)),
-          findsAtLeast(1),
-        );
+        expect(find.text(_week(initial[2].createdAt!)), findsAtLeast(1));
 
         // Trigger a refresh that returns a new latest '4' prepended.
         await container
@@ -727,7 +714,7 @@ void main() {
         // list is still the oldest ('1'). Title shows that same rec's date.
         // pageIndex=0, listIndex=(4-1)-0=3 → afterRefresh[3] = rec '1'.
         expect(
-          find.text(formatDateWeekdayShort(afterRefresh[3].createdAt!)),
+          find.text(_week(afterRefresh[3].createdAt!)),
           findsAtLeast(1),
           reason:
               'User was on the oldest when the refresh landed; the '
@@ -857,7 +844,7 @@ void main() {
     ) async {
       final rec = testRecommendation(
         id: '1',
-        createdAt: DateTime(2026, 4, 22, 10, 30),
+        createdAt: DateTime(2026, 4, 20, 10, 30),
       );
       final repo = MockRecommendationRepository();
       when(() => repo.fetchByUserId(any())).thenAnswer((_) async => [rec]);
@@ -874,10 +861,7 @@ void main() {
 
       final appBar = find.byType(AppBar);
       expect(
-        find.descendant(
-          of: appBar,
-          matching: find.text(formatDateWeekdayShort(rec.createdAt!)),
-        ),
+        find.descendant(of: appBar, matching: find.text(_week(rec.createdAt!))),
         findsOneWidget,
       );
       // The old "(X von Y)" counter text is gone.
@@ -888,9 +872,9 @@ void main() {
       tester,
     ) async {
       final recs = [
-        _rec('1', createdAt: DateTime(2026, 4, 20)),
-        _rec('2', createdAt: DateTime(2026, 4, 21)),
-        _rec('3', createdAt: DateTime(2026, 4, 22)),
+        _rec('1', createdAt: DateTime(2026, 4, 6)),
+        _rec('2', createdAt: DateTime(2026, 4, 13)),
+        _rec('3', createdAt: DateTime(2026, 4, 20)),
       ];
       final repo = MockRecommendationRepository();
       when(() => repo.fetchByUserId(any())).thenAnswer((_) async => recs);
@@ -1450,6 +1434,111 @@ void main() {
 
       expect(find.text('Knoblauch'), findsOneWidget);
       expect(verticalOverflows(errors), isEmpty);
+    });
+  });
+
+  group('only sets with tips', () {
+    Future<void> open(WidgetTester tester, List<Recommendation> recs) async {
+      await tester.pumpWithProviders(
+        const RecommendationsScreen(),
+        overrides: _overridesFor(recs),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final inAppBar = find.byType(AppBar);
+
+    IconButton chevron(WidgetTester tester, Key key) =>
+        tester.widget(find.descendant(of: inAppBar, matching: find.byKey(key)));
+
+    testWidgets('a newest broadcast without tips is no page: opens on the '
+        'set with tips', (tester) async {
+      final tips = _rec('tips', createdAt: DateTime(2026, 4, 20));
+      await open(tester, [
+        testRecommendation(
+          id: 'bc',
+          summary: 'https://example.com',
+          recommendations: const [],
+          createdAt: DateTime(2026, 4, 27),
+        ),
+        tips,
+      ]);
+
+      expect(
+        find.descendant(
+          of: inAppBar,
+          matching: find.text(_week(tips.createdAt!)),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('https://example.com'), findsNothing);
+      expect(
+        chevron(tester, RecommendationsScreen.nextRecommendationKey).onPressed,
+        isNull,
+      );
+      expect(
+        chevron(
+          tester,
+          RecommendationsScreen.previousRecommendationKey,
+        ).onPressed,
+        isNull,
+      );
+    });
+
+    testWidgets('only sets without tips: the empty state', (tester) async {
+      await open(tester, [
+        testRecommendation(id: 'bc', recommendations: const []),
+      ]);
+
+      expect(find.byKey(RecommendationsScreen.emptyStateRefreshKey), findsOne);
+    });
+
+    testWidgets('one set: no position line, no dots', (tester) async {
+      await open(tester, [_rec('1', createdAt: DateTime(2026, 4, 20))]);
+
+      expect(find.textContaining(' von '), findsNothing);
+      expect(find.byWidgetPredicate(_isDot), findsNothing);
+    });
+
+    testWidgets('three sets: „neueste von 3", „2 von 3" one back; 3 dots', (
+      tester,
+    ) async {
+      await open(tester, [
+        _rec('3', createdAt: DateTime(2026, 4, 20)),
+        _rec('2', createdAt: DateTime(2026, 4, 13)),
+        _rec('1', createdAt: DateTime(2026, 4, 6)),
+      ]);
+
+      expect(find.text('neueste von 3'), findsOneWidget);
+      expect(find.byWidgetPredicate(_isDot), findsNWidgets(3));
+
+      await tester.tap(
+        find.byKey(RecommendationsScreen.previousRecommendationKey),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 von 3'), findsOneWidget);
+    });
+
+    List<Recommendation> sets(int n) => [
+      for (var i = n; i > 0; i--)
+        _rec(
+          '$i',
+          createdAt: DateTime(
+            2026,
+            4,
+            20,
+          ).subtract(Duration(days: 7 * (n - i))),
+        ),
+    ];
+
+    testWidgets('8 sets: 8 dots', (tester) async {
+      await open(tester, sets(8));
+      expect(find.byWidgetPredicate(_isDot), findsNWidgets(8));
+    });
+
+    testWidgets('9 sets: no dots', (tester) async {
+      await open(tester, sets(9));
+      expect(find.byWidgetPredicate(_isDot), findsNothing);
     });
   });
 }

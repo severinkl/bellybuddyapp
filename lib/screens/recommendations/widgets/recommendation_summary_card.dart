@@ -66,14 +66,6 @@ class RecommendationSummaryCard extends StatelessWidget {
                 if (recommendation.createdAt != null) ...[
                   AppConstants.gap8,
                   Text(
-                    'Erstellt ${formatTimeAgo(recommendation.createdAt!)}',
-                    style: const TextStyle(
-                      fontSize: AppTheme.fontSizeCaptionLG,
-                      color: AppTheme.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: AppConstants.spacing2),
-                  Text(
                     formatAnalysisDateRange(recommendation.createdAt!),
                     style: const TextStyle(
                       fontSize: AppTheme.fontSizeCaptionLG,

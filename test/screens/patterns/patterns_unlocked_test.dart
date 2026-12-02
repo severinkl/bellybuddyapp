@@ -13,6 +13,7 @@ import 'package:belly_buddy/providers/insights_provider.dart';
 import 'package:belly_buddy/providers/pattern_stats_provider.dart';
 import 'package:belly_buddy/screens/patterns/patterns_screen.dart';
 import 'package:belly_buddy/screens/patterns/widgets/first_overview_card.dart';
+import 'package:belly_buddy/screens/patterns/widgets/day_class_look.dart';
 import 'package:belly_buddy/screens/patterns/widgets/insight_calendar.dart';
 import 'package:belly_buddy/services/insights/insight_copy.dart';
 
@@ -240,37 +241,29 @@ void main() {
       );
     });
 
-    testWidgets('classes are not colour-only', (tester) async {
+    testWidgets('classes are fills with the day number, no icons', (
+      tester,
+    ) async {
       await _pump(tester, _insights());
 
-      Finder iconIn(String label, IconData icon) => find.descendant(
-        of: find.bySemanticsLabel(label),
-        matching: find.byIcon(icon),
-      );
-      // Each in its class's icon colour, which keeps 3:1 (see
-      // app_theme_contrast_test).
-      for (final (label, icon, color) in [
-        (
-          '18. Nov: schwer',
-          Icons.sentiment_dissatisfied,
-          AppTheme.gutFeelingBadIcon,
-        ),
-        (
-          '26. Okt: gut',
-          Icons.sentiment_satisfied_alt,
-          AppTheme.gutFeelingGoodIcon,
-        ),
-        (
-          '27. Okt: mittel',
-          Icons.sentiment_neutral,
-          AppTheme.gutFeelingNeutralIcon,
-        ),
-      ]) {
-        expect(iconIn(label, icon), findsOneWidget);
-        expect(tester.widget<Icon>(iconIn(label, icon)).color, color);
+      Color? fillOf(String label) {
+        final box = tester.widget<Container>(
+          find
+              .descendant(
+                of: find.bySemanticsLabel(label),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        return (box.decoration! as BoxDecoration).color;
       }
+
+      expect(fillOf('18. Nov: schwer'), AppTheme.dayHard);
+      expect(fillOf('26. Okt: gut'), AppTheme.dayGood);
+      expect(fillOf('27. Okt: mittel'), AppTheme.dayMedium);
       final none = find.bySemanticsLabel('1. Nov: kein Bauchgefühl');
       expect(none, findsOneWidget);
+      expect(fillOf('1. Nov: kein Bauchgefühl'), isNull);
       expect(
         find.descendant(of: none, matching: find.byType(Icon)),
         findsNothing,
@@ -279,25 +272,32 @@ void main() {
         find.descendant(of: none, matching: find.text('1')),
         findsOneWidget,
       );
+      final good = find.descendant(
+        of: find.bySemanticsLabel('26. Okt: gut'),
+        matching: find.text('26'),
+      );
+      expect(tester.widget<Text>(good).style?.color, Colors.white);
     });
 
-    testWidgets('the legend names every class with its icon', (tester) async {
+    testWidgets('the legend names every class with its swatch', (tester) async {
       await _pump(tester, _insights());
 
-      for (final (label, icon) in [
-        ('gut', Icons.sentiment_satisfied_alt),
-        ('mittel', Icons.sentiment_neutral),
-        ('schwer', Icons.sentiment_dissatisfied),
+      for (final (label, dayClass) in [
+        ('gut', DayClass.good),
+        ('mittel', DayClass.medium),
+        ('schwer', DayClass.hard),
       ]) {
         expect(find.text(label), findsOneWidget);
-        // The legend entry's own row: its icon, then its label.
+        // The legend entry's own row: its swatch, then its label.
         final entry = find
             .ancestor(of: find.text(label), matching: find.byType(Row))
             .first;
-        expect(
-          find.descendant(of: entry, matching: find.byIcon(icon)),
-          findsOneWidget,
+        final swatch = find.descendant(
+          of: entry,
+          matching: find.byType(DayClassSwatch),
         );
+        expect(swatch, findsOneWidget);
+        expect(tester.widget<DayClassSwatch>(swatch).dayClass, dayClass);
       }
       expect(find.text('kein Bauchgefühl'), findsOneWidget);
     });

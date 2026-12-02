@@ -34,7 +34,6 @@ class _ColumnCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = dayClassLook(hard ? DayClass.hard : DayClass.good)!;
     return BbCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -44,10 +43,8 @@ class _ColumnCard extends StatelessWidget {
             children: [
               // The title says which column it is.
               ExcludeSemantics(
-                child: Icon(
-                  look.icon,
-                  size: AppConstants.iconSizeSm,
-                  color: look.color,
+                child: DayClassSwatch(
+                  dayClass: hard ? DayClass.hard : DayClass.good,
                 ),
               ),
               Expanded(

@@ -272,59 +272,6 @@ void main() {
     expect(compute().longestStreak, 0);
   });
 
-  test('moreGoodDaysLastWeek only with 3 rated days in both weeks', () {
-    // The window starts at the first entry's week: weeks[0] = 9–15 Nov,
-    // weeks[1] = 16–22 Nov.
-    final more = compute(
-      guts: [
-        gut(nov(9), 1),
-        gut(nov(10), 1),
-        gut(nov(11), 5),
-        gut(nov(16), 1),
-        gut(nov(17), 1),
-        gut(nov(18), 1),
-      ],
-    );
-    expect(more.weeks[0].rated, 3);
-    expect(more.weeks[1].rated, 3);
-    expect(more.moreGoodDaysLastWeek, isTrue);
-
-    final same = compute(
-      guts: [
-        gut(nov(9), 1),
-        gut(nov(10), 1),
-        gut(nov(11), 1),
-        gut(nov(16), 1),
-        gut(nov(17), 1),
-        gut(nov(18), 1),
-      ],
-    );
-    expect(same.moreGoodDaysLastWeek, isFalse);
-
-    final fewBefore = compute(
-      guts: [
-        gut(nov(9), 5),
-        gut(nov(10), 1),
-        gut(nov(16), 1),
-        gut(nov(17), 1),
-        gut(nov(18), 1),
-      ],
-    );
-    expect(fewBefore.weeks[0].rated, 2);
-    expect(fewBefore.moreGoodDaysLastWeek, isFalse);
-
-    final fewLast = compute(
-      guts: [
-        gut(nov(9), 5),
-        gut(nov(10), 5),
-        gut(nov(11), 5),
-        gut(nov(16), 1),
-        gut(nov(17), 1),
-      ],
-    );
-    expect(fewLast.moreGoodDaysLastWeek, isFalse);
-  });
-
   test(
     'recent: last 7 days only; symptom means need 3 entries; klo counts hard 1–2 and loose 4–5',
     () {
@@ -456,7 +403,6 @@ void main() {
     }
     expect(p.weeks.every((w) => w.means == null), isTrue);
     expect(p.showTrend, isFalse);
-    expect(p.moreGoodDaysLastWeek, isFalse);
     expect(p.longestStreak, 0);
     expect(p.elapsedDays, 81);
     expect(p.recent, const RecentSignals(klo: 0, kloHard: 0, kloLoose: 0));

@@ -14,10 +14,10 @@ import '../../providers/recommendation_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../services/haptic_service.dart';
 import '../../services/plus/plus_copy.dart';
-import '../../utils/date_format_utils.dart';
 import '../../utils/page_controller_utils.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/mascot_image.dart';
+import '../../widgets/common/page_dots.dart';
 import '../../widgets/common/plus_locked_card.dart';
 import '../../widgets/common/weekly_tips_switch.dart';
 import 'widgets/recommendation_card.dart';
@@ -33,6 +33,7 @@ class RecommendationsScreen extends ConsumerStatefulWidget {
   );
   static const previousRecommendationKey = Key('recommendations_previous');
   static const nextRecommendationKey = Key('recommendations_next');
+  static Key dotKey(int i) => Key('recommendations_dot_$i');
 
   @override
   ConsumerState<RecommendationsScreen> createState() =>
@@ -159,7 +160,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(recommendationProvider);
+    final state = ref.watch(tipSetsProvider);
 
     ref.listen<int>(recommendationIndexProvider, (_, next) {
       animatePageControllerTo(
@@ -292,25 +293,41 @@ class _RecommendationsTitle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recs = ref
-        .watch(recommendationProvider)
+        .watch(tipSetsProvider)
         .maybeWhen(data: (r) => r, orElse: () => const <Recommendation>[]);
 
-    String text = 'Tipps';
-    if (recs.isNotEmpty) {
-      final rawIndex = ref.watch(recommendationIndexProvider);
-      // Clamp against the current list length: when the user hides the
-      // currently-viewed recommendation, the list shrinks below the raw
-      // index for a frame before the post-frame animateToPage +
-      // onPageChanged cycle brings the notifier back in range.
-      final displayIndex = rawIndex.clamp(0, recs.length - 1);
-      // pageIndex 0 = oldest; pageIndex total-1 = latest. The list is
-      // newest-first, so convert to the matching list index.
-      final listIndex = (recs.length - 1) - displayIndex;
-      final createdAt = recs[listIndex].createdAt;
-      if (createdAt != null) text = formatDateWeekdayShort(createdAt);
-    }
+    if (recs.isEmpty) return const Text('Tipps');
+    final rawIndex = ref.watch(recommendationIndexProvider);
+    // Clamp against the current list length: when the user hides the
+    // currently-viewed recommendation, the list shrinks below the raw
+    // index for a frame before the post-frame animateToPage +
+    // onPageChanged cycle brings the notifier back in range.
+    final displayIndex = rawIndex.clamp(0, recs.length - 1);
+    // pageIndex 0 = oldest; pageIndex total-1 = latest. The list is
+    // newest-first, so convert to the matching list index.
+    final listIndex = (recs.length - 1) - displayIndex;
+    final position = RecommendationLabels.positionLabel(
+      displayIndex,
+      recs.length,
+    );
 
-    return Text(text, overflow: TextOverflow.ellipsis);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          recs[listIndex].weekLabel ?? 'Tipps',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (position != null)
+          Text(
+            position,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTheme.captionMutedStyle,
+          ),
+      ],
+    );
   }
 }
 
@@ -324,7 +341,7 @@ class _ChevronAction extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recs = ref
-        .watch(recommendationProvider)
+        .watch(tipSetsProvider)
         .maybeWhen(data: (r) => r, orElse: () => const <Recommendation>[]);
     if (recs.isEmpty) {
       // No recs — collapse the action slot so the AppBar title can center.
@@ -382,22 +399,46 @@ class _SwipeLayout extends ConsumerWidget {
       });
     }
 
-    return PageView.builder(
-      controller: controller,
-      itemCount: recommendations.length,
-      onPageChanged: (index) {
-        HapticService.light();
-        ref.read(recommendationIndexProvider.notifier).set(index);
-      },
-      itemBuilder: (context, pageIndex) {
-        // pageIndex 0 = oldest; pageIndex length-1 = latest.
-        // Our list from the provider is newest-first, so convert.
-        final listIndex = (recommendations.length - 1) - pageIndex;
-        return _RecommendationPage(recommendation: recommendations[listIndex]);
-      },
+    return Column(
+      children: [
+        if (recommendations.length > 1 && recommendations.length <= _maxDots)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: AppConstants.spacingSm,
+            ),
+            child: PageDots(
+              count: recommendations.length,
+              index: currentIndex,
+              activeColor: AppTheme.foreground,
+              color: AppTheme.border,
+              dotKey: RecommendationsScreen.dotKey,
+            ),
+          ),
+        Expanded(
+          child: PageView.builder(
+            controller: controller,
+            itemCount: recommendations.length,
+            onPageChanged: (index) {
+              HapticService.light();
+              ref.read(recommendationIndexProvider.notifier).set(index);
+            },
+            itemBuilder: (context, pageIndex) {
+              // pageIndex 0 = oldest; pageIndex length-1 = latest.
+              // Our list from the provider is newest-first, so convert.
+              final listIndex = (recommendations.length - 1) - pageIndex;
+              return _RecommendationPage(
+                recommendation: recommendations[listIndex],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
+
+/// Above this many sets the dots are left out.
+const _maxDots = 8;
 
 /// Leading back button: icon-only inside a subtle tonal pill.
 /// The pill surface is what distinguishes this from the bare chevron
