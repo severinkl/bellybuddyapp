@@ -1044,6 +1044,106 @@ void main() {
     });
   });
 
+  group('MealTrackerNotifier product source and label', () {
+    ProductPrefill product(
+      List<ProductIngredient> ingredients, {
+      ProductIngredientSource source = ProductIngredientSource.similar,
+    }) => ProductPrefill(
+      barcode: '4000000000000',
+      title: 'Zimt Milchreis',
+      ingredients: ingredients,
+      source: source,
+    );
+
+    setUp(() {
+      when(
+        () =>
+            mockIngredientRepo.insertIfNew(any(), userId: any(named: 'userId')),
+      ).thenAnswer((_) async {});
+    });
+
+    test('similar and none are estimated; off and photo are not', () {
+      for (final (source, estimated) in [
+        (ProductIngredientSource.similar, true),
+        (ProductIngredientSource.none, true),
+        (ProductIngredientSource.off, false),
+        (ProductIngredientSource.photo, false),
+      ]) {
+        final container = makeContainer();
+        container
+            .read(mealTrackerProvider.notifier)
+            .applyProduct(
+              product(const [ProductIngredient(name: 'Milch')], source: source),
+            );
+        final state = container.read(mealTrackerProvider);
+        expect(state.ingredientsEstimated, estimated, reason: '$source');
+        expect(state.productBarcode, '4000000000000');
+        expect(state.productSource, source);
+        expect(state.productIngredientNames, ['Milch']);
+      }
+    });
+
+    test('productIngredientNames holds only what the product added', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..addIngredient('milch');
+      notifier.applyProduct(
+        product(const [
+          ProductIngredient(name: 'Milch'),
+          ProductIngredient(name: 'Reis'),
+        ]),
+      );
+      expect(container.read(mealTrackerProvider).productIngredientNames, [
+        'Reis',
+      ]);
+    });
+
+    test('applyLabel replaces the product ingredients, keeps user-added', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..addIngredient('Banane');
+      notifier.applyProduct(
+        product(const [
+          ProductIngredient(name: 'Milch'),
+          ProductIngredient(name: 'Reis'),
+        ]),
+      );
+      notifier.addIngredient('Honig');
+
+      notifier.applyLabel(const [
+        ProductIngredient(name: 'reis', ingredientId: 'i-1'),
+        ProductIngredient(name: 'Zimt'),
+        ProductIngredient(name: 'banane'),
+      ]);
+
+      final state = container.read(mealTrackerProvider);
+      expect(state.ingredients, ['Banane', 'Honig', 'reis', 'Zimt']);
+      expect(state.ingredientsEstimated, isFalse);
+      expect(state.productIngredientNames, ['reis', 'Zimt']);
+      verify(
+        () => mockIngredientRepo.insertIfNew('Zimt', userId: testUserId),
+      ).called(1);
+    });
+
+    test('applyLabel without a product does nothing harmful', () {
+      final container = makeContainer();
+      container.read(mealTrackerProvider.notifier).applyLabel(const [
+        ProductIngredient(name: 'Zimt'),
+      ]);
+      expect(container.read(mealTrackerProvider).ingredients, ['Zimt']);
+    });
+
+    test('reset clears the product', () {
+      final container = makeContainer();
+      final notifier = container.read(mealTrackerProvider.notifier)
+        ..applyProduct(product(const [ProductIngredient(name: 'Milch')]));
+      notifier.reset();
+      final state = container.read(mealTrackerProvider);
+      expect(state.productBarcode, isNull);
+      expect(state.ingredientsEstimated, isFalse);
+    });
+  });
+
   group('MealTrackerNotifier.save through the writer', () {
     late Directory root;
     late FakeEntryServer server;

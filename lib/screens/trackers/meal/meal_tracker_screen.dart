@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +18,7 @@ import '../../../router/navigation_extensions.dart';
 import '../../../router/route_names.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../services/meals/recent_meals.dart';
+import '../../../services/product_service.dart';
 import '../../../services/user_recipe_service.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/error_copy.dart';
@@ -34,8 +37,10 @@ import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../../../widgets/common/ingredient_search.dart';
 import '../entry_logger.dart';
 import 'widgets/meal_image_section.dart';
+import 'widgets/meal_photo_picker.dart';
 import 'widgets/meal_title_sheet.dart';
 import 'widgets/product_finder_sheet.dart';
+import 'widgets/product_ingredients_hint.dart';
 import 'widgets/recent_meals_section.dart';
 import 'widgets/recipe_selector_sheet.dart';
 import '../../../utils/settled_value.dart';
@@ -52,6 +57,7 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
     this.draft,
     this.repeatOf,
     this.repeatMealId,
+    this.pickLabelImage = pickWithImagePicker,
   });
 
   /// When non-null, the screen renders in edit mode for the meal with this ID.
@@ -86,6 +92,10 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   /// The meal to log again when [repeatOf] is absent (a deep link): looked
   /// up in [entriesProvider]; a new empty meal when it is not there.
   final String? repeatMealId;
+
+  /// Picks the photo of a product's label (default: the system camera /
+  /// photo picker).
+  final MealImagePicker pickLabelImage;
 
   static const appBarTitle = 'Was hast du gegessen?';
   static const mealTrackerTitleKey = Key('meal_tracker_title');
@@ -123,6 +133,9 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// „Nochmal" is saved and the screen is closing: nothing is left to
   /// discard.
   bool _closing = false;
+
+  /// A product's label photo is being read.
+  bool _readingLabel = false;
 
   /// Set once the meal is seeded, repeated or restored (after the first
   /// frame): the note row waits for it, so a note left from another visit
@@ -317,7 +330,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   /// or „Nochmal"): the whole form rests (time, ways in, title,
   /// ingredients, note and „Speichern"), so nothing changes under a save.
   bool _formLocked(MealTrackerState state) =>
-      state.isSaving || _saveAfterAnalysis || _repeating != null;
+      state.isSaving ||
+      _saveAfterAnalysis ||
+      _repeating != null ||
+      _readingLabel;
 
   /// A meal with ingredients can be saved; so can one whose newly picked
   /// photo is still analysed: it is saved once the analysis is done, if it
@@ -634,6 +650,15 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
               onRetry: notifier.retryAnalysis,
             ),
         ],
+        if (state.ingredientsEstimated && state.productSource != null) ...[
+          AppConstants.gap12,
+          ProductIngredientsHint(
+            source: state.productSource!,
+            busy: _readingLabel,
+            pickImage: widget.pickLabelImage,
+            onPhoto: _readLabel,
+          ),
+        ],
         AppConstants.gap16,
         // Always in the tree, and keyed: its hiding never makes Flutter hand
         // its element to the ingredient search below (which would close the
@@ -787,6 +812,29 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     final product = await showProductFinderSheet(context);
     if (product == null || !mounted) return;
     ref.read(mealTrackerProvider.notifier).applyProduct(product);
+  }
+
+  /// Has core read the ingredient list on the label photo of the scanned
+  /// product; it replaces the estimated ingredients. A failure shows core's
+  /// German text.
+  Future<void> _readLabel(Uint8List bytes, String name) async {
+    final barcode = ref.read(mealTrackerProvider).productBarcode;
+    if (barcode == null || _readingLabel) return;
+    setState(() => _readingLabel = true);
+    try {
+      final ingredients = await ref
+          .read(productServiceProvider)
+          .readLabel(barcode, MealHelpers.buildImageBase64(bytes, name));
+      if (!mounted) return;
+      // Another product (or a recipe) was put in meanwhile.
+      if (ref.read(mealTrackerProvider).productBarcode != barcode) return;
+      ref.read(mealTrackerProvider.notifier).applyLabel(ingredients);
+    } on ProductException catch (e) {
+      if (!mounted) return;
+      showErrorSnack(context, e.message ?? ErrorCopy.generic);
+    } finally {
+      if (mounted) setState(() => _readingLabel = false);
+    }
   }
 
   Future<void> _openRecipeSelector() async {

@@ -7,6 +7,27 @@ class ProductIngredient {
   final String? ingredientId;
 }
 
+/// Where a product's ingredients come from: Open Food Facts' own list
+/// ([off]), a list a user photographed ([photo]), typical ones of similar
+/// products ([similar]) or none at all ([none]).
+enum ProductIngredientSource {
+  off,
+  photo,
+  similar,
+  none;
+
+  /// Core's `product.source`; missing or unknown reads as [off].
+  static ProductIngredientSource parse(Object? raw) => switch (raw) {
+    'photo' => photo,
+    'similar' => similar,
+    'none' => none,
+    _ => off,
+  };
+
+  /// The ingredients are a guess the user should check.
+  bool get isEstimated => this == similar || this == none;
+}
+
 /// A product as the meal tracker prefills it.
 class ProductPrefill {
   const ProductPrefill({
@@ -14,12 +35,14 @@ class ProductPrefill {
     required this.title,
     this.brand,
     required this.ingredients,
+    this.source = ProductIngredientSource.off,
   });
 
   final String barcode;
   final String title;
   final String? brand;
   final List<ProductIngredient> ingredients;
+  final ProductIngredientSource source;
 }
 
 /// One search result.

@@ -17,6 +17,9 @@ import 'package:belly_buddy/widgets/scanner/barcode_scanner.dart';
 import 'package:belly_buddy/screens/trackers/meal/widgets/product_finder_sheet.dart';
 import 'package:belly_buddy/providers/user_recipes_provider.dart';
 import 'package:belly_buddy/screens/trackers/meal/widgets/meal_image_section.dart';
+import 'package:belly_buddy/screens/trackers/meal/widgets/meal_photo_picker.dart';
+import 'package:belly_buddy/screens/trackers/meal/widgets/product_ingredients_hint.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:belly_buddy/widgets/common/ingredient_search.dart';
 import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
@@ -60,7 +63,11 @@ import '../../../helpers/riverpod_helpers.dart';
 /// Builds a 2-route GoRouter so the tracker screen (reached via /edit) can
 /// `context.pop()` back to a sentinel home screen. This lets tests assert on
 /// the pop behaviour without mocking the navigator directly.
-GoRouter _buildRouter(String? mealId, {MealPrefill? recipe}) {
+GoRouter _buildRouter(
+  String? mealId, {
+  MealPrefill? recipe,
+  MealImagePicker? pickLabelImage,
+}) {
   return GoRouter(
     initialLocation: '/home',
     routes: [
@@ -70,8 +77,11 @@ GoRouter _buildRouter(String? mealId, {MealPrefill? recipe}) {
       ),
       GoRoute(
         path: '/edit',
-        builder: (_, _) =>
-            MealTrackerScreen(mealId: mealId, initialRecipe: recipe),
+        builder: (_, _) => MealTrackerScreen(
+          mealId: mealId,
+          initialRecipe: recipe,
+          pickLabelImage: pickLabelImage ?? pickWithImagePicker,
+        ),
       ),
     ],
   );
@@ -82,8 +92,13 @@ Future<void> _pumpEditScreen(
   required String? mealId,
   required List<Override> overrides,
   MealPrefill? recipe,
+  MealImagePicker? pickLabelImage,
 }) async {
-  final router = _buildRouter(mealId, recipe: recipe);
+  final router = _buildRouter(
+    mealId,
+    recipe: recipe,
+    pickLabelImage: pickLabelImage,
+  );
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: ProviderContainer.test(overrides: overrides),
@@ -144,6 +159,57 @@ class _FoundProductService implements ProductService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A picked photo held in memory (a path-less [XFile] has no name here).
+class _MemoryXFile implements XFile {
+  _MemoryXFile(this._bytes, this.name);
+
+  final Uint8List _bytes;
+
+  @override
+  final String name;
+
+  @override
+  Future<Uint8List> readAsBytes() async => _bytes;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A scanned product with [source]; its label read answers [label] or throws.
+class _EstimatedProductService implements ProductService {
+  _EstimatedProductService(this.source, {this.label, this.error});
+
+  final ProductIngredientSource source;
+  final List<ProductIngredient>? label;
+  final ProductException? error;
+  final labelCalls = <(String, String)>[];
+
+  @override
+  Future<ProductLookup> lookup(String barcode) async => ProductFound(
+    ProductPrefill(
+      barcode: _barcode,
+      title: 'Zimt Milchreis',
+      ingredients: source == ProductIngredientSource.none
+          ? const []
+          : const [ProductIngredient(name: 'Milch', ingredientId: 'i-1')],
+      source: source,
+    ),
+  );
+
+  @override
+  Future<List<ProductIngredient>> readLabel(
+    String barcode,
+    String imageDataUrl,
+  ) async {
+    labelCalls.add((barcode, imageDataUrl));
+    if (error != null) throw error!;
+    return label!;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Widget _scannerStub(
   BuildContext context, {
   required bool active,
@@ -184,6 +250,7 @@ List<Override> _productOverrides({
   List<MealEntry> meals = const [],
   FakeEntryRepository? entries,
   FakeMealMediaRepository? media,
+  ProductService? service,
 }) => [
   entriesProviderSeededWith(meals),
   entryRepositoryProvider.overrideWithValue(entries ?? FakeEntryRepository()),
@@ -192,7 +259,7 @@ List<Override> _productOverrides({
     media ?? FakeMealMediaRepository(),
   ),
   currentUserIdProvider.overrideWithValue('user-1'),
-  productServiceProvider.overrideWithValue(_FoundProductService()),
+  productServiceProvider.overrideWithValue(service ?? _FoundProductService()),
   barcodeScannerProvider.overrideWithValue(_scannerStub),
 ];
 
@@ -260,6 +327,123 @@ void _productTests() {
       expect(saved.title, 'Testjoghurt');
       expect(saved.ingredients, ['Milch', 'Zucker']);
       expect(saved.imageUrl, isNull);
+    });
+
+    group('estimated ingredients', () {
+      Future<void> pumpScanned(
+        WidgetTester tester,
+        ProductService service, {
+        MealImagePicker? pick,
+        FakeEntryRepository? entries,
+      }) async {
+        tester.view
+          ..physicalSize = const Size(1170, 2532)
+          ..devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        await _pumpEditScreen(
+          tester,
+          mealId: null,
+          pickLabelImage: pick,
+          overrides: _productOverrides(service: service, entries: entries),
+        );
+        await _scanAndTake(tester);
+      }
+
+      Future<XFile?> pickLabel(ImageSource _) async =>
+          _MemoryXFile(Uint8List.fromList([1, 2, 3]), 'liste.jpg');
+
+      testWidgets('similar: hint shown and Speichern is enabled', (
+        tester,
+      ) async {
+        await pumpScanned(
+          tester,
+          _EstimatedProductService(ProductIngredientSource.similar),
+        );
+        expect(find.text(ProductIngredientsHint.typicalText), findsOneWidget);
+        expect(find.text(ProductIngredientsHint.photoLabel), findsOneWidget);
+        final save = tester.widget<BbButton>(
+          find.byKey(MealTrackerScreen.mealEditSaveKey),
+        );
+        expect(save.onPressed, isNotNull);
+      });
+
+      testWidgets('none: asks to add ingredients, Speichern waits', (
+        tester,
+      ) async {
+        await pumpScanned(
+          tester,
+          _EstimatedProductService(ProductIngredientSource.none),
+        );
+        expect(find.text(ProductIngredientsHint.noneText), findsOneWidget);
+      });
+
+      for (final source in [
+        ProductIngredientSource.off,
+        ProductIngredientSource.photo,
+      ]) {
+        testWidgets('$source: no hint', (tester) async {
+          await pumpScanned(tester, _EstimatedProductService(source));
+          expect(find.byType(ProductIngredientsHint), findsNothing);
+        });
+      }
+
+      testWidgets('the label photo replaces the guess, keeps own ones, '
+          'hides the hint', (tester) async {
+        final service = _EstimatedProductService(
+          ProductIngredientSource.similar,
+          label: const [
+            ProductIngredient(name: 'Reis', ingredientId: 'i-2'),
+            ProductIngredient(name: 'Zimt', ingredientId: 'i-3'),
+          ],
+        );
+        await pumpScanned(tester, service, pick: pickLabel);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MealTrackerScreen)),
+          listen: false,
+        );
+        container.read(mealTrackerProvider.notifier).addIngredient('Honig');
+        await tester.pump();
+
+        await tester.tap(find.text(ProductIngredientsHint.photoLabel));
+        await tester.pumpAndSettle();
+
+        expect(service.labelCalls.single.$1, _barcode);
+        expect(
+          service.labelCalls.single.$2,
+          MealHelpers.buildImageBase64(
+            Uint8List.fromList([1, 2, 3]),
+            'liste.jpg',
+          ),
+        );
+        expect(container.read(mealTrackerProvider).ingredients, [
+          'Honig',
+          'Reis',
+          'Zimt',
+        ]);
+        expect(find.byType(ProductIngredientsHint), findsNothing);
+      });
+
+      testWidgets('a failed read shows core text and keeps the hint', (
+        tester,
+      ) async {
+        final service = _EstimatedProductService(
+          ProductIngredientSource.similar,
+          error: const ProductException(
+            status: 422,
+            message: 'Keine Liste da.',
+          ),
+        );
+        await pumpScanned(tester, service, pick: pickLabel);
+        await tester.tap(find.text(ProductIngredientsHint.photoLabel));
+        await tester.pumpAndSettle();
+        expect(find.text('Keine Liste da.'), findsOneWidget);
+        expect(find.text(ProductIngredientsHint.typicalText), findsOneWidget);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MealTrackerScreen)),
+          listen: false,
+        );
+        expect(container.read(mealTrackerProvider).ingredients, ['Milch']);
+      });
     });
 
     testWidgets('dismissing the sheet changes nothing', (tester) async {

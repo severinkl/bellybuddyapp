@@ -73,6 +73,22 @@ class MealTrackerState {
   /// edits keep it.
   final String? buddyLine;
 
+  /// The barcode of the product last applied ([applyProduct]); null without
+  /// one. [applyLabel] needs it to know which product a label photo is of.
+  final String? productBarcode;
+
+  /// Where that product's ingredients came from.
+  final ProductIngredientSource? productSource;
+
+  /// The ingredients that product added to the meal (not the ones the user
+  /// had already); a label photo replaces exactly these.
+  final List<String> productIngredientNames;
+
+  /// The product's ingredients are a guess (typical ones of similar
+  /// products, or none): the screen asks to check them, or to photograph
+  /// the label.
+  final bool ingredientsEstimated;
+
   MealTrackerState({
     this.seed,
     this.imageUrl,
@@ -90,6 +106,10 @@ class MealTrackerState {
     this.analysisNotice,
     this.analysisOutcome = AnalysisOutcome.none,
     this.buddyLine,
+    this.productBarcode,
+    this.productSource,
+    this.productIngredientNames = const [],
+    this.ingredientsEstimated = false,
   }) : trackedAt = trackedAt ?? DateTime.now();
 
   /// True only in edit mode when any seeded field has been modified.
@@ -169,6 +189,11 @@ class MealTrackerState {
     AnalysisOutcome? analysisOutcome,
     String? buddyLine,
     bool clearBuddyLine = false,
+    String? productBarcode,
+    ProductIngredientSource? productSource,
+    List<String>? productIngredientNames,
+    bool? ingredientsEstimated,
+    bool clearProduct = false,
   }) {
     return MealTrackerState(
       seed: seed ?? this.seed,
@@ -193,6 +218,18 @@ class MealTrackerState {
           : (analysisNotice ?? this.analysisNotice),
       analysisOutcome: analysisOutcome ?? this.analysisOutcome,
       buddyLine: clearBuddyLine ? null : (buddyLine ?? this.buddyLine),
+      productBarcode: clearProduct
+          ? null
+          : (productBarcode ?? this.productBarcode),
+      productSource: clearProduct
+          ? null
+          : (productSource ?? this.productSource),
+      productIngredientNames: clearProduct
+          ? const []
+          : (productIngredientNames ?? this.productIngredientNames),
+      ingredientsEstimated: clearProduct
+          ? false
+          : (ingredientsEstimated ?? this.ingredientsEstimated),
     );
   }
 }
@@ -312,6 +349,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       clearImageBytes: true,
       isAnalyzing: false,
       analysisOutcome: AnalysisOutcome.none,
+      clearProduct: true,
     );
   }
 
@@ -478,6 +516,41 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       title: state.title.trim() == kDefaultMealTitle ? product.title : null,
       ingredients: [...state.ingredients, ...added],
       analysisOutcome: added.isEmpty ? null : AnalysisOutcome.none,
+      productBarcode: product.barcode,
+      productSource: product.source,
+      productIngredientNames: added,
+      ingredientsEstimated: product.source.isEstimated,
+    );
+    final autocomplete = ref.read(ingredientAutocompleteProvider.notifier);
+    unmatched.forEach(autocomplete.addIngredient);
+  }
+
+  /// Puts the ingredients read from the product's label in place of the
+  /// ones the product itself brought (which were a guess); ingredients the
+  /// user added stay. The meal's ingredients are then no longer estimated.
+  void applyLabel(List<ProductIngredient> label) {
+    final replaced = state.productIngredientNames
+        .map((n) => n.toLowerCase())
+        .toSet();
+    final kept = [
+      for (final i in state.ingredients)
+        if (!replaced.contains(i.toLowerCase())) i,
+    ];
+    final seen = kept.map((i) => i.toLowerCase()).toSet();
+    final added = <String>[];
+    final unmatched = <String>[];
+    for (final ingredient in label) {
+      final name = ingredient.name.trim();
+      if (name.isEmpty || !seen.add(name.toLowerCase())) continue;
+      added.add(name);
+      if (ingredient.ingredientId == null) unmatched.add(name);
+    }
+    state = state.copyWith(
+      ingredients: [...kept, ...added],
+      analysisOutcome: AnalysisOutcome.none,
+      productSource: ProductIngredientSource.photo,
+      productIngredientNames: added,
+      ingredientsEstimated: false,
     );
     final autocomplete = ref.read(ingredientAutocompleteProvider.notifier);
     unmatched.forEach(autocomplete.addIngredient);
