@@ -1,4 +1,3 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
@@ -13,8 +12,6 @@ import 'share_tile.dart';
 const _deletedName = 'Berater:in (Konto gelöscht)';
 const _pausedWord = 'Pausiert';
 const _pausedLine = 'Diese Verbindung ist gerade pausiert.';
-
-final _day = DateFormat('d. MMM', 'de_DE');
 
 const _caption = TextStyle(
   fontSize: AppTheme.fontSizeCaptionLG,
@@ -38,7 +35,7 @@ String dietitianSeesLine(DataShare share) {
     if (share.shareMeals) 'Mahlzeiten',
     if (share.shareDrinks) 'Getränke',
     if (share.shareGut) 'Bauchgefühl',
-    if (share.shareToilet) ShareTermsForm.toiletLabel,
+    if (share.shareToilet) ShareCategory.toilet.label,
     if (share.sharePatterns) 'Muster',
     if (share.sharePhotos) 'Fotos',
   ];
@@ -125,14 +122,14 @@ class DietitianShareTile extends StatelessWidget {
           Text(dietitianSeesLine(share), style: _caption),
           AppConstants.gap6,
           Text(
-            'seit ${_day.format(share.createdAt.toLocal())}',
+            'seit ${formatDayMonthShort(share.createdAt.toLocal())}',
             style: _caption,
           ),
           AppConstants.gap4,
           Text(dietitianSeenLine(share, now), style: _caption),
           if (active && end != null) ...[
             AppConstants.gap4,
-            Text('bis ${_day.format(end.toLocal())}', style: _caption),
+            Text('bis ${formatDayMonthShort(end.toLocal())}', style: _caption),
           ],
           if (paused) ...[
             AppConstants.gap6,

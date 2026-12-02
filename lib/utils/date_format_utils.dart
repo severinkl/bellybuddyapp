@@ -20,6 +20,12 @@ DateTime addDays(DateTime d, int days) =>
 /// instant).
 String formatDayMonth(DateTime d) => '${d.day}.${d.month}.';
 
+/// „1. Jan.": day and abbreviated German month of [d] as given (convert to
+/// local first for a real instant).
+String formatDayMonthShort(DateTime d) => _dayMonthShort.format(d);
+
+final _dayMonthShort = DateFormat('d. MMM', 'de_DE');
+
 /// Whole calendar days from [from]'s date to [to]'s (negative when [to] is
 /// earlier). Counted in UTC, so a DST switch never shortens or lengthens a
 /// day.

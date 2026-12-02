@@ -89,6 +89,12 @@ class AppConstants {
   /// flame's tips may rise into.
   static const double homeHeadroom = 48.0;
 
+  /// The share form's period timeline: the bar's height, and how much of
+  /// it a rolling window of 14 or 30 days fills („Alles" fills it all).
+  static const double shareTimelineHeight = 28.0;
+  static const double shareTimelineFraction14 = 0.4;
+  static const double shareTimelineFraction30 = 0.7;
+
   // Border radius
   static const double radiusXs = 4.0;
   static const double radiusSm = 8.0;

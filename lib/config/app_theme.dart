@@ -228,11 +228,26 @@ class AppTheme {
     color: foreground,
   );
 
+  /// [bodyStyle] with room between its lines: running text in a card (a
+  /// share's summary, a hint).
+  static const TextStyle bodyRelaxedStyle = TextStyle(
+    fontSize: fontSizeBody,
+    height: lineHeightBody,
+    color: foreground,
+  );
+
   /// [bodyStyle], muted: labels, empty states, uncertain rows.
   static const TextStyle bodyMutedStyle = TextStyle(
     fontSize: fontSizeBody,
     height: lineHeightSnug,
     color: mutedForeground,
+  );
+
+  /// A small strong label (a timeline's „heute", the span on its bar).
+  static const TextStyle captionStrongStyle = TextStyle(
+    fontSize: fontSizeCaptionLG,
+    fontWeight: FontWeight.w600,
+    color: foreground,
   );
 
   /// Small muted text: a caption, a tile's meta line, a switch's

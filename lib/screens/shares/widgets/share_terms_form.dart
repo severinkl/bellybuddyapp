@@ -12,149 +12,35 @@ import '../../../utils/logger.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/bb_chip_selector.dart';
 import '../../../widgets/common/bb_labeled_field.dart';
+import '../share_terms_copy.dart';
+import 'share_explainers.dart';
+import 'share_terms.dart';
 
-/// The name, period and switches of a share, with the stage 1 rules:
-/// photos need meals, patterns need gut, and one of the five data switches
-/// must stay on. Notifies on every change, the name's included.
-class ShareTermsController extends ChangeNotifier {
-  ShareTermsController({
-    String name = '',
-    SharePeriod period = SharePeriod.days30,
-    bool meals = true,
-    bool drinks = true,
-    bool gut = true,
-    bool toilet = true,
-    bool patterns = true,
-    bool photos = false,
-  }) : name = TextEditingController(text: name),
-       _period = period,
-       _meals = meals,
-       _drinks = drinks,
-       _gut = gut,
-       _toilet = toilet,
-       _patterns = patterns && gut,
-       _photos = photos && meals {
-    this.name.addListener(notifyListeners);
-  }
+export 'share_terms.dart';
 
-  /// What [share] shares now.
-  ShareTermsController.fromShare(DataShare share)
-    : this(
-        name: share.displayName,
-        period: share.period,
-        meals: share.shareMeals,
-        drinks: share.shareDrinks,
-        gut: share.shareGut,
-        toilet: share.shareToilet,
-        patterns: share.sharePatterns,
-        photos: share.sharePhotos,
-      );
-
-  final TextEditingController name;
-  SharePeriod _period;
-  bool _meals;
-  bool _drinks;
-  bool _gut;
-  bool _toilet;
-  bool _patterns;
-  bool _photos;
-
-  SharePeriod get period => _period;
-  bool get meals => _meals;
-  bool get drinks => _drinks;
-  bool get gut => _gut;
-  bool get toilet => _toilet;
-  bool get patterns => _patterns;
-  bool get photos => _photos;
-
-  String get trimmedName => name.text.trim();
-
-  /// A trimmed name and at least one of the five data switches.
-  bool get isValid =>
-      trimmedName.isNotEmpty &&
-      (_meals || _drinks || _gut || _toilet || _patterns);
-
-  set period(SharePeriod value) => _set(() => _period = value);
-
-  /// Switching meals off takes the photos with it.
-  set meals(bool value) => _set(() {
-    _meals = value;
-    if (!value) _photos = false;
-  });
-
-  set drinks(bool value) => _set(() => _drinks = value);
-
-  /// Switching gut off takes the patterns with it.
-  set gut(bool value) => _set(() {
-    _gut = value;
-    if (!value) _patterns = false;
-  });
-
-  set toilet(bool value) => _set(() => _toilet = value);
-
-  /// Only while gut is on.
-  set patterns(bool value) => _set(() => _patterns = value && _gut);
-
-  /// Only while meals is on.
-  set photos(bool value) => _set(() => _photos = value && _meals);
-
-  void _set(void Function() change) {
-    change();
-    notifyListeners();
-  }
-
-  /// The terms of a connection that lasts [duration].
-  DietitianShareTerms dietitianTerms(ShareDuration duration) =>
-      DietitianShareTerms(
-        displayName: trimmedName,
-        period: _period,
-        duration: duration,
-        meals: _meals,
-        drinks: _drinks,
-        gut: _gut,
-        toilet: _toilet,
-        patterns: _patterns,
-        photos: _photos,
-      );
-
-  /// A new link share valid for [validDays].
-  NewShare newShare(int validDays) => NewShare(
-    displayName: trimmedName,
-    period: _period,
-    validDays: validDays,
-    meals: _meals,
-    drinks: _drinks,
-    gut: _gut,
-    toilet: _toilet,
-    patterns: _patterns,
-    photos: _photos,
-  );
-
-  @override
-  void dispose() {
-    name.dispose();
-    super.dispose();
-  }
-}
-
-/// „Dein Name in der Ansicht", „Zeitraum" and the switches under
-/// [switchesHeading]. With [prefillLastName] an empty name takes the one
-/// used for the last share.
+/// „Dein Name in der Ansicht", „Zeitraum" with its timeline
+/// ([SharePeriodTimeline], marking [endsAt]) and the switches under
+/// [switchesHeading], each with what it shares. With [prefillLastName] an
+/// empty name takes the one used for the last share.
 class ShareTermsForm extends ConsumerStatefulWidget {
   const ShareTermsForm({
     super.key,
     required this.controller,
     required this.switchesHeading,
     this.prefillLastName = false,
+    this.endsAt,
+    this.link = false,
   });
-
-  /// The toilet category's one word on the shares screens (the switch
-  /// here and the tile's „Sieht …").
-  static const toiletLabel = 'Klo-Einträge';
 
   final ShareTermsController controller;
   final String switchesHeading;
   final bool prefillLastName;
+
+  /// When the share ends; null when it runs until the user ends it.
+  final DateTime? endsAt;
+
+  /// A link (its end is „Link endet am …"), not a connection.
+  final bool link;
 
   @override
   ConsumerState<ShareTermsForm> createState() => _ShareTermsFormState();
@@ -185,7 +71,7 @@ class _ShareTermsFormState extends ConsumerState<ShareTermsForm> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return ListenableBuilder(
-      listenable: c,
+      listenable: c.termsChanged,
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -215,52 +101,52 @@ class _ShareTermsFormState extends ConsumerState<ShareTermsForm> {
                 ),
             ],
           ),
+          SharePeriodTimeline(
+            period: c.period,
+            endLine: shareEndLine(widget.endsAt, link: widget.link),
+          ),
           AppConstants.gap24,
           ShareFormHeading(widget.switchesHeading),
-          BbCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                _switch('Mahlzeiten und Zutaten', c.meals, (v) => c.meals = v),
-                _switch('Getränke', c.drinks, (v) => c.drinks = v),
-                _switch('Bauchgefühl und Symptome', c.gut, (v) => c.gut = v),
-                _switch(
-                  ShareTermsForm.toiletLabel,
-                  c.toilet,
-                  (v) => c.toilet = v,
-                ),
-                _switch(
-                  'Muster und Unverträglichkeiten',
-                  c.patterns,
-                  c.gut ? (v) => c.patterns = v : null,
-                  subtitle: c.gut
-                      ? 'Muster zeigen immer die letzten 30 Tage.'
-                      : 'Braucht Bauchgefühl',
-                ),
-                _switch(
-                  'Fotos der Mahlzeiten',
-                  c.photos,
-                  c.meals ? (v) => c.photos = v : null,
-                ),
-              ],
-            ),
-          ),
+          _switches(c),
         ],
       ),
     );
   }
 
-  Widget _switch(
-    String label,
-    bool value,
-    ValueChanged<bool>? onChanged, {
-    String? subtitle,
-  }) {
-    return SwitchListTile(
-      title: Text(label),
-      subtitle: subtitle == null ? null : Text(subtitle),
+  /// One switch per [ShareCategory], each with what it shares (or needs):
+  /// photos need meals, patterns need gut.
+  Widget _switches(ShareTermsController c) {
+    final categories = c.categories;
+    Widget tile(
+      ShareCategory category,
+      bool value,
+      ValueChanged<bool>? onChanged,
+    ) => SwitchListTile(
+      title: Text(category.label),
+      subtitle: Text(shareSwitchSubtitle(category, categories)),
       value: value,
       onChanged: onChanged,
+    );
+    return BbCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          tile(ShareCategory.meals, c.meals, (v) => c.meals = v),
+          tile(ShareCategory.drinks, c.drinks, (v) => c.drinks = v),
+          tile(ShareCategory.gut, c.gut, (v) => c.gut = v),
+          tile(ShareCategory.toilet, c.toilet, (v) => c.toilet = v),
+          tile(
+            ShareCategory.patterns,
+            c.patterns,
+            c.gut ? (v) => c.patterns = v : null,
+          ),
+          tile(
+            ShareCategory.photos,
+            c.photos,
+            c.meals ? (v) => c.photos = v : null,
+          ),
+        ],
+      ),
     );
   }
 }

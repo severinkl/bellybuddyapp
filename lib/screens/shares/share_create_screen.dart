@@ -7,13 +7,18 @@ import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../models/data_share.dart';
+import '../../providers/buddy_provider.dart';
 import '../../providers/plus_provider.dart';
 import '../../providers/shares_provider.dart';
+import '../../router/route_names.dart';
 import '../../services/share_service.dart';
 import '../../utils/logger.dart';
 import '../../widgets/common/bb_button.dart';
+import '../../widgets/common/bb_card.dart';
 import '../../widgets/common/bb_chip_selector.dart';
+import 'dietitian_connect_screen.dart' show maxActiveDietitians;
 import 'plus_required.dart';
+import 'widgets/share_explainers.dart';
 import 'widgets/share_terms_form.dart';
 
 /// „Mit Berater:in teilen": what a new share shows and for how long. The
@@ -85,6 +90,10 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Core ends a link `valid_days` after its creation.
+    final endsAt = ref
+        .read(buddyClockProvider)()
+        .add(Duration(days: _validDays));
     return Scaffold(
       backgroundColor: AppTheme.screenBackground,
       appBar: AppBar(
@@ -99,6 +108,12 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // A dietitian can only be connected while there is room.
+                  if (ref.watch(activeDietitianCountProvider) <
+                      maxActiveDietitians) ...[
+                    _PracticeCodeHint(enabled: !_submitting),
+                    AppConstants.gap24,
+                  ],
                   const Text(
                     'Wer deinen Link und Code hat, kann dein Tagebuch '
                     'ansehen, aber nichts ändern.',
@@ -113,6 +128,8 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
                     controller: _terms,
                     switchesHeading: 'Was wird geteilt?',
                     prefillLastName: true,
+                    endsAt: endsAt,
+                    link: true,
                   ),
                   AppConstants.gap24,
                   const ShareFormHeading('Link gültig für'),
@@ -128,14 +145,10 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
                     ],
                   ),
                   AppConstants.gap24,
-                  const Text(
-                    'Das sind Gesundheitsdaten. Neue Einträge erscheinen '
-                    'automatisch. Du kannst die Freigabe jederzeit beenden.',
-                    style: TextStyle(
-                      fontSize: AppTheme.fontSizeCaptionLG,
-                      color: AppTheme.mutedForeground,
-                      height: AppTheme.lineHeightBody,
-                    ),
+                  ShareSummaryCard(
+                    controller: _terms,
+                    viewer: null,
+                    endsAt: endsAt,
                   ),
                 ],
               ),
@@ -158,6 +171,44 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A dietitian on Belly Buddy Connect is better reached by their practice
+/// code. Replaces this screen with the connect flow, so back leads to the
+/// list.
+class _PracticeCodeHint extends StatelessWidget {
+  const _PracticeCodeHint({required this.enabled});
+
+  /// Off while the link is being created.
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: BbCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Nutzt deine Berater:in Belly Buddy Connect? Dann verbinde dich '
+              'lieber mit ihrem Praxis-Code, das ist sicherer und bequemer.',
+              style: AppTheme.bodyRelaxedStyle,
+            ),
+            AppConstants.gap12,
+            BbButton(
+              label: 'Mit Praxis-Code verbinden',
+              isOutlined: true,
+              compact: true,
+              onPressed: enabled
+                  ? () => context.pushReplacement(RoutePaths.dietitianConnect)
+                  : null,
+            ),
+          ],
+        ),
       ),
     );
   }
