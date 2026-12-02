@@ -6,6 +6,7 @@ import '../../../models/insights.dart';
 import '../../../services/insights/insight_copy.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../registration/widgets/step_field_label.dart';
+import '../../dashboard/widgets/dietitian_test_offer_card.dart';
 import 'avoid_list_section.dart';
 import 'day_columns.dart';
 import 'first_overview_card.dart';
@@ -83,6 +84,7 @@ class PatternsUnlocked extends StatelessWidget {
           NoticedList(noticed: insights.noticed),
         ],
         AppConstants.gap24,
+        const DietitianTestOfferCard(),
         const ToleranceTestCard(),
         const StatsSectionWithTests(),
         const YourTestsSection(),
