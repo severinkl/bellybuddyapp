@@ -57,6 +57,10 @@ class ToleranceTestActions {
     await _ref.read(patternStatsProvider.notifier).refresh();
   }
 
+  /// Fetches the test again, after core started one (a dietitian's offer
+  /// was accepted).
+  Future<void> refresh() => _refresh();
+
   /// Starts a test of [s] tomorrow (the wall-clock date after
   /// [todayProvider]'s day) and refreshes the stats (its reminders follow
   /// them, `notificationSyncProvider`). An active test past its end is completed first (the
