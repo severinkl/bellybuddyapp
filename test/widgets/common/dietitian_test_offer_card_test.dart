@@ -15,13 +15,14 @@ import 'package:belly_buddy/services/dietitian_test_offer_service.dart';
 import '../../helpers/app_host.dart';
 import '../../helpers/fake_dietitian_test_offer_service.dart';
 
-DietitianTestOffer _offer({String? note, String id = 'o1'}) =>
+DietitianTestOffer _offer({String? note, String id = 'o1', String? logoUrl}) =>
     DietitianTestOffer(
       id: id,
       dietitianName: 'Julia Berger',
       subject: const TestSubject('ingredient', 'zwiebel', 'Zwiebel'),
       startsOn: DateTime(2026, 12, 5),
       note: note,
+      logoUrl: logoUrl,
     );
 
 final class _Actions extends ToleranceTestActions {
@@ -61,6 +62,25 @@ Future<_Actions> _pump(
 }
 
 void main() {
+  testWidgets('no logo without a logo url', (tester) async {
+    await _pump(tester, FakeDietitianTestOfferService(offers: [_offer()]));
+    expect(find.byKey(DietitianTestOfferCard.logoKey), findsNothing);
+  });
+
+  testWidgets('shows the practice logo when the offer has one', (tester) async {
+    // The logo's shimmer would run forever: reduced motion keeps it still.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await _pump(
+      tester,
+      FakeDietitianTestOfferService(
+        offers: [_offer(logoUrl: 'https://x.test/l.png')],
+      ),
+    );
+    expect(find.byKey(DietitianTestOfferCard.logoKey), findsOneWidget);
+  });
+
   testWidgets('nothing without an offer', (tester) async {
     await _pump(tester, FakeDietitianTestOfferService());
     expect(find.byKey(DietitianTestOfferCard.acceptKey), findsNothing);

@@ -110,7 +110,7 @@ void main() {
       expect(
         cols,
         'id, sender_name, sender_profession, body, created_at, seen_at, '
-        'trying_at',
+        'trying_at, dietitian:dietitians(logo_url)',
       );
       verify(() => fb.order('created_at', ascending: false)).called(1);
     });

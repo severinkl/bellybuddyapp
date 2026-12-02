@@ -12,6 +12,7 @@ import '../../../providers/dietitian_tips_provider.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_card.dart';
+import '../../../widgets/common/practice_logo.dart';
 import 'discover_section.dart';
 
 final _day = DateFormat('d. MMM', 'de_DE');
@@ -19,15 +20,8 @@ final _day = DateFormat('d. MMM', 'de_DE');
 /// How many older tips show before „Alle anzeigen".
 const _olderShown = 5;
 
-/// „JB" for „Julia Berger": the first letters of the first and the last
-/// word; „?" for a blank name.
-String tipInitials(String name) {
-  final words = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
-  if (words.isEmpty) return '?';
-  String first(String w) => String.fromCharCode(w.runes.first).toUpperCase();
-  if (words.length == 1) return first(words.first);
-  return first(words.first) + first(words.last);
-}
+/// „JB" for „Julia Berger" ([nameInitials]).
+String tipInitials(String name) => nameInitials(name);
 
 /// „heute, 09:12", „gestern, 09:12" or „19. Nov., 09:12". [at] is a real
 /// instant, shown in local time; [now] is the app's clock.
@@ -232,23 +226,30 @@ class _NewestTip extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: AppConstants.iconBadgeSm,
-                height: AppConstants.iconBadgeSm,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: AppTheme.primarySoft,
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  tipInitials(tip.senderName),
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeBody,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.foreground,
+              if (tip.logoUrl != null)
+                PracticeLogo(
+                  name: tip.senderName,
+                  url: tip.logoUrl,
+                  size: AppConstants.iconBadgeSm,
+                )
+              else
+                Container(
+                  width: AppConstants.iconBadgeSm,
+                  height: AppConstants.iconBadgeSm,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: AppTheme.primarySoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    tipInitials(tip.senderName),
+                    style: const TextStyle(
+                      fontSize: AppTheme.fontSizeBody,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.foreground,
+                    ),
                   ),
                 ),
-              ),
               const SizedBox(width: AppConstants.spacing12),
               Expanded(
                 child: Column(

@@ -18,7 +18,7 @@ class DietitianTipService {
 
   static const columns =
       'id, sender_name, sender_profession, body, created_at, seen_at, '
-      'trying_at';
+      'trying_at, dietitian:dietitians(logo_url)';
 
   static String _now() => DateTime.now().toUtc().toIso8601String();
 
@@ -28,7 +28,7 @@ class DietitianTipService {
           .from(_table)
           .select(columns)
           .order('created_at', ascending: false);
-      return rows.map(DietitianTip.fromJson).toList();
+      return rows.map(DietitianTip.fromRow).toList();
     } catch (e, st) {
       _log.error('list failed', e, st);
       rethrow;

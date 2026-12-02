@@ -18,6 +18,7 @@ import 'package:belly_buddy/providers/app_config_provider.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
+import 'package:belly_buddy/providers/practice_provider.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/providers/share_launcher_provider.dart';
@@ -94,6 +95,7 @@ void main() {
         currentUserIdProvider.overrideWithValue('u1'),
         currentVersionProvider.overrideWith((_) async => '1.2.3'),
         shareServiceProvider.overrideWithValue(shareService),
+        practiceProvider.overrideWith((_) async => null),
         // [preview] set: the real switch (global off) with that preview.
         if (preview == null)
           _switch(paywall)
