@@ -7,6 +7,7 @@ import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/models/dietitian_test_offer.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
+import 'package:belly_buddy/providers/current_test_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_provider.dart';
 import 'package:belly_buddy/widgets/common/dietitian_test_offer_card.dart';
 import 'package:belly_buddy/services/dietitian_test_offer_service.dart';
@@ -14,13 +15,14 @@ import 'package:belly_buddy/services/dietitian_test_offer_service.dart';
 import '../../helpers/app_host.dart';
 import '../../helpers/fake_dietitian_test_offer_service.dart';
 
-DietitianTestOffer _offer({String? note}) => DietitianTestOffer(
-  id: 'o1',
-  dietitianName: 'Julia Berger',
-  subject: const TestSubject('ingredient', 'zwiebel', 'Zwiebel'),
-  startsOn: DateTime(2026, 12, 5),
-  note: note,
-);
+DietitianTestOffer _offer({String? note, String id = 'o1'}) =>
+    DietitianTestOffer(
+      id: id,
+      dietitianName: 'Julia Berger',
+      subject: const TestSubject('ingredient', 'zwiebel', 'Zwiebel'),
+      startsOn: DateTime(2026, 12, 5),
+      note: note,
+    );
 
 final class _Actions extends ToleranceTestActions {
   _Actions(super.ref);
@@ -40,6 +42,7 @@ Future<_Actions> _pump(
         currentUserIdProvider.overrideWithValue('u1'),
         dietitianTestOfferServiceProvider.overrideWithValue(service),
         toleranceTestActionsProvider.overrideWith(_Actions.new),
+        currentTestProvider.overrideWithValue(null),
       ],
       child: MaterialApp(
         theme: AppTheme.theme,
@@ -115,5 +118,40 @@ void main() {
     await tester.tap(find.byKey(DietitianTestOfferCard.acceptKey));
     await tester.pumpAndSettle();
     expect(find.text('Es läuft schon ein Test.'), findsOneWidget);
+  });
+
+  testWidgets('after an answer the next open offer shows', (tester) async {
+    final service = FakeDietitianTestOfferService(
+      offers: [
+        _offer(),
+        _offer(id: 'o2', note: 'Zweites Angebot.'),
+      ],
+    );
+    await _pump(tester, service);
+    expect(find.text('Zweites Angebot.'), findsNothing);
+    await tester.tap(find.byKey(DietitianTestOfferCard.declineKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Zweites Angebot.'), findsOneWidget);
+  });
+
+  testWidgets('without a name core\'s fallback wording shows', (tester) async {
+    await _pump(
+      tester,
+      FakeDietitianTestOfferService(
+        offers: [
+          DietitianTestOffer(
+            id: 'o1',
+            subject: const TestSubject('ingredient', 'zwiebel', 'Zwiebel'),
+            startsOn: DateTime(2026, 12, 5),
+          ),
+        ],
+      ),
+    );
+    expect(
+      find.text(
+        'Test von Deine Ernährungsberatung: Zwiebel ab 5. Dezember 2026',
+      ),
+      findsOneWidget,
+    );
   });
 }

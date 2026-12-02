@@ -27,24 +27,23 @@ class DietitianTestOffer {
   final DateTime startsOn;
   final String? note;
 
-  /// The offer in [json]; null when it lacks its id, topic or a valid
+  /// The offer in [json]; null when it lacks its id, topic (name and key) or a valid
   /// start date (nothing to show or answer).
   static DietitianTestOffer? tryParse(Object? json) {
     if (json is! Map) return null;
     final id = trimmedOrNull(json['id']);
     final name = trimmedOrNull(json['subject_name']);
+    final key = trimmedOrNull(json['subject_key']);
     final startsRaw = trimmedOrNull(json['starts_on']);
     final startsOn = startsRaw == null ? null : DateTime.tryParse(startsRaw);
-    if (id == null || name == null || startsOn == null) return null;
+    if (id == null || name == null || key == null || startsOn == null) {
+      return null;
+    }
     final kind = json['subject_kind'] == 'group' ? 'group' : 'ingredient';
     return DietitianTestOffer(
       id: id,
       dietitianName: trimmedOrNull(json['dietitian_name']),
-      subject: TestSubject(
-        kind,
-        trimmedOrNull(json['subject_key']) ?? name,
-        name,
-      ),
+      subject: TestSubject(kind, key, name),
       startsOn: DateTime(startsOn.year, startsOn.month, startsOn.day),
       note: trimmedOrNull(json['note']),
     );

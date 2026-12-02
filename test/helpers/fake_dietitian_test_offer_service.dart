@@ -10,18 +10,25 @@ class FakeDietitianTestOfferService implements DietitianTestOfferService {
   Object? fetchError;
   Object? answerError;
   int fetches = 0;
+
+  /// Holds the next fetches / answers until it completes.
+  Future<void>? gate;
+  Future<void>? answerGate;
   final answers = <(String, bool)>[];
 
   @override
   Future<List<DietitianTestOffer>> fetch() async {
     fetches++;
+    final offersNow = List.of(offers);
+    await gate;
     final e = fetchError;
     if (e != null) throw e;
-    return offers;
+    return offersNow;
   }
 
   @override
   Future<void> answer(String id, {required bool accept}) async {
+    await answerGate;
     final e = answerError;
     if (e != null) throw e;
     answers.add((id, accept));

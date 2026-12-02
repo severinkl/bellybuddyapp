@@ -27,11 +27,10 @@ void main() {
 
   test('missing optional fields fall back', () {
     final o = DietitianTestOffer.tryParse(
-      _json(over: {'note': null, 'dietitian_name': null, 'subject_key': null}),
+      _json(over: {'note': null, 'dietitian_name': null}),
     )!;
     expect(o.note, isNull);
     expect(o.dietitianName, isNull);
-    expect(o.subject.key, 'Fruktane');
   });
 
   test('a blank note is none; a datetime start keeps its date', () {
@@ -42,7 +41,7 @@ void main() {
     expect(o.startsOn.day, 5);
   });
 
-  for (final missing in ['id', 'subject_name', 'starts_on']) {
+  for (final missing in ['id', 'subject_name', 'subject_key', 'starts_on']) {
     test('without $missing the offer is unreadable', () {
       expect(DietitianTestOffer.tryParse(_json(over: {missing: null})), isNull);
     });

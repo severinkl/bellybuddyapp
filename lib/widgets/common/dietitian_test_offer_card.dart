@@ -39,9 +39,10 @@ class DietitianTestOfferCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final offer = ref.watch(dietitianTestOfferProvider).value;
+    final offer = ref.watch(shownDietitianTestOfferProvider);
     if (offer == null) return const SizedBox.shrink();
-    final busy = ref.watch(dietitianTestOfferBusyProvider);
+    final answering = ref.watch(dietitianTestOfferAnsweringProvider);
+    final busy = answering != null;
     final note = offer.note;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
@@ -73,8 +74,10 @@ class DietitianTestOfferCard extends ConsumerWidget {
                     tapKey: acceptKey,
                     label: 'Annehmen',
                     compact: true,
-                    isLoading: busy,
-                    onPressed: () => _answer(context, ref, accept: true),
+                    isLoading: answering == true,
+                    onPressed: busy
+                        ? null
+                        : () => _answer(context, ref, accept: true),
                   ),
                 ),
                 Expanded(
@@ -83,6 +86,7 @@ class DietitianTestOfferCard extends ConsumerWidget {
                     label: 'Ablehnen',
                     compact: true,
                     isOutlined: true,
+                    isLoading: answering == false,
                     onPressed: busy
                         ? null
                         : () => _answer(context, ref, accept: false),

@@ -25,6 +25,7 @@ void main() {
           {
             'id': 'o1',
             'subject_name': 'Zwiebel',
+            'subject_key': 'zwiebel',
             'starts_on': '2026-12-05',
             'dietitian_name': 'Julia Berger',
           },
