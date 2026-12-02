@@ -127,7 +127,7 @@ void main() {
           period: SharePeriod.days30,
           endsAt: jan1,
           categories: cats(),
-          link: true,
+          pointToShares: false,
         ),
         'Bis 1. Jan. sieht deine Berater:in immer deine letzten 30 Tage: '
         'Mahlzeiten, Getränke, Bauchgefühl, Klo-Einträge, Muster und deine '
@@ -144,7 +144,7 @@ void main() {
           period: SharePeriod.days14,
           endsAt: jan1,
           categories: cats(photos: true),
-          link: false,
+          pointToShares: true,
         ),
         'Bis 1. Jan. sieht Anna Berger immer deine letzten 14 Tage: '
         'Mahlzeiten mit Fotos, Getränke, Bauchgefühl, Klo-Einträge, Muster '
@@ -162,7 +162,7 @@ void main() {
           period: SharePeriod.all,
           endsAt: null,
           categories: cats(patterns: false),
-          link: false,
+          pointToShares: true,
         ),
         'Solange ihr verbunden seid, sieht Anna Berger alle deine Einträge '
         'seit deinem Start, auch neue: Mahlzeiten, Getränke, Bauchgefühl und '
@@ -178,7 +178,7 @@ void main() {
           period: SharePeriod.all,
           endsAt: jan1,
           categories: cats(),
-          link: true,
+          pointToShares: false,
         ),
         'Bis 1. Jan. sieht deine Berater:in alle deine Einträge seit deinem '
         'Start, auch neue: Mahlzeiten, Getränke, Bauchgefühl, Klo-Einträge, '
@@ -200,7 +200,7 @@ void main() {
             gut: false,
             patterns: false,
           ),
-          link: false,
+          pointToShares: true,
         ),
         'Solange ihr verbunden seid, sieht deine Berater:in immer deine '
         'letzten 30 Tage: Klo-Einträge. Ältere Einträge fallen raus. Du '
@@ -215,7 +215,7 @@ void main() {
           period: SharePeriod.days14,
           endsAt: jan1,
           categories: cats(meals: false, drinks: false, toilet: false),
-          link: true,
+          pointToShares: false,
         ),
         'Bis 1. Jan. sieht deine Berater:in immer deine letzten 14 Tage: '
         'Bauchgefühl und deine Angaben zu Ernährung, Unverträglichkeiten und '
@@ -232,7 +232,7 @@ void main() {
           period: SharePeriod.days30,
           endsAt: jan1,
           categories: none,
-          link: true,
+          pointToShares: false,
         ),
         'Wähle mindestens eine Kategorie, die deine Berater:in sehen soll.',
       );

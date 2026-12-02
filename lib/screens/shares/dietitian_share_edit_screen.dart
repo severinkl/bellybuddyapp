@@ -139,6 +139,7 @@ class _DietitianShareEditScreenState
                   controller: terms,
                   viewer: name,
                   endsAt: endsAt,
+                  pointToShares: true,
                 ),
               ],
             ),

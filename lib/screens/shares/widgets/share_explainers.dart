@@ -110,7 +110,7 @@ class ShareSummaryCard extends StatelessWidget {
     required this.controller,
     required this.viewer,
     required this.endsAt,
-    this.link = false,
+    this.pointToShares = false,
   });
 
   static const previewLabel = 'So sieht es deine Berater:in';
@@ -123,8 +123,9 @@ class ShareSummaryCard extends StatelessWidget {
   /// When the share ends; null when it runs until the user ends it.
   final DateTime? endsAt;
 
-  /// A link, not a connection.
-  final bool link;
+  /// Whether the summary says the share ends under „Deine Freigaben"
+  /// ([shareSummaryText]).
+  final bool pointToShares;
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +147,7 @@ class ShareSummaryCard extends StatelessWidget {
                     period: period,
                     endsAt: endsAt,
                     categories: categories,
-                    link: link,
+                    pointToShares: pointToShares,
                   ),
                   style: AppTheme.bodyRelaxedStyle,
                 ),

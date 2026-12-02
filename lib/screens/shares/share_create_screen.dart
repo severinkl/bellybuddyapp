@@ -149,7 +149,6 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
                     controller: _terms,
                     viewer: null,
                     endsAt: endsAt,
-                    link: true,
                   ),
                 ],
               ),

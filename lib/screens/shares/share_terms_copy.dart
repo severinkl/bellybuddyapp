@@ -49,14 +49,14 @@ List<String> notSharedCategoryWords(ShareCategories c) => [
 
 /// The summary under the form: who sees what, for how long, in plain
 /// words. [viewer] null or blank is „deine Berater:in"; [endsAt] null is a
-/// connection open until the user ends it. A connection ([link] false)
-/// says where to end it.
+/// connection open until the user ends it. With [pointToShares] it says
+/// where to end it (the edit screen; connect has its own line for that).
 String shareSummaryText({
   required String? viewer,
   required SharePeriod period,
   required DateTime? endsAt,
   required ShareCategories categories,
-  required bool link,
+  required bool pointToShares,
 }) {
   final who = (viewer == null || viewer.trim().isEmpty)
       ? shareDefaultViewer
@@ -76,9 +76,9 @@ String shareSummaryText({
     if (days != null) 'Ältere Einträge fallen raus.',
     if (categories.showsPatterns && days != sharePatternDays)
       'Muster kommen immer aus den letzten $sharePatternDays Tagen.',
-    link
-        ? 'Du kannst die Freigabe jederzeit beenden.'
-        : 'Du kannst die Freigabe jederzeit unter „Deine Freigaben" beenden.',
+    pointToShares
+        ? 'Du kannst die Freigabe jederzeit unter „Deine Freigaben" beenden.'
+        : 'Du kannst die Freigabe jederzeit beenden.',
   ].join(' ');
 }
 

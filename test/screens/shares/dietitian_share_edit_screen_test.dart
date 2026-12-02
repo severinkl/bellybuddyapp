@@ -141,6 +141,10 @@ void main() {
       find.textContaining('Bis 1. Feb. sieht Anna Berger'),
       findsOneWidget,
     );
+    expect(
+      find.textContaining('jederzeit unter „Deine Freigaben" beenden.'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Bis ich es beende'));
     await tester.pump();
     expect(find.byIcon(Icons.event_busy_outlined), findsNothing);

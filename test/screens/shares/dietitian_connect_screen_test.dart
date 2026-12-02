@@ -279,11 +279,12 @@ void main() {
         'seit deinem Start, auch neue: Mahlzeiten mit Fotos, Getränke, '
         'Bauchgefühl, Klo-Einträge, Muster und deine Angaben zu Ernährung, '
         'Unverträglichkeiten und Symptomen. Muster kommen immer aus den '
-        'letzten 30 Tagen. Du kannst die Freigabe jederzeit unter „Deine '
-        'Freigaben" beenden.',
+        'letzten 30 Tagen. Du kannst die Freigabe jederzeit beenden.',
       ),
       findsOneWidget,
     );
+    // Only the line under the summary points to „Deine Freigaben".
+    expect(find.textContaining('„Deine Freigaben" beenden'), findsOneWidget);
     expect(find.text('Name, Zutaten, Uhrzeit und Notizen'), findsOneWidget);
     await tester.tap(find.text('90 Tage'));
     await tester.pump();
