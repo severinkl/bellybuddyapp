@@ -95,7 +95,7 @@ void main() {
         currentUserIdProvider.overrideWithValue('u1'),
         currentVersionProvider.overrideWith((_) async => '1.2.3'),
         shareServiceProvider.overrideWithValue(shareService),
-        practiceProvider.overrideWith((_) async => null),
+        practiceProvider.overrideWith(() => FakePracticeNotifier(null)),
         // [preview] set: the real switch (global off) with that preview.
         if (preview == null)
           _switch(paywall)

@@ -20,9 +20,6 @@ final _day = DateFormat('d. MMM', 'de_DE');
 /// How many older tips show before „Alle anzeigen".
 const _olderShown = 5;
 
-/// „JB" for „Julia Berger" ([nameInitials]).
-String tipInitials(String name) => nameInitials(name);
-
 /// „heute, 09:12", „gestern, 09:12" or „19. Nov., 09:12". [at] is a real
 /// instant, shown in local time; [now] is the app's clock.
 String tipWhen(DateTime at, DateTime now) =>
@@ -226,30 +223,11 @@ class _NewestTip extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (tip.logoUrl != null)
-                PracticeLogo(
-                  name: tip.senderName,
-                  url: tip.logoUrl,
-                  size: AppConstants.iconBadgeSm,
-                )
-              else
-                Container(
-                  width: AppConstants.iconBadgeSm,
-                  height: AppConstants.iconBadgeSm,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppTheme.primarySoft,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    tipInitials(tip.senderName),
-                    style: const TextStyle(
-                      fontSize: AppTheme.fontSizeBody,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.foreground,
-                    ),
-                  ),
-                ),
+              PracticeLogo(
+                name: tip.senderName,
+                url: tip.logoUrl,
+                size: AppConstants.iconBadgeSm,
+              ),
               const SizedBox(width: AppConstants.spacing12),
               Expanded(
                 child: Column(

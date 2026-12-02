@@ -59,24 +59,28 @@ class PracticeLogo extends StatelessWidget {
         ),
         child: url == null || !isHttpUrl(url)
             ? fallback
-            : CachedNetworkImage(
-                imageUrl: url,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                memCacheHeight: (size * dpr).round(),
-                placeholder: (context, _) => ReducedMotion.shimmer(
-                  context,
-                  baseColor: AppTheme.muted,
-                  highlightColor: AppTheme.background,
-                  child: Container(
-                    key: placeholderKey,
-                    width: size,
-                    height: size,
-                    color: AppTheme.muted,
+            : ColoredBox(
+                color: AppTheme.background,
+                child: CachedNetworkImage(
+                  imageUrl: url,
+                  width: size,
+                  height: size,
+                  fit: BoxFit.contain,
+                  memCacheHeight: (size * dpr).round(),
+                  maxHeightDiskCache: (size * dpr).round(),
+                  placeholder: (context, _) => ReducedMotion.shimmer(
+                    context,
+                    baseColor: AppTheme.muted,
+                    highlightColor: AppTheme.background,
+                    child: Container(
+                      key: placeholderKey,
+                      width: size,
+                      height: size,
+                      color: AppTheme.muted,
+                    ),
                   ),
+                  errorWidget: (_, _, _) => fallback,
                 ),
-                errorWidget: (_, _, _) => fallback,
               ),
       ),
     );

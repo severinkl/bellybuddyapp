@@ -58,13 +58,12 @@ class DietitianTestOfferCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppConstants.spacing12,
               children: [
-                if (offer.logoUrl != null)
-                  PracticeLogo(
-                    key: logoKey,
-                    name: offer.dietitianName ?? _fallbackName,
-                    url: offer.logoUrl,
-                    size: AppConstants.iconBadgeXs,
-                  ),
+                PracticeLogo(
+                  key: logoKey,
+                  name: offer.dietitianName ?? _fallbackName,
+                  url: offer.logoUrl,
+                  size: AppConstants.iconBadgeXs,
+                ),
                 Expanded(
                   child: Semantics(
                     container: true,

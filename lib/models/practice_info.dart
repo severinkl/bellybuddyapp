@@ -1,4 +1,5 @@
 import '../utils/json_values.dart';
+import '../utils/wall_clock.dart';
 
 /// How a client can reach their practice; every part is optional.
 class PracticeContact {
@@ -50,20 +51,19 @@ class PracticeInfo {
     final name = trimmedOrNull(json['name']);
     if (name == null) return null;
     final raw = trimmedOrNull(json['next_termin']);
-    final parsed = raw == null ? null : DateTime.tryParse(raw);
+    DateTime? termin;
+    if (raw != null) {
+      try {
+        termin = wallClockFromWire(raw);
+      } on FormatException {
+        // An unreadable date is no Termin.
+      }
+    }
     return PracticeInfo(
       name: name,
       logoUrl: trimmedOrNull(json['logo_url']),
       contact: PracticeContact.fromJson(json['contact']),
-      nextTermin: parsed == null
-          ? null
-          : DateTime(
-              parsed.year,
-              parsed.month,
-              parsed.day,
-              parsed.hour,
-              parsed.minute,
-            ),
+      nextTermin: termin,
     );
   }
 }

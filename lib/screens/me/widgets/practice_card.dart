@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -7,6 +6,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/practice_info.dart';
 import '../../../providers/practice_provider.dart';
+import '../../../utils/date_format_utils.dart';
 import '../../../utils/url_utils.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/practice_logo.dart';
@@ -43,19 +43,14 @@ class PracticeCard extends StatelessWidget {
   static const websiteKey = Key('practice_website');
   static const terminKey = Key('practice_termin');
 
-  static const _failed = 'Der Link konnte nicht geöffnet werden.';
-
   final PracticeInfo practice;
   final UrlOpener openUrl;
 
   /// „Fr., 4. Dez. · 10:00"; the time only when the practice sent one.
   static String terminLine(PracticeInfo p) {
     final at = p.nextTermin!;
-    final day = DateFormat('E, d. MMM', 'de_DE').format(at);
-    final time = p.terminHasTime
-        ? ' · ${DateFormat.Hm('de_DE').format(at)}'
-        : '';
-    return 'Nächster Termin: $day$time';
+    final time = p.terminHasTime ? ' · ${formatTime(at)}' : '';
+    return 'Nächster Termin: ${formatWeekdayDayMonth(at)}$time';
   }
 
   static String _webUrl(String site) =>
@@ -68,45 +63,46 @@ class PracticeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final contact = practice.contact;
     final termin = practice.nextTermin;
+    Widget link(
+      Key key,
+      IconData icon,
+      String? value,
+      String semanticsPrefix, {
+      required String url,
+      String? label,
+    }) => _ContactLink(
+      key: key,
+      icon: icon,
+      label: label ?? value!,
+      semantics: '$semanticsPrefix: ${label ?? value}',
+      url: url,
+      open: openUrl,
+    );
     final links = <Widget>[
       if (contact.phone != null)
-        _ContactLink(
-          key: phoneKey,
-          icon: Icons.phone_outlined,
-          label: contact.phone!,
-          semantics: 'Praxis anrufen: ${contact.phone}',
-          onTap: () => openExternalUrl(
-            context,
-            'tel:${contact.phone!.replaceAll(RegExp(r'[^0-9+]'), '')}',
-            failureMessage: _failed,
-            open: openUrl,
-          ),
+        link(
+          phoneKey,
+          Icons.phone_outlined,
+          contact.phone,
+          'Praxis anrufen',
+          url: 'tel:${contact.phone!.replaceAll(RegExp(r'[^0-9+]'), '')}',
         ),
       if (contact.email != null)
-        _ContactLink(
-          key: emailKey,
-          icon: Icons.mail_outline,
-          label: contact.email!,
-          semantics: 'E-Mail an die Praxis: ${contact.email}',
-          onTap: () => openExternalUrl(
-            context,
-            'mailto:${contact.email}',
-            failureMessage: _failed,
-            open: openUrl,
-          ),
+        link(
+          emailKey,
+          Icons.mail_outline,
+          contact.email,
+          'E-Mail an die Praxis',
+          url: 'mailto:${contact.email}',
         ),
       if (contact.website != null)
-        _ContactLink(
-          key: websiteKey,
-          icon: Icons.language,
+        link(
+          websiteKey,
+          Icons.language,
+          contact.website,
+          'Website der Praxis öffnen',
+          url: _webUrl(contact.website!),
           label: _display(contact.website!),
-          semantics: 'Website der Praxis öffnen: ${_display(contact.website!)}',
-          onTap: () => openExternalUrl(
-            context,
-            _webUrl(contact.website!),
-            failureMessage: _failed,
-            open: openUrl,
-          ),
         ),
     ];
     return BbCard(
@@ -147,18 +143,22 @@ class PracticeCard extends StatelessWidget {
 }
 
 class _ContactLink extends StatelessWidget {
+  static const _failed = 'Der Link konnte nicht geöffnet werden.';
+
   const _ContactLink({
     super.key,
     required this.icon,
     required this.label,
     required this.semantics,
-    required this.onTap,
+    required this.url,
+    required this.open,
   });
 
   final IconData icon;
   final String label;
   final String semantics;
-  final VoidCallback onTap;
+  final String url;
+  final UrlOpener open;
 
   @override
   Widget build(BuildContext context) {
@@ -167,7 +167,8 @@ class _ContactLink extends StatelessWidget {
       label: semantics,
       excludeSemantics: true,
       child: InkWell(
-        onTap: onTap,
+        onTap: () =>
+            openExternalUrl(context, url, failureMessage: _failed, open: open),
         borderRadius: BorderRadius.circular(AppConstants.radiusSm),
         child: ConstrainedBox(
           constraints: const BoxConstraints(

@@ -62,9 +62,9 @@ Future<_Actions> _pump(
 }
 
 void main() {
-  testWidgets('no logo without a logo url', (tester) async {
+  testWidgets('no logo url: the initials of the dietitian', (tester) async {
     await _pump(tester, FakeDietitianTestOfferService(offers: [_offer()]));
-    expect(find.byKey(DietitianTestOfferCard.logoKey), findsNothing);
+    expect(find.text('JB'), findsOneWidget);
   });
 
   testWidgets('shows the practice logo when the offer has one', (tester) async {

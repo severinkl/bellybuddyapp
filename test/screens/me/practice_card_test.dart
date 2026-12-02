@@ -10,12 +10,15 @@ import 'package:belly_buddy/screens/me/widgets/practice_card.dart';
 import 'package:belly_buddy/widgets/common/practice_logo.dart';
 
 import '../../helpers/app_host.dart';
+import '../../helpers/fakes.dart';
 
 Future<List<Uri>> _pump(WidgetTester tester, PracticeInfo? practice) async {
   final opened = <Uri>[];
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [practiceProvider.overrideWith((_) async => practice)],
+      overrides: [
+        practiceProvider.overrideWith(() => FakePracticeNotifier(practice)),
+      ],
       child: MaterialApp(
         theme: AppTheme.theme,
         localizationsDelegates: germanLocalizations,
