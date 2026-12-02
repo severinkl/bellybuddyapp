@@ -12,24 +12,38 @@ struct BuddyFacts {
   var awakeFrom: Int
   var nightFrom: Int
 
+  /// Nothing stored yet: no streak, the app's day parts.
+  static let empty = BuddyFacts(streak: 0, countedDay: nil, awakeFrom: 600, nightFrom: 1320)
+
+  /// The keys mirror HomeWidgetData's store keys (home_widget_data.dart).
   static func load() -> BuddyFacts {
-    let d = UserDefaults(suiteName: appGroupId)
-    let day = d?.string(forKey: "countedDay")
+    guard let d = UserDefaults(suiteName: appGroupId) else { return .empty }
+    let day = d.string(forKey: "countedDay")
     return BuddyFacts(
-      streak: d?.integer(forKey: "streak") ?? 0,
+      streak: d.integer(forKey: "streak"),
       countedDay: (day?.isEmpty ?? true) ? nil : day,
-      awakeFrom: d?.object(forKey: "awakeFrom") as? Int ?? 600,
-      nightFrom: d?.object(forKey: "nightFrom") as? Int ?? 1320
+      awakeFrom: d.object(forKey: "awakeFrom") as? Int ?? empty.awakeFrom,
+      nightFrom: d.object(forKey: "nightFrom") as? Int ?? empty.nightFrom
     )
   }
 }
 
 enum WidgetBuddy: String {
   case hungry, content, asleep
+
+  var imageName: String { "buddy_\(rawValue)" }
+
+  var label: String {
+    switch self {
+    case .hungry: return "Belly Buddy hat Hunger"
+    case .content: return "Belly Buddy ist zufrieden"
+    case .asleep: return "Belly Buddy schläft"
+    }
+  }
 }
 
 /// The same rules as widgetLitAt / widgetStreakAt / widgetBuddyAt in Dart.
-struct BuddyLook {
+struct BuddyLook: Equatable {
   let lit: Bool
   let streak: Int
   let buddy: WidgetBuddy
@@ -63,39 +77,53 @@ struct BuddyEntry: TimelineEntry {
 
 struct Provider: TimelineProvider {
   func placeholder(in context: Context) -> BuddyEntry {
-    BuddyEntry(date: Date(), look: BuddyLook(BuddyFacts(streak: 3, countedDay: nil, awakeFrom: 600, nightFrom: 1320), at: Date()))
+    BuddyEntry(date: Date(), look: BuddyLook(.empty, at: Date()))
   }
 
   func getSnapshot(in context: Context, completion: @escaping (BuddyEntry) -> Void) {
     completion(BuddyEntry(date: Date(), look: BuddyLook(BuddyFacts.load(), at: Date())))
   }
 
-  /// One entry now and one at each change of look in the next two days
-  /// (wake-up, night, midnight); the app reloads the timeline after entries.
+  /// One entry now and one at each mark today and tomorrow (wake-up, night,
+  /// midnight) where the look changes; the app reloads the timeline after
+  /// entries.
   func getTimeline(in context: Context, completion: @escaping (Timeline<BuddyEntry>) -> Void) {
     let facts = BuddyFacts.load()
     let cal = Calendar.current
     let now = Date()
-    var dates = [now]
-    let startOfToday = cal.startOfDay(for: now)
-    for dayOffset in 0...2 {
-      guard let day = cal.date(byAdding: .day, value: dayOffset, to: startOfToday) else { continue }
+    let today = cal.startOfDay(for: now)
+    var marks: [Date] = []
+    for dayOffset in 0...1 {
+      guard let day = cal.date(byAdding: .day, value: dayOffset, to: today) else { continue }
       for minute in [0, facts.awakeFrom, facts.nightFrom] {
-        if let d = cal.date(byAdding: .minute, value: minute, to: day), d > now {
-          dates.append(d)
-        }
+        if let d = cal.date(byAdding: .minute, value: minute, to: day), d > now { marks.append(d) }
       }
     }
-    let entries = dates.sorted().map { BuddyEntry(date: $0, look: BuddyLook(facts, at: $0)) }
+    var entries = [BuddyEntry(date: now, look: BuddyLook(facts, at: now))]
+    for date in marks.sorted() {
+      let look = BuddyLook(facts, at: date)
+      if look != entries.last?.look { entries.append(BuddyEntry(date: date, look: look)) }
+    }
     completion(Timeline(entries: entries, policy: .atEnd))
   }
 }
 
-private let flameLit = Color(red: 1.0, green: 0x7A / 255.0, blue: 0x2E / 255.0)
-private let flameEmber = Color(red: 0xB8 / 255.0, green: 0xB0 / 255.0, blue: 0xA8 / 255.0)
-private let ink = Color(red: 0x30 / 255.0, green: 0x28 / 255.0, blue: 0x20 / 255.0)
-private let plusFill = Color(red: 0xB5 / 255.0, green: 0xCC / 255.0, blue: 0x47 / 255.0)
-private let cardFill = Color(red: 0xF9 / 255.0, green: 0xF7 / 255.0, blue: 0xF4 / 255.0)
+extension Color {
+  /// An sRGB colour from 0xRRGGBB (the AppTheme values).
+  init(hex: UInt32) {
+    self.init(
+      red: Double((hex >> 16) & 0xFF) / 255,
+      green: Double((hex >> 8) & 0xFF) / 255,
+      blue: Double(hex & 0xFF) / 255
+    )
+  }
+}
+
+private let flameLit = Color(hex: 0xFF7A2E)
+private let flameEmber = Color(hex: 0xB8B0A8)
+private let ink = Color(hex: 0x302820)
+private let plusFill = Color(hex: 0xB5CC47)
+private let cardFill = Color(hex: 0xF9F7F4)
 
 struct BellyBuddyWidgetView: View {
   let entry: BuddyEntry
@@ -103,10 +131,10 @@ struct BellyBuddyWidgetView: View {
   var body: some View {
     ZStack(alignment: .topTrailing) {
       VStack(spacing: 4) {
-        Image("buddy_\(entry.look.buddy.rawValue)")
+        Image(entry.look.buddy.imageName)
           .resizable()
           .scaledToFit()
-          .accessibilityLabel(label)
+          .accessibilityLabel(entry.look.buddy.label)
         HStack(spacing: 4) {
           Image(systemName: "flame.fill")
             .foregroundStyle(entry.look.lit ? flameLit : flameEmber)
@@ -129,14 +157,6 @@ struct BellyBuddyWidgetView: View {
     }
     .widgetURL(URL(string: "bellybuddy://widget/home"))
     .containerBackground(for: .widget) { cardFill }
-  }
-
-  private var label: String {
-    switch entry.look.buddy {
-    case .hungry: return "Belly Buddy hat Hunger"
-    case .content: return "Belly Buddy ist zufrieden"
-    case .asleep: return "Belly Buddy schläft"
-    }
   }
 }
 
