@@ -25,9 +25,11 @@ import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
 import 'package:belly_buddy/router/app_router.dart';
+import 'package:belly_buddy/services/dietitian_test_offer_service.dart';
 import 'package:belly_buddy/services/journey_days_service.dart';
 import 'package:belly_buddy/services/pattern_stats_service.dart';
 
+import 'fake_dietitian_test_offer_service.dart';
 import 'fakes.dart';
 import 'fixtures.dart';
 
@@ -123,6 +125,9 @@ List<Override> baseOverrides({
   ),
   journeyDaysServiceProvider.overrideWithValue(
     journeyDays ?? FakeJourneyDaysService(),
+  ),
+  dietitianTestOfferServiceProvider.overrideWithValue(
+    FakeDietitianTestOfferService(),
   ),
   upgradeDecisionProvider.overrideWith((_) => Future.value(decision)),
   // Tests run as debug builds, whose preview would show „Ruhe für den
