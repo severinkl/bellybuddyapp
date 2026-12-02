@@ -12,6 +12,8 @@ import '../../../utils/logger.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/bb_chip_selector.dart';
 import '../../../widgets/common/bb_labeled_field.dart';
+import '../share_terms_copy.dart';
+import 'share_explainers.dart';
 
 /// The name, period and switches of a share, with the stage 1 rules:
 /// photos need meals, patterns need gut, and one of the five data switches
@@ -68,6 +70,16 @@ class ShareTermsController extends ChangeNotifier {
   bool get photos => _photos;
 
   String get trimmedName => name.text.trim();
+
+  /// The six switches as they stand.
+  ShareCategories get categories => ShareCategories(
+    meals: _meals,
+    drinks: _drinks,
+    gut: _gut,
+    toilet: _toilet,
+    patterns: _patterns,
+    photos: _photos,
+  );
 
   /// A trimmed name and at least one of the five data switches.
   bool get isValid =>
@@ -137,15 +149,17 @@ class ShareTermsController extends ChangeNotifier {
   }
 }
 
-/// „Dein Name in der Ansicht", „Zeitraum" and the switches under
-/// [switchesHeading]. With [prefillLastName] an empty name takes the one
-/// used for the last share.
+/// „Dein Name in der Ansicht", „Zeitraum" with its timeline
+/// ([SharePeriodTimeline], ending in [endLine]) and the switches under
+/// [switchesHeading], each with what it shares. With [prefillLastName] an
+/// empty name takes the one used for the last share.
 class ShareTermsForm extends ConsumerStatefulWidget {
   const ShareTermsForm({
     super.key,
     required this.controller,
     required this.switchesHeading,
     this.prefillLastName = false,
+    this.endLine,
   });
 
   /// The toilet category's one word on the shares screens (the switch
@@ -155,6 +169,9 @@ class ShareTermsForm extends ConsumerStatefulWidget {
   final ShareTermsController controller;
   final String switchesHeading;
   final bool prefillLastName;
+
+  /// „Link endet am …" under the timeline; null for a share without an end.
+  final String? endLine;
 
   @override
   ConsumerState<ShareTermsForm> createState() => _ShareTermsFormState();
@@ -215,31 +232,37 @@ class _ShareTermsFormState extends ConsumerState<ShareTermsForm> {
                 ),
             ],
           ),
+          SharePeriodTimeline(period: c.period, endLine: widget.endLine),
           AppConstants.gap24,
           ShareFormHeading(widget.switchesHeading),
           BbCard(
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                _switch('Mahlzeiten und Zutaten', c.meals, (v) => c.meals = v),
-                _switch('Getränke', c.drinks, (v) => c.drinks = v),
-                _switch('Bauchgefühl und Symptome', c.gut, (v) => c.gut = v),
                 _switch(
+                  ShareCategory.meals,
+                  'Mahlzeiten und Zutaten',
+                  (v) => c.meals = v,
+                ),
+                _switch(ShareCategory.drinks, 'Getränke', (v) => c.drinks = v),
+                _switch(
+                  ShareCategory.gut,
+                  'Bauchgefühl und Symptome',
+                  (v) => c.gut = v,
+                ),
+                _switch(
+                  ShareCategory.toilet,
                   ShareTermsForm.toiletLabel,
-                  c.toilet,
                   (v) => c.toilet = v,
                 ),
                 _switch(
+                  ShareCategory.patterns,
                   'Muster und Unverträglichkeiten',
-                  c.patterns,
                   c.gut ? (v) => c.patterns = v : null,
-                  subtitle: c.gut
-                      ? 'Muster zeigen immer die letzten 30 Tage.'
-                      : 'Braucht Bauchgefühl',
                 ),
                 _switch(
+                  ShareCategory.photos,
                   'Fotos der Mahlzeiten',
-                  c.photos,
                   c.meals ? (v) => c.photos = v : null,
                 ),
               ],
@@ -250,16 +273,17 @@ class _ShareTermsFormState extends ConsumerState<ShareTermsForm> {
     );
   }
 
+  /// [category]'s switch, with what it shares (or needs) below.
   Widget _switch(
+    ShareCategory category,
     String label,
-    bool value,
-    ValueChanged<bool>? onChanged, {
-    String? subtitle,
-  }) {
+    ValueChanged<bool>? onChanged,
+  ) {
+    final categories = widget.controller.categories;
     return SwitchListTile(
       title: Text(label),
-      subtitle: subtitle == null ? null : Text(subtitle),
-      value: value,
+      subtitle: Text(shareSwitchSubtitle(category, categories)),
+      value: categories[category],
       onChanged: onChanged,
     );
   }

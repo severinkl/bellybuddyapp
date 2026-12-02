@@ -12,6 +12,8 @@ import '../../providers/shares_provider.dart';
 import '../../services/share_service.dart';
 import '../../utils/error_copy.dart';
 import '../../utils/logger.dart';
+import 'share_terms_copy.dart';
+import 'widgets/share_explainers.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_button.dart';
 import 'widgets/share_duration_picker.dart';
@@ -107,7 +109,13 @@ class _DietitianShareEditScreenState
       );
     }
     final terms = _terms ??= _start(share!);
-    final name = share?.dietitian?.name ?? 'deine Berater:in';
+    final name = share?.dietitian?.name;
+    // Core keeps `expires_at` for an unchanged duration, a changed one
+    // starts again from now.
+    final kept = share?.expiresAt;
+    final endsAt = _duration == ShareDuration.days90 && kept != null
+        ? kept.toLocal()
+        : connectionEnd(_duration, now);
     return Column(
       children: [
         Expanded(
@@ -118,12 +126,21 @@ class _DietitianShareEditScreenState
               children: [
                 ShareTermsForm(
                   controller: terms,
-                  switchesHeading: 'Das sieht $name',
+                  switchesHeading: 'Das sieht ${name ?? shareDefaultViewer}',
+                  endLine: endsAt == null
+                      ? null
+                      : shareEndLine(endsAt, link: false),
                 ),
                 AppConstants.gap24,
                 ShareDurationPicker(
                   value: _duration,
                   onChanged: (d) => setState(() => _duration = d),
+                ),
+                AppConstants.gap24,
+                ShareSummaryCard(
+                  controller: terms,
+                  viewer: name,
+                  endsAt: endsAt,
                 ),
               ],
             ),

@@ -135,6 +135,27 @@ void main() {
     await pump(tester, testDietitianShare(expiresAt: DateTime(2027, 2, 1)));
     expect(chipSelected(tester, '90 Tage'), isTrue);
     expect(chipSelected(tester, 'Bis ich es beende'), isFalse);
+    // An unchanged duration keeps the connection's end (core keeps it).
+    expect(find.text('Verbindung endet am 1. Feb.'), findsOneWidget);
+    expect(
+      find.textContaining('Bis 1. Feb. sieht Anna Berger'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Bis ich es beende'));
+    await tester.pump();
+    expect(find.textContaining('Verbindung endet am'), findsNothing);
+    expect(
+      find.textContaining('Solange ihr verbunden seid, sieht Anna Berger'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('switching to „90 Tage" ends 90 days from now', (tester) async {
+    await pump(tester, testDietitianShare());
+    await tester.tap(find.text('90 Tage'));
+    await tester.pump();
+    // The clock is 26 Nov. 2026, 12:00.
+    expect(find.text('Verbindung endet am 24. Feb.'), findsOneWidget);
   });
 
   testWidgets('Speichern sends the changed terms and goes back', (

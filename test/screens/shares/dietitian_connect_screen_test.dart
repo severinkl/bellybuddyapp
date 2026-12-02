@@ -266,6 +266,30 @@ void main() {
     },
   );
 
+  testWidgets('step 2 explains the window, the end and the whole share', (
+    tester,
+  ) async {
+    await pump(tester, savedName: 'Maria');
+    await lookUp(tester, 'BERGER-7K2');
+    expect(find.text('alle Einträge seit deinem Start'), findsOneWidget);
+    expect(find.textContaining('Verbindung endet am'), findsNothing);
+    expect(
+      find.text(
+        'Solange ihr verbunden seid, sieht Anna Berger alle deine Einträge '
+        'seit deinem Start, auch neue: Mahlzeiten mit Fotos, Getränke, '
+        'Bauchgefühl, Klo-Einträge und Muster. Muster kommen immer aus den '
+        'letzten 30 Tagen. Du kannst die Freigabe jederzeit beenden.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Name, Zutaten, Uhrzeit und Notizen'), findsOneWidget);
+    await tester.tap(find.text('90 Tage'));
+    await tester.pump();
+    expect(find.textContaining('Verbindung endet am'), findsOneWidget);
+    expect(find.textContaining('sieht Anna Berger alle'), findsOneWidget);
+    expect(find.textContaining('Solange ihr verbunden seid'), findsNothing);
+  });
+
   testWidgets('Freigeben sends code and terms, then the list shows the '
       'snackbar', (tester) async {
     await pump(tester, savedName: 'Maria');

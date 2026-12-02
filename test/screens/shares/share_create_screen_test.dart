@@ -10,16 +10,22 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:belly_buddy/models/data_share.dart';
+import 'package:belly_buddy/models/drink_entry.dart';
+import 'package:belly_buddy/models/meal_entry.dart';
+import 'package:belly_buddy/models/toilet_entry.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/share_launcher_provider.dart';
+import 'package:belly_buddy/providers/share_preview_provider.dart';
 import 'package:belly_buddy/providers/shares_provider.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/shares/share_create_screen.dart';
 import 'package:belly_buddy/screens/shares/shares_screen.dart';
 import 'package:belly_buddy/services/share_secrets_store.dart';
+import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/services/share_service.dart';
+import 'package:belly_buddy/utils/diary_helpers.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/share_fakes.dart';
@@ -52,6 +58,7 @@ void main() {
     String? savedName,
     bool openCreate = true,
     bool paywallOn = true,
+    SharePreviewDay? previewDay,
   }) async {
     SharedPreferences.setMockInitialValues({});
     if (savedName != null) {
@@ -71,6 +78,7 @@ void main() {
         shareServiceProvider.overrideWithValue(service),
         buddyClockProvider.overrideWithValue(() => DateTime(2026, 11, 26, 12)),
         shareLauncherProvider.overrideWithValue((_, _) async {}),
+        sharePreviewDayProvider.overrideWith((_) async => previewDay),
       ],
     );
     router = GoRouter(
@@ -81,6 +89,10 @@ void main() {
           builder: (_, _) => const SharesScreen(),
           routes: [
             GoRoute(path: 'new', builder: (_, _) => const ShareCreateScreen()),
+            GoRoute(
+              path: 'connect',
+              builder: (_, _) => const Scaffold(body: Text('page:connect')),
+            ),
           ],
         ),
         GoRoute(
@@ -141,9 +153,16 @@ void main() {
       'Link gültig für',
       '7 Tage',
       '90 Tage',
-      'Muster zeigen immer die letzten 30 Tage.',
-      'Das sind Gesundheitsdaten. Neue Einträge erscheinen automatisch. Du '
-          'kannst die Freigabe jederzeit beenden.',
+      'Nutzt deine Berater:in Belly Buddy Connect? Dann verbinde dich '
+          'lieber mit ihrem Praxis-Code, das ist sicherer und bequemer.',
+      'letzte 30 Tage',
+      'heute',
+      'wandert mit: neue Tage kommen dazu, ältere als 30 Tage fallen raus',
+      'Link endet am 26. Dez.',
+      'Bis 26. Dez. sieht deine Berater:in immer deine letzten 30 Tage: '
+          'Mahlzeiten, Getränke, Bauchgefühl, Klo-Einträge und Muster. Ältere '
+          'Einträge fallen raus. Du kannst die Freigabe jederzeit beenden.',
+      'So sieht es deine Berater:in',
     ]) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
@@ -159,7 +178,139 @@ void main() {
     }
     expect(switchOn(tester, 'Fotos der Mahlzeiten'), isFalse);
     expect(find.text('Braucht Bauchgefühl'), findsNothing);
+    expect(find.textContaining('Gesundheitsdaten'), findsNothing);
     expect(buttonEnabled(tester), isFalse);
+  });
+
+  testWidgets('each switch says what it shares', (tester) async {
+    await pump(tester);
+    for (final t in [
+      'Name, Zutaten, Uhrzeit und Notizen',
+      'Art, Menge und Notizen',
+      'Bauchgefühl, Beschwerden, Stimmung und Notizen',
+      'Konsistenz, Uhrzeit und Notizen',
+      'Häufige Auslöser, immer aus den letzten 30 Tagen berechnet, und '
+          'deine Angaben zu Unverträglichkeiten',
+      'Deine Mahlzeitfotos',
+    ]) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+    await tapSwitch(tester, 'Mahlzeiten und Zutaten');
+    expect(find.text('Braucht Mahlzeiten'), findsOneWidget);
+    expect(
+      find.text(
+        'Ohne Mahlzeiten nur deine Angaben zu Ernährung und '
+        'Unverträglichkeiten',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the timeline and the summary follow period, validity and '
+      'switches', (tester) async {
+    await pump(tester);
+    await tester.tap(find.widgetWithText(FilterChip, '14 Tage'));
+    await tester.pump();
+    expect(find.text('letzte 14 Tage'), findsOneWidget);
+    expect(
+      find.text(
+        'wandert mit: neue Tage kommen dazu, ältere als 14 Tage fallen raus',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilterChip, '7 Tage'));
+    await tester.pump();
+    expect(find.text('Link endet am 3. Dez.'), findsOneWidget);
+    await tapSwitch(tester, 'Getränke');
+    expect(
+      find.text(
+        'Bis 3. Dez. sieht deine Berater:in immer deine letzten 14 Tage: '
+        'Mahlzeiten, Bauchgefühl, Klo-Einträge und Muster. Ältere Einträge '
+        'fallen raus. Muster kommen immer aus den letzten 30 Tagen. Du '
+        'kannst die Freigabe jederzeit beenden.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilterChip, 'Alles'));
+    await tester.pump();
+    expect(find.text('alle Einträge'), findsOneWidget);
+    expect(find.text('alle Einträge seit deinem Start'), findsOneWidget);
+    expect(find.text('dein Start'), findsOneWidget);
+  });
+
+  testWidgets('the practice-code hint replaces the screen with the connect '
+      'flow', (tester) async {
+    await pump(tester);
+    await tester.tap(
+      find.widgetWithText(OutlinedButton, 'Mit Praxis-Code verbinden'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('page:connect'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(SharesScreen), findsOneWidget);
+    expect(find.byType(ShareCreateScreen), findsNothing);
+  });
+
+  testWidgets('the preview shows the latest day as the switches share it', (
+    tester,
+  ) async {
+    final day = DateTime(2026, 11, 25);
+    await pump(
+      tester,
+      previewDay: (
+        day: day,
+        entries: DiaryHelpers.buildEntries(
+          EntryQueryResult(
+            meals: [
+              MealEntry(
+                id: 'm1',
+                trackedAt: DateTime(2026, 11, 25, 8, 15),
+                title: 'Haferbrei',
+                ingredients: const ['Hafer', 'Banane'],
+                notes: 'lecker',
+              ),
+            ],
+            toiletEntries: [
+              ToiletEntry(
+                id: 't1',
+                trackedAt: DateTime(2026, 11, 25, 9),
+                stoolType: 4,
+              ),
+            ],
+            gutFeelings: const [],
+            drinks: [
+              DrinkEntry(
+                id: 'd1',
+                trackedAt: DateTime(2026, 11, 25, 8, 30),
+                drinkId: 'x',
+                drinkName: 'Kaffee',
+                amountMl: 200,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tapSwitch(tester, 'Getränke');
+    await tester.tap(
+      find.widgetWithText(OutlinedButton, 'So sieht es deine Berater:in'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mittwoch, 25. November'), findsOneWidget);
+    expect(
+      find.text(
+        'Letzte 30 Tage: wandert mit: neue Tage kommen dazu, ältere als 30 '
+        'Tage fallen raus',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Haferbrei\nHafer, Banane'), findsOneWidget);
+    expect(find.text('Notiz: lecker'), findsOneWidget);
+    expect(find.text('Weich'), findsOneWidget);
+    expect(find.text('Kaffee, 200 ml'), findsNothing);
+    expect(find.text('nicht geteilt: Getränke, Fotos'), findsOneWidget);
+    expect(find.text('Dazu: Muster aus den letzten 30 Tagen.'), findsOneWidget);
   });
 
   testWidgets('the name is prefilled from the last one', (tester) async {
