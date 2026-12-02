@@ -10,6 +10,7 @@ import '../../providers/care_log_provider.dart';
 import '../../providers/diary_provider.dart';
 import '../../providers/discover_news_provider.dart';
 import '../../providers/entries_provider.dart';
+import '../../providers/widget_launch_provider.dart';
 import '../../services/buddy/daily_care.dart';
 import '../../utils/date_format_utils.dart';
 import '../../screens/dashboard/widgets/tutorial/tutorial_keys.dart';
@@ -67,6 +68,16 @@ class BbBottomNav extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The widget's „+" asked for the sheet (before the shell was up, or
+    // while it is): open it once.
+    if (ref.watch(pendingLogSheetProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        if (ref.read(pendingLogSheetProvider.notifier).consume()) {
+          _openLogSheet(context, ref);
+        }
+      });
+    }
     final currentIndex = navigationShell.currentIndex;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
     final waveSize = Size(MediaQuery.sizeOf(context).width, _waveHeight);
