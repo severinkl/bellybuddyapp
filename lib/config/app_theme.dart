@@ -213,6 +213,13 @@ class AppTheme {
   static const double lineHeightSnug = 1.35;
 
   // Named text styles
+  /// A card's title (Home's test card, a dietitian's test offer).
+  static const TextStyle cardTitleStyle = TextStyle(
+    fontSize: fontSizeSubtitle,
+    fontWeight: FontWeight.w700,
+    color: foreground,
+  );
+
   /// Short body text in lists and cards (a column's items, „Fällt mir
   /// auf"'s rows).
   static const TextStyle bodyStyle = TextStyle(

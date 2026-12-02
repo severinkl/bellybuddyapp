@@ -65,7 +65,7 @@ class TestDayCard extends ConsumerWidget {
                         Expanded(
                           child: Text(
                             TestCopy.title(day.subject),
-                            style: _titleStyle,
+                            style: AppTheme.cardTitleStyle,
                           ),
                         ),
                         const Icon(
@@ -121,12 +121,6 @@ class TestDayCard extends ConsumerWidget {
       ),
     );
   }
-
-  static const _titleStyle = TextStyle(
-    fontSize: AppTheme.fontSizeSubtitle,
-    fontWeight: FontWeight.w700,
-    color: AppTheme.foreground,
-  );
 }
 
 /// What a test day asks for, on Home's card and the running test screen:
