@@ -10,19 +10,27 @@ import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/current_test_provider.dart';
 import 'package:belly_buddy/providers/tolerance_test_provider.dart';
 import 'package:belly_buddy/widgets/common/dietitian_test_offer_card.dart';
+import 'package:belly_buddy/widgets/common/practice_logo.dart';
 import 'package:belly_buddy/services/dietitian_test_offer_service.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/fake_dietitian_test_offer_service.dart';
 
-DietitianTestOffer _offer({String? note, String id = 'o1'}) =>
-    DietitianTestOffer(
-      id: id,
-      dietitianName: 'Julia Berger',
-      subject: const TestSubject('ingredient', 'zwiebel', 'Zwiebel'),
-      startsOn: DateTime(2026, 12, 5),
-      note: note,
-    );
+DietitianTestOffer _offer({
+  String? note,
+  String id = 'o1',
+  String? logoUrl,
+  String? practiceName,
+  String? dietitian = 'Julia Berger',
+}) => DietitianTestOffer(
+  id: id,
+  dietitianName: dietitian,
+  subject: const TestSubject('ingredient', 'zwiebel', 'Zwiebel'),
+  startsOn: DateTime(2026, 12, 5),
+  note: note,
+  logoUrl: logoUrl,
+  practiceName: practiceName,
+);
 
 final class _Actions extends ToleranceTestActions {
   _Actions(super.ref);
@@ -61,6 +69,44 @@ Future<_Actions> _pump(
 }
 
 void main() {
+  testWidgets('no logo url: the initials of the dietitian', (tester) async {
+    await _pump(tester, FakeDietitianTestOfferService(offers: [_offer()]));
+    expect(find.text('JB'), findsOneWidget);
+  });
+
+  testWidgets('the badge shows the practice name\'s initials', (tester) async {
+    await _pump(
+      tester,
+      FakeDietitianTestOfferService(
+        offers: [_offer(practiceName: 'Praxis Berger')],
+      ),
+    );
+    expect(find.text('PB'), findsOneWidget);
+  });
+
+  testWidgets('no badge without a name and without a logo', (tester) async {
+    await _pump(
+      tester,
+      FakeDietitianTestOfferService(offers: [_offer(dietitian: null)]),
+    );
+    expect(find.byType(PracticeLogo), findsNothing);
+    expect(find.textContaining('Test von'), findsOneWidget);
+  });
+
+  testWidgets('shows the practice logo when the offer has one', (tester) async {
+    // The logo's shimmer would run forever: reduced motion keeps it still.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await _pump(
+      tester,
+      FakeDietitianTestOfferService(
+        offers: [_offer(logoUrl: 'https://x.test/l.png')],
+      ),
+    );
+    expect(find.byKey(DietitianTestOfferCard.logoKey), findsOneWidget);
+  });
+
   testWidgets('nothing without an offer', (tester) async {
     await _pump(tester, FakeDietitianTestOfferService());
     expect(find.byKey(DietitianTestOfferCard.acceptKey), findsNothing);

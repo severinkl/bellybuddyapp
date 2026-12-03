@@ -23,6 +23,7 @@ import '../../services/purchases/purchases_gateway.dart';
 import '../../utils/error_copy.dart';
 import '../../utils/logger.dart';
 import '../../utils/share_origin.dart';
+import 'widgets/practice_card.dart';
 import '../../widgets/buddy/buddy.dart';
 import '../../widgets/common/bb_settings_item.dart';
 import '../dashboard/widgets/reminders_ask_sheet.dart';
@@ -332,6 +333,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
                   name: status?.state.name ?? 'Buddy',
                 ),
                 AppConstants.gap24,
+                const PracticeCardSlot(),
                 for (final (i, row) in rows.indexed) ...[
                   if (i > 0) AppConstants.gap12,
                   row,

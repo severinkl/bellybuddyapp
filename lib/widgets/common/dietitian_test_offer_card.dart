@@ -8,6 +8,7 @@ import '../../utils/date_format_utils.dart';
 import '../../utils/error_copy.dart';
 import 'bb_button.dart';
 import 'bb_card.dart';
+import 'practice_logo.dart';
 
 /// The test a dietitian offers through Connect ([dietitianTestOfferProvider]),
 /// on Home and in the Muster: „Test von Julia Berger: Zwiebel ab 5.
@@ -21,6 +22,7 @@ class DietitianTestOfferCard extends ConsumerWidget {
   static const acceptKey = Key('dietitian_offer_accept');
   static const declineKey = Key('dietitian_offer_decline');
   static const noteKey = Key('dietitian_offer_note');
+  static const logoKey = Key('dietitian_offer_logo');
 
   /// Shown when core sends no name.
   static const _fallbackName = 'Deine Ernährungsberatung';
@@ -44,6 +46,7 @@ class DietitianTestOfferCard extends ConsumerWidget {
     final answering = ref.watch(dietitianTestOfferAnsweringProvider);
     final busy = answering != null;
     final note = offer.note;
+    final badgeName = offer.practiceName ?? offer.dietitianName;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
       child: BbCard(
@@ -52,13 +55,31 @@ class DietitianTestOfferCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: AppConstants.spacing12,
           children: [
-            Semantics(
-              container: true,
-              child: Text(
-                'Test von ${offer.dietitianName ?? _fallbackName}: '
-                '${offer.subject.name} ab ${formatDateLong(offer.startsOn)}',
-                style: AppTheme.cardTitleStyle,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppConstants.spacing12,
+              children: [
+                if (badgeName != null || offer.logoUrl != null)
+                  PracticeLogo(
+                    key: logoKey,
+                    name: badgeName ?? '',
+                    url: offer.logoUrl,
+                    size: AppConstants.iconBadgeXs,
+                    radius: AppConstants.radiusSm,
+                    fontSize: AppTheme.fontSizeSM,
+                  ),
+                Expanded(
+                  child: Semantics(
+                    container: true,
+                    child: Text(
+                      'Test von ${offer.dietitianName ?? _fallbackName}: '
+                      '${offer.subject.name} ab '
+                      '${formatDateLong(offer.startsOn)}',
+                      style: AppTheme.cardTitleStyle,
+                    ),
+                  ),
+                ),
+              ],
             ),
             if (note != null)
               Text(

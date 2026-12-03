@@ -160,6 +160,11 @@ String formatDateWeekdayLong(DateTime dt) {
   return DateFormat('EEEE, d. MMMM yyyy', 'de_DE').format(dt);
 }
 
+final _weekdayDayMonth = DateFormat('E, d. MMM', 'de_DE');
+
+/// Formats a DateTime as "E, d. MMM" in German locale (e.g., "Fr., 4. Dez.").
+String formatWeekdayDayMonth(DateTime dt) => _weekdayDayMonth.format(dt);
+
 /// Formats a DateTime as "EEEE dd.MM.yyyy" in German locale
 /// (e.g., "Freitag 13.03.2026")
 String formatDateWeekday(DateTime dt) {

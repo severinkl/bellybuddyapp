@@ -15,6 +15,8 @@ class DietitianTestOffer {
     required this.subject,
     required this.startsOn,
     this.note,
+    this.logoUrl,
+    this.practiceName,
   });
 
   final String id;
@@ -26,6 +28,12 @@ class DietitianTestOffer {
   /// The offered first day (wall-clock date, local midnight).
   final DateTime startsOn;
   final String? note;
+
+  /// The practice's logo; null when it has none (or core sends none).
+  final String? logoUrl;
+
+  /// The practice's name (core's `practice_name`); null when core sends none.
+  final String? practiceName;
 
   /// The offer in [json]; null when it lacks its id, topic (name and key) or a valid
   /// start date (nothing to show or answer).
@@ -46,6 +54,8 @@ class DietitianTestOffer {
       subject: TestSubject(kind, key, name),
       startsOn: DateTime(startsOn.year, startsOn.month, startsOn.day),
       note: trimmedOrNull(json['note']),
+      logoUrl: trimmedOrNull(json['logo_url']),
+      practiceName: trimmedOrNull(json['practice_name']),
     );
   }
 

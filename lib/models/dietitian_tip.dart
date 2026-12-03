@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../utils/json_values.dart';
 import 'dietitian_card.dart';
 
 part 'dietitian_tip.freezed.dart';
@@ -26,10 +27,20 @@ abstract class DietitianTip with _$DietitianTip {
     @JsonKey(name: 'created_at') required DateTime createdAt,
     @JsonKey(name: 'seen_at') DateTime? seenAt,
     @JsonKey(name: 'trying_at') DateTime? tryingAt,
+    @JsonKey(name: 'logo_url') String? logoUrl,
   }) = _DietitianTip;
 
   factory DietitianTip.fromJson(Map<String, dynamic> json) =>
       _$DietitianTipFromJson(json);
+
+  /// A row of PostgREST's `dietitian_recommendations` with its embedded
+  /// `dietitian` (`dietitians(logo_url)`; null once the dietitian's account
+  /// is gone): the logo moves up to [logoUrl].
+  factory DietitianTip.fromRow(Map<String, dynamic> row) {
+    final dietitian = row['dietitian'];
+    final logo = dietitian is Map ? trimmedOrNull(dietitian['logo_url']) : null;
+    return DietitianTip.fromJson({...row, 'logo_url': logo});
+  }
 
   bool get isNew => seenAt == null;
 }

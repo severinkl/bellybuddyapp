@@ -24,6 +24,8 @@ import 'package:belly_buddy/models/recommendation.dart';
 import 'package:belly_buddy/models/user_profile.dart';
 import 'package:belly_buddy/models/user_recipe.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
+import 'package:belly_buddy/providers/practice_provider.dart';
+import 'package:belly_buddy/models/practice_info.dart';
 import 'package:belly_buddy/providers/first_tip_provider.dart';
 import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
@@ -1498,4 +1500,14 @@ class FixedAlternativesGeneration extends AlternativesGenerationNotifier {
     runs++;
     if (afterRun case final next?) state = next;
   }
+}
+
+/// [PracticeNotifier] answering [practice] without a call.
+class FakePracticeNotifier extends PracticeNotifier {
+  FakePracticeNotifier(this.practice);
+
+  final PracticeInfo? practice;
+
+  @override
+  Future<PracticeInfo?> build() async => practice;
 }
