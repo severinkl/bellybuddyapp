@@ -66,4 +66,24 @@ void main() {
     expect(DietitianTestOffer.listFromJson({}), isEmpty);
     expect(DietitianTestOffer.listFromJson({'offers': 3}), isEmpty);
   });
+
+  test('logo_url is parsed, trimmed; missing is null', () {
+    expect(
+      DietitianTestOffer.tryParse(
+        _json(over: {'logo_url': ' https://l '}),
+      )!.logoUrl,
+      'https://l',
+    );
+    expect(DietitianTestOffer.tryParse(_json())!.logoUrl, isNull);
+  });
+
+  test('practice_name is parsed, trimmed; missing is null', () {
+    expect(
+      DietitianTestOffer.tryParse(
+        _json(over: {'practice_name': ' Praxis B '}),
+      )!.practiceName,
+      'Praxis B',
+    );
+    expect(DietitianTestOffer.tryParse(_json())!.practiceName, isNull);
+  });
 }

@@ -11,6 +11,7 @@ DietitianTip testTip({
   DateTime? createdAt,
   DateTime? seenAt,
   DateTime? tryingAt,
+  String? logoUrl,
 }) => DietitianTip(
   id: id,
   senderName: sender,
@@ -19,6 +20,7 @@ DietitianTip testTip({
   createdAt: createdAt ?? DateTime.utc(2026, 11, 26, 8),
   seenAt: seenAt,
   tryingAt: tryingAt,
+  logoUrl: logoUrl,
 );
 
 /// A [DietitianTipService] that answers from memory.

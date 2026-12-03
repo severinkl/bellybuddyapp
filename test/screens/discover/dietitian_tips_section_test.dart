@@ -10,6 +10,7 @@ import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/screens/discover/widgets/dietitian_tips_section.dart';
 import 'package:belly_buddy/services/dietitian_tip_service.dart';
+import 'package:belly_buddy/widgets/common/practice_logo.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/dietitian_tip_fakes.dart';
@@ -82,6 +83,18 @@ void main() {
     expect(find.text('Neu'), findsOneWidget);
     expect(find.text('Probier Haferflocken am Morgen.'), findsOneWidget);
     expect(find.text(quiet), findsOneWidget);
+  });
+
+  testWidgets('a tip with a practice logo shows it instead of the initials', (
+    tester,
+  ) async {
+    // The logo's shimmer would run forever: reduced motion keeps it still.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pump(tester, [testTip(logoUrl: 'https://x.test/l.png')]);
+    expect(find.byType(PracticeLogo), findsOneWidget);
+    expect(find.text('JB'), findsNothing);
   });
 
   testWidgets('„Andere" as the profession', (tester) async {

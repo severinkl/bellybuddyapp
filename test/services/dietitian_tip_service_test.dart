@@ -110,9 +110,56 @@ void main() {
       expect(
         cols,
         'id, sender_name, sender_profession, body, created_at, seen_at, '
-        'trying_at',
+        'trying_at, dietitian:dietitians(logo_url)',
       );
       verify(() => fb.order('created_at', ascending: false)).called(1);
+    });
+  });
+
+  group('list with an old core', () {
+    test('retries once without the logo embed', () async {
+      final qb = MockSupabaseQueryBuilder();
+      final cols = <String>[];
+      final bad = SettlableFilterBuilder(
+        Future.error(const PostgrestException(message: 'no relation')),
+      );
+      final good = SettlableFilterBuilder(Future.value([_row('a')]));
+      when(() => client.from(_table)).thenAnswer((_) => qb);
+      when(() => qb.select(any())).thenAnswer((inv) {
+        cols.add(inv.positionalArguments.single as String);
+        return cols.length == 1 ? bad : good;
+      });
+      when(
+        () => bad.order(any(), ascending: any(named: 'ascending')),
+      ).thenAnswer((_) => bad);
+      when(
+        () => good.order(any(), ascending: any(named: 'ascending')),
+      ).thenAnswer((_) => good);
+
+      final tips = await service.list();
+
+      expect(tips.map((t) => t.id), ['a']);
+      expect(cols, [
+        DietitianTipService.columns,
+        DietitianTipService.columnsWithoutLogo,
+      ]);
+      expect(
+        DietitianTipService.columnsWithoutLogo,
+        isNot(contains('dietitian:')),
+      );
+    });
+
+    test('a second failure is rethrown', () async {
+      final qb = MockSupabaseQueryBuilder();
+      final bad = SettlableFilterBuilder(
+        Future.error(const PostgrestException(message: 'down')),
+      );
+      when(() => client.from(_table)).thenAnswer((_) => qb);
+      when(() => qb.select(any())).thenAnswer((_) => bad);
+      when(
+        () => bad.order(any(), ascending: any(named: 'ascending')),
+      ).thenAnswer((_) => bad);
+      await expectLater(service.list(), throwsA(isA<PostgrestException>()));
     });
   });
 
