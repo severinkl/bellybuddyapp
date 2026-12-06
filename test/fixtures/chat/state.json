@@ -1,0 +1,18 @@
+{
+  "enabled": true,
+  "messages": [
+    {
+      "id": "m0000000-0000-4000-8000-000000000001",
+      "role": "opener",
+      "text": "Guten Morgen! Wie geht's deinem Bauch heute?",
+      "mood": "happy",
+      "action": "wave",
+      "had_image": false,
+      "cards": [],
+      "created_at": "2026-12-06T08:00:00+01:00"
+    }
+  ],
+  "has_more": false,
+  "chips": ["Tag erzählen", "Mir geht's nicht gut", "Kann ich das essen?", "Was fällt dir bei mir auf?"],
+  "quota": {"plus": true, "taster_left": null, "day_left": 50}
+}

@@ -1,0 +1,414 @@
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+import '../../services/relief/relief_content.dart';
+import '../../utils/wall_clock.dart';
+import 'chat_json.dart';
+
+part 'chat_card.freezed.dart';
+part 'chat_card.g.dart';
+
+enum ChatCardKind {
+  meal,
+  drink,
+  toilet,
+  @JsonValue('gut_feeling')
+  gutFeeling,
+  note,
+  change,
+  delete,
+  reminder,
+  relief,
+}
+
+enum ChatCardState { proposed, saved, dismissed, changed }
+
+/// The entry kinds a `change` or `delete` card is about.
+enum ChatEntryKind {
+  meal('meal'),
+  drink('drink'),
+  toilet('toilet'),
+  gutFeeling('gut_feeling'),
+  note('note');
+
+  const ChatEntryKind(this.wire);
+
+  /// The contract's name.
+  final String wire;
+
+  /// The kind named [json]; null for anything else.
+  static ChatEntryKind? fromWire(Object? json) {
+    for (final kind in values) {
+      if (kind.wire == json) return kind;
+    }
+    return null;
+  }
+}
+
+/// A proposal the Buddy shows under its reply (contract `Card`). Its
+/// [payload] stays the wire map; [proposal] reads it for its [kind].
+@freezed
+abstract class ChatCard with _$ChatCard {
+  const ChatCard._();
+
+  const factory ChatCard({
+    required String id,
+    @JsonKey(name: 'message_id') required String messageId,
+
+    /// Cards of one proposal share it (several entry cards show as one
+    /// list).
+    @JsonKey(name: 'group_id') required String groupId,
+    required ChatCardKind kind,
+    required ChatCardState state,
+    required Map<String, dynamic> payload,
+    @JsonKey(name: 'entry_id') String? entryId,
+  }) = _ChatCard;
+
+  factory ChatCard.fromJson(Map<String, dynamic> json) =>
+      _$ChatCardFromJson(json);
+
+  /// [json] as a card; null when it is not one: a field missing or wrongly
+  /// typed, an unknown kind or state, or a payload its kind's reader
+  /// rejects. Such a card is skipped, never shown half.
+  static ChatCard? tryParse(Object? json) {
+    final card = tryParseJson(json, ChatCard.fromJson);
+    if (card == null ||
+        ChatProposal.tryParse(card.kind, card.payload) == null) {
+      return null;
+    }
+    return card;
+  }
+
+  /// The typed [payload]. Every card from [tryParse] has one; a card built
+  /// by hand with a payload its kind's reader rejects throws here.
+  ChatProposal get proposal => ChatProposal.tryParse(kind, payload)!;
+}
+
+/// The typed payload of a [ChatCard], one reader per [ChatCardKind]. The
+/// readers are strict about the contract's fields (missing or wrongly typed:
+/// no proposal) and ignore fields they do not know.
+sealed class ChatProposal {
+  const ChatProposal();
+
+  /// [payload] read for [kind]; null when it does not fit.
+  static ChatProposal? tryParse(
+    ChatCardKind kind,
+    Map<String, dynamic> payload,
+  ) => switch (kind) {
+    ChatCardKind.meal => MealProposal.tryParse(payload),
+    ChatCardKind.drink => DrinkProposal.tryParse(payload),
+    ChatCardKind.toilet => ToiletProposal.tryParse(payload),
+    ChatCardKind.gutFeeling => GutFeelingProposal.tryParse(payload),
+    ChatCardKind.note => NoteProposal.tryParse(payload),
+    ChatCardKind.change => ChangeProposal.tryParse(payload),
+    ChatCardKind.delete => DeleteProposal.tryParse(payload),
+    ChatCardKind.reminder => ReminderProposal.tryParse(payload),
+    ChatCardKind.relief => ReliefLink.tryParse(payload),
+  };
+}
+
+/// A proposed diary entry: the payload of an entry card, and the `before`
+/// and `after` of a change or delete card.
+sealed class EntryProposal extends ChatProposal {
+  const EntryProposal({required this.trackedAt});
+
+  /// When it happened: local wall-clock time (see `utils/wall_clock.dart`).
+  final DateTime trackedAt;
+
+  /// [payload] read in the shape of [kind]; null when it does not fit.
+  static EntryProposal? tryParse(ChatEntryKind kind, Object? payload) =>
+      switch (kind) {
+        ChatEntryKind.meal => MealProposal.tryParse(payload),
+        ChatEntryKind.drink => DrinkProposal.tryParse(payload),
+        ChatEntryKind.toilet => ToiletProposal.tryParse(payload),
+        ChatEntryKind.gutFeeling => GutFeelingProposal.tryParse(payload),
+        ChatEntryKind.note => NoteProposal.tryParse(payload),
+      };
+}
+
+class MealProposalIngredient {
+  const MealProposalIngredient({required this.name, required this.fodmaps});
+
+  final String name;
+
+  /// German labels of the flagged FODMAP groups; empty when none.
+  final List<String> fodmaps;
+}
+
+class MealProposal extends EntryProposal {
+  const MealProposal({
+    required this.title,
+    required this.ingredients,
+    required super.trackedAt,
+    required this.hasPhoto,
+  });
+
+  final String title;
+  final List<MealProposalIngredient> ingredients;
+
+  /// The meal comes from the photo of the same message; the app attaches
+  /// the photo it still holds.
+  final bool hasPhoto;
+
+  static MealProposal? tryParse(Object? payload) => _read(
+    payload,
+    (p) => MealProposal(
+      title: p.get<String>('title'),
+      ingredients: [
+        for (final item in p.get<List<dynamic>>('ingredients'))
+          _readIngredient(_Payload.of(item)),
+      ],
+      trackedAt: p.wallClock('tracked_at'),
+      hasPhoto: p.get<bool>('has_photo'),
+    ),
+  );
+
+  static MealProposalIngredient _readIngredient(_Payload p) =>
+      MealProposalIngredient(
+        name: p.get<String>('name'),
+        fodmaps: p.strings('fodmaps'),
+      );
+}
+
+class DrinkProposal extends EntryProposal {
+  const DrinkProposal({
+    required this.drinkId,
+    required this.drinkName,
+    required this.amountMl,
+    required super.trackedAt,
+  });
+
+  final String drinkId;
+  final String drinkName;
+  final int amountMl;
+
+  static DrinkProposal? tryParse(Object? payload) => _read(
+    payload,
+    (p) => DrinkProposal(
+      drinkId: p.get<String>('drink_id'),
+      drinkName: p.get<String>('drink_name'),
+      amountMl: p.get<int>('amount_ml'),
+      trackedAt: p.wallClock('tracked_at'),
+    ),
+  );
+}
+
+class ToiletProposal extends EntryProposal {
+  const ToiletProposal({
+    required this.stoolType,
+    required this.notes,
+    required super.trackedAt,
+  });
+
+  /// Bristol stool type, 1 to 7.
+  final int stoolType;
+  final String? notes;
+
+  static ToiletProposal? tryParse(Object? payload) => _read(
+    payload,
+    (p) => ToiletProposal(
+      stoolType: p.scale('stool_type'),
+      notes: p.opt<String>('notes'),
+      trackedAt: p.wallClock('tracked_at'),
+    ),
+  );
+}
+
+class GutFeelingProposal extends EntryProposal {
+  const GutFeelingProposal({
+    required this.bloating,
+    required this.gas,
+    required this.cramps,
+    required this.fullness,
+    required this.stress,
+    required this.happiness,
+    required this.energy,
+    required this.focus,
+    required this.bodyFeel,
+    required this.notes,
+    required super.trackedAt,
+  });
+
+  /// 1 to 7.
+  final int bloating;
+  final int gas;
+  final int cramps;
+  final int fullness;
+  final int? stress;
+  final int? happiness;
+  final int? energy;
+  final int? focus;
+  final int? bodyFeel;
+  final String? notes;
+
+  static GutFeelingProposal? tryParse(Object? payload) => _read(
+    payload,
+    (p) => GutFeelingProposal(
+      bloating: p.scale('bloating'),
+      gas: p.scale('gas'),
+      cramps: p.scale('cramps'),
+      fullness: p.scale('fullness'),
+      stress: p.opt<int>('stress'),
+      happiness: p.opt<int>('happiness'),
+      energy: p.opt<int>('energy'),
+      focus: p.opt<int>('focus'),
+      bodyFeel: p.opt<int>('body_feel'),
+      notes: p.opt<String>('notes'),
+      trackedAt: p.wallClock('tracked_at'),
+    ),
+  );
+}
+
+class NoteProposal extends EntryProposal {
+  const NoteProposal({required this.text, required super.trackedAt});
+
+  final String text;
+
+  static NoteProposal? tryParse(Object? payload) => _read(
+    payload,
+    (p) => NoteProposal(
+      text: p.get<String>('text'),
+      trackedAt: p.wallClock('tracked_at'),
+    ),
+  );
+}
+
+/// A change to an existing entry: [before] and [after] in the shape of
+/// [entryKind].
+class ChangeProposal extends ChatProposal {
+  const ChangeProposal({
+    required this.entryKind,
+    required this.entryId,
+    required this.before,
+    required this.after,
+  });
+
+  final ChatEntryKind entryKind;
+  final String entryId;
+  final EntryProposal before;
+  final EntryProposal after;
+
+  static ChangeProposal? tryParse(Object? payload) => _read(payload, (p) {
+    final kind = p.entryKind('entry_kind');
+    return ChangeProposal(
+      entryKind: kind,
+      entryId: p.get<String>('entry_id'),
+      before: p.entry(kind, 'before'),
+      after: p.entry(kind, 'after'),
+    );
+  });
+}
+
+/// Deleting an existing entry; [before] is the entry in the shape of
+/// [entryKind].
+class DeleteProposal extends ChatProposal {
+  const DeleteProposal({
+    required this.entryKind,
+    required this.entryId,
+    required this.before,
+  });
+
+  final ChatEntryKind entryKind;
+  final String entryId;
+  final EntryProposal before;
+
+  static DeleteProposal? tryParse(Object? payload) => _read(payload, (p) {
+    final kind = p.entryKind('entry_kind');
+    return DeleteProposal(
+      entryKind: kind,
+      entryId: p.get<String>('entry_id'),
+      before: p.entry(kind, 'before'),
+    );
+  });
+}
+
+class ReminderProposal extends ChatProposal {
+  const ReminderProposal({required this.remindAt, required this.text});
+
+  /// A real instant.
+  final DateTime remindAt;
+  final String text;
+
+  static ReminderProposal? tryParse(Object? payload) => _read(
+    payload,
+    (p) => ReminderProposal(
+      remindAt: p.instant('remind_at'),
+      text: p.get<String>('text'),
+    ),
+  );
+}
+
+/// A link to one of the app's relief exercises.
+class ReliefLink extends ChatProposal {
+  const ReliefLink({required this.exerciseId});
+
+  /// The id of an exercise in `reliefExercises`.
+  final String exerciseId;
+
+  static ReliefLink? tryParse(Object? payload) => _read(payload, (p) {
+    final id = p.get<String>('exercise_id');
+    if (exerciseIn(reliefExercises, id) == null) {
+      throw const FormatException('unknown exercise');
+    }
+    return ReliefLink(exerciseId: id);
+  });
+}
+
+/// [read] applied to [payload]; null when [payload] is not a JSON object or
+/// [read] finds a field missing or wrongly typed.
+T? _read<T>(Object? payload, T Function(_Payload) read) {
+  try {
+    return read(_Payload.of(payload));
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Strict field access on a payload map: every miss is a
+/// [FormatException].
+class _Payload {
+  const _Payload(this._json);
+
+  factory _Payload.of(Object? json) {
+    if (json is! Map) throw const FormatException('not an object');
+    return _Payload(json);
+  }
+
+  final Map<dynamic, dynamic> _json;
+
+  /// The required field [key], of type [T].
+  T get<T extends Object>(String key) {
+    final value = _json[key];
+    if (value is T) return value;
+    throw FormatException('bad $key');
+  }
+
+  /// The nullable field [key]: null when missing or null, else of type [T].
+  T? opt<T extends Object>(String key) {
+    final value = _json[key];
+    if (value == null || value is T) return value as T?;
+    throw FormatException('bad $key');
+  }
+
+  /// A required 1-to-7 scale.
+  int scale(String key) {
+    final value = get<int>(key);
+    if (value < 1 || value > 7) throw FormatException('bad $key');
+    return value;
+  }
+
+  List<String> strings(String key) => [
+    for (final item in get<List<dynamic>>(key))
+      item is String ? item : throw FormatException('bad $key'),
+  ];
+
+  DateTime wallClock(String key) => wallClockFromWire(get<String>(key));
+
+  DateTime instant(String key) => DateTime.parse(get<String>(key));
+
+  ChatEntryKind entryKind(String key) =>
+      ChatEntryKind.fromWire(_json[key]) ?? (throw FormatException('bad $key'));
+
+  EntryProposal entry(ChatEntryKind kind, String key) =>
+      EntryProposal.tryParse(kind, _json[key]) ??
+      (throw FormatException('bad $key'));
+}

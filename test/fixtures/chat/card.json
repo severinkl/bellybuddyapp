@@ -1,0 +1,17 @@
+{
+  "id": "c0000000-0000-4000-8000-000000000001",
+  "message_id": "m0000000-0000-4000-8000-000000000002",
+  "group_id": "g0000000-0000-4000-8000-000000000001",
+  "kind": "meal",
+  "state": "proposed",
+  "payload": {
+    "title": "Porridge mit Banane",
+    "ingredients": [
+      {"name": "Haferflocken", "fodmaps": []},
+      {"name": "Banane", "fodmaps": ["Fruktane"]}
+    ],
+    "tracked_at": "2026-12-06T08:30:00+00:00",
+    "has_photo": true
+  },
+  "entry_id": null
+}

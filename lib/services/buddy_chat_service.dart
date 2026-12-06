@@ -1,0 +1,343 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../models/chat/buddy_memory.dart';
+import '../models/chat/chat_card.dart';
+import '../models/chat/chat_event.dart';
+import '../models/chat/chat_json.dart';
+import '../models/chat/chat_message.dart';
+import '../models/chat/chat_quota.dart';
+import '../models/chat/chat_reminder.dart';
+import '../providers/core_providers.dart';
+import '../utils/error_copy.dart';
+import '../utils/function_exception_utils.dart';
+import '../utils/logger.dart';
+import 'app_version_service.dart';
+import 'chat/sse_parser.dart';
+
+/// A failed Buddy chat call. [status] is the HTTP status of core's answer
+/// (0: none came); [code] is the body's machine `code` (the gates
+/// `chat_disabled`, `no_consent`; the refusals `invalid_request`,
+/// `plus_required`, `daily_limit`, `busy`; `not_found`,
+/// `already_resolved`) or one of this class's own codes; [message] is
+/// core's German text, or a generic one. Never carries chat text.
+class ChatException implements Exception {
+  const ChatException({
+    required this.status,
+    required this.code,
+    required this.message,
+  });
+
+  /// No answer reached the app.
+  static const network = 'network';
+
+  /// An error answer without a `code`.
+  static const unknown = 'unknown';
+
+  /// A success answer the app cannot read.
+  static const invalidResponse = 'invalid_response';
+
+  /// The event stream broke off or ended without `done` or `error`; core
+  /// still finishes the turn, `state()` finds it.
+  static const connectionLost = 'connection_lost';
+
+  final int status;
+  final String code;
+  final String message;
+
+  @override
+  String toString() => 'ChatException($status, $code)';
+}
+
+/// The answer of `GET /state`. With [enabled] false the chat is off and
+/// the rest is empty.
+class ChatStateDto {
+  const ChatStateDto({
+    required this.enabled,
+    required this.messages,
+    required this.hasMore,
+    required this.chips,
+    required this.quota,
+  });
+
+  final bool enabled;
+
+  /// Oldest first.
+  final List<ChatMessage> messages;
+  final bool hasMore;
+
+  /// Reply chips; non-empty only when the newest message is an opener.
+  final List<String> chips;
+
+  /// Null when the chat is off.
+  final ChatQuota? quota;
+}
+
+/// The Buddy chat's backend route `/functions/v1/buddy-chat` (see the
+/// contract `docs/superpowers/specs/2026-12-06-buddy-chat-contract.md`).
+/// Every failure is a [ChatException].
+class BuddyChatService {
+  BuddyChatService(this._client, this._appVersion);
+
+  final SupabaseClient _client;
+  final AppVersionService _appVersion;
+
+  static const _log = AppLogger('BuddyChatService');
+  static const _route = 'buddy-chat';
+
+  /// The conversation: the newest [limit] messages, or those before the
+  /// message [before]. [reminderId]: the user arrived from that reminder.
+  Future<ChatStateDto> state({
+    String? before,
+    int limit = 50,
+    String? reminderId,
+  }) async {
+    final data = await _call(
+      'state',
+      'state',
+      method: HttpMethod.get,
+      query: {'limit': '$limit', 'before': ?before, 'reminder': ?reminderId},
+    );
+    return _readAnswer('state', () {
+      final json = data as Map;
+      if (json['enabled'] == false) {
+        return const ChatStateDto(
+          enabled: false,
+          messages: [],
+          hasMore: false,
+          chips: [],
+          quota: null,
+        );
+      }
+      if (json['enabled'] != true) throw const FormatException('enabled');
+      return ChatStateDto(
+        enabled: true,
+        messages: parseLenientList(json['messages'], ChatMessage.tryParse),
+        hasMore: json['has_more'] as bool? ?? false,
+        chips: [
+          for (final chip in json['chips'] as List? ?? const [])
+            if (chip is String) chip,
+        ],
+        quota:
+            ChatQuota.tryParse(json['quota']) ??
+            (throw const FormatException('quota')),
+      );
+    });
+  }
+
+  /// Sends a message ([text], and [image] of type [imageMime], JPEG when
+  /// not given) and streams the turn. The request goes out when the stream
+  /// is listened to. A refusal (and a gate) is a [ChatException] before the
+  /// first event; a turn that fails in the model ends with [ChatFailed]; a
+  /// stream that breaks off or ends without [ChatDone] or [ChatFailed] ends
+  /// with a [ChatException] of [ChatException.connectionLost]. Events this
+  /// build cannot show are left out.
+  Stream<ChatEvent> send({
+    required String text,
+    Uint8List? image,
+    String? imageMime,
+  }) async* {
+    final data = await _call(
+      'send',
+      '',
+      body: {
+        'text': text,
+        'image': image == null
+            ? null
+            : 'data:${imageMime ?? 'image/jpeg'};base64,${base64Encode(image)}',
+      },
+    );
+    if (data is! Stream<List<int>>) {
+      _log.warn('send: not an event stream');
+      throw const ChatException(
+        status: 200,
+        code: ChatException.invalidResponse,
+        message: ErrorCopy.generic,
+      );
+    }
+    try {
+      await for (final sse in parseSse(data)) {
+        final event = ChatEvent.decode(sse.event, sse.data);
+        if (event == null) {
+          if (sse.event == 'done') throw const FormatException('done');
+          _log.debug('send: skipped event ${sse.event}');
+          continue;
+        }
+        yield event;
+        if (event is ChatDone || event is ChatFailed) return;
+      }
+    } on FormatException {
+      _log.warn('send: unreadable stream');
+      throw const ChatException(
+        status: 200,
+        code: ChatException.invalidResponse,
+        message: ErrorCopy.generic,
+      );
+    } catch (e) {
+      // Only the outcome: the error could echo the stream.
+      _log.warn('send: stream broke off (${e.runtimeType})');
+      throw _connectionLost;
+    }
+    _log.warn('send: stream ended without done');
+    throw _connectionLost;
+  }
+
+  static const _connectionLost = ChatException(
+    status: 200,
+    code: ChatException.connectionLost,
+    message: ErrorCopy.generic,
+  );
+
+  /// Reports what the user did with card [id] ([ChatCardState.saved] or
+  /// [ChatCardState.changed] with the entry's [entryId], none for a
+  /// reminder; or [ChatCardState.dismissed]). A saved reminder card answers
+  /// with the [ChatReminder] it set.
+  Future<({ChatCard card, ChatReminder? reminder})> resolveCard(
+    String id,
+    ChatCardState state, {
+    String? entryId,
+  }) async {
+    assert(state != ChatCardState.proposed, 'a card cannot go back');
+    final data = await _call(
+      'resolveCard',
+      'cards/${Uri.encodeComponent(id)}',
+      body: {'state': state.name, 'entry_id': entryId},
+    );
+    return _readAnswer('resolveCard', () {
+      final json = data as Map;
+      final card =
+          ChatCard.tryParse(json['card']) ??
+          (throw const FormatException('card'));
+      final reminder = json['reminder'];
+      return (
+        card: card,
+        reminder: reminder == null
+            ? null
+            : ChatReminder.tryParse(reminder) ??
+                  (throw const FormatException('reminder')),
+      );
+    });
+  }
+
+  Future<void> deleteMessage(String id) => _call(
+    'deleteMessage',
+    'messages/${Uri.encodeComponent(id)}',
+    method: HttpMethod.delete,
+  );
+
+  /// Deletes the whole conversation; memory and reminders stay.
+  Future<void> deleteConversation() =>
+      _call('deleteConversation', 'messages', method: HttpMethod.delete);
+
+  /// Reports the Buddy message [id] to the team, with the user's
+  /// [comment].
+  Future<void> reportMessage(String id, {String? comment}) async {
+    await _call(
+      'reportMessage',
+      'messages/${Uri.encodeComponent(id)}/report',
+      body: {
+        'comment': comment,
+        'app_version': await _appVersion.currentVersion(),
+        'platform': defaultTargetPlatform == TargetPlatform.iOS
+            ? 'ios'
+            : 'android',
+      },
+    );
+  }
+
+  /// What the Buddy remembers about the user, newest first.
+  Future<List<BuddyMemory>> memories() async {
+    final data = await _call('memories', 'memories', method: HttpMethod.get);
+    return _readAnswer(
+      'memories',
+      () => parseLenientList((data as Map)['memories'], BuddyMemory.tryParse),
+    );
+  }
+
+  Future<void> deleteMemory(String id) => _call(
+    'deleteMemory',
+    'memories/${Uri.encodeComponent(id)}',
+    method: HttpMethod.delete,
+  );
+
+  Future<void> deleteAllMemories() =>
+      _call('deleteAllMemories', 'memories', method: HttpMethod.delete);
+
+  /// The open reminders still to come, soonest first.
+  Future<List<ChatReminder>> reminders() async {
+    final data = await _call('reminders', 'reminders', method: HttpMethod.get);
+    return _readAnswer(
+      'reminders',
+      () => parseLenientList((data as Map)['reminders'], ChatReminder.tryParse),
+    );
+  }
+
+  Future<void> cancelReminder(String id) => _call(
+    'cancelReminder',
+    'reminders/${Uri.encodeComponent(id)}',
+    method: HttpMethod.delete,
+  );
+
+  /// Calls [path] under the route and returns the answer's data; any
+  /// failure becomes a [ChatException], logged as [op] (never with a
+  /// body).
+  Future<Object?> _call(
+    String op,
+    String path, {
+    HttpMethod method = HttpMethod.post,
+    Map<String, Object?>? body,
+    Map<String, String>? query,
+  }) async {
+    try {
+      final response = await _client.functions.invoke(
+        path.isEmpty ? _route : '$_route/$path',
+        method: method,
+        body: body,
+        queryParameters: query,
+      );
+      return response.data;
+    } on FunctionException catch (e) {
+      _log.warn('$op failed (${e.status})');
+      throw ChatException(
+        status: e.status,
+        code:
+            e.errorCode ??
+            (e.status == 0 ? ChatException.network : ChatException.unknown),
+        message: e.errorMessage(orMessage: true) ?? ErrorCopy.generic,
+      );
+    } catch (e) {
+      // Only the outcome: the error object could echo the request.
+      _log.warn('$op failed (${e.runtimeType})');
+      throw const ChatException(
+        status: 0,
+        code: ChatException.network,
+        message: ErrorCopy.generic,
+      );
+    }
+  }
+
+  /// [read]'s value; an answer it cannot read is a [ChatException] of
+  /// [ChatException.invalidResponse].
+  T _readAnswer<T>(String op, T Function() read) {
+    try {
+      return read();
+    } on Object catch (e) {
+      _log.warn('$op: unreadable answer (${e.runtimeType})');
+      throw const ChatException(
+        status: 200,
+        code: ChatException.invalidResponse,
+        message: ErrorCopy.generic,
+      );
+    }
+  }
+}
+
+final buddyChatServiceProvider = Provider<BuddyChatService>(
+  (ref) => BuddyChatService(
+    ref.watch(supabaseClientProvider),
+    ref.watch(appVersionServiceProvider),
+  ),
+);
