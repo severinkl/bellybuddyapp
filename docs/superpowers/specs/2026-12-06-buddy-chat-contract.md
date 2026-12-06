@@ -1,0 +1,127 @@
+# Buddy chat — contract between app and core
+
+Belongs to `2026-12-06-buddy-chat-design.md`. Both plans (core, app) build against this file; a change here is a change to both.
+
+All paths are under `/functions/v1/buddy-chat`, with the user's bearer token. JSON keys are snake_case. Error bodies are core's usual `{"error": "<German text>", "code": "<code>"}`.
+
+## Times
+
+- `tracked_at` in every card payload is the entry's wall-clock time in the UTC slot, exactly as the entry tables store it and the app's entry models parse it (`2026-12-06T12:30:00+00:00` means 12:30 local).
+- `remind_at` and every `created_at` are real instants (ISO 8601 with offset).
+
+## Gates, in this order, for every path
+
+| Status | code | When |
+|---|---|---|
+| 401 | (core's usual) | not signed in |
+| 503 | `chat_disabled` | `app_config.buddy_chat_enabled` is not `'true'` |
+| 403 | `no_consent` | no health consent for the current policy version |
+
+`GET /state` answers 200 with `"enabled": false` instead of the 503, so the app can hide the entry points with one call.
+
+## `GET /state`
+
+Query: `before` (message id, optional), `limit` (default 50, max 100), `reminder` (reminder id, optional: the user arrived from that reminder).
+
+```json
+{
+  "enabled": true,
+  "messages": [Message],
+  "has_more": false,
+  "chips": ["Tag erzählen", "Mir geht's nicht gut", "Kann ich das essen?", "Was fällt dir bei mir auf?"],
+  "quota": Quota
+}
+```
+
+`messages` are oldest first. Without `before`, core first creates today's opener when one is due (at most one per local day, plus one per `reminder`) and includes it. `chips` is non-empty only when the newest message is an opener.
+
+## `POST /` (send a message)
+
+Body: `{"text": string, "image": string | null}`. `text` is 0 to 4000 characters after trimming; `image` is a data URL (`data:image/jpeg;base64,…`), validated like `analyze-meal`'s. At least one of them is present.
+
+Refusals before the stream, as JSON:
+
+| Status | code | When |
+|---|---|---|
+| 400 | `invalid_request` | body is not as above |
+| 402 | `plus_required` | paywall on, no Plus, taster used up |
+| 429 | `daily_limit` | the day's messages are used up |
+| 409 | `busy` | a turn of this user is still running |
+
+Otherwise `200` with `Content-Type: text/event-stream`. Each event is `event: <name>` and one `data:` line of JSON.
+
+| Event | Data | Meaning |
+|---|---|---|
+| `start` | `{"user_message": Message}` | the turn began (the user message is stored only when the turn ends well) |
+| `delta` | `{"text": "…"}` | next piece of the Buddy's reply |
+| `mood` | `{"mood": Mood, "action": Action \| null}` | how the Buddy looks for this reply |
+| `card` | `{"card": Card}` | a proposal to show under the reply |
+| `memory` | `{"memory": Memory}` | the Buddy remembered a fact („Gemerkt: …“) |
+| `memory_removed` | `{"id": uuid}` | the Buddy forgot a fact |
+| `done` | `{"message": Message, "quota": Quota}` | the stored Buddy message, with all its cards |
+| `error` | `{"code": "ai_unavailable" \| "ai_busy", "error": "…"}` | the turn failed; nothing was stored, no quota used |
+
+The stream ends after `done` or `error`. If the app disconnects, core finishes and stores the turn; the app finds it with `GET /state`.
+
+## Objects
+
+```text
+Message  { id: uuid, role: "user" | "buddy" | "opener", text: string, mood: Mood | null,
+           action: Action | null, had_image: bool, cards: [Card], created_at: instant }
+Card     { id: uuid, message_id: uuid, group_id: uuid, kind: CardKind,
+           state: "proposed" | "saved" | "dismissed" | "changed",
+           payload: object, entry_id: uuid | null }
+Memory   { id: uuid, fact: string, created_at: instant }
+Reminder { id: uuid, remind_at: instant, text: string, state: "open" | "done" | "cancelled" }
+Quota    { plus: bool, taster_left: int | null, day_left: int }
+Mood     one of the app's BuddyMood names: happy, nervous, sad, inLove, zen, energetic, empathetic
+Action   one of: celebrate, wave, relief, hug, nodYes, think
+```
+
+`taster_left` is null when the paywall is off for the user or they have Plus.
+
+### Card kinds and payloads
+
+Cards of one proposal share a `group_id` (the app shows a group of several entry cards as one list with „Alle N eintragen“).
+
+| kind | payload |
+|---|---|
+| `meal` | `{title, ingredients: [{name, fodmaps: [string]}], tracked_at, has_photo: bool}` |
+| `drink` | `{drink_id: uuid, drink_name, amount_ml: int, tracked_at}` |
+| `toilet` | `{stool_type: 1..7, notes: string \| null, tracked_at}` |
+| `gut_feeling` | `{bloating, gas, cramps, fullness: 1..7, stress, happiness, energy, focus, body_feel: int \| null, notes: string \| null, tracked_at}` |
+| `note` | `{text, tracked_at}` |
+| `change` | `{entry_kind: "meal" \| "drink" \| "toilet" \| "gut_feeling" \| "note", entry_id: uuid, before: object, after: object}` |
+| `delete` | `{entry_kind, entry_id: uuid, before: object}` |
+| `reminder` | `{remind_at: instant, text}` |
+| `relief` | `{exercise_id}` (one of `bauchatmung`, `box_atmung`, `muskelentspannung`, `bauchmassage`, `waerme`, `gedanken`) |
+
+`before` and `after` have the payload shape of their `entry_kind`. `fodmaps` holds the German labels of the flagged groups (empty when none). `has_photo` is true when the meal comes from the photo of the same message; the app then attaches the photo it still holds.
+
+## `POST /cards/{id}`
+
+Body: `{"state": "saved" | "dismissed" | "changed", "entry_id": uuid | null}`. `saved`: the app stored the entry as proposed. `changed`: the user edited it in the tracker and saved. Both carry the entry's id (none for `reminder`). Answers `{"card": Card}`, and for a saved `reminder` also `"reminder": Reminder`. 404 `not_found` for a card that is not the user's; 409 `already_resolved` for a card that is no longer `proposed`. No quota, no model call.
+
+## Messages
+
+- `DELETE /messages/{id}`: deletes one message with its cards. `{"ok": true}`.
+- `DELETE /messages`: deletes the whole conversation (messages, cards, summary). Memory and reminders stay.
+- `POST /messages/{id}/report`: body `{"comment": string | null, "app_version": string, "platform": "ios" | "android"}` (comment at most 2000 characters). Only for a `buddy` or `opener` message. `{"ok": true}`.
+
+## Memory
+
+- `GET /memories` → `{"memories": [Memory]}` newest first.
+- `DELETE /memories/{id}`, `DELETE /memories` → `{"ok": true}`.
+
+## Reminders
+
+- `GET /reminders` → `{"reminders": [Reminder]}`: the open ones with `remind_at` in the future, soonest first.
+- `DELETE /reminders/{id}` → `{"ok": true}` (state becomes `cancelled`).
+
+## Notes (not part of the route)
+
+`public.note_entries` is an entry table like the four others, written by the app through PostgREST: `id uuid` (client-generated), `user_id`, `text` (1 to 2000 characters, not blank), `tracked_at`, `created_at`. The app may select, insert, update (`text`, `tracked_at`) and delete its own rows.
+
+## App config
+
+`app_config.buddy_chat_enabled` (`'true'` / `'false'`), read by the app with the rest of `app_config`.
