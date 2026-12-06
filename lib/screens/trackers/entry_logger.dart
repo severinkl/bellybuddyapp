@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,12 +10,11 @@ import 'package:material_ui/material_ui.dart'
         VoidCallback;
 import 'package:uuid/uuid.dart';
 
-import '../../providers/buddy_events_provider.dart';
-import '../../providers/buddy_provider.dart';
+import '../../providers/buddy_events_provider.dart' show BuddyLogEvent;
+import '../../providers/entry_log_effects.dart';
 import '../../providers/entries_provider.dart';
 import '../../providers/log_moment.dart';
 import '../../providers/outbox_provider.dart' show WriteResult;
-import '../../providers/streak_celebration_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../services/buddy/buddy_mood_logic.dart';
 import '../../services/buddy/log_moment.dart';
@@ -81,13 +79,14 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     bool Function()? stored,
     VoidCallback? onRetry,
   }) async {
-    final futureError = futureTimeError(trackedAt, DateTime.now());
+    final effects = ref.read(entryLogEffectsProvider);
+    final futureError = effects.refusal(trackedAt);
     if (futureError != null) {
       showErrorSnack(context, futureError);
       return false;
     }
     offeredCelebration = null;
-    logMoment = captureLogMoment(
+    final moment = logMoment = captureLogMoment(
       ref,
       kind: kind,
       trackedAt: trackedAt,
@@ -96,41 +95,24 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       buddyLine: buddyLine,
     );
     WriteResult? result;
+    LoggedEntry? logged;
     final saved = await saveWithFeedback(context, () async {
-      result = await save();
+      logged = await effects.log(
+        kind: kind,
+        trackedAt: trackedAt,
+        sentiment: sentiment,
+        gutFeeling: gutFeeling,
+        moment: moment,
+        stored: () => mounted && (stored?.call() ?? true),
+        save: () async => result = await save() ?? WriteResult.sent,
+      );
     }, onRetry: onRetry);
     if (saved && mounted) setState(() => queued = result == WriteResult.queued);
-    if (!saved || !mounted || !(stored?.call() ?? true)) return false;
-    final now = ref.read(buddyClockProvider)();
-    final event = loggedEvent = BuddyLogEvent(
-      kind,
-      sentiment,
-      at: now,
-      trackedAt: trackedAt,
-    );
-    ref.read(buddyEventsProvider.notifier).emit(event);
-    _offerCelebration(now, sentiment);
+    final entry = logged;
+    if (!saved || entry == null) return false;
+    loggedEvent = entry.event;
+    offeredCelebration = entry.celebration;
     return true;
-  }
-
-  /// Today's first counting entry ([LogMoment.ignitesDay]) queues the
-  /// streak celebration; the app's gate shows it once the tracker has
-  /// closed. Also for an entry that waits in the outbox.
-  void _offerCelebration(DateTime now, LogSentiment sentiment) {
-    final day = logMoment?.ignitesDay;
-    if (day == null) return;
-    final today = startOfDay(now);
-    final week = ref.read(buddyProvider).value?.weekDays ?? const {};
-    final celebration = offeredCelebration = StreakCelebration(
-      day: day,
-      today: today,
-      weekBefore: {
-        for (final d in week)
-          if (startOfDay(d) != today) startOfDay(d),
-      },
-      calm: sentiment == LogSentiment.bad,
-    );
-    unawaited(ref.read(streakCelebrationProvider.notifier).offer(celebration));
   }
 
   /// After a one-tap save of a new entry ([logEntry]) whose tracker or
@@ -149,22 +131,29 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     required Future<void> Function() delete,
     required String what,
   }) {
-    final events = ref.read(buddyEventsProvider.notifier);
-    final celebrations = ref.read(streakCelebrationProvider.notifier);
+    final effects = ref.read(entryLogEffectsProvider);
     final celebration = offeredCelebration;
     final event = loggedEvent;
+    final wasQueued = queued;
     final messenger = pageMessenger();
     showUndoSnackOn(
       messenger,
       message: savedOnPhoneNote ?? message,
       accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
       onUndo: () async {
-        if (event != null) events.withdraw(event);
-        // The day no longer counts: its celebration goes (also while it
-        // shows), and the day's next first entry celebrates.
-        if (celebration != null) celebrations.revoke(celebration);
         try {
-          await delete();
+          if (event == null) {
+            await delete();
+          } else {
+            await effects.undo(
+              LoggedEntry(
+                event: event,
+                celebration: celebration,
+                result: wasQueued ? WriteResult.queued : WriteResult.sent,
+              ),
+              delete: delete,
+            );
+          }
         } catch (e, st) {
           _log.error('undo of $what failed', e, st);
           showErrorSnackOn(

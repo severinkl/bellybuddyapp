@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../services/buddy/buddy_mood_logic.dart';
 import '../services/buddy/log_moment.dart';
@@ -19,8 +20,26 @@ LogMoment captureLogMoment(
   LogSentiment sentiment = LogSentiment.good,
   GutFeelingRatingLevel? gutFeeling,
   String? buddyLine,
+}) => captureLogMomentFrom(
+  ref.read,
+  kind: kind,
+  trackedAt: trackedAt,
+  sentiment: sentiment,
+  gutFeeling: gutFeeling,
+  buddyLine: buddyLine,
+);
+
+/// [captureLogMoment] for a caller with a provider [Ref] (no widget):
+/// pass its `read`.
+LogMoment captureLogMomentFrom(
+  T Function<T>(ProviderListenable<T>) read, {
+  required EntryKind kind,
+  required DateTime trackedAt,
+  LogSentiment sentiment = LogSentiment.good,
+  GutFeelingRatingLevel? gutFeeling,
+  String? buddyLine,
 }) {
-  final care = ref.read(careNowProvider);
+  final care = read(careNowProvider);
   return logMomentFor(
     kind: kind,
     trackedAt: trackedAt,
@@ -28,8 +47,8 @@ LogMoment captureLogMoment(
     now: care.at,
     // Settled values only: a reload or an error keeps the previous value,
     // which may be another user's.
-    buddy: ref.read(buddyProvider).settledValue,
-    insights: ref.read(insightsProvider).settledValue,
+    buddy: read(buddyProvider).settledValue,
+    insights: read(insightsProvider).settledValue,
     sentiment: sentiment,
     gutFeeling: gutFeeling,
     buddyLine: buddyLine,
