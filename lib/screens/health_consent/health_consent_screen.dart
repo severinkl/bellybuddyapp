@@ -46,6 +46,14 @@ class HealthConsentScreen extends ConsumerStatefulWidget {
           'gesendet sind',
       'Abo „Belly Buddy Plus“ über RevenueCat',
     ],
+    // DRAFT: Susi
+    '2027-01-15': [
+      'Neu: Du kannst mit dem Belly Buddy schreiben. Dafür gehen deine '
+          'Nachrichten, deine Einträge, deine Notizen und was der Buddy sich '
+          'über dich merkt an unseren KI-Dienst (Anthropic, USA). Wenn du '
+          'diktierst, wandelt die Spracherkennung von Apple oder Google deine '
+          'Sprache in Text um.',
+    ],
   };
 
   /// The [policyNews] of every version after [consented] up to the current
