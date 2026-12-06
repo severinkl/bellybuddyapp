@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart'
         VoidCallback;
 import 'package:uuid/uuid.dart';
 
-import '../../providers/buddy_events_provider.dart' show BuddyLogEvent;
 import '../../providers/entry_log_effects.dart';
 import '../../providers/entries_provider.dart';
 import '../../providers/log_moment.dart';
@@ -43,13 +42,13 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// the server; its success page then says so ([savedOnPhoneNote]).
   bool queued = false;
 
-  /// The Buddy event of the latest new entry ([logEntry]), which
-  /// [offerUndo] takes back.
-  BuddyLogEvent? loggedEvent;
+  /// The latest new entry's effects ([logEntry]: its Buddy event and
+  /// celebration), which [offerUndo] takes back.
+  LoggedEntry? loggedEntry;
 
   /// The streak celebration the latest new entry offered (today's first),
   /// which [offerUndo] revokes; null when it offered none.
-  StreakCelebration? offeredCelebration;
+  StreakCelebration? get offeredCelebration => loggedEntry?.celebration;
 
   /// The messenger the undo SnackBar shows on ([offerUndo]), which outlasts
   /// the tracker; a sheet with its own messenger returns the page's.
@@ -85,7 +84,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       showErrorSnack(context, futureError);
       return false;
     }
-    offeredCelebration = null;
+    loggedEntry = null;
     final moment = logMoment = captureLogMoment(
       ref,
       kind: kind,
@@ -95,23 +94,18 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       buddyLine: buddyLine,
     );
     WriteResult? result;
-    LoggedEntry? logged;
     final saved = await saveWithFeedback(context, () async {
-      logged = await effects.log(
-        kind: kind,
-        trackedAt: trackedAt,
-        sentiment: sentiment,
-        gutFeeling: gutFeeling,
-        moment: moment,
-        stored: () => mounted && (stored?.call() ?? true),
-        save: () async => result = await save() ?? WriteResult.sent,
-      );
+      result = await save();
     }, onRetry: onRetry);
     if (saved && mounted) setState(() => queued = result == WriteResult.queued);
-    final entry = logged;
-    if (!saved || entry == null) return false;
-    loggedEvent = entry.event;
-    offeredCelebration = entry.celebration;
+    if (!saved || !mounted || !(stored?.call() ?? true)) return false;
+    loggedEntry = effects.afterSave(
+      kind: kind,
+      trackedAt: trackedAt,
+      sentiment: sentiment,
+      moment: moment,
+      result: result ?? WriteResult.sent,
+    );
     return true;
   }
 
@@ -132,9 +126,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     required String what,
   }) {
     final effects = ref.read(entryLogEffectsProvider);
-    final celebration = offeredCelebration;
-    final event = loggedEvent;
-    final wasQueued = queued;
+    final entry = loggedEntry;
     final messenger = pageMessenger();
     showUndoSnackOn(
       messenger,
@@ -142,17 +134,10 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
       onUndo: () async {
         try {
-          if (event == null) {
+          if (entry == null) {
             await delete();
           } else {
-            await effects.undo(
-              LoggedEntry(
-                event: event,
-                celebration: celebration,
-                result: wasQueued ? WriteResult.queued : WriteResult.sent,
-              ),
-              delete: delete,
-            );
+            await effects.undo(entry, delete: delete);
           }
         } catch (e, st) {
           _log.error('undo of $what failed', e, st);

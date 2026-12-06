@@ -75,7 +75,7 @@ void main() {
     expect(event.sentiment, LogSentiment.good);
     expect(event.trackedAt, at);
     expect(event.at, now);
-    expect(logged!.event, same(event));
+    expect(logged.event, same(event));
     expect(logged.result, WriteResult.sent);
   });
 
@@ -86,7 +86,7 @@ void main() {
       trackedAt: now,
       save: sent,
     );
-    expect(first!.celebration, isNotNull);
+    expect(first.celebration, isNotNull);
     expect(first.celebration!.today, today);
 
     effects = await build(todayCounted: true);
@@ -95,7 +95,7 @@ void main() {
       trackedAt: now,
       save: sent,
     );
-    expect(second!.celebration, isNull);
+    expect(second.celebration, isNull);
   });
 
   test('a throwing save emits nothing and rethrows', () async {
@@ -111,16 +111,16 @@ void main() {
     expect(container.read(buddyEventsProvider), isNull);
   });
 
-  test('stored saying no tells nobody', () async {
+  test('a queued write still tells the Buddy and celebrates', () async {
     final effects = await build();
     final logged = await effects.log(
       kind: EntryKind.meal,
       trackedAt: now,
-      stored: () => false,
-      save: sent,
+      save: () async => WriteResult.queued,
     );
-    expect(logged, isNull);
-    expect(container.read(buddyEventsProvider), isNull);
+    expect(logged.result, WriteResult.queued);
+    expect(container.read(buddyEventsProvider), same(logged.event));
+    expect(logged.celebration, isNotNull);
   });
 
   test('undo withdraws the event, revokes the celebration, deletes', () async {
@@ -129,7 +129,7 @@ void main() {
       kind: EntryKind.meal,
       trackedAt: now,
       save: sent,
-    ))!;
+    ));
     await pumpEventQueue();
     expect(container.read(streakCelebrationProvider), logged.celebration);
     var deleted = false;

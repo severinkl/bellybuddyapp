@@ -40,21 +40,17 @@ class EntryLogEffects {
   String? refusal(DateTime trackedAt) =>
       futureTimeError(trackedAt, DateTime.now());
 
-  /// Runs [save]; on success tells the Buddy ([BuddyLogEvent], at the app's
-  /// clock) and offers the streak celebration (today's first counting entry,
-  /// also one that waits in the outbox). Throws what [save] throws, with no
-  /// effect. [moment] is what the entry does, when the caller captured it
-  /// already ([captureLogMomentFrom]); [buddyLine] (a meal's analysis') is
-  /// for the capture otherwise. When [stored] says no once [save] is done
-  /// (the caller is gone), nothing is told and the result is null.
-  Future<LoggedEntry?> log({
+  /// Runs [save]; on success the entry is logged ([afterSave]). Throws
+  /// what [save] throws, with no effect. [moment] is what the entry does,
+  /// when the caller captured it already ([captureLogMomentFrom]); [buddyLine]
+  /// (a meal's analysis') is for the capture otherwise.
+  Future<LoggedEntry> log({
     required EntryKind kind,
     required DateTime trackedAt,
     LogSentiment sentiment = LogSentiment.good,
     GutFeelingRatingLevel? gutFeeling,
     String? buddyLine,
     LogMoment? moment,
-    bool Function()? stored,
     required Future<WriteResult> Function() save,
   }) async {
     final logMoment =
@@ -68,13 +64,33 @@ class EntryLogEffects {
           buddyLine: buddyLine,
         );
     final result = await save();
-    if (!(stored?.call() ?? true)) return null;
+    return afterSave(
+      kind: kind,
+      trackedAt: trackedAt,
+      sentiment: sentiment,
+      moment: logMoment,
+      result: result,
+    );
+  }
+
+  /// The effects of an entry that is already saved with [result]: tells the
+  /// Buddy ([BuddyLogEvent], at the app's clock) and offers the streak
+  /// celebration (today's first counting entry, [moment]'s
+  /// [LogMoment.ignitesDay]; also one that waits in the outbox). [moment] is
+  /// what the entry does, captured right before its write.
+  LoggedEntry afterSave({
+    required EntryKind kind,
+    required DateTime trackedAt,
+    LogSentiment sentiment = LogSentiment.good,
+    required LogMoment moment,
+    required WriteResult result,
+  }) {
     final now = ref.read(buddyClockProvider)();
     final event = BuddyLogEvent(kind, sentiment, at: now, trackedAt: trackedAt);
     ref.read(buddyEventsProvider.notifier).emit(event);
     return LoggedEntry(
       event: event,
-      celebration: _offerCelebration(logMoment, now, sentiment),
+      celebration: _offerCelebration(moment, now, sentiment),
       result: result,
     );
   }
