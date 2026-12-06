@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/src/internals.dart' show Override;
+import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/diary_provider.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
@@ -595,6 +596,85 @@ void main() {
 
       expectShowsNewToday(tester);
       expect(container.read(diaryDateProvider), nextDay);
+    });
+  });
+
+  group('notes', () {
+    DateTime today(int hour, [int minute = 0]) {
+      final now = DateTime.now();
+      return DateTime(now.year, now.month, now.day, hour, minute);
+    }
+
+    List<Override> withNote() => [
+      entryRepositoryProvider.overrideWithValue(
+        FakeEntryRepository()..seedResult(
+          testEntryQueryResult(
+            meals: [testMealEntry(trackedAt: today(0, 5))],
+            toiletEntries: [],
+            gutFeelings: [],
+            drinks: [testDrinkEntry(trackedAt: today(0, 20))],
+            notes: [
+              testNoteEntry(
+                trackedAt: today(0, 10),
+                text: 'Schlecht geschlafen, viel Stress im Büro',
+              ),
+            ],
+          ),
+        ),
+      ),
+      currentUserIdProvider.overrideWithValue('test-user'),
+    ];
+
+    testWidgets('a note shows between the other entries by its time', (
+      tester,
+    ) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: withNote(),
+      );
+      await tester.pumpAndSettle();
+
+      final cards = tester
+          .widgetList<DiaryEntryCard>(find.byType(DiaryEntryCard))
+          .map((c) => c.entry.type)
+          .toList();
+      expect(cards, [
+        DiaryEntryType.drink,
+        DiaryEntryType.note,
+        DiaryEntryType.meal,
+      ]);
+      final note = find.widgetWithText(DiaryEntryCard, 'Notiz');
+      expect(note, findsOneWidget);
+      expect(
+        find.descendant(
+          of: note,
+          matching: find.text('Schlecht geschlafen, viel Stress im Büro'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: note,
+          matching: find.byIcon(AppConstants.noteEntryIcon),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('tapping it opens its sheet, which can edit and delete it', (
+      tester,
+    ) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: withNote(),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(DiaryEntryCard, 'Notiz'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bearbeiten'), findsOneWidget);
+      expect(find.text('Eintrag löschen'), findsOneWidget);
     });
   });
 }

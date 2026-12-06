@@ -270,6 +270,9 @@ class AppConstants {
   // empty-day Buddy
   static const double logSheetOptionHeight = 96.0;
   static const double logSheetIconSize = 40.0;
+
+  /// The Eintragen sheet's full-width „Notiz" row under the grid.
+  static const double logSheetRowHeight = 64.0;
   static const double diaryEmptyBuddySize = 96.0;
 
   // Reminder step: the notification preview's corner radius and app icon,
@@ -950,6 +953,20 @@ class AppConstants {
   /// counter shows from [entryNoteCounterFrom] on.
   static const int entryNoteMaxLength = 500;
   static const int entryNoteCounterFrom = 450;
+
+  /// The longest note entry („Notiz", an entry of its own; a 2001st
+  /// character is refused); the counter shows from [noteEntryCounterFrom]
+  /// on. Core refuses a longer one.
+  static const int noteEntryMaxLength = 2000;
+  static const int noteEntryCounterFrom = 1800;
+
+  /// The note entry's text field: lines shown at least and at most before
+  /// it scrolls.
+  static const int noteEntryMinLines = 5;
+  static const int noteEntryMaxLines = 12;
+
+  /// A note entry's icon (Verlauf card, Eintragen sheet).
+  static const IconData noteEntryIcon = Icons.sticky_note_2_outlined;
   static const int glassMeterMaxGlasses = 48;
   static const Size glassMeterGlassSize = Size(22, 28);
   static const int drinkTileCount = 5;

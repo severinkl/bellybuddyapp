@@ -13,6 +13,7 @@ import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/outbox_provider.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/screens/diary/widgets/diary_detail_sheets.dart';
+import 'package:belly_buddy/screens/trackers/note/note_text_field.dart';
 import 'package:belly_buddy/services/outbox/entry_writer.dart';
 import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/utils/diary_helpers.dart';
@@ -31,11 +32,8 @@ DiaryEntry _entryOf(DiaryEntryType type) => DiaryHelpers.buildEntries(
   ),
 ).firstWhere((e) => e.type == type);
 
-/// The kinds whose sheet can be edited (a note's sheet is a read-only
-/// placeholder for now).
-final _editable = DiaryEntryType.values.where(
-  (t) => t != DiaryEntryType.meal && t != DiaryEntryType.note,
-);
+/// The kinds whose sheet is edited in place (a meal's opens its tracker).
+final _editable = DiaryEntryType.values.where((t) => t != DiaryEntryType.meal);
 
 /// Puts every edit and delete into the outbox, as offline.
 class _OfflineWriter implements EntryWriter {
@@ -252,6 +250,7 @@ void main() {
       DiaryEntryType.toilet,
       DiaryEntryType.drink,
       DiaryEntryType.gutFeeling,
+      DiaryEntryType.note,
     ]) {
       testWidgets('${type.name}: date and time can be changed', (tester) async {
         await startEditing(tester, type);
@@ -282,6 +281,62 @@ void main() {
         expect(find.text('Speichern'), findsNothing);
       });
     }
+
+    testWidgets('a note: its text shows, and editing saves the trimmed text', (
+      tester,
+    ) async {
+      final entry = _entryOf(DiaryEntryType.note);
+      await openSheet(tester, entry);
+      expect(find.text('Notiz'), findsOneWidget);
+      expect(find.text('Viel Stress heute'), findsOneWidget);
+      expect(find.text('Eintrag löschen'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.edit));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(NoteTextField.fieldKey),
+        ' Schlecht geschlafen ',
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text('Speichern'));
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+
+      final data =
+          verify(
+                () => repo.updateEntry('note_entries', entry.id, captureAny()),
+              ).captured.single
+              as Map<String, dynamic>;
+      expect(data['text'], 'Schlecht geschlafen');
+      expect(find.text('Änderung gespeichert.'), findsOneWidget);
+    });
+
+    testWidgets('a note emptied cannot be saved', (tester) async {
+      await startEditing(tester, DiaryEntryType.note);
+      await tester.enterText(find.byKey(NoteTextField.fieldKey), '   ');
+      await tester.pump();
+
+      final save = tester.widget<BbButton>(
+        find.ancestor(
+          of: find.text('Speichern'),
+          matching: find.byType(BbButton),
+        ),
+      );
+      expect(save.onPressed, isNull);
+    });
+
+    testWidgets('a note: „Abbrechen" drops the edit', (tester) async {
+      await startEditing(tester, DiaryEntryType.note);
+      await tester.enterText(find.byKey(NoteTextField.fieldKey), 'Anders');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Abbrechen'));
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Viel Stress heute'), findsOneWidget);
+      expect(find.byKey(NoteTextField.fieldKey), findsNothing);
+      verifyNever(() => repo.updateEntry(any(), any(), any()));
+    });
 
     testWidgets('the date chips show only while editing', (tester) async {
       await openSheet(tester, _entryOf(DiaryEntryType.toilet));

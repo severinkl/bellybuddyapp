@@ -393,6 +393,9 @@ class FakeEntryRepository implements EntryRepository {
 
   /// The (type, id) of every [deleteByType] call, in order.
   final List<(String, String)> deleted = [];
+
+  /// The (table, id, data) of every [updateEntry] call, in order.
+  final List<(String, String, Map<String, dynamic>)> updates = [];
   EntryQueryResult _result = testEntryQueryResult();
 
   void seedResult(EntryQueryResult result) => _result = result;
@@ -568,6 +571,7 @@ class FakeEntryRepository implements EntryRepository {
     Map<String, dynamic> data,
   ) async {
     if (throwOnUpdate) throw Exception('fake update failure');
+    updates.add((table, id, data));
     if (table == 'meal_entries') {
       updatedMeals.add(MealEntry.fromJson({...data, 'id': id}));
     }

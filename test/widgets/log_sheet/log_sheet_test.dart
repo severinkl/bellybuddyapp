@@ -51,6 +51,7 @@ Future<List<(String, Object?)>> _pump(
         '/drink-tracker',
         '/gut-feeling-tracker',
         '/toilet-tracker',
+        '/note-tracker',
       ])
         GoRoute(
           path: path,
@@ -145,6 +146,55 @@ void main() {
     expect(find.text('Eintragen'), findsNothing);
   });
 
+  group('„Notiz" row', () {
+    testWidgets('shows under the four options, full width, as a button', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester, day: _now);
+      final row = find.byKey(LogSheet.noteOptionKey);
+      expect(row, findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text('Notiz')), findsOne);
+      final grid = tester.getRect(
+        find.byKey(LogSheet.optionKey(CareNeed.toilet)),
+      );
+      final rect = tester.getRect(row);
+      expect(rect.top, greaterThan(grid.bottom));
+      expect(
+        rect.width,
+        closeTo(
+          tester.getRect(find.byKey(LogSheet.optionKey(CareNeed.food))).width *
+                  2 +
+              AppConstants.spacing12,
+          1,
+        ),
+      );
+      expect(rect.height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSemantics(row),
+        isSemantics(label: 'Notiz', isButton: true, hasTapAction: true),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('opens the note tracker with the sheet\'s day at 12:00', (
+      tester,
+    ) async {
+      final pushed = await _pump(tester, day: DateTime(2026, 11, 18));
+      await tester.tap(find.byKey(LogSheet.noteOptionKey));
+      await tester.pumpAndSettle();
+      expect(pushed, [('/note-tracker', DateTime(2026, 11, 18, 12))]);
+      expect(find.text('Eintragen'), findsNothing);
+    });
+
+    testWidgets('from today it opens the note tracker at now', (tester) async {
+      final pushed = await _pump(tester, day: _now);
+      await tester.tap(find.byKey(LogSheet.noteOptionKey));
+      await tester.pumpAndSettle();
+      expect(pushed, [('/note-tracker', null)]);
+    });
+  });
+
   testWidgets('from today pushes extra null', (tester) async {
     final pushed = await _pump(tester, day: _now);
     await tester.tap(find.byKey(LogSheet.optionKey(CareNeed.food)));
@@ -189,8 +239,9 @@ void main() {
         ),
         findsOneWidget,
       );
-      // An option, the chip again, the scrim: nothing happens.
+      // An option, the note row, the chip again, the scrim: nothing happens.
       await tester.tap(find.byKey(LogSheet.optionKey(CareNeed.food)));
+      await tester.tap(find.byKey(LogSheet.noteOptionKey));
       await tester.tap(
         find.byKey(LogSheet.allGoodChipKey),
         warnIfMissed: false,

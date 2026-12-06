@@ -16,3 +16,9 @@ String trackerPathFor(CareNeed need) => switch (need) {
 void openTracker(BuildContext context, CareNeed need, {DateTime? at}) {
   context.push(trackerPathFor(need), extra: at);
 }
+
+/// Opens the note tracker; [at] is the moment to write the note at (null:
+/// now).
+void openNoteTracker(BuildContext context, {DateTime? at}) {
+  context.push(RoutePaths.noteTracker, extra: at);
+}

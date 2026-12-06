@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
+import '../models/note_entry.dart';
 import '../config/constants.dart';
 import '../providers/meal_tracker_provider.dart' show MealTrackerState;
 import '../providers/auth_provider.dart';
@@ -344,6 +345,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra;
           return DrinkTrackerScreen(
             initialTrackedAt: extra is DateTime ? extra : null,
+          );
+        },
+      ),
+      GoRoute(
+        path: RoutePaths.noteTracker,
+        name: RouteNames.noteTracker,
+        builder: (context, state) {
+          final extra = state.extra;
+          return NoteTrackerScreen(
+            at: extra is DateTime ? extra : null,
+            edit: extra is NoteEntry ? extra : null,
+            prefillText: extra is String ? extra : null,
           );
         },
       ),

@@ -11,6 +11,7 @@ class RouteNames {
   static const String toiletTracker = 'toilet-tracker';
   static const String gutFeelingTracker = 'gut-feeling-tracker';
   static const String drinkTracker = 'drink-tracker';
+  static const String noteTracker = 'note-tracker';
   static const String diary = 'diary';
   static const String discover = 'discover';
   static const String knowledge = 'knowledge';
@@ -67,6 +68,10 @@ class RoutePaths {
   static const String toiletTracker = '/toilet-tracker';
   static const String gutFeelingTracker = '/gut-feeling-tracker';
   static const String drinkTracker = '/drink-tracker';
+
+  /// A note; `extra` may carry the `DateTime` to write it at, the
+  /// `NoteEntry` to edit or a `String` to fill a new one with.
+  static const String noteTracker = '/note-tracker';
   static const String diary = '/diary';
   static const String discover = '/discover';
   static const String knowledge = '/discover/knowledge';

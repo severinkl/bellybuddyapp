@@ -44,6 +44,9 @@ class LogSheet extends ConsumerStatefulWidget {
   /// An option's button: `log_sheet_<need>`.
   static Key optionKey(CareNeed need) => ValueKey('log_sheet_${need.name}');
 
+  /// The full-width „Notiz" row under the four options.
+  static const noteOptionKey = ValueKey('log_sheet_note');
+
   /// The one-tap Alles-gut chip in the Bauchgefühl option (today only).
   static const allGoodChipKey = ValueKey('log_sheet_all_good');
 
@@ -156,6 +159,11 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
               _option(context, CareNeed.toilet, today),
             ],
           ),
+          AppConstants.gap12,
+          _NoteOption(
+            key: LogSheet.noteOptionKey,
+            onTap: _saving ? null : () => _open(today, openNoteTracker),
+          ),
         ],
       ),
     );
@@ -177,16 +185,89 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
             : null,
         onTap: _saving
             ? null
-            : () {
-                HapticService.selection();
-                final at = today
-                    ? null
-                    : buildTrackedAt(widget.day, now: widget.now);
-                // Grab the root-level handles before the sheet's context is gone.
-                final navigator = Navigator.of(context);
-                navigator.pop();
-                openTracker(navigator.context, need, at: at);
-              },
+            : () => _open(
+                today,
+                (context, {at}) => openTracker(context, need, at: at),
+              ),
+      ),
+    );
+  }
+
+  /// Closes the sheet and opens a tracker through [open], at the sheet's
+  /// day (null from today: now).
+  void _open(
+    bool today,
+    void Function(BuildContext context, {DateTime? at}) open,
+  ) {
+    HapticService.selection();
+    final at = today ? null : buildTrackedAt(widget.day, now: widget.now);
+    // Grab the root-level handles before the sheet's context is gone.
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    open(navigator.context, at: at);
+  }
+}
+
+/// „Notiz": a full-width row under the grid, styled like its options. A
+/// note is no care need, so it is never the suggested one.
+class _NoteOption extends StatelessWidget {
+  const _NoteOption({super.key, required this.onTap});
+
+  /// Null: takes no tap (a save from the sheet is running).
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppConstants.radiusLg);
+    return Semantics(
+      button: true,
+      child: Material(
+        color: AppTheme.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: const BorderSide(
+            color: AppTheme.border,
+            width: AppConstants.borderWidthMd,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: AppConstants.logSheetRowHeight,
+            ),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingMd,
+                vertical: AppConstants.spacingSm,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      AppConstants.noteEntryIcon,
+                      size: AppConstants.iconSizeLg,
+                      color: AppTheme.noteEntry,
+                    ),
+                  ),
+                  SizedBox(width: AppConstants.spacing12),
+                  Flexible(
+                    child: Text(
+                      'Notiz',
+                      style: TextStyle(
+                        fontSize: AppTheme.fontSizeBody,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

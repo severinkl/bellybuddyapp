@@ -186,7 +186,7 @@ List<Override> _unregisteredBase() => baseOverrides(
   buddies: FakeBuddyRepository(),
 );
 
-/// One meal, drink, Bauchgefühl and Klo entry today.
+/// One meal, drink, Bauchgefühl, Klo entry and note today.
 List<Override> _diaryBase() => baseOverrides(
   entries: FakeEntryRepository()
     ..seedResult(
@@ -195,6 +195,7 @@ List<Override> _diaryBase() => baseOverrides(
         drinks: [testDrinkEntry(trackedAt: _today(9))],
         gutFeelings: [testGutFeelingEntry(trackedAt: _today(10))],
         toiletEntries: [testToiletEntry(trackedAt: _today(11))],
+        notes: [testNoteEntry(trackedAt: _today(12))],
       ),
     ),
 );
@@ -711,6 +712,7 @@ const a11yScreens = <A11yScreen>[
     RoutePaths.gutFeelingTracker,
     afterOpen: _scrollToStimmung,
   ),
+  A11yScreen('Notiz', RoutePaths.noteTracker),
   A11yScreen('Getränk', RoutePaths.drinkTracker),
   A11yScreen(
     'Getränk (ohne Verlauf)',
