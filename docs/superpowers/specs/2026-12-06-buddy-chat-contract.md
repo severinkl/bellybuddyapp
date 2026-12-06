@@ -63,6 +63,8 @@ Otherwise `200` with `Content-Type: text/event-stream`. Each event is `event: <n
 
 The stream ends after `done` or `error`. If the app disconnects, core finishes and stores the turn; the app finds it with `GET /state`.
 
+While a turn runs, core sends an SSE comment line (`: ping`) at least every 15 seconds, so proxies keep the connection open and the app can tell a stalled connection from a thinking Buddy. The app treats 45 seconds without any bytes as a lost connection (same handling as a stream that ends without `done` or `error`).
+
 ## Objects
 
 ```text
@@ -89,7 +91,7 @@ Cards of one proposal share a `group_id` (the app shows a group of several entry
 | `meal` | `{title, ingredients: [{name, fodmaps: [string]}], tracked_at, has_photo: bool}` |
 | `drink` | `{drink_id: uuid, drink_name, amount_ml: int, tracked_at}` |
 | `toilet` | `{stool_type: 1..7, notes: string \| null, tracked_at}` |
-| `gut_feeling` | `{bloating, gas, cramps, fullness: 1..7, stress, happiness, energy, focus, body_feel: int \| null, notes: string \| null, tracked_at}` |
+| `gut_feeling` | `{bloating, gas, cramps, fullness: 1..7 (required), stress, happiness, energy, focus, body_feel: 1..7 \| null, notes: string \| null, tracked_at}` |
 | `note` | `{text, tracked_at}` |
 | `change` | `{entry_kind: "meal" \| "drink" \| "toilet" \| "gut_feeling" \| "note", entry_id: uuid, before: object, after: object}` |
 | `delete` | `{entry_kind, entry_id: uuid, before: object}` |
