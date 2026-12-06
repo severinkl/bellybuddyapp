@@ -578,6 +578,92 @@ void main() {
     });
   });
 
+  group('EntriesNotifier notes', () {
+    test('addNote sends the note to note_entries under its client id, '
+        'without created_at', () async {
+      when(
+        () => mockRepo.insertEntry(any(), any(), userId: any(named: 'userId')),
+      ).thenAnswer((_) async {});
+      final note = testNoteEntry(
+        id: 'n1',
+        trackedAt: DateTime(2026, 3, 25, 23, 30),
+      );
+
+      final result = await makeContainer()
+          .read(entriesProvider.notifier)
+          .addNote(note.copyWith(createdAt: DateTime.utc(2026, 3, 25)));
+
+      expect(result, WriteResult.sent);
+      final row =
+          verify(
+                () => mockRepo.insertEntry(
+                  'note_entries',
+                  captureAny(),
+                  userId: testUserId,
+                ),
+              ).captured.single
+              as Map;
+      expect(row['id'], 'n1');
+      expect(row['text'], 'Viel Stress heute');
+      expect(row['tracked_at'], '2026-03-25T23:30:00.000Z');
+      expect(row.containsKey('created_at'), isFalse);
+    });
+
+    test('updateNote sends text and tracked_at of the note', () async {
+      when(
+        () => mockRepo.updateEntry(any(), any(), any()),
+      ).thenAnswer((_) async {});
+
+      final result = await makeContainer()
+          .read(entriesProvider.notifier)
+          .updateNote(
+            testNoteEntry(
+              id: 'n1',
+              text: 'Doch kein Stress',
+              trackedAt: DateTime(2026, 3, 25, 9),
+            ),
+          );
+
+      expect(result, WriteResult.sent);
+      final row =
+          verify(
+                () => mockRepo.updateEntry('note_entries', 'n1', captureAny()),
+              ).captured.single
+              as Map;
+      expect(row['text'], 'Doch kein Stress');
+      expect(row['tracked_at'], '2026-03-25T09:00:00.000Z');
+      expect(row.containsKey('created_at'), isFalse);
+    });
+
+    test('deleteNote and deleteByType delete by the note type', () async {
+      when(() => mockRepo.deleteByType(any(), any())).thenAnswer((_) async {});
+      final notifier = makeContainer().read(entriesProvider.notifier);
+
+      await notifier.deleteNote('n1');
+      await notifier.deleteByType('note', 'n2');
+
+      verify(() => mockRepo.deleteByType('note', 'n1')).called(1);
+      verify(() => mockRepo.deleteByType('note', 'n2')).called(1);
+    });
+
+    test('loadEntries puts the day\'s notes in the state', () async {
+      when(
+        () => mockRepo.fetchForDate(
+          userId: any(named: 'userId'),
+          date: any(named: 'date'),
+          ordered: any(named: 'ordered'),
+        ),
+      ).thenAnswer(
+        (_) async => testEntryQueryResult(notes: [testNoteEntry(id: 'n1')]),
+      );
+
+      final c = makeContainer();
+      await c.read(entriesProvider.notifier).loadEntries(DateTime(2026, 3, 25));
+
+      expect(c.read(entriesProvider).notes.single.id, 'n1');
+    });
+  });
+
   group('EntriesNotifier.updateDrinkById', () {
     Future<Map<String, dynamic>> sentBy({String? drinkId}) async {
       when(
@@ -884,6 +970,17 @@ void main() {
       await container
           .read(entriesProvider.notifier)
           .addDrinkEntry(testDrinkEntry());
+
+      expect(buddy.reloads, 0);
+    });
+
+    test('a note\'s edit or delete does not: a note is no care log', () async {
+      final container = withBuddy();
+      container.read(buddyProvider);
+      final notifier = container.read(entriesProvider.notifier);
+
+      await notifier.updateNote(testNoteEntry(id: 'n1'));
+      await notifier.deleteNote('n1');
 
       expect(buddy.reloads, 0);
     });
@@ -1281,6 +1378,53 @@ void main() {
       ))!.items()).single;
       expect(item.row.containsKey('drinks'), isFalse);
       expect(item.display['drinks'], {'name': 'Tee'});
+    });
+
+    test('a note written offline is queued, shows on its day and is '
+        'deleted with „Rückgängig"', () async {
+      final day = DateTime(2026, 3, 25);
+      when(
+        () => mockRepo.deleteByType(any(), any()),
+      ).thenThrow(const SocketException('Failed host lookup: core'));
+      final c = offlineContainer({});
+      final notifier = c.read(entriesProvider.notifier);
+      await notifier.loadEntries(day);
+      c.listen(diaryEntriesProvider(day), (_, _) {});
+
+      final note = testNoteEntry(
+        id: 'n1',
+        trackedAt: DateTime(2026, 3, 25, 23, 30),
+      );
+      expect(await notifier.addNote(note), WriteResult.queued);
+      await pumpEventQueue();
+
+      final outbox = (await c.read(outboxProvider.future))!;
+      final queued = (await outbox.items()).single;
+      expect(queued.type, DiaryEntryType.note);
+      expect(queued.op, OutboxOp.upsert);
+      expect(queued.row.containsKey('created_at'), isFalse);
+      final shown = c.read(entriesProvider).notes.single;
+      expect(shown.text, 'Viel Stress heute');
+      expect(shown.trackedAt, DateTime(2026, 3, 25, 23, 30));
+      final diary = await c.read(diaryEntriesProvider(day).future);
+      expect(diary.single.type, DiaryEntryType.note);
+
+      // Edited while it waits: coalesced into the queued insert.
+      expect(
+        await notifier.updateNote(note.copyWith(text: 'Doch kein Stress')),
+        WriteResult.queued,
+      );
+      await pumpEventQueue();
+      expect(c.read(entriesProvider).notes.single.text, 'Doch kein Stress');
+
+      notifier.hideForDelete(DiaryEntryType.note, 'n1');
+      expect(c.read(entriesProvider).notes, isEmpty);
+      // The insert was tried (it may have arrived): the delete is queued.
+      expect(await notifier.commitDelete('n1'), WriteResult.queued);
+      await pumpEventQueue();
+      final delete = (await outbox.items()).single;
+      expect((delete.type, delete.op), (DiaryEntryType.note, OutboxOp.delete));
+      expect(c.read(entriesProvider).notes, isEmpty);
     });
 
     test('a delete made offline is queued and the entry stays gone', () async {

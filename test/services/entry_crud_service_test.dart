@@ -230,6 +230,12 @@ void main() {
       verify(() => client.from('drink_entries').delete()).called(1);
     });
 
+    test('resolves note to note_entries', () async {
+      setupDelete('note_entries');
+      await service.deleteByType('note', 'id-6');
+      verify(() => client.from('note_entries').delete()).called(1);
+    });
+
     test('throws ArgumentError for unknown type', () {
       expect(
         () => service.deleteByType('unknown', 'id-5'),

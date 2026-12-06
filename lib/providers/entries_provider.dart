@@ -7,6 +7,7 @@ import '../models/toilet_entry.dart';
 import '../models/gut_feeling_entry.dart';
 import '../models/diary_entry.dart';
 import '../models/drink_entry.dart';
+import '../models/note_entry.dart';
 import '../providers/buddy_provider.dart';
 import '../providers/core_providers.dart';
 import '../providers/outbox_provider.dart';
@@ -27,6 +28,9 @@ class EntriesState {
   final List<ToiletEntry> toiletEntries;
   final List<GutFeelingEntry> gutFeelings;
   final List<DrinkEntry> drinks;
+
+  /// The day's notes; no care meter or streak counts them.
+  final List<NoteEntry> notes;
   final bool isLoading;
   final Object? error;
 
@@ -43,6 +47,7 @@ class EntriesState {
     this.toiletEntries = const [],
     this.gutFeelings = const [],
     this.drinks = const [],
+    this.notes = const [],
     this.isLoading = false,
     this.error,
     this.latestBefore = const LatestEntries(),
@@ -54,6 +59,7 @@ class EntriesState {
     List<ToiletEntry>? toiletEntries,
     List<GutFeelingEntry>? gutFeelings,
     List<DrinkEntry>? drinks,
+    List<NoteEntry>? notes,
     bool? isLoading,
     Object? error,
     LatestEntries? latestBefore,
@@ -64,6 +70,7 @@ class EntriesState {
       toiletEntries: toiletEntries ?? this.toiletEntries,
       gutFeelings: gutFeelings ?? this.gutFeelings,
       drinks: drinks ?? this.drinks,
+      notes: notes ?? this.notes,
       isLoading: isLoading ?? this.isLoading,
       error: error,
       latestBefore: latestBefore ?? this.latestBefore,
@@ -150,6 +157,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
       toiletEntries: merged.toiletEntries,
       gutFeelings: merged.gutFeelings,
       drinks: merged.drinks,
+      notes: merged.notes,
       isLoading: isLoading,
       error: error,
       latestBefore: latestBefore,
@@ -262,6 +270,9 @@ class EntriesNotifier extends Notifier<EntriesState> {
   ///
   /// [touched]: the entry and the day it is dated on now, for
   /// [EntriesRevision.touched].
+  ///
+  /// A note is no care log: it changes neither the Buddy nor the latest
+  /// entries before the day, so its writes refresh neither.
   Future<WriteResult> _write(
     DiaryEntryType type,
     Future<WriteResult> Function(EntryWriter writer) write, {
@@ -271,9 +282,10 @@ class EntriesNotifier extends Notifier<EntriesState> {
   }) async {
     final result = await write(ref.read(entryWriterProvider));
     if (!ref.mounted) return result;
+    final careLog = type != DiaryEntryType.note;
     _announce(
-      refreshesBuddy: refreshesBuddy,
-      movesLatest: movesLatest,
+      refreshesBuddy: refreshesBuddy && careLog,
+      movesLatest: movesLatest && careLog,
       meals: type == DiaryEntryType.meal,
       touched: touched,
     );
@@ -469,6 +481,27 @@ class EntriesNotifier extends Notifier<EntriesState> {
 
   Future<WriteResult> deleteDrinkEntry(String id) =>
       _delete(DiaryEntryType.drink, id);
+
+  // -- Note CRUD --
+
+  Future<WriteResult> addNote(NoteEntry note) =>
+      _insert(DiaryEntryType.note, {'id': note.id, ..._noteFields(note)});
+
+  Future<WriteResult> updateNote(NoteEntry note) => _update(
+    DiaryEntryType.note,
+    note.id,
+    _noteFields(note),
+    display: note.toJson(),
+  );
+
+  /// What the app writes of a note besides its keys: `text` and
+  /// `tracked_at` (the server sets `created_at`).
+  static Map<String, dynamic> _noteFields(NoteEntry note) => {
+    'text': note.text,
+    ..._trackedAtJson(note.trackedAt),
+  };
+
+  Future<WriteResult> deleteNote(String id) => _delete(DiaryEntryType.note, id);
 
   // -- Generic delete by type (used by diary) --
 

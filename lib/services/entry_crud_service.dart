@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../config/entry_tables.dart';
 import '../providers/core_providers.dart';
 import '../utils/logger.dart';
 
@@ -58,13 +59,8 @@ class EntryCrudService {
   }
 
   Future<void> deleteByType(String type, String id) async {
-    final table = switch (type) {
-      'meal' => 'meal_entries',
-      'toilet' => 'toilet_entries',
-      'gutFeeling' => 'gut_feeling_entries',
-      'drink' => 'drink_entries',
-      _ => throw ArgumentError('Unknown entry type: $type'),
-    };
+    final table = entryTableFor[type];
+    if (table == null) throw ArgumentError('Unknown entry type: $type');
     await delete(table, id);
   }
 }

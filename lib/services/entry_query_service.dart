@@ -5,6 +5,7 @@ import '../models/meal_entry.dart';
 import '../models/toilet_entry.dart';
 import '../models/gut_feeling_entry.dart';
 import '../models/drink_entry.dart';
+import '../models/note_entry.dart';
 import '../models/insight_source.dart';
 import '../models/progress.dart';
 import '../providers/core_providers.dart';
@@ -17,12 +18,14 @@ class EntryQueryResult {
   final List<ToiletEntry> toiletEntries;
   final List<GutFeelingEntry> gutFeelings;
   final List<DrinkEntry> drinks;
+  final List<NoteEntry> notes;
 
   const EntryQueryResult({
     required this.meals,
     required this.toiletEntries,
     required this.gutFeelings,
     required this.drinks,
+    this.notes = const [],
   });
 
   /// No entries.
@@ -40,7 +43,8 @@ class EntryQueryResult {
         (hit(meals.map((e) => e.id)) ||
             hit(toiletEntries.map((e) => e.id)) ||
             hit(gutFeelings.map((e) => e.id)) ||
-            hit(drinks.map((e) => e.id)));
+            hit(drinks.map((e) => e.id)) ||
+            hit(notes.map((e) => e.id)));
   }
 
   /// These entries without the ones whose id is in [ids].
@@ -56,6 +60,7 @@ class EntryQueryResult {
       toiletEntries: drop(toiletEntries, (e) => e.id),
       gutFeelings: drop(gutFeelings, (e) => e.id),
       drinks: drop(drinks, (e) => e.id),
+      notes: drop(notes, (e) => e.id),
     );
   }
 }
@@ -159,6 +164,7 @@ class EntryQueryService {
             'drink_entries',
             '*, drinks(name)',
           ).order('tracked_at', ascending: false),
+          baseQuery('note_entries').order('tracked_at', ascending: false),
         ];
       } else {
         futures = [
@@ -166,6 +172,7 @@ class EntryQueryService {
           baseQuery('toilet_entries'),
           baseQuery('gut_feeling_entries'),
           baseQuery('drink_entries', '*, drinks(name)'),
+          baseQuery('note_entries'),
         ];
       }
 
@@ -178,6 +185,7 @@ class EntryQueryService {
             .map((e) => GutFeelingEntry.fromJson(e))
             .toList(),
         drinks: results[3].map((e) => DrinkEntry.fromDbRow(e)).toList(),
+        notes: results[4].map((e) => NoteEntry.fromJson(e)).toList(),
       );
     } catch (e, st) {
       _log.error('fetchEntriesForDateRange failed for $date', e, st);
@@ -227,9 +235,9 @@ class EntryQueryService {
     }
   }
 
-  /// Fetches `tracked_at` of every entry in [tables] (default: all four
-  /// entry tables) since [since] and, with [until], before [until], as local
-  /// wall-clock times.
+  /// Fetches `tracked_at` of every entry in [tables] (default: the care
+  /// logs' tables, [careEntryTables]; no notes) since [since] and, with
+  /// [until], before [until], as local wall-clock times.
   Future<List<DateTime>> fetchTrackedAtSince({
     required String userId,
     required DateTime since,
@@ -240,7 +248,7 @@ class EntryQueryService {
       final sinceIso = wallClockToWire(since);
       final untilIso = until == null ? null : wallClockToWire(until);
       final results = await Future.wait(
-        (tables ?? entryTableFor.values).map(
+        (tables ?? careEntryTables).map(
           (t) => _fetchPaged(
             t,
             'tracked_at',

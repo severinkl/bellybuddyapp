@@ -68,7 +68,10 @@ void main() {
         as Map<String, dynamic>;
   }
 
-  for (final type in DiaryEntryType.values) {
+  // A note entry is itself the note: it has no notes field.
+  for (final type in DiaryEntryType.values.where(
+    (t) => t != DiaryEntryType.note,
+  )) {
     testWidgets('${type.name}: the sheet shows the saved note', (tester) async {
       await open(tester, _entryOf(type, notes: 'Stress im Büro'));
       expect(find.text('Notiz'), findsOneWidget);

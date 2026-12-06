@@ -49,6 +49,7 @@ class DiaryEntryCard extends StatelessWidget {
     DiaryEntryType.toilet => AppTheme.info,
     DiaryEntryType.gutFeeling => AppTheme.warning,
     DiaryEntryType.drink => AppTheme.success,
+    DiaryEntryType.note => AppTheme.mutedForeground,
   };
 
   Widget get _leadingWidget {
@@ -88,6 +89,7 @@ class DiaryEntryCard extends StatelessWidget {
       DiaryEntryType.toilet => Icons.wc,
       DiaryEntryType.gutFeeling => Icons.favorite,
       DiaryEntryType.drink => Icons.water_drop_outlined,
+      DiaryEntryType.note => Icons.sticky_note_2_outlined,
     };
     return Container(
       width: AppConstants.iconBadgeSm,

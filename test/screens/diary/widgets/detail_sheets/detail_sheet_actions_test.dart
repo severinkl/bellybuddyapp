@@ -25,8 +25,17 @@ import '../../../../helpers/riverpod_helpers.dart';
 
 /// One diary entry per kind (gut values within the 1-5 sliders).
 DiaryEntry _entryOf(DiaryEntryType type) => DiaryHelpers.buildEntries(
-  testEntryQueryResult(gutFeelings: [testGutFeelingEntry(cramps: 1)]),
+  testEntryQueryResult(
+    gutFeelings: [testGutFeelingEntry(cramps: 1)],
+    notes: [testNoteEntry()],
+  ),
 ).firstWhere((e) => e.type == type);
+
+/// The kinds whose sheet can be edited (a note's sheet is a read-only
+/// placeholder for now).
+final _editable = DiaryEntryType.values.where(
+  (t) => t != DiaryEntryType.meal && t != DiaryEntryType.note,
+);
 
 /// Puts every edit and delete into the outbox, as offline.
 class _OfflineWriter implements EntryWriter {
@@ -105,9 +114,7 @@ void main() {
   }
 
   group('VoiceOver', () {
-    for (final type in DiaryEntryType.values.where(
-      (t) => t != DiaryEntryType.meal,
-    )) {
+    for (final type in _editable) {
       testWidgets('${type.name}: the button is labelled „Bearbeiten"', (
         tester,
       ) async {
@@ -159,9 +166,7 @@ void main() {
   });
 
   group('Änderung speichern', () {
-    for (final type in DiaryEntryType.values.where(
-      (t) => t != DiaryEntryType.meal,
-    )) {
+    for (final type in _editable) {
       testWidgets('${type.name}: the sheet closes and the page says '
           '„Änderung gespeichert."', (tester) async {
         await openSheet(tester, _entryOf(type));

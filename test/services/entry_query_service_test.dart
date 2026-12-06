@@ -60,9 +60,18 @@ Map<String, dynamic> _drinkRow() => {
   'drinks': {'name': 'Wasser'},
 };
 
-/// Sets up all four table mocks using [mockSelectRows] so that
+Map<String, dynamic> _noteRow() => {
+  'id': 'note-1',
+  'user_id': testUserId,
+  'tracked_at': '2026-03-25T18:00:00.000',
+  'text': 'Viel Stress heute',
+  'created_at': null,
+};
+
+/// Sets up all five table mocks using [mockSelectRows] so that
 /// `Future.wait` resolves correctly.
-/// Returns the four filter builders in order: meal, toilet, gut, drink.
+/// Returns the five filter builders in order: meal, toilet, gut, drink,
+/// note.
 List<MockPostgrestFilterBuilder> _setupAllTables(
   MockSupabaseClient client, {
   bool withRows = true,
@@ -87,8 +96,13 @@ List<MockPostgrestFilterBuilder> _setupAllTables(
     table: 'drink_entries',
     rows: withRows ? [_drinkRow()] : [],
   );
+  final note = mockSelectRows(
+    client,
+    table: 'note_entries',
+    rows: withRows ? [_noteRow()] : [],
+  );
 
-  for (final f in [meal, toilet, gut, drink]) {
+  for (final f in [meal, toilet, gut, drink, note]) {
     when(() => f.eq(any(), any())).thenAnswer((_) => f);
     when(() => f.gte(any(), any())).thenAnswer((_) => f);
     when(() => f.lt(any(), any())).thenAnswer((_) => f);
@@ -97,7 +111,7 @@ List<MockPostgrestFilterBuilder> _setupAllTables(
     ).thenAnswer((_) => f);
   }
 
-  return [meal, toilet, gut, drink];
+  return [meal, toilet, gut, drink, note];
 }
 
 /// Transform builder whose `range` returns successive pages and records the
@@ -191,6 +205,9 @@ void main() {
       expect(result.gutFeelings.first.id, 'gut-1');
       expect(result.drinks, hasLength(1));
       expect(result.drinks.first.id, 'drink-entry-1');
+      expect(result.notes, hasLength(1));
+      expect(result.notes.first.text, 'Viel Stress heute');
+      expect(result.notes.first.trackedAt, DateTime(2026, 3, 25, 18));
     });
 
     test('maps drink name from nested join data', () async {
@@ -263,6 +280,7 @@ void main() {
       final toilet = filters[1];
       final gut = filters[2];
       final drink = filters[3];
+      final note = filters[4];
 
       await service.fetchEntriesForDateRange(
         userId: testUserId,
@@ -274,6 +292,7 @@ void main() {
       verify(() => toilet.order('tracked_at', ascending: false)).called(1);
       verify(() => gut.order('tracked_at', ascending: false)).called(1);
       verify(() => drink.order('tracked_at', ascending: false)).called(1);
+      verify(() => note.order('tracked_at', ascending: false)).called(1);
     });
 
     test('ordered=false does not call .order()', () async {
@@ -512,6 +531,8 @@ void main() {
           () => filters[t]!.gte('tracked_at', '2026-03-01T00:00:00.000Z'),
         ).called(1);
       }
+      // A note is no care log: it makes no day active.
+      verifyNever(() => client.from('note_entries'));
     });
 
     test('with until, also filters lt until on all tables', () async {

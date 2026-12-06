@@ -5,6 +5,7 @@ import '../../../widgets/common/bb_sheet_messenger.dart';
 import 'detail_sheets/meal_detail_sheet.dart';
 import 'detail_sheets/toilet_detail_sheet.dart';
 import 'detail_sheets/gut_feeling_detail_sheet.dart';
+import 'detail_sheets/detail_sheet_scaffold.dart';
 import 'detail_sheets/drink_detail_sheet.dart';
 import '../../../widgets/common/bb_bottom_sheet.dart';
 
@@ -39,6 +40,18 @@ void showDiaryDetailSheet(
           data: entry.data as DrinkDiaryData,
           parentRef: ref,
           scrollController: scrollController,
+        ),
+        // Placeholder until the note's own detail sheet: shows the text and
+        // can delete it.
+        NoteDiaryData(:final note) => DetailSheetScaffold(
+          title: entry.title,
+          trackedAt: note.trackedAt,
+          scrollController: scrollController,
+          canEdit: false,
+          isEditing: false,
+          saving: false,
+          entry: entry,
+          content: Text(note.text),
         ),
       },
     ),

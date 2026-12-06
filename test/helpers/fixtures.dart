@@ -11,6 +11,7 @@ import 'package:belly_buddy/models/insight_progress.dart';
 import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/models/intolerance_rules.dart';
 import 'package:belly_buddy/models/meal_entry.dart';
+import 'package:belly_buddy/models/note_entry.dart';
 import 'package:belly_buddy/models/recipe.dart';
 import 'package:belly_buddy/models/recommendation.dart';
 import 'package:belly_buddy/models/recommendation_item.dart';
@@ -278,16 +279,26 @@ RecommendationItem testRecommendationItem({
   recipeTitle: recipeTitle,
 );
 
+NoteEntry testNoteEntry({String? id, DateTime? trackedAt, String? text}) =>
+    NoteEntry(
+      id: id ?? 'note-1',
+      trackedAt: trackedAt ?? DateTime(2026, 3, 25, 18, 0),
+      text: text ?? 'Viel Stress heute',
+    );
+
+/// One entry of each care kind; [notes] none unless given.
 EntryQueryResult testEntryQueryResult({
   List<MealEntry>? meals,
   List<ToiletEntry>? toiletEntries,
   List<GutFeelingEntry>? gutFeelings,
   List<DrinkEntry>? drinks,
+  List<NoteEntry> notes = const [],
 }) => EntryQueryResult(
   meals: meals ?? [testMealEntry()],
   toiletEntries: toiletEntries ?? [testToiletEntry()],
   gutFeelings: gutFeelings ?? [testGutFeelingEntry()],
   drinks: drinks ?? [testDrinkEntry()],
+  notes: notes,
 );
 
 IngredientSearchResult testIngredientSearchResult({
