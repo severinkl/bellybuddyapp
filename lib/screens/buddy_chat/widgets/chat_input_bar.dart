@@ -6,8 +6,8 @@ import '../../../config/constants.dart';
 import '../../../widgets/common/bb_tap_area.dart';
 import '../../../widgets/common/circle_icon_button.dart';
 import 'chat_mic_button.dart';
-import 'chat_plus_card.dart';
 import 'chat_photo_picking.dart';
+import 'chat_plus_card.dart';
 
 /// The chat's input: a growing text field in a pill and the send button.
 ///

@@ -119,8 +119,12 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     final mood = state?.mood ?? BuddyMood.happy;
     _buddy = BuddyController(mood: mood)..addListener(_keepThinking);
     _hero = BuddyController(mood: mood);
-    _input = TextEditingController(text: widget.initialText)
-      ..addListener(_onInputChanged);
+    // A refused or failed turn's text (and photo) waits in the notifier: back
+    // in the input, never sent by itself. A route text wins.
+    _photo = state?.unsentPhoto;
+    _input = TextEditingController(
+      text: widget.initialText ?? state?.unsentText,
+    )..addListener(_onInputChanged);
     _dictation = ref.read(dictationProvider.notifier);
     _thinking = state?.sending ?? false;
     // Not while the tree builds: open() changes the provider at once.

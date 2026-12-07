@@ -16,11 +16,11 @@ import 'package:belly_buddy/screens/buddy_chat/widgets/chat_notice.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_plus_card.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/services/plus/plus_copy.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/app_host.dart';
 import '../../helpers/buddy_chat_fakes.dart';
@@ -392,6 +392,27 @@ void main() {
       expect(find.text('Nochmal'), findsNothing);
     });
 
+    testWidgets(
+      '429 daily_limit for a taster user: the line, no failure line',
+      (tester) async {
+        final service = _RefusingService(
+          const ChatException(
+            status: 429,
+            code: 'daily_limit',
+            message: 'Limit',
+          ),
+        )..quota = _taster(3);
+        await pumpReal(tester, service);
+        await sendHallo(tester);
+
+        expect(find.text(_dayLine), findsOneWidget);
+        expect(find.byKey(ChatInputBar.fieldKey), findsNothing);
+        expect(find.byKey(ChatPlusCard.openKey), findsNothing);
+        expect(find.text('Nochmal'), findsNothing);
+        expect(find.text('Limit'), findsNothing);
+      },
+    );
+
     testWidgets('the refused text is back in the field with the input', (
       tester,
     ) async {
@@ -442,17 +463,32 @@ void main() {
       expect(find.text(_dayLine), findsOneWidget);
     });
 
-    testWidgets('a taster user never sees the daily-limit line', (
+    testWidgets('a taster user with no day left sees the line too', (
       tester,
     ) async {
       await _pump(
         tester,
         FakeBuddyChatNotifier(
-          _state(const ChatQuota(plus: false, tasterLeft: 4, dayLeft: 0)),
+          _state(const ChatQuota(plus: false, tasterLeft: 3, dayLeft: 0)),
         ),
       );
-      expect(find.textContaining('geplaudert'), findsNothing);
-      expect(find.byKey(ChatInputBar.fieldKey), findsOneWidget);
+      expect(find.text(_dayLine), findsOneWidget);
+      expect(find.byKey(ChatInputBar.fieldKey), findsNothing);
+      expect(find.byKey(ChatPlusCard.openKey), findsNothing);
+      expect(find.textContaining('zum Ausprobieren'), findsNothing);
+    });
+
+    testWidgets('a used-up taster wins over the day: the Plus card', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        FakeBuddyChatNotifier(
+          _state(const ChatQuota(plus: false, tasterLeft: 0, dayLeft: 0)),
+        ),
+      );
+      expect(find.text(_plusLine), findsOneWidget);
+      expect(find.text(_dayLine), findsNothing);
     });
 
     testWidgets('coming back to the app asks again; with room left the '
@@ -482,6 +518,33 @@ void main() {
     });
   });
 
+  group('opening the chat again', () {
+    testWidgets('an unsent text of the notifier goes into the input', (
+      tester,
+    ) async {
+      final chat = FakeBuddyChatNotifier(
+        _state(_plusUser).copyWith(unsentText: 'Hallo Buddy'),
+      );
+      await _pump(tester, chat);
+      expect(_fieldText(tester), 'Hallo Buddy');
+      expect(chat.sent, isEmpty);
+    });
+
+    testWidgets('it waits behind the line until the input is back', (
+      tester,
+    ) async {
+      final chat = FakeBuddyChatNotifier(
+        _state(_plusSpent).copyWith(unsentText: 'Hallo Buddy'),
+      );
+      await _pump(tester, chat);
+      expect(find.text(_dayLine), findsOneWidget);
+      chat.emit(_state(_plusUser).copyWith(unsentText: 'Hallo Buddy'));
+      await tester.pump();
+      expect(_fieldText(tester), 'Hallo Buddy');
+      expect(chat.sent, isEmpty);
+    });
+  });
+
   test('the Plus benefit list has the chat line', () {
     expect(PlusCopy.benefits, contains('Mit dem Belly Buddy schreiben'));
     expect(PlusCopy.benefits.last, isNot('Mit dem Belly Buddy schreiben'));
@@ -499,18 +562,19 @@ void main() {
       );
     });
 
-    test('the day limit counts with Plus or without a taster only', () {
+    test('the day limit counts for everyone but a used-up taster', () {
       expect(_plusSpent.dayLimitReached, isTrue);
       expect(const ChatQuota(plus: false, dayLeft: 0).dayLimitReached, isTrue);
+      expect(
+        const ChatQuota(plus: false, tasterLeft: 3, dayLeft: 0).dayLimitReached,
+        isTrue,
+      );
       expect(
         const ChatQuota(plus: false, tasterLeft: 0, dayLeft: 0).dayLimitReached,
         isFalse,
       );
-      expect(
-        const ChatQuota(plus: false, tasterLeft: 3, dayLeft: 0).dayLimitReached,
-        isFalse,
-      );
       expect(_plusUser.dayLimitReached, isFalse);
+      expect(_taster(3).dayLimitReached, isFalse);
     });
 
     test('the quota before the first answer refuses nothing', () {

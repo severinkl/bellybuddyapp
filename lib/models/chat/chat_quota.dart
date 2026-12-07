@@ -40,12 +40,19 @@ abstract class ChatQuota with _$ChatQuota {
         : null;
   }
 
-  /// Today's messages are used up. Only counts where the day is the limit:
-  /// with Plus, or with the paywall off ([tasterLeft] null). A user in the
-  /// taster is limited by the taster alone.
-  bool get dayLimitReached => (plus || tasterLeft == null) && dayLeft <= 0;
+  /// Today's messages are used up. Checked after [tasterUsedUp]: a user
+  /// without Plus whose taster is gone gets the Plus card, whatever the day
+  /// says; everyone else (Plus, paywall off, taster user) gets the line.
+  bool get dayLimitReached => !tasterUsedUp && dayLeft <= 0;
 
   /// A card or a line stands where the input was.
+  ///
+  /// | plus | tasterLeft | dayLeft | shows                         |
+  /// |------|------------|---------|-------------------------------|
+  /// | no   | 0          | any     | Plus card                     |
+  /// | any  | any other  | 0       | daily-limit line              |
+  /// | no   | 1 to 5     | 1 up    | input, taster line            |
+  /// | any  | any other  | 1 up    | input                         |
   bool get inputReplaced => tasterUsedUp || dayLimitReached;
 
   factory ChatQuota.fromJson(Map<String, dynamic> json) =>
