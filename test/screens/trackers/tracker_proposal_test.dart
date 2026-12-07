@@ -1,5 +1,9 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'dart:convert';
+
 import 'package:belly_buddy/models/chat/chat_card.dart';
+import 'package:belly_buddy/models/chat/chat_photo.dart';
+import 'package:belly_buddy/providers/chat_card_actions.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
@@ -42,6 +46,11 @@ List<Override> _overrides({
   currentUserIdProvider.overrideWithValue('test-user'),
 ];
 
+/// The id a chat card's entry is saved under.
+final _entryId = ChatCardActions.entryIdFor(
+  'c0000000-0000-4000-8000-000000000001',
+);
+
 bool _dirty(WidgetTester tester) =>
     tester.widget<DiscardGuard>(find.byType(DiscardGuard)).dirty;
 
@@ -69,6 +78,7 @@ void main() {
             notes: 'nach dem Kaffee',
             trackedAt: _at,
           ),
+          entryId: _entryId,
           onSaved: saved.add,
         ),
       ),
@@ -85,7 +95,8 @@ void main() {
     expect(row['stool_type'], 2);
     expect(row['notes'], 'nach dem Kaffee');
     expect(row['tracked_at'], wallClockToWire(_at));
-    expect(saved, [row['id']]);
+    expect(row['id'], _entryId);
+    expect(saved, [_entryId]);
   });
 
   testWidgets('gut feeling: filled from the proposal, open mood values at '
@@ -108,6 +119,7 @@ void main() {
             notes: null,
             trackedAt: _at,
           ),
+          entryId: _entryId,
           onSaved: saved.add,
         ),
       ),
@@ -135,7 +147,8 @@ void main() {
       [3, 1, 2, 1, 4],
     );
     expect(row['tracked_at'], wallClockToWire(_at));
-    expect(saved, [row['id']]);
+    expect(row['id'], _entryId);
+    expect(saved, [_entryId]);
   });
 
   testWidgets('drink: the drink and amount chosen once loaded, its save '
@@ -153,6 +166,7 @@ void main() {
             amountMl: 250,
             trackedAt: _at,
           ),
+          entryId: _entryId,
           onSaved: saved.add,
         ),
       ),
@@ -169,7 +183,8 @@ void main() {
     expect(row['drink_id'], 'kaffee');
     expect(row['amount_ml'], 250);
     expect(row['tracked_at'], wallClockToWire(_at));
-    expect(saved, [row['id']]);
+    expect(row['id'], _entryId);
+    expect(saved, [_entryId]);
   });
 
   testWidgets('drink: one no longer in the list leaves the choice open', (
@@ -212,6 +227,7 @@ void main() {
             trackedAt: _at,
             hasPhoto: false,
           ),
+          entryId: _entryId,
           onSaved: saved.add,
         ),
       ),
@@ -233,6 +249,51 @@ void main() {
     final meal = entries.addedMeals.single;
     expect(meal.title, 'Porridge');
     expect(meal.trackedAt, _at);
-    expect(saved, [meal.id]);
+    expect(meal.id, _entryId);
+    expect(saved, [_entryId]);
+  });
+
+  testWidgets('meal from a photo: the photo of the chat comes along and is '
+      'saved with the meal', (tester) async {
+    captureLogs();
+    final entries = FakeEntryRepository();
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    );
+    await tester.pumpWithProviders(
+      MealTrackerScreen(
+        proposal: TrackerProposal(
+          MealProposal(
+            title: 'Porridge',
+            ingredients: const [
+              MealProposalIngredient(name: 'Haferflocken', fodmaps: []),
+            ],
+            trackedAt: _at,
+            hasPhoto: true,
+          ),
+          entryId: _entryId,
+          photo: ChatPhoto(bytes: png, mime: 'image/png'),
+          onSaved: (_) {},
+        ),
+      ),
+      overrides: _overrides(entries: entries),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MealTrackerScreen)),
+    );
+    final form = container.read(mealTrackerProvider);
+    expect(form.imageBytes, png);
+    expect(form.imageFileName, endsWith('.png'));
+    // The ingredients the Buddy read stay: the photo is not analysed again.
+    expect(form.ingredients, ['Haferflocken']);
+    expect(form.title, 'Porridge');
+
+    await _save(tester, find.text('Speichern'));
+
+    final meal = entries.addedMeals.single;
+    expect(meal.id, _entryId);
+    expect(meal.imageUrl, 'test-user/image.jpg');
   });
 }

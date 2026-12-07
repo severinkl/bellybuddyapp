@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/chat/chat_card.dart';
+import '../../../../models/chat/chat_photo.dart';
 import '../../../../providers/buddy_chat_provider.dart';
 import '../../../../providers/chat_card_actions.dart';
 import '../../../../providers/outbox_provider.dart' show pendingOutboxProvider;
@@ -146,6 +149,15 @@ class _EntryCardState extends ConsumerState<EntryCard> {
   ChatCard get _card => widget.card;
   ChatCardActions get _actions => ref.read(chatCardActionsProvider);
 
+  @override
+  void initState() {
+    super.initState();
+    // Saved through „Ändern" with nobody hearing it, or on another device.
+    if (widget.actionable && _card.state == ChatCardState.proposed) {
+      unawaited(_actions.settleIfSaved(_card));
+    }
+  }
+
   Future<void> _save() async {
     if (_busy) return;
     setState(() {
@@ -181,16 +193,25 @@ class _EntryCardState extends ConsumerState<EntryCard> {
       _refusal = null;
       _changing = true;
     });
+    // A meal from the photo of its turn takes the photo along while the
+    // chat holds it.
+    final photo = proposal is MealProposal && proposal.hasPhoto
+        ? ref.read(buddyChatProvider).value?.photoTurns.photoOfCard(card.id)
+        : null;
     try {
       await openTrackerWithProposal(
         context,
         proposal,
+        entryId: ChatCardActions.entryIdFor(card.id),
+        photo: photo,
         onSaved: (id) => actions.markChanged(card, id),
         onUndone: () => actions.markUndone(card),
       );
     } finally {
       if (mounted) setState(() => _changing = false);
     }
+    // The tracker closed: its save may have gone through unheard.
+    unawaited(actions.settleIfSaved(card, again: true));
   }
 
   Future<void> _dismiss() async {

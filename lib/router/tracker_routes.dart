@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../models/chat/chat_card.dart';
+import '../models/chat/chat_photo.dart';
 import '../screens/trackers/tracker_proposal.dart';
 import '../services/buddy/daily_care.dart';
 import 'route_names.dart';
@@ -26,12 +27,15 @@ void openNoteTracker(BuildContext context, {DateTime? at}) {
 }
 
 /// Opens the tracker of [proposal]'s kind, filled with it (a Belly Buddy
-/// chat card's „Ändern"); [onSaved] gets the id of the entry the tracker
+/// chat card's „Ändern"), the entry to be saved under [entryId]; a meal
+/// starts with [photo]. [onSaved] gets the id of the entry the tracker
 /// saves, [onUndone] hears when the tracker's own „Rückgängig" took it
 /// back. Completes when the tracker closes.
 Future<void> openTrackerWithProposal(
   BuildContext context,
   EntryProposal proposal, {
+  required String entryId,
+  ChatPhoto? photo,
   required void Function(String entryId) onSaved,
   void Function()? onUndone,
 }) async {
@@ -40,6 +44,8 @@ Future<void> openTrackerWithProposal(
       RoutePaths.mealTracker,
       TrackerProposal<MealProposal>(
         proposal,
+        entryId: entryId,
+        photo: photo,
         onSaved: onSaved,
         onUndone: onUndone,
       ),
@@ -48,6 +54,7 @@ Future<void> openTrackerWithProposal(
       RoutePaths.drinkTracker,
       TrackerProposal<DrinkProposal>(
         proposal,
+        entryId: entryId,
         onSaved: onSaved,
         onUndone: onUndone,
       ),
@@ -56,6 +63,7 @@ Future<void> openTrackerWithProposal(
       RoutePaths.toiletTracker,
       TrackerProposal<ToiletProposal>(
         proposal,
+        entryId: entryId,
         onSaved: onSaved,
         onUndone: onUndone,
       ),
@@ -64,6 +72,7 @@ Future<void> openTrackerWithProposal(
       RoutePaths.gutFeelingTracker,
       TrackerProposal<GutFeelingProposal>(
         proposal,
+        entryId: entryId,
         onSaved: onSaved,
         onUndone: onUndone,
       ),
@@ -72,6 +81,7 @@ Future<void> openTrackerWithProposal(
       RoutePaths.noteTracker,
       TrackerProposal<NoteProposal>(
         proposal,
+        entryId: entryId,
         onSaved: onSaved,
         onUndone: onUndone,
       ),

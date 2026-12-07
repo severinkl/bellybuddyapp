@@ -62,7 +62,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     if (_isSaving) return;
     setState(() => _isSaving = true);
     final entry = ToiletEntry(
-      id: const Uuid().v4(),
+      id: widget.proposal?.entryId ?? const Uuid().v4(),
       trackedAt: _trackedAt,
       stoolType: _stoolType,
       notes: _notes,

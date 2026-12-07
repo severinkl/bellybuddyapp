@@ -4,6 +4,7 @@ import 'package:belly_buddy/models/chat/buddy_memory.dart';
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
+import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/providers/outbox_triggers_provider.dart';
 import 'package:belly_buddy/router/app_router.dart';
@@ -64,6 +65,7 @@ Future<void> _pump(
   final container = ProviderContainer.test(
     overrides: [
       buddyChatProvider.overrideWith(() => fake),
+      currentUserIdProvider.overrideWithValue(null),
       // Offline before the chat opened: only the check says so, the
       // changes stay silent.
       if (offline)

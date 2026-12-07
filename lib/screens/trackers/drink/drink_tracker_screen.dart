@@ -169,7 +169,9 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                   const DrinkTodayCard(),
                   AppConstants.gap12,
                   if (hasLast && drink == null) ...[
-                    LastDrinkRow(onSave: () => _log(notifier.saveLast)),
+                    LastDrinkRow(
+                      onSave: () => _log(() => notifier.saveLast(id: _entryId)),
+                    ),
                     AppConstants.gap12,
                   ],
                   const QuickDrinkGrid(),
@@ -213,12 +215,17 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                   hintVisible: !_amountFocus.hasFocus,
                   tapKey: DrinkTrackerScreen.saveKey,
                   isLoading: isSaving,
-                  onPressed: amount == null ? null : () => _log(notifier.save),
+                  onPressed: amount == null
+                      ? null
+                      : () => _log(() => notifier.save(id: _entryId)),
                 ),
               ),
       ),
     );
   }
+
+  /// The id a chat proposal's drink is saved under (none: a new one).
+  String? get _entryId => widget.proposal?.entryId;
 
   /// Logs a drink through [save] (the chosen drink, or „Wie zuletzt") at
   /// the chosen time.

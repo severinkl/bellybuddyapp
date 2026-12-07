@@ -77,7 +77,7 @@ class _NoteTrackerScreenState extends ConsumerState<NoteTrackerScreen> {
     if (futureError != null) return showErrorSnack(context, futureError);
     final previous = widget.edit;
     final note = NoteEntry(
-      id: previous?.id ?? const Uuid().v4(),
+      id: previous?.id ?? widget.proposal?.entryId ?? const Uuid().v4(),
       text: _text.trim(),
       trackedAt: _trackedAt,
     );

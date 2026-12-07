@@ -6,6 +6,7 @@ import 'package:belly_buddy/models/chat/chat_event.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/models/chat/chat_photo.dart';
 import 'package:belly_buddy/models/chat/chat_quota.dart';
+import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/screens/buddy_chat/buddy_chat_screen.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_bubble.dart';
@@ -492,6 +493,7 @@ void main() {
       final container = ProviderContainer.test(
         overrides: [
           buddyChatProvider.overrideWith(() => fake),
+          currentUserIdProvider.overrideWithValue(null),
           photoPickerProvider.overrideWithValue(picker ?? FakePhotoPicker()),
         ],
       );

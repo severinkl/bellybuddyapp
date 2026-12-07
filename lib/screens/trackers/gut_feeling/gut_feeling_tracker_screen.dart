@@ -164,7 +164,7 @@ class _GutFeelingTrackerScreenState
     if (_isSaving) return;
     setState(() => _isSaving = true);
     final entry = GutFeelingEntry(
-      id: const Uuid().v4(),
+      id: widget.proposal?.entryId ?? const Uuid().v4(),
       trackedAt: _trackedAt,
       bloating: _bloating,
       gas: _gas,

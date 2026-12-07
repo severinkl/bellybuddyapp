@@ -96,7 +96,8 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   final String? repeatMealId;
 
   /// When non-null, a new meal filled with a Belly Buddy chat proposal
-  /// (its title, ingredients and time); told the saved meal's id.
+  /// (its title, ingredients and time, and its photo while the chat holds
+  /// it), saved under its entry id; told the saved meal's id.
   final TrackerProposal<MealProposal>? proposal;
 
   /// How long reading a label photo may take before it counts as failed
@@ -202,6 +203,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       if (proposal != null) notifier.setTrackedAt(proposal.trackedAt);
       final recipe = widget.initialRecipe ?? proposed;
       if (recipe != null) notifier.prefillFromRecipe(recipe);
+      // The photo the Buddy read it from: saved with it, not analysed again.
+      if (widget.proposal?.photo case final photo?) {
+        notifier.setImage(photo.bytes, 'chat-photo.${photo.ext}');
+      }
       if (widget.draft != null) notifier.restoreDraft(widget.draft!);
       final repeat = _repeatMeal;
       MealPrefill? repeated;
@@ -285,7 +290,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         trackedAt: current.trackedAt,
         buddyLine: current.buddyLine,
         save: () async {
-          final result = await notifier.save();
+          final result = await notifier.save(newId: widget.proposal?.entryId);
           // Sent or waiting in the outbox: the draft it came from is done.
           await _discardOwnDraft();
           return result;

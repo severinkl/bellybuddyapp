@@ -14,6 +14,7 @@ import '../../models/chat/chat_message.dart';
 import '../../models/chat/chat_photo.dart';
 import '../../providers/app_foreground_provider.dart';
 import '../../providers/buddy_chat_provider.dart';
+import '../../providers/chat_card_actions.dart';
 import '../../providers/dictation_provider.dart';
 import '../../providers/outbox_triggers_provider.dart';
 import '../../providers/profile_provider.dart';
@@ -155,6 +156,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   Future<void> _open() async {
     if (!mounted) return;
     if (!_opening) setState(() => _opening = true);
+    // A card's entry may have been saved meanwhile: look again.
+    ref.read(chatEntryLookupsProvider).clear();
     await _chat.open(reminderId: widget.reminderId);
     if (!mounted) return;
     setState(() => _opening = false);

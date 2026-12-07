@@ -554,32 +554,34 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     await loadDrinks();
   }
 
-  /// Stores the last drink and its amount at [DrinkTrackerState.trackedAt];
-  /// the selection stays untouched.
+  /// Stores the last drink and its amount at [DrinkTrackerState.trackedAt]
+  /// (as entry [id], when given); the selection stays untouched.
   /// Null when there is no last drink.
-  Future<WriteResult?> saveLast() async {
+  Future<WriteResult?> saveLast({String? id}) async {
     final last = state.lastDrink;
     if (last == null) return null;
-    return _store(last.drink, last.amountMl, notes: null);
+    return _store(last.drink, last.amountMl, notes: null, id: id);
   }
 
-  /// Null when no drink and amount is chosen.
-  Future<WriteResult?> save() async {
+  /// Stores the chosen drink (as entry [id], when given). Null when no
+  /// drink and amount is chosen.
+  Future<WriteResult?> save({String? id}) async {
     final drink = state.selectedDrink;
     final amount = state.selectedAmount;
     if (drink == null || amount == null) return null;
-    return _store(drink, amount, notes: state.notes);
+    return _store(drink, amount, notes: state.notes, id: id);
   }
 
   Future<WriteResult> _store(
     Drink drink,
     int amountMl, {
     required String? notes,
+    String? id,
   }) async {
     state = state.copyWith(isSaving: true);
     try {
       final entry = DrinkEntry(
-        id: const Uuid().v4(),
+        id: id ?? const Uuid().v4(),
         trackedAt: state.trackedAt,
         drinkId: drink.id,
         drinkName: drink.name,

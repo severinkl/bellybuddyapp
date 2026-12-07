@@ -324,6 +324,57 @@ class ChatCardActions {
     }
   }
 
+  /// Settles a proposed entry [card] whose entry exists all the same: saved
+  /// under its id ([entryIdFor]) by the tracker of its „Ändern" after the
+  /// tracker had closed (its save went through, but nobody heard it), or
+  /// on another device. Found ([ChatCardEntryLookup.find]: loaded, or on
+  /// the server with the outbox's writes), the card is reported `changed`
+  /// with it. Looked for once as the card shows, until the chat opens
+  /// again ([chatEntryLookupsProvider]); [again] (back from „Ändern")
+  /// looks once more. Takes no lock while it looks;
+  /// a card an action of it ran or runs for is left alone.
+  Future<void> settleIfSaved(ChatCard card, {bool again = false}) async {
+    final kind = _entryKindOf(card.kind);
+    if (kind == null ||
+        ref.read(currentUserIdProvider) == null ||
+        card.state != ChatCardState.proposed ||
+        _savedHere.containsKey(card.id) ||
+        _reporting.containsKey(card.id) ||
+        (!ref.read(chatEntryLookupsProvider).add(card.id) && !again)) {
+      return;
+    }
+    final id = entryIdFor(card.id);
+    final CardEntry found;
+    try {
+      found = await _lookup.find(kind, id);
+    } catch (e) {
+      _log.warn('entry of a card not looked up (${e.runtimeType})');
+      return;
+    }
+    if (found.status != CardEntryStatus.found ||
+        !ref.mounted ||
+        _savedHere.containsKey(card.id) ||
+        _reporting.containsKey(card.id) ||
+        !_busy.add(card.id)) {
+      return;
+    }
+    try {
+      await _report(card, ChatCardState.changed, id);
+    } finally {
+      _busy.remove(card.id);
+    }
+  }
+
+  /// The entry kind an entry card of [kind] saves; null for another card.
+  static ChatEntryKind? _entryKindOf(ChatCardKind kind) => switch (kind) {
+    ChatCardKind.meal => ChatEntryKind.meal,
+    ChatCardKind.drink => ChatEntryKind.drink,
+    ChatCardKind.toilet => ChatEntryKind.toilet,
+    ChatCardKind.gutFeeling => ChatEntryKind.gutFeeling,
+    ChatCardKind.note => ChatEntryKind.note,
+    _ => null,
+  };
+
   /// After the tracker saved an edited proposal.
   Future<void> markChanged(ChatCard card, String entryId) async {
     if (card.state != ChatCardState.proposed || !_busy.add(card.id)) return;
@@ -781,6 +832,10 @@ class ChatCardActions {
   static NoteEntry noteOf(NoteProposal proposal, {required String id}) =>
       NoteEntry(id: id, text: proposal.text, trackedAt: proposal.trackedAt);
 }
+
+/// The entry cards whose entry [ChatCardActions.settleIfSaved] looked for
+/// since the chat opened last (the chat screen empties it as it opens).
+final chatEntryLookupsProvider = Provider<Set<String>>((_) => <String>{});
 
 /// The card actions of the signed-in user (a new user starts without the
 /// last one's undo).

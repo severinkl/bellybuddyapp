@@ -241,6 +241,7 @@ void main() {
       NoteTrackerScreen(
         proposal: TrackerProposal(
           NoteProposal(text: 'Schlecht geschlafen', trackedAt: _earlier),
+          entryId: 'c0000000-0000-4000-8000-0000000000e1',
           onSaved: saved.add,
           onUndone: () => undone++,
         ),
@@ -251,6 +252,7 @@ void main() {
     await _tapSave(tester);
     final row = entries.inserted.single;
     expect(row['text'], 'Schlecht geschlafen');
+    expect(row['id'], 'c0000000-0000-4000-8000-0000000000e1');
     expect(saved, [row['id']]);
     expect(undone, 0);
 

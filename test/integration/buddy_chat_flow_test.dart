@@ -7,6 +7,9 @@ import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_event.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/models/chat/chat_quota.dart';
+import 'package:belly_buddy/models/meal_entry.dart';
+import 'package:belly_buddy/services/entry_query_service.dart';
+import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:belly_buddy/providers/app_config_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/providers/chat_card_actions.dart';
@@ -45,6 +48,23 @@ String _anHourAgo() {
     n.minute,
   ).toIso8601String();
 }
+
+/// A proposed meal card of the reply `b2`.
+ChatCard _mealCard({required bool hasPhoto}) => ChatCard(
+  id: 'c0000000-0000-4000-8000-000000000201',
+  messageId: 'b2',
+  groupId: 'g0000000-0000-4000-8000-000000000201',
+  kind: ChatCardKind.meal,
+  state: ChatCardState.proposed,
+  payload: {
+    'title': 'Porridge mit Banane',
+    'ingredients': [
+      {'name': 'Haferflocken', 'fodmaps': <String>[]},
+    ],
+    'tracked_at': _anHourAgo(),
+    'has_photo': hasPhoto,
+  },
+);
 
 ChatMessage _message(
   String id,
@@ -294,5 +314,51 @@ void main() {
     expect(find.byType(BuddyChatScreen), findsNothing);
     expect(find.byType(LogSheet), findsNothing);
     expect(container.read(routerProvider).state.uri.toString(), location);
+  });
+
+  /// Opens the chat through Home's pill.
+  Future<void> openChat(WidgetTester tester) async {
+    final pill = find.byKey(BuddyTalkPill.pillKey);
+    await tester.ensureVisible(pill);
+    await tester.pumpAndSettle();
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a meal the tracker saved unheard settles its card as the chat '
+      'opens; no second entry', (tester) async {
+    final card = _mealCard(hasPhoto: false);
+    final entryId = ChatCardActions.entryIdFor(card.id);
+    await pumpApp(tester);
+    // The tracker of „Ändern" saved the meal under the card's entry id,
+    // but was closed before it could tell the card.
+    entries.seedResult(
+      EntryQueryResult(
+        meals: [
+          MealEntry(
+            id: entryId,
+            trackedAt: wallClockFromWire(_anHourAgo()),
+            title: 'Porridge',
+            ingredients: const ['Haferflocken'],
+          ),
+        ],
+        toiletEntries: const [],
+        gutFeelings: const [],
+        drinks: const [],
+      ),
+    );
+    backend.messages = [
+      _message('o1', ChatRole.opener, _opener),
+      _message('u1', ChatRole.user, 'Porridge'),
+      _message('b2', ChatRole.buddy, 'Lecker!', cards: [card]),
+    ];
+    await openChat(tester);
+
+    expect(backend.resolved.single.id, card.id);
+    expect(backend.resolved.single.state, ChatCardState.changed);
+    expect(backend.resolved.single.entryId, entryId);
+    expect(find.text(EntryCardCopy.save), findsNothing);
+    expect(find.text(EntryCardCopy.saved), findsOneWidget);
+    expect(entries.inserted, isEmpty);
   });
 }
