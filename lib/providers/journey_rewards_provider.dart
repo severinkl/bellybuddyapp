@@ -98,12 +98,18 @@ class JourneyRewardsNotifier extends Notifier<JourneyRewards?> {
   /// Answers the day-3 offer: [TipOffer.offered] becomes accepted or
   /// declined; any other offer stays. Declined with [owesRecipe] (on
   /// Home), day 3's recipe is owed to a later visit
-  /// ([JourneyRewards.recipeOwed]). Completes once stored.
-  Future<void> answerTipOffer({
+  /// ([JourneyRewards.recipeOwed]). Completes once stored, with whether
+  /// the recipe is owed now (false when nothing could be answered: the
+  /// rewards not read, another user, the offer not open).
+  Future<bool> answerTipOffer({
     required bool accepted,
     bool owesRecipe = false,
-  }) =>
-      _apply((r) => answerOffer(r, accepted: accepted, owesRecipe: owesRecipe));
+  }) async {
+    await _apply(
+      (r) => answerOffer(r, accepted: accepted, owesRecipe: owesRecipe),
+    );
+    return state?.recipeOwed ?? false;
+  }
 
   /// Day 3's owed recipe was shown or opened: no longer owed. Completes
   /// once stored.

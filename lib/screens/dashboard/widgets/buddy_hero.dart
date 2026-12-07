@@ -852,9 +852,6 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (_waitsForNextVisit(cue)) return _holdBack(cue);
     // Counts as played only once said ([_playDailyReview]).
     if (cue == _Cue.dailyReview) return unawaited(_playDailyReview());
-    // The test offer counts as a sheet only once its sheet opens
-    // ([_offerTest]): ended unshown, the cues after it still come.
-    if (cue.endsInSheet && !_countsWhenShown(cue)) _noteSheetCue(cue);
     // The test cues count as played only once said or shown
     // ([_sayTestLine], [_offerTest]): ended unshown, his line still comes.
     if (!_isTestCue(cue) && !_countsWhenShown(cue)) _cuePlayed = true;
@@ -911,12 +908,15 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     }
   }
 
-  /// One sheet per Home visit (spec §6): after a cue's sheet or page this
-  /// visit, whatever its answer („Nein", a dismissal), no other sheet cue
-  /// plays. His ask for reminders and the cues counted only once shown
-  /// wait also after one earlier this run („Muster frei!" included).
+  /// One sheet per Home visit (spec §6): after a cue's sheet or page opened
+  /// this visit ([_noteSheetCue]), whatever its answer („Nein", a
+  /// dismissal), no other sheet cue plays. His ask for reminders and the
+  /// cues counted only once shown wait also after one earlier this run
+  /// („Muster frei!" included). „Muster frei!" itself, the journey's main
+  /// moment, always comes.
   bool _waitsForNextVisit(_Cue cue) =>
       cue.endsInSheet &&
+      cue != _Cue.patternsUnlocked &&
       (_visitSheetCuePlayed ||
           (_sheetCuePlayed &&
               (cue == _Cue.remindersAsk || _countsWhenShown(cue))));
@@ -945,8 +945,10 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   static bool _isTestCue(_Cue cue) =>
       cue == _Cue.testOffer || cue == _Cue.testReintro || cue == _Cue.testDone;
 
-  /// [cue] ends in a sheet or page this run ([_sheetCuePlayed]) and visit
-  /// ([_visitSheetCuePlayed]; „Muster frei!" aside).
+  /// [cue]'s sheet or page opens now: one this run ([_sheetCuePlayed]) and
+  /// visit ([_visitSheetCuePlayed]; „Muster frei!" aside). Called as it
+  /// opens, also when it waited (a new visit then counts it), never for a
+  /// cue that shows nothing.
   void _noteSheetCue(_Cue cue) {
     _sheetCuePlayed = true;
     if (cue != _Cue.patternsUnlocked) _visitSheetCuePlayed = true;
@@ -1059,6 +1061,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     final streak = ref.read(buddyProvider).value?.streak ?? 0;
     int? goal;
     if (streakGoalChoices(streak).isNotEmpty) {
+      _noteSheetCue(_Cue.goalReached);
       goal = await showStreakGoalSheet(
         context,
         currentStreak: streak,
@@ -1088,6 +1091,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   Future<void> _offerWeeklyTips() async {
     if (_deferSheet(_offerWeeklyTips)) return;
     if (ref.read(journeyProvider) == false) {
+      _noteSheetCue(_Cue.weeklyTipsOffer);
       final open = await showWeeklyTipsOfferSheet(context);
       if (!mounted) return;
       if (open) unawaited(context.push(RoutePaths.settingsNotifications));
@@ -1108,6 +1112,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   Future<void> _offerFirstTip() async {
     if (_deferSheet(_offerFirstTip)) return;
     if (ref.read(journeyProvider) != true) return _nextCue();
+    _noteSheetCue(_Cue.firstTipOffer);
     final outcome = await offerFirstTip(context, ref, owesRecipe: true);
     if (!mounted) return;
     switch (outcome) {
@@ -1125,7 +1130,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         unawaited(
           ref
               .read(journeyRewardsProvider.notifier)
-              .answerTipOffer(accepted: false),
+              .answerTipOffer(accepted: false, owesRecipe: true),
         );
         _nextCue();
     }
@@ -1133,13 +1138,14 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
 
   /// Day 3's recipe after „Nein, danke" on an earlier visit
   /// ([showJourneyDaySheet]; its primary button opens it), then continues;
-  /// waits like every cue's sheet ([_deferSheet]). Shown, it is no longer
-  /// owed.
+  /// waits like every cue's sheet ([_deferSheet]). Once its sheet was up,
+  /// it is no longer owed.
   Future<void> _showDay3Recipe() async {
     if (_deferSheet(_showDay3Recipe)) return;
-    unawaited(ref.read(journeyRewardsProvider.notifier).settleOwedRecipe());
+    _noteSheetCue(_Cue.day3Recipe);
     final open = await showJourneyDaySheet(context, day: 3, afterNo: true);
     if (!mounted) return;
+    unawaited(ref.read(journeyRewardsProvider.notifier).settleOwedRecipe());
     if (open) {
       await openJourneyReward(context, ref, 3, openUrl: widget.openUrl);
     }
@@ -1155,6 +1161,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (_deferSheet(_showJourneyReward)) return;
     final day = ref.read(journeyRewardAnnouncementProvider);
     if (day == null) return _nextCue();
+    _noteSheetCue(_Cue.journeyReward);
     final open = await showJourneyDaySheet(context, day: day);
     if (!mounted) return;
     if (open) {
@@ -1172,6 +1179,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// it comes again ([_endUnshown]).
   Future<void> _openPatternsUnlocked() async {
     if (_deferSheet(_openPatternsUnlocked)) return;
+    _noteSheetCue(_Cue.patternsUnlocked);
     // Covers Home as it is pushed ([_onRoute]).
     unawaited(context.push(RoutePaths.patternsUnlocked));
     _afterFrame(
@@ -1215,6 +1223,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       run: run,
       record: math.max(run, progress?.longestStreak ?? 0),
     );
+    _noteSheetCue(_Cue.streakBroken);
     // Covers Home as it is pushed ([_onRoute]).
     unawaited(context.push(RoutePaths.streakLost, extra: loss));
     _afterFrame(
@@ -1309,6 +1318,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (ref.read(reminderAskDueProvider).value != true) {
       return _endRemindersAsk();
     }
+    _noteSheetCue(_Cue.remindersAsk);
     final on = await askForNotifications(context, ref);
     if (!mounted) return;
     if (on) {

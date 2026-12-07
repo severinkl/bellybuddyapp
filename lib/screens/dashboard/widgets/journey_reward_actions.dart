@@ -110,7 +110,8 @@ enum FirstTipOutcome {
 ///   ([showJourneyDaySheet] after „Nein"; its primary button opens it):
 ///   [FirstTipOutcome.declined]; opening it leaves Home as
 ///   [openJourneyReward] does. With [owesRecipe] (Home) no sheet: the
-///   recipe is owed to a later visit ([JourneyRewards.recipeOwed]);
+///   recipe is owed to a later visit ([JourneyRewards.recipeOwed]), unless
+///   that couldn't be stored (then the sheet after all);
 /// - a dismissal stores nothing: [FirstTipOutcome.dismissed].
 ///
 /// The caller presents the outcome. Nothing is requested before „Ja".
@@ -129,10 +130,11 @@ Future<FirstTipOutcome> offerFirstTip(
         FirstTipAcceptance.notReady => FirstTipOutcome.notReady,
       };
     case FirstTipAnswer.no:
-      await ref
+      final owed = await ref
           .read(journeyRewardsProvider.notifier)
           .answerTipOffer(accepted: false, owesRecipe: owesRecipe);
-      if (!owesRecipe &&
+      // Not owed (none asked for, or the debt couldn't be stored): now.
+      if (!owed &&
           context.mounted &&
           await showJourneyDaySheet(context, day: 3, afterNo: true) &&
           context.mounted) {
