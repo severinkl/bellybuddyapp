@@ -64,7 +64,7 @@ Otherwise `200` with `Content-Type: text/event-stream`. Each event is `event: <n
 | `done` | `{"message": Message, "quota": Quota}` | the stored Buddy message, with all its cards |
 | `error` | `{"code": "ai_unavailable" \| "ai_busy", "error": "…"}` | the turn failed; nothing was stored, no quota used |
 
-The stream ends after `done` or `error`. If the app disconnects, core finishes and stores the turn; the app finds it with `GET /state`.
+The stream ends after `done` or `error`. `done.message` is authoritative: its text and cards replace everything streamed for the reply (a refused reply ends with a fixed line and no cards, even if `card` events were sent before). Cards become actionable only with `done`. `memory` and `memory_removed` events stand on their own and are not taken back by `done`; after an `error` the facts of that turn are gone again. If the app disconnects, core finishes and stores the turn; the app finds it with `GET /state`.
 
 While a turn runs, core sends an SSE comment line (`: ping`) at least every 15 seconds, so proxies keep the connection open and the app can tell a stalled connection from a thinking Buddy. The app treats 45 seconds without any bytes as a lost connection (same handling as a stream that ends without `done` or `error`).
 
