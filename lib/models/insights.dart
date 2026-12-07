@@ -86,8 +86,9 @@ class DayColumn {
 
   /// „oft dabei": ingredients there on at least
   /// [InsightRules.minOftenCount] of the [days] and on at least
-  /// [InsightRules.minOftenShare] of them. Most frequent first, then by
-  /// name; at most [InsightRules.maxOften]. Empty while the column is not
+  /// [InsightRules.minOftenShare] of them, minus the staples (also „oft
+  /// dabei" in the other shown column). Most frequent first, then by name;
+  /// at most [InsightRules.maxOften]. Empty while the column is not
   /// [shown].
   final List<IngredientCount> often;
 

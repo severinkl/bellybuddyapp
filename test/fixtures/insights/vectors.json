@@ -11,7 +11,8 @@
   "instant (the device clock) with its offset. The 24 h meal window is 24 real hours (Dart's local",
   "DateTime.subtract), so across a DST switch it starts at another wall-clock hour. Days are local dates in",
   "`timezone`. Input lists are in the order the engine receives them. `calendar.classes` lists the days that",
-  "are not `none`. Synthetic data only."
+  "are not `none`. Synthetic data only.",
+  "A food that is oft dabei in BOTH columns (both shown) is dropped from both `often` lists before the top-5 cut; noticed is unchanged."
  ],
  "timezone": "Europe/Vienna",
  "rules": {
@@ -2309,7 +2310,7 @@
   },
   {
    "id": "noticed-thresholds",
-   "description": "H = 5, G = 6. Zwiebel rate 0.8 gap 0.633, Knoblauch 0.6/0.433, Brot 0.6/0.267 are shown; Kaffee (gap 0.1) and Milch (rate 0.4) are not. Columns: oft dabei on at least 2 days and at least half of them.",
+   "description": "H = 5, G = 6. Zwiebel rate 0.8 gap 0.633, Knoblauch 0.6/0.433, Brot 0.6/0.267 are shown; Kaffee (gap 0.1) and Milch (rate 0.4) are not. Columns: oft dabei on at least 2 days and at least half of them. Kaffee is oft dabei on both sides (3 of 6, 3 of 5), so it is in neither column.",
    "now": "2026-11-23T20:00:00+01:00",
    "meals": [
     {
@@ -2493,13 +2494,7 @@
     "good_days": {
      "days": 6,
      "shown": true,
-     "often": [
-      {
-       "name": "Kaffee",
-       "count": 3,
-       "of": 6
-      }
-     ]
+     "often": []
     },
     "hard_days": {
      "days": 5,
@@ -2512,11 +2507,6 @@
       },
       {
        "name": "Brot",
-       "count": 3,
-       "of": 5
-      },
-      {
-       "name": "Kaffee",
        "count": 3,
        "of": 5
       },
@@ -3747,7 +3737,7 @@
   },
   {
    "id": "often-thresholds-and-the-good-days-pick",
-   "description": "oft dabei: at least 2 days and at least half of them (Hafer 2 of 4 yes, 2 of 5 no). Nothing stands out (Reis' gap is negative), so the good days are the pick.",
+   "description": "oft dabei: at least 2 days and at least half of them (Hafer 2 of 4 yes, 2 of 5 no). Nothing stands out (Reis' gap is negative), so the good days are the pick. Reis is oft dabei on both sides (3 of 4, 3 of 5) and so in neither column.",
    "now": "2026-11-23T20:00:00+01:00",
    "meals": [
     {
@@ -3897,11 +3887,6 @@
      "shown": true,
      "often": [
       {
-       "name": "Reis",
-       "count": 3,
-       "of": 4
-      },
-      {
        "name": "Hafer",
        "count": 2,
        "of": 4
@@ -3911,13 +3896,7 @@
     "hard_days": {
      "days": 5,
      "shown": true,
-     "often": [
-      {
-       "name": "Reis",
-       "count": 3,
-       "of": 5
-      }
-     ]
+     "often": []
     },
     "show_noticed": true,
     "noticed": [],
@@ -4301,6 +4280,737 @@
      {
       "day": "2026-11-23",
       "gut_feeling": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "both-lists-staple-dropped-and-frees-a-slot",
+   "description": "Tomate is often there on 3 of 3 good and 3 of 3 hard days: it is dropped from both columns before the top-5 cut, so the sixth hard-day item (Yams) moves up; Reis stays good, Ugli..Xylit stay hard. Noticed and the pick are unchanged.",
+   "now": "2026-11-23T20:00:00+01:00",
+   "meals": [
+    {
+     "tracked_at": "2026-11-09T18:00:00+00:00",
+     "ingredients": [
+      "Tomate",
+      "Reis"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-10T18:00:00+00:00",
+     "ingredients": [
+      "Tomate",
+      "Reis"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-11T18:00:00+00:00",
+     "ingredients": [
+      "Tomate",
+      "Reis"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-14T18:00:00+00:00",
+     "ingredients": [
+      "Tomate",
+      "Ugli",
+      "Vanille",
+      "Walnuss",
+      "Xylit",
+      "Yams"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-15T18:00:00+00:00",
+     "ingredients": [
+      "Tomate",
+      "Ugli",
+      "Vanille",
+      "Walnuss",
+      "Xylit",
+      "Yams"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-16T18:00:00+00:00",
+     "ingredients": [
+      "Tomate",
+      "Ugli",
+      "Vanille",
+      "Walnuss",
+      "Xylit",
+      "Yams"
+     ]
+    }
+   ],
+   "gut_feelings": [
+    {
+     "tracked_at": "2026-11-10T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-11T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-12T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-15T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-16T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-17T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    }
+   ],
+   "activity": [
+    "2026-11-10T12:00:00+00:00",
+    "2026-11-11T12:00:00+00:00",
+    "2026-11-12T12:00:00+00:00",
+    "2026-11-15T12:00:00+00:00",
+    "2026-11-16T12:00:00+00:00",
+    "2026-11-17T12:00:00+00:00"
+   ],
+   "expected": {
+    "progress": {
+     "active_days": 6,
+     "gut_feeling_entries": 6,
+     "unlocked": false
+    },
+    "calendar": {
+     "first_day": "2026-10-25",
+     "last_day": "2026-11-23",
+     "classes": {
+      "2026-11-10": "good",
+      "2026-11-11": "good",
+      "2026-11-12": "good",
+      "2026-11-15": "hard",
+      "2026-11-16": "hard",
+      "2026-11-17": "hard"
+     }
+    },
+    "gut_feeling_days": 6,
+    "good_days": {
+     "days": 3,
+     "shown": true,
+     "often": [
+      {
+       "name": "Reis",
+       "count": 3,
+       "of": 3
+      }
+     ]
+    },
+    "hard_days": {
+     "days": 3,
+     "shown": true,
+     "often": [
+      {
+       "name": "Ugli",
+       "count": 3,
+       "of": 3
+      },
+      {
+       "name": "Vanille",
+       "count": 3,
+       "of": 3
+      },
+      {
+       "name": "Walnuss",
+       "count": 3,
+       "of": 3
+      },
+      {
+       "name": "Xylit",
+       "count": 3,
+       "of": 3
+      },
+      {
+       "name": "Yams",
+       "count": 3,
+       "of": 3
+      }
+     ]
+    },
+    "show_noticed": true,
+    "noticed": [
+     {
+      "name": "Ugli",
+      "hard": 3,
+      "hard_days": 3,
+      "good": 0,
+      "good_days": 3,
+      "uncertain": false
+     },
+     {
+      "name": "Vanille",
+      "hard": 3,
+      "hard_days": 3,
+      "good": 0,
+      "good_days": 3,
+      "uncertain": false
+     },
+     {
+      "name": "Walnuss",
+      "hard": 3,
+      "hard_days": 3,
+      "good": 0,
+      "good_days": 3,
+      "uncertain": false
+     },
+     {
+      "name": "Xylit",
+      "hard": 3,
+      "hard_days": 3,
+      "good": 0,
+      "good_days": 3,
+      "uncertain": false
+     },
+     {
+      "name": "Yams",
+      "hard": 3,
+      "hard_days": 3,
+      "good": 0,
+      "good_days": 3,
+      "uncertain": false
+     }
+    ],
+    "pick": {
+     "kind": "noticed",
+     "noticed": {
+      "name": "Ugli",
+      "hard": 3,
+      "hard_days": 3,
+      "good": 0,
+      "good_days": 3,
+      "uncertain": false
+     }
+    },
+    "journey": [
+     {
+      "day": "2026-11-10",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-11",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-12",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-15",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-16",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-17",
+      "gut_feeling": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "both-lists-needs-both-columns-shown",
+   "description": "Only 2 good days: the good column is not shown, so Tomate (often on all 3 hard days) is not dropped from the hard column.",
+   "now": "2026-11-23T20:00:00+01:00",
+   "meals": [
+    {
+     "tracked_at": "2026-11-09T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-10T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-14T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-15T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-16T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    }
+   ],
+   "gut_feelings": [
+    {
+     "tracked_at": "2026-11-10T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-11T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-15T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-16T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-17T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    }
+   ],
+   "activity": [
+    "2026-11-10T12:00:00+00:00",
+    "2026-11-11T12:00:00+00:00",
+    "2026-11-15T12:00:00+00:00",
+    "2026-11-16T12:00:00+00:00",
+    "2026-11-17T12:00:00+00:00"
+   ],
+   "expected": {
+    "progress": {
+     "active_days": 5,
+     "gut_feeling_entries": 5,
+     "unlocked": false
+    },
+    "calendar": {
+     "first_day": "2026-10-25",
+     "last_day": "2026-11-23",
+     "classes": {
+      "2026-11-10": "good",
+      "2026-11-11": "good",
+      "2026-11-15": "hard",
+      "2026-11-16": "hard",
+      "2026-11-17": "hard"
+     }
+    },
+    "gut_feeling_days": 5,
+    "good_days": {
+     "days": 2,
+     "shown": false,
+     "often": []
+    },
+    "hard_days": {
+     "days": 3,
+     "shown": true,
+     "often": [
+      {
+       "name": "Tomate",
+       "count": 3,
+       "of": 3
+      }
+     ]
+    },
+    "show_noticed": true,
+    "noticed": [],
+    "pick": {
+     "kind": "nothing_yet"
+    },
+    "journey": [
+     {
+      "day": "2026-11-10",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-11",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-15",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-16",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-17",
+      "gut_feeling": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "both-lists-needs-often-in-both",
+   "description": "Tomate is often on the 3 good days but on only 1 of 3 hard days (below the share and count): it stays in the good column.",
+   "now": "2026-11-23T20:00:00+01:00",
+   "meals": [
+    {
+     "tracked_at": "2026-11-09T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-10T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-11T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-14T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-15T18:00:00+00:00",
+     "ingredients": [
+      "Reis"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-16T18:00:00+00:00",
+     "ingredients": [
+      "Reis"
+     ]
+    }
+   ],
+   "gut_feelings": [
+    {
+     "tracked_at": "2026-11-10T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-11T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-12T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-15T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-16T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-17T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    }
+   ],
+   "activity": [
+    "2026-11-10T12:00:00+00:00",
+    "2026-11-11T12:00:00+00:00",
+    "2026-11-12T12:00:00+00:00",
+    "2026-11-15T12:00:00+00:00",
+    "2026-11-16T12:00:00+00:00",
+    "2026-11-17T12:00:00+00:00"
+   ],
+   "expected": {
+    "progress": {
+     "active_days": 6,
+     "gut_feeling_entries": 6,
+     "unlocked": false
+    },
+    "calendar": {
+     "first_day": "2026-10-25",
+     "last_day": "2026-11-23",
+     "classes": {
+      "2026-11-10": "good",
+      "2026-11-11": "good",
+      "2026-11-12": "good",
+      "2026-11-15": "hard",
+      "2026-11-16": "hard",
+      "2026-11-17": "hard"
+     }
+    },
+    "gut_feeling_days": 6,
+    "good_days": {
+     "days": 3,
+     "shown": true,
+     "often": [
+      {
+       "name": "Tomate",
+       "count": 3,
+       "of": 3
+      }
+     ]
+    },
+    "hard_days": {
+     "days": 3,
+     "shown": true,
+     "often": [
+      {
+       "name": "Reis",
+       "count": 2,
+       "of": 3
+      }
+     ]
+    },
+    "show_noticed": true,
+    "noticed": [
+     {
+      "name": "Reis",
+      "hard": 2,
+      "hard_days": 3,
+      "good": 0,
+      "good_days": 3,
+      "uncertain": true
+     }
+    ],
+    "pick": {
+     "kind": "good_days"
+    },
+    "journey": [
+     {
+      "day": "2026-11-10",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-11",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-12",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-15",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-16",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-17",
+      "gut_feeling": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "both-lists-only-staples-leave-nothing",
+   "description": "Every good and hard day has only Tomate: it is dropped from both columns, noticed stays empty (no gap), so the pick is nothing_yet.",
+   "now": "2026-11-23T20:00:00+01:00",
+   "meals": [
+    {
+     "tracked_at": "2026-11-09T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-10T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-11T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-14T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-15T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    },
+    {
+     "tracked_at": "2026-11-16T18:00:00+00:00",
+     "ingredients": [
+      "Tomate"
+     ]
+    }
+   ],
+   "gut_feelings": [
+    {
+     "tracked_at": "2026-11-10T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-11T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-12T12:00:00+00:00",
+     "bloating": 1,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-15T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-16T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    },
+    {
+     "tracked_at": "2026-11-17T12:00:00+00:00",
+     "bloating": 5,
+     "gas": 1,
+     "cramps": 1,
+     "fullness": 1
+    }
+   ],
+   "activity": [
+    "2026-11-10T12:00:00+00:00",
+    "2026-11-11T12:00:00+00:00",
+    "2026-11-12T12:00:00+00:00",
+    "2026-11-15T12:00:00+00:00",
+    "2026-11-16T12:00:00+00:00",
+    "2026-11-17T12:00:00+00:00"
+   ],
+   "expected": {
+    "progress": {
+     "active_days": 6,
+     "gut_feeling_entries": 6,
+     "unlocked": false
+    },
+    "calendar": {
+     "first_day": "2026-10-25",
+     "last_day": "2026-11-23",
+     "classes": {
+      "2026-11-10": "good",
+      "2026-11-11": "good",
+      "2026-11-12": "good",
+      "2026-11-15": "hard",
+      "2026-11-16": "hard",
+      "2026-11-17": "hard"
+     }
+    },
+    "gut_feeling_days": 6,
+    "good_days": {
+     "days": 3,
+     "shown": true,
+     "often": []
+    },
+    "hard_days": {
+     "days": 3,
+     "shown": true,
+     "often": []
+    },
+    "show_noticed": true,
+    "noticed": [],
+    "pick": {
+     "kind": "nothing_yet"
+    },
+    "journey": [
+     {
+      "day": "2026-11-10",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-11",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-12",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-15",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-16",
+      "gut_feeling": true
+     },
+     {
+      "day": "2026-11-17",
+      "gut_feeling": true
      }
     ]
    }
