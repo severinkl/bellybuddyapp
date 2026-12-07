@@ -233,6 +233,8 @@ class GutFeelingProposal extends EntryProposal {
   final int gas;
   final int cramps;
   final int fullness;
+
+  /// 1 to 7, or null.
   final int? stress;
   final int? happiness;
   final int? energy;
@@ -247,11 +249,11 @@ class GutFeelingProposal extends EntryProposal {
       gas: p.scale('gas'),
       cramps: p.scale('cramps'),
       fullness: p.scale('fullness'),
-      stress: p.opt<int>('stress'),
-      happiness: p.opt<int>('happiness'),
-      energy: p.opt<int>('energy'),
-      focus: p.opt<int>('focus'),
-      bodyFeel: p.opt<int>('body_feel'),
+      stress: p.optScale('stress'),
+      happiness: p.optScale('happiness'),
+      energy: p.optScale('energy'),
+      focus: p.optScale('focus'),
+      bodyFeel: p.optScale('body_feel'),
       notes: p.opt<String>('notes'),
       trackedAt: p.wallClock('tracked_at'),
     ),
@@ -395,6 +397,9 @@ class _Payload {
     if (value < 1 || value > 7) throw FormatException('bad $key');
     return value;
   }
+
+  /// A nullable 1-to-7 scale: null when missing or null.
+  int? optScale(String key) => _json[key] == null ? null : scale(key);
 
   List<String> strings(String key) => [
     for (final item in get<List<dynamic>>(key))

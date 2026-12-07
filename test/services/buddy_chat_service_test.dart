@@ -394,6 +394,60 @@ void main() {
       expect(events.single, isA<ChatDelta>());
     });
 
+    test('a stream cut inside an umlaut is connection_lost', () async {
+      final bytes = utf8.encode('event: delta\ndata: {"text": "Bauchgefühl"}');
+      final ue = bytes.indexOf(0xC3); // first byte of „ü"
+      answer = (_) => _Answer.events(Stream.value(bytes.sublist(0, ue + 1)));
+
+      await expectLater(
+        service.send(text: 'Hallo').toList(),
+        throwsA(chatException(200, ChatException.connectionLost)),
+      );
+    });
+
+    group('keep-alive', () {
+      late StreamController<List<int>> server;
+      late bool cancelled;
+
+      setUp(() {
+        cancelled = false;
+        server = StreamController<List<int>>(onCancel: () => cancelled = true);
+        addTearDown(server.close);
+        answer = (_) => _Answer.events(server.stream);
+        service = BuddyChatService(
+          client,
+          FakeAppVersionService(),
+          idleTimeout: const Duration(milliseconds: 200),
+        );
+      });
+
+      test('no bytes for the idle time is connection_lost, the stream '
+          'is cancelled', () async {
+        server.add(utf8.encode(': ping\n\n'));
+
+        await expectLater(
+          service.send(text: 'Hallo').toList(),
+          throwsA(chatException(200, ChatException.connectionLost)),
+        );
+        expect(cancelled, isTrue);
+      });
+
+      test('pings keep a long turn alive', () async {
+        final events = service.send(text: 'Hallo').toList();
+        for (var i = 0; i < 6; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+          server.add(utf8.encode(': ping\n\n'));
+        }
+        server.add(
+          utf8.encode(
+            'event: done\ndata: ${jsonEncode({'message': messageJson('m2'), 'quota': quotaJson})}\n\n',
+          ),
+        );
+
+        expect((await events).single, isA<ChatDone>());
+      });
+    });
+
     test('a stream that breaks off is connection_lost', () async {
       answer = (_) => _Answer.events(
         Stream.multi((c) {
@@ -542,6 +596,19 @@ void main() {
         'app_version': '1.20.0',
         'platform': 'ios',
       });
+    });
+
+    test('a failing app version read is a ChatException', () async {
+      service = BuddyChatService(
+        client,
+        FakeAppVersionService()..versionThrows = true,
+      );
+
+      await expectLater(
+        service.reportMessage('m1'),
+        throwsA(isA<ChatException>()),
+      );
+      expect(requests, isEmpty);
     });
 
     test('reportMessage on Android without a comment', () async {

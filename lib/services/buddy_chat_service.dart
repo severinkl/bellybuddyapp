@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -80,10 +81,18 @@ class ChatStateDto {
 /// contract `docs/superpowers/specs/2026-12-06-buddy-chat-contract.md`).
 /// Every failure is a [ChatException].
 class BuddyChatService {
-  BuddyChatService(this._client, this._appVersion);
+  BuddyChatService(
+    this._client,
+    this._appVersion, {
+    this.idleTimeout = const Duration(seconds: 45),
+  });
 
   final SupabaseClient _client;
   final AppVersionService _appVersion;
+
+  /// How long a turn's stream may go without any bytes (core pings at
+  /// least every 15 seconds) before it counts as a lost connection.
+  final Duration idleTimeout;
 
   static const _log = AppLogger('BuddyChatService');
   static const _route = 'buddy-chat';
@@ -132,8 +141,10 @@ class BuddyChatService {
   /// not given) and streams the turn. The request goes out when the stream
   /// is listened to. A refusal (and a gate) is a [ChatException] before the
   /// first event; a turn that fails in the model ends with [ChatFailed]; a
-  /// stream that breaks off or ends without [ChatDone] or [ChatFailed] ends
-  /// with a [ChatException] of [ChatException.connectionLost]. Events this
+  /// stream that breaks off, goes [idleTimeout] without any bytes, or ends
+  /// without [ChatDone] or [ChatFailed] ends with a [ChatException] of
+  /// [ChatException.connectionLost]; an unreadable [ChatDone] is
+  /// [ChatException.invalidResponse]. Events this
   /// build cannot show are left out.
   Stream<ChatEvent> send({
     required String text,
@@ -158,26 +169,38 @@ class BuddyChatService {
         message: ErrorCopy.generic,
       );
     }
+    // Inactivity is measured on bytes: core's `: ping` comments keep the
+    // turn alive without producing an event. On a timeout the error ends
+    // the loop below, which cancels the HTTP stream.
+    final bytes = data.timeout(
+      idleTimeout,
+      onTimeout: (sink) {
+        sink.addError(TimeoutException('no bytes', idleTimeout));
+        sink.close();
+      },
+    );
     try {
-      await for (final sse in parseSse(data)) {
+      await for (final sse in parseSse(bytes)) {
         final event = ChatEvent.decode(sse.event, sse.data);
         if (event == null) {
-          if (sse.event == 'done') throw const FormatException('done');
+          if (sse.event == 'done') throw const _UnreadableDone();
           _log.debug('send: skipped event ${sse.event}');
           continue;
         }
         yield event;
         if (event is ChatDone || event is ChatFailed) return;
       }
-    } on FormatException {
-      _log.warn('send: unreadable stream');
+    } on _UnreadableDone {
+      _log.warn('send: unreadable done');
       throw const ChatException(
         status: 200,
         code: ChatException.invalidResponse,
         message: ErrorCopy.generic,
       );
     } catch (e) {
-      // Only the outcome: the error could echo the stream.
+      // Everything else comes from the transport: a cut (also inside a
+      // character), a reset, silence. Only the outcome is logged: the
+      // error could echo the stream.
       _log.warn('send: stream broke off (${e.runtimeType})');
       throw _connectionLost;
     }
@@ -235,12 +258,23 @@ class BuddyChatService {
   /// Reports the Buddy message [id] to the team, with the user's
   /// [comment].
   Future<void> reportMessage(String id, {String? comment}) async {
+    final String appVersion;
+    try {
+      appVersion = await _appVersion.currentVersion();
+    } catch (e) {
+      _log.warn('reportMessage: no app version (${e.runtimeType})');
+      throw const ChatException(
+        status: 0,
+        code: ChatException.unknown,
+        message: ErrorCopy.generic,
+      );
+    }
     await _call(
       'reportMessage',
       'messages/${Uri.encodeComponent(id)}/report',
       body: {
         'comment': comment,
-        'app_version': await _appVersion.currentVersion(),
+        'app_version': appVersion,
         'platform': defaultTargetPlatform == TargetPlatform.iOS
             ? 'ios'
             : 'android',
@@ -333,6 +367,11 @@ class BuddyChatService {
       );
     }
   }
+}
+
+/// A `done` event the app cannot read (as opposed to a transport failure).
+class _UnreadableDone implements Exception {
+  const _UnreadableDone();
 }
 
 final buddyChatServiceProvider = Provider<BuddyChatService>(

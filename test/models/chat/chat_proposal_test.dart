@@ -144,6 +144,32 @@ void main() {
       expect(GutFeelingProposal.tryParse(gut()..['fullness'] = 9), isNull);
       expect(GutFeelingProposal.tryParse(gut()..['stress'] = 'hoch'), isNull);
     });
+
+    test('an optional scale outside 1..7 gives null', () {
+      for (final key in [
+        'stress',
+        'happiness',
+        'energy',
+        'focus',
+        'body_feel',
+      ]) {
+        expect(
+          GutFeelingProposal.tryParse(gut()..[key] = 0),
+          isNull,
+          reason: key,
+        );
+        expect(
+          GutFeelingProposal.tryParse(gut()..[key] = 8),
+          isNull,
+          reason: key,
+        );
+        expect(
+          GutFeelingProposal.tryParse(gut()..[key] = 7),
+          isNotNull,
+          reason: key,
+        );
+      }
+    });
   });
 
   group('NoteProposal', () {
