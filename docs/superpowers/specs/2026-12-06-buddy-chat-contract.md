@@ -9,7 +9,7 @@ All paths are under `/functions/v1/buddy-chat`, with the user's bearer token. JS
 - `tracked_at` in every card payload is the entry's wall-clock time in the UTC slot, exactly as the entry tables store it and the app's entry models parse it (`2026-12-06T12:30:00+00:00` means 12:30 local).
 - `remind_at` and every `created_at` are real instants (ISO 8601 with offset).
 
-## Gates, in this order, for every path
+## Gates, in this order
 
 | Status | code | When |
 |---|---|---|
@@ -18,6 +18,8 @@ All paths are under `/functions/v1/buddy-chat`, with the user's bearer token. JS
 | 403 | `no_consent` | no health consent for the current policy version |
 
 `GET /state` answers 200 with `"enabled": false` instead of the 503, so the app can hide the entry points with one call.
+
+Seeing and deleting one's own data needs a signed-in user only (the 401), not the switch and not the consent: `GET /memories`, `DELETE /memories/{id}`, `DELETE /memories`, `GET /reminders`, `DELETE /reminders/{id}`, `DELETE /messages/{id}`, `DELETE /messages`. Every other path has all three gates.
 
 ## `GET /state`
 
@@ -36,7 +38,7 @@ Query: `before` (message id, optional), `limit` (default 50, max 100), `reminder
 
 `busy` is true while a turn of this user is still running on the server (the same condition that makes `POST /` answer 409 `busy`). An app that lost the stream of a turn polls `GET /state` while `busy` is true and then finds the finished turn in `messages`, or nothing if the turn failed.
 
-`messages` are oldest first. Without `before`, core first creates today's opener when one is due (at most one per local day, plus one per `reminder`) and includes it. `chips` is non-empty only when the newest message is an opener.
+`messages` are oldest first. Without `before`, core first creates today's opener when one is due (at most one per local day, plus one per `reminder`) and includes it. `chips` is non-empty whenever the newest message of the conversation is an opener, on every call (also with `before`), and empty otherwise.
 
 ## `POST /` (send a message)
 
@@ -46,7 +48,7 @@ Refusals before the stream, as JSON:
 
 | Status | code | When |
 |---|---|---|
-| 400 | `invalid_request` | body is not as above |
+| 400 | `invalid_request` | body is not as above, or `text` holds a character that cannot be stored (NUL, a lone surrogate) |
 | 402 | `plus_required` | paywall on, no Plus, taster used up |
 | 429 | `daily_limit` | the day's messages are used up |
 | 409 | `busy` | a turn of this user is still running |
@@ -62,7 +64,7 @@ Otherwise `200` with `Content-Type: text/event-stream`. Each event is `event: <n
 | `memory` | `{"memory": Memory}` | the Buddy remembered a fact („Gemerkt: …“) |
 | `memory_removed` | `{"id": uuid}` | the Buddy forgot a fact |
 | `done` | `{"message": Message, "quota": Quota}` | the stored Buddy message, with all its cards |
-| `error` | `{"code": "ai_unavailable" \| "ai_busy", "error": "…"}` | the turn failed; nothing was stored, no quota used |
+| `error` | `{"code": "ai_unavailable" \| "ai_busy", "error": "…"}` | the turn failed; nothing was stored, no quota used. Also when the model's stream ends without its stop, and when a turn takes longer than 240 seconds (`ai_unavailable`) |
 
 The stream ends after `done` or `error`. `done.message` is authoritative: its text and cards replace everything streamed for the reply (a refused reply ends with a fixed line and no cards, even if `card` events were sent before). Cards become actionable only with `done`. `memory` and `memory_removed` events stand on their own and are not taken back by `done`; after an `error` the facts of that turn are gone again. If the app disconnects, core finishes and stores the turn; the app finds it with `GET /state`.
 
@@ -87,7 +89,7 @@ Action   one of: celebrate, wave, relief, hug, nodYes, think
 
 ### Card kinds and payloads
 
-Cards of one proposal share a `group_id` (the app shows a group of several entry cards as one list with „Alle N eintragen“).
+Cards of one proposal share a `group_id` (the app shows a group of several entry cards as one list with „Alle N eintragen“). One turn creates at most 15 cards. A meal's ingredients may come without flags when a turn names more than 20 foods the catalog does not know yet.
 
 | kind | payload |
 |---|---|
@@ -111,7 +113,8 @@ Body: `{"state": "saved" | "dismissed" | "changed", "entry_id": uuid | null}`. `
 
 - `DELETE /messages/{id}`: deletes one message with its cards. `{"ok": true}`.
 - `DELETE /messages`: deletes the whole conversation (messages, cards, summary). Memory and reminders stay.
-- `POST /messages/{id}/report`: body `{"comment": string | null, "app_version": string, "platform": "ios" | "android"}` (comment at most 2000 characters). Only for a `buddy` or `opener` message. `{"ok": true}`.
+- Both deletes answer 409 `busy` while a turn of this user is running.
+- `POST /messages/{id}/report`: body `{"comment": string | null, "app_version": string, "platform": "ios" | "android"}` (comment at most 2000 characters, no NUL). Only for a `buddy` or `opener` message. `{"ok": true}`. At most 20 reports per user and day; beyond that 429 `throttled`. Core keeps a copy of the reported reply, the user message before it and the comment for 24 months, also when the conversation is deleted.
 
 ## Memory
 
@@ -125,7 +128,7 @@ Body: `{"state": "saved" | "dismissed" | "changed", "entry_id": uuid | null}`. `
 
 ## Notes (not part of the route)
 
-`public.note_entries` is an entry table like the four others, written by the app through PostgREST: `id uuid` (client-generated), `user_id`, `text` (1 to 2000 characters, not blank), `tracked_at`, `created_at`. The app may select, insert, update (`text`, `tracked_at`) and delete its own rows.
+`public.note_entries` is an entry table like the four others, written by the app through PostgREST: `id uuid` (client-generated), `user_id`, `text` (1 to 2000 characters, not blank), `tracked_at`, `created_at`. The app may select, insert, update and delete its own rows; an update may set `id`, `user_id`, `text` and `tracked_at` (the columns the app's upsert sends; row-level security keeps `user_id` the owner's).
 
 ## App config
 
