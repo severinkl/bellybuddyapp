@@ -10,6 +10,7 @@ import '../../../providers/patterns_access_provider.dart';
 import '../../../providers/today_provider.dart';
 import '../../../providers/tolerance_test_provider.dart';
 import '../../../router/route_names.dart';
+import '../../../services/insights/muster_blocks.dart';
 import '../../../services/insights/test_copy.dart';
 import '../../../utils/settled_value.dart';
 import '../../../widgets/common/bb_card.dart';
@@ -122,7 +123,10 @@ class ToleranceTestCard extends ConsumerWidget {
 /// [canOfferTest], „Testen" (its intro); and the closing line gets
 /// „Testen" (the proposal or the group picker, [ToleranceTestPick]).
 class StatsSectionWithTests extends ConsumerWidget {
-  const StatsSectionWithTests({super.key});
+  const StatsSectionWithTests({super.key, this.blocks = MusterBlocks.none});
+
+  /// [StatsSection.blocks].
+  final MusterBlocks blocks;
 
   static const closingTestKey = Key('stats_closing_test');
 
@@ -132,12 +136,15 @@ class StatsSectionWithTests extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(patternsLockedProvider)) return const StatsSection();
+    if (ref.watch(patternsLockedProvider)) {
+      return StatsSection(blocks: blocks);
+    }
     // Null while reloading after a user change (maybe another user's).
     final stats = ref.watch(patternStatsProvider).currentValue;
     final today = ref.watch(todayProvider);
     final canOffer = ref.watch(canOfferTestProvider);
     return StatsSection(
+      blocks: blocks,
       trailing: (item) {
         final tested = stats?.testedFor(item.kind, item.key, today: today);
         if (tested != null) return TestedBadge(tested.outcome);

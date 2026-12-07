@@ -72,6 +72,10 @@ class StatsCopy {
       'nach ${i.exposedHard} von ${i.exposed} Tagen mit ${_dative(i)} ein '
       'schwerer Tag · ohne: ${i.unexposedHard} von ${i.unexposed}';
 
+  /// An ingredient row of a food a block above shows with its numbers
+  /// (one block per food): in place of the counts line.
+  static const shownAbove = 'Mehr dazu weiter oben';
+
   /// „Reis · an 18 Tagen gegessen, nicht öfter schwere Tage" (calm needs
   /// E ≥ 8).
   static String calmLine(StatItem i) =>

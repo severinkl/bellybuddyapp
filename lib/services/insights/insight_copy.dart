@@ -284,6 +284,11 @@ class InsightCopy {
       '${i.name} · an ${i.count} von ${i.of} '
       '${hard ? 'schweren' : 'guten'} Tagen';
 
+  /// Under a column's items, the ones „Fällt mir auf" holds, by name
+  /// only: „Zwiebel und Lauch – mehr dazu unter „Fällt mir auf"".
+  static String inNoticedLine(List<String> names) =>
+      '${joinGerman(names)} – mehr dazu unter „$noticedTitle"';
+
   /// A shown column without items.
   static const nothingOften = 'Noch nichts, das oft dabei war.';
 
