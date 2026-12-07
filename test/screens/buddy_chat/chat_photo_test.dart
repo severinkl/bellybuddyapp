@@ -11,9 +11,11 @@ import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/screens/buddy_chat/buddy_chat_screen.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_bubble.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_input_bar.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/chat_link.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_photo_picking.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/services/photo_picker.dart';
+import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/widgets/common/circle_icon_button.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -417,12 +419,12 @@ void main() {
       bool canSend = true,
       VoidCallback? onPhoto,
       VoidCallback? onRemove,
-      ValueChanged<String>? onSend,
+      bool Function(String text)? onSend,
     }) => tester.pumpWidget(
       germanApp(
         Scaffold(
           body: ChatInputBar(
-            onSend: onSend ?? (_) {},
+            onSend: onSend ?? (_) => true,
             onPhoto: onPhoto ?? () {},
             photo: photo,
             onRemovePhoto: onRemove,
@@ -453,7 +455,14 @@ void main() {
 
     testWidgets('a photo alone can be sent', (tester) async {
       final sent = <String>[];
-      await pump(tester, photo: _png, onSend: sent.add);
+      await pump(
+        tester,
+        photo: _png,
+        onSend: (text) {
+          sent.add(text);
+          return true;
+        },
+      );
 
       expect(button(tester, ChatInputBar.sendKey).onPressed, isNotNull);
       await tester.tap(find.byKey(ChatInputBar.sendKey));
@@ -678,6 +687,65 @@ void main() {
             .text,
         'Teller',
       );
+    });
+
+    testWidgets('„Nochmal“ while a reply is waited for keeps text and photo', (
+      tester,
+    ) async {
+      final fake = await pump(tester);
+      fake.emit(
+        fake.current.copyWith(
+          failure: BuddyChatCopy.connectionLost,
+          unsentText: 'Teller',
+          unsentPhoto: ChatPhoto(bytes: _png, mime: 'image/png'),
+        ),
+      );
+      await tester.pump();
+      // Back after a while: the reload finds the server busy, the failure
+      // line stays with the waiting state.
+      fake.emit(fake.current.copyWith(sending: true));
+      await tester.pump();
+      expect(
+        tester.widget<ChatLink>(find.byType(ChatLink)).onTap,
+        isNull,
+        reason: '„Nochmal“ is disabled like the send button',
+      );
+
+      await tester.tap(find.text(ErrorCopy.retryShort), warnIfMissed: false);
+      await tester.pump();
+
+      expect(fake.sent, isEmpty);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(ChatInputBar.fieldKey))
+            .controller!
+            .text,
+        'Teller',
+      );
+      expect(find.byKey(ChatInputBar.photoPreviewKey), findsOneWidget);
+    });
+
+    testWidgets('a send the chat refuses keeps the text and photo', (
+      tester,
+    ) async {
+      final picker = FakePhotoPicker(result: MemoryXFile(_png, 'teller.png'));
+      final fake = await pump(tester, picker: picker);
+      await choose(tester, 'Aus Galerie wählen');
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'Teller');
+      fake.refuseSends = true;
+
+      await tester.tap(find.byKey(ChatInputBar.sendKey));
+      await tester.pumpAndSettle();
+
+      expect(fake.sent, isEmpty);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(ChatInputBar.fieldKey))
+            .controller!
+            .text,
+        'Teller',
+      );
+      expect(find.byKey(ChatInputBar.photoPreviewKey), findsOneWidget);
     });
 
     testWidgets('a photo-only failure leaves a focused field\'s selection', (

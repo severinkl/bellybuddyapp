@@ -75,12 +75,18 @@ class FakeBuddyChatNotifier extends BuddyChatNotifier {
   @override
   Future<void> open({String? reminderId}) async => opened.add(reminderId);
 
+  /// The next sends are refused (as the real notifier refuses one while a
+  /// gate is closed); one while [BuddyChatState.sending] always is.
+  bool refuseSends = false;
+
   @override
-  Future<void> send(String text, {ChatPhoto? photo}) async {
+  Future<void>? send(String text, {ChatPhoto? photo}) {
+    if (refuseSends || current.sending) return null;
     sent.add(text);
     sentPhotos.add(
       photo == null ? null : (bytes: photo.bytes, mime: photo.mime),
     );
+    return Future.value();
   }
 
   @override

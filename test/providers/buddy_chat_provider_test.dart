@@ -195,7 +195,7 @@ void main() {
     container.listen(buddyChatProvider, (_, _) {});
     await container.read(buddyChatProvider.future);
     await notifier().open();
-    final sending = notifier().send(text);
+    final sending = notifier().send(text)!;
     await pumpEventQueue();
     return (sending,);
   }
@@ -451,9 +451,9 @@ void main() {
       expect(current().unsentText, 'Mein Bauch');
     });
 
-    test('a second send while sending is ignored', () async {
+    test('a second send while sending is ignored and says so', () async {
       final (sending,) = await startTurn('Eins');
-      await notifier().send('Zwei');
+      expect(notifier().send('Zwei'), isNull, reason: 'not begun');
 
       expect(service.sent, ['Eins']);
       await emit([ChatStarted(userMessage), ChatDone(_message('b1'), _quota)]);
@@ -463,7 +463,7 @@ void main() {
     test('an empty message is not sent', () async {
       await container.read(buddyChatProvider.future);
       await notifier().open();
-      await notifier().send('   ');
+      expect(notifier().send('   '), isNull, reason: 'not begun');
 
       expect(service.sent, isEmpty);
     });
@@ -1027,7 +1027,7 @@ void main() {
         ChatDone(_message('b0'), _quota),
       ]);
       await sending;
-      sending = notifier().send('Müsli');
+      sending = notifier().send('Müsli')!;
       await pumpEventQueue();
       await emit([ChatStarted(userMessage), ChatMemoryAdded(_memory('k1'))]);
       expect(current().justRemembered.map((m) => m.id), ['k0', 'k1']);
@@ -1170,7 +1170,7 @@ void main() {
         ChatDone(_message('b0'), _quota),
       ]);
       await sending;
-      sending = notifier().send('Müsli');
+      sending = notifier().send('Müsli')!;
       await pumpEventQueue();
       await emit([
         ChatStarted(userMessage),
@@ -1193,7 +1193,7 @@ void main() {
         ChatDone(_message('b0'), _quota),
       ]);
       await sending;
-      sending = notifier().send('Müsli');
+      sending = notifier().send('Müsli')!;
       await pumpEventQueue();
       await emit([
         ChatStarted(userMessage),

@@ -16,6 +16,7 @@ class ChatNotice extends StatelessWidget {
     this.onRetry,
     this.actionLabel = ErrorCopy.retryShort,
     this.stacked = false,
+    this.actionEnabled = true,
   });
 
   /// The input's hint while the device is offline.
@@ -30,6 +31,9 @@ class ChatNotice extends StatelessWidget {
 
   /// The action sits below the text (a long action word at large text).
   final bool stacked;
+
+  /// False: the action shows but cannot be tapped (a reply runs).
+  final bool actionEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +56,9 @@ class ChatNotice extends StatelessWidget {
             ),
           ),
         ),
-        onRetry == null ? null : ChatLink(actionLabel, onTap: onRetry),
+        onRetry == null
+            ? null
+            : ChatLink(actionLabel, onTap: actionEnabled ? onRetry : null),
       ),
     );
   }

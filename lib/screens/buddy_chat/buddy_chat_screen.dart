@@ -367,11 +367,21 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     });
   }
 
-  void _send(String text) {
-    _dictation.stop();
-    _followEnd = true;
-    _retryText = null;
+  /// Sends [text] with the photo in the slot. Whether the turn began: only
+  /// then the photo slot and the kept retry text are cleared (and the
+  /// caller clears the field).
+  bool _send(String text) {
     final photo = _photo;
+    final followed = _followEnd;
+    _followEnd = true;
+    final turn = _chat.send(text, photo: photo);
+    if (turn == null) {
+      _followEnd = followed;
+      return false;
+    }
+    unawaited(turn);
+    _dictation.stop();
+    _retryText = null;
     if (photo != null ||
         _photoNotice != null ||
         _dictationNotice != null ||
@@ -383,7 +393,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
         _reportNotice = null;
       });
     }
-    unawaited(_chat.send(text, photo: photo));
+    return true;
   }
 
   Future<void> _pickPhoto() async {
@@ -413,8 +423,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
       // What the field holds wins (with the photo in the slot); empty, the
       // failed turn's text goes again (its photo is in the slot again).
       final typed = _input.text.trim();
-      _input.clear();
-      _send(typed.isEmpty ? kept : typed);
+      if (_send(typed.isEmpty ? kept : typed)) _input.clear();
     } else {
       unawaited(_chat.refresh());
     }
@@ -605,7 +614,12 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
         else if (_reportNotice case final notice?)
           ChatNotice(text: notice)
         else if (failure != null)
-          ChatNotice(text: failure, onRetry: () => _retry(state)),
+          ChatNotice(
+            text: failure,
+            onRetry: () => _retry(state),
+            // Like the send button: nothing goes again while a reply runs.
+            actionEnabled: !state.sending,
+          ),
         if (state.quota.tasterUsedUp)
           ChatPlusCard(onOpenPlus: () => unawaited(_openPlus()))
         else if (state.quota.dayLimitReached)

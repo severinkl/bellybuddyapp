@@ -14,7 +14,8 @@ import 'chat_plus_card.dart';
 
 /// The chat's input: a growing text field in a pill and the send button.
 ///
-/// [onSend] gets the typed text, trimmed; the field empties then. Nothing
+/// [onSend] gets the typed text, trimmed; the field empties when it says
+/// the message went (true). Nothing
 /// can be typed or sent while not [enabled] (offline), nothing sent while
 /// not [canSend] (a reply is running; typing goes on). The text lives in
 /// [controller] when given (the screen fills it), else in one of its own
@@ -56,7 +57,7 @@ class ChatInputBar extends StatefulWidget {
   static const photoPreviewKey = Key('chat_photo_preview');
   static const removePhotoKey = Key('chat_photo_remove');
 
-  final ValueChanged<String> onSend;
+  final bool Function(String text) onSend;
   final VoidCallback? onMic;
   final bool dictating;
   final VoidCallback? onPhoto;
@@ -92,8 +93,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
   void _send() {
     final text = _controller.text.trim();
     if (text.isEmpty && widget.photo == null) return;
-    widget.onSend(text);
-    _controller.clear();
+    if (widget.onSend(text)) _controller.clear();
   }
 
   @override

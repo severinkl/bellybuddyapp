@@ -455,27 +455,41 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     return taken;
   }
 
-  /// Sends [text] (and [photo]) and follows the turn.
-  /// Ignored while a turn runs, while a gate is closed, and for an empty
-  /// message. A failed turn takes back the memories it brought.
+  /// Sends [text] (and [photo]) and follows the turn: the turn, which
+  /// completes when it ended; null when it did not begin (the caller keeps
+  /// what it would have sent). Not begun while a turn runs, while a gate
+  /// is closed, and for an empty message. A failed turn takes back the
+  /// memories it brought.
   ///
   /// The photo stays in memory for the last [ChatPhotoTurns.kept] photo turns
   /// ([BuddyChatState.photoTurns]); a failed turn hands it back with the
   /// text ([BuddyChatState.unsentPhoto]).
-  Future<void> send(String text, {ChatPhoto? photo}) async {
+  Future<void>? send(String text, {ChatPhoto? photo}) {
+    final start = _current;
+    if (start == null || start.sending || start.closed) return null;
+    if (text.trim().isEmpty && photo == null) return null;
+    return _sendBegun(start, text, photo);
+  }
+
+  Future<void> _sendBegun(
+    BuddyChatState start,
+    String text,
+    ChatPhoto? photo,
+  ) async {
     try {
-      await _send(text, photo);
+      await _send(start, text, photo);
     } finally {
-      // A turn that ended well (or never began) hands nothing back.
+      // A turn that ended well hands nothing back.
       if (photo != null && identical(_turnPhoto, photo)) _turnPhoto = null;
     }
   }
 
-  Future<void> _send(String text, ChatPhoto? photo) async {
-    final start = _current;
+  Future<void> _send(
+    BuddyChatState start,
+    String text,
+    ChatPhoto? photo,
+  ) async {
     final trimmed = text.trim();
-    if (start == null || start.sending || start.closed) return;
-    if (trimmed.isEmpty && photo == null) return;
     final session = _session;
     final knownIds = {for (final m in start.messages) m.id};
     final memoryIds = <String>{};

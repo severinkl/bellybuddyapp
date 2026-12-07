@@ -263,7 +263,7 @@ void main() {
       germanApp(
         Scaffold(
           body: ChatInputBar(
-            onSend: (_) {},
+            onSend: (_) => true,
             onMic: () {},
             enabled: false,
             dictating: true,
@@ -352,7 +352,11 @@ void main() {
       await tester.pumpWidget(
         germanApp(
           Scaffold(
-            body: ChatInputBar(onSend: (_) {}, onMic: () {}, enabled: false),
+            body: ChatInputBar(
+              onSend: (_) => true,
+              onMic: () {},
+              enabled: false,
+            ),
           ),
         ),
       );
