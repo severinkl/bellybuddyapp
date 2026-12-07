@@ -932,10 +932,6 @@ class ChatCardActions {
       NoteEntry(id: id, text: proposal.text, trackedAt: proposal.trackedAt);
 }
 
-/// The entry cards whose entry [ChatCardActions.settleIfSaved] looked for
-/// since the chat opened last (the chat screen empties it as it opens).
-final chatEntryLookupsProvider = Provider<Set<String>>((_) => <String>{});
-
 /// The card actions of the signed-in user (a new user starts without the
 /// last one's undo).
 final chatCardActionsProvider = Provider<ChatCardActions>((ref) {

@@ -17,6 +17,7 @@ import '../widgets/buddy/buddy_actions.dart';
 import '../widgets/buddy/buddy_pose.dart';
 import 'auth_provider.dart';
 import 'buddy_provider.dart';
+import 'chat_card_entry_lookup.dart';
 import 'chat_card_results.dart';
 import 'chat_reminders_provider.dart';
 
@@ -373,6 +374,8 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   /// A turn still running on the server shows as [sending] until it ends
   /// (see [BuddyChatPolling]).
   Future<void> open({String? reminderId}) async {
+    // A card's entry may have been saved meanwhile: looked for again.
+    ref.read(chatEntryLookupsProvider).clear();
     if (ref.read(currentUserIdProvider) == null) return;
     if (_current?.sending ?? false) return;
     final session = _session;

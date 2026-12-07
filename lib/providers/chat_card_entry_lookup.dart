@@ -170,3 +170,11 @@ class ChatCardEntryLookup {
     };
   }
 }
+
+/// The entry cards whose entry `ChatCardActions.settleIfSaved` looked for
+/// since the chat opened last ([BuddyChatNotifier.open] empties it), of
+/// the signed-in user.
+final chatEntryLookupsProvider = Provider<Set<String>>((ref) {
+  ref.watch(currentUserIdProvider);
+  return <String>{};
+});
