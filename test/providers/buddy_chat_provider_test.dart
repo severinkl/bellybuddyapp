@@ -10,11 +10,18 @@ import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_actions.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_pose.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/logs.dart';
 import '../helpers/riverpod_helpers.dart';
+
+/// Five rounds, a millisecond apart.
+const _polling = BuddyChatPolling(
+  interval: Duration(milliseconds: 1),
+  limit: Duration(milliseconds: 5),
+);
 
 const _quota = ChatQuota(plus: false, tasterLeft: 3, dayLeft: 20);
 
@@ -53,12 +60,14 @@ ChatStateDto _dto(
   bool hasMore = false,
   List<String> chips = const [],
   ChatQuota quota = _quota,
+  bool busy = false,
 }) => ChatStateDto(
   enabled: true,
   messages: messages,
   hasMore: hasMore,
   chips: chips,
   quota: quota,
+  busy: busy,
 );
 
 const _disabled = ChatStateDto(
@@ -142,6 +151,7 @@ void main() {
     container = createContainer(
       overrides: [
         buddyChatServiceProvider.overrideWithValue(service),
+        buddyChatPollingProvider.overrideWithValue(_polling),
         user.override,
       ],
     );
@@ -560,5 +570,237 @@ void main() {
     expect(current().messages, [opener, userMessage]);
     await emit([ChatDone(_message('b1'), _quota)]);
     await sending;
+  });
+
+  group('a turn still running on the server', () {
+    final reply = _message('b1', mood: BuddyMood.zen);
+
+    /// Every state the provider showed.
+    List<BuddyChatState> record() {
+      final seen = <BuddyChatState>[];
+      container.listen(buddyChatProvider, (_, next) {
+        if (next.value case final value?) seen.add(value);
+      });
+      return seen;
+    }
+
+    test('a lost stream waits while busy, then shows the finished '
+        'turn', () async {
+      final (sending,) = await startTurn();
+      final seen = record();
+      service.states
+        ..clear()
+        ..add(_dto([opener], busy: true))
+        ..add(_dto([opener], busy: true))
+        ..add(_dto([opener, userMessage, reply]));
+      await emit([ChatStarted(userMessage), const ChatDelta('Mü')]);
+      service.turn!.addError(_error(200, ChatException.connectionLost));
+      await sending;
+
+      expect(
+        seen.where((s) => s.sending && s.streamingText.isEmpty),
+        contains(
+          isA<BuddyChatState>().having((s) => s.messages, 'messages', [
+            opener,
+            userMessage,
+          ]),
+        ),
+      );
+      final state = current();
+      expect(state.sending, isFalse);
+      expect(state.messages, [opener, userMessage, reply]);
+      expect(state.failure, isNull);
+      expect(state.unsentText, isNull);
+      expect(state.mood, BuddyMood.zen);
+      expect(service.stateCalls, hasLength(4));
+    });
+
+    test('a lost stream whose turn failed on the server: the message goes, '
+        'the text comes back', () async {
+      final (sending,) = await startTurn('Mein Bauch');
+      service.states
+        ..clear()
+        ..add(_dto([opener], busy: true))
+        ..add(_dto([opener]));
+      await emit([ChatStarted(userMessage)]);
+      service.turn!.addError(_error(200, ChatException.connectionLost));
+      await sending;
+
+      expect(current().sending, isFalse);
+      expect(current().messages, [opener]);
+      expect(current().failure, chatFailedFallbackText);
+      expect(current().unsentText, 'Mein Bauch');
+    });
+
+    test('waiting runs out: a slow line, the text does not come '
+        'back', () async {
+      final (sending,) = await startTurn('Mein Bauch');
+      service.states
+        ..clear()
+        ..add(_dto([opener], busy: true));
+      await emit([ChatStarted(userMessage)]);
+      service.turn!.addError(_error(200, ChatException.connectionLost));
+      await sending;
+
+      // open, the reload, five rounds.
+      expect(service.stateCalls, hasLength(7));
+      expect(current().sending, isFalse);
+      expect(current().failure, BuddyChatCopy.slow);
+      expect(current().unsentText, isNull);
+    });
+
+    test('a failed ask while waiting is asked again', () async {
+      final (sending,) = await startTurn();
+      service.states
+        ..clear()
+        ..add(_dto([opener], busy: true))
+        ..add(_error(0, ChatException.network))
+        ..add(_dto([opener, userMessage, reply]));
+      await emit([ChatStarted(userMessage)]);
+      service.turn!.addError(_error(200, ChatException.connectionLost));
+      await sending;
+
+      expect(current().messages, [opener, userMessage, reply]);
+      expect(current().failure, isNull);
+    });
+
+    test('a gate while waiting ends the wait', () async {
+      final (sending,) = await startTurn('Mein Bauch');
+      service.states
+        ..clear()
+        ..add(_dto([opener], busy: true))
+        ..add(_error(403, 'no_consent'));
+      await emit([ChatStarted(userMessage)]);
+      service.turn!.addError(_error(200, ChatException.connectionLost));
+      await sending;
+
+      expect(current().sending, isFalse);
+      expect(current().needsConsent, isTrue);
+      expect(current().failure, isNull);
+      expect(current().unsentText, 'Mein Bauch');
+      expect(service.stateCalls, hasLength(3));
+    });
+
+    test('409 busy: a new user message with the same text means the turn '
+        'went through', () async {
+      final (sending,) = await startTurn('Müsli');
+      service.states
+        ..clear()
+        ..add(_dto([opener], busy: true))
+        ..add(_dto([opener, userMessage, reply]));
+      service.turn!.addError(_error(409, 'busy'));
+      await sending;
+
+      expect(current().messages, [opener, userMessage, reply]);
+      expect(current().failure, isNull);
+      expect(current().unsentText, isNull);
+    });
+
+    test('409 busy: another turn finished, the text comes back', () async {
+      final (sending,) = await startTurn('Noch was');
+      service.states
+        ..clear()
+        ..add(_dto([opener], busy: true))
+        ..add(_dto([opener, userMessage, reply]));
+      service.turn!.addError(_error(409, 'busy'));
+      await sending;
+
+      expect(current().messages, [opener, userMessage, reply]);
+      expect(current().failure, isNotNull);
+      expect(current().unsentText, 'Noch was');
+    });
+
+    test('open while the server runs a turn shows sending until it '
+        'ends', () async {
+      service.states
+        ..clear()
+        ..add(_dto([opener, userMessage], busy: true))
+        ..add(_dto([opener, userMessage, reply]));
+      await container.read(buddyChatProvider.future);
+      final seen = record();
+      await notifier().open();
+
+      expect(current().sending, isTrue);
+      expect(current().messages, [opener, userMessage]);
+      await notifier().send('Zwischendurch');
+      expect(service.sent, isEmpty);
+
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(current().sending, isFalse);
+      expect(current().messages, [opener, userMessage, reply]);
+      expect(current().failure, isNull);
+      expect(seen.where((s) => s.sending), isNotEmpty);
+    });
+
+    test('refresh while the server runs a turn waits for it too', () async {
+      await container.read(buddyChatProvider.future);
+      await notifier().open();
+      service.states
+        ..clear()
+        ..add(_dto([opener], busy: true))
+        ..add(_dto([opener, userMessage, reply]));
+      await notifier().refresh();
+
+      expect(current().sending, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(current().sending, isFalse);
+      expect(current().messages, [opener, userMessage, reply]);
+    });
+
+    void inFakeTime(
+      void Function(FakeAsync async, ProviderContainer container) body,
+    ) {
+      fakeAsync((async) {
+        service.states
+          ..clear()
+          ..add(_dto([opener], busy: true));
+        final container = ProviderContainer(
+          overrides: [
+            buddyChatServiceProvider.overrideWithValue(service),
+            user.override,
+          ],
+        );
+        container.listen(buddyChatProvider, (_, _) {});
+        unawaited(container.read(buddyChatProvider.notifier).open());
+        async.flushMicrotasks();
+        expect(container.read(buddyChatProvider).value?.sending, isTrue);
+        async.elapse(const Duration(seconds: 2));
+        expect(service.stateCalls, hasLength(2));
+        expect(async.pendingTimers, hasLength(1));
+        body(async, container);
+        container.dispose();
+      });
+    }
+
+    test('waits every 2 seconds for at most 90 seconds', () {
+      inFakeTime((async, container) {
+        async.elapse(const Duration(seconds: 100));
+        // open, then 45 rounds.
+        expect(service.stateCalls, hasLength(46));
+        expect(container.read(buddyChatProvider).value?.sending, isFalse);
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
+    test('a user change stops the wait', () {
+      inFakeTime((async, container) {
+        user.set(container, 'other-user');
+        // Riverpod rebuilds on a zero timer.
+        async.elapse(Duration.zero);
+        expect(async.pendingTimers, isEmpty);
+        async.elapse(const Duration(seconds: 10));
+        expect(service.stateCalls, hasLength(2));
+        expect(container.read(buddyChatProvider).value?.sending, isFalse);
+      });
+    });
+
+    test('disposing stops the wait', () {
+      inFakeTime((async, container) {
+        container.dispose();
+        expect(async.pendingTimers, isEmpty);
+        async.elapse(const Duration(seconds: 10));
+        expect(service.stateCalls, hasLength(2));
+      });
+    });
   });
 }

@@ -14,5 +14,6 @@
   ],
   "has_more": false,
   "chips": ["Tag erzählen", "Mir geht's nicht gut", "Kann ich das essen?", "Was fällt dir bei mir auf?"],
-  "quota": {"plus": true, "taster_left": null, "day_left": 50}
+  "quota": {"plus": true, "taster_left": null, "day_left": 50},
+  "busy": false
 }

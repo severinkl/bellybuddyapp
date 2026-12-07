@@ -142,6 +142,28 @@ void main() {
       expect(state.chips, hasLength(4));
       expect(state.quota!.plus, isTrue);
       expect(state.quota!.tasterLeft, isNull);
+      expect(state.busy, isFalse);
+    });
+
+    test('reads busy; a missing busy is false', () async {
+      final json = jsonDecode(fixtureText('state.json')) as Map;
+      answer = (_) => _Answer.json(200, json);
+      json['busy'] = true;
+      expect((await service.state()).busy, isTrue);
+
+      json.remove('busy');
+      expect((await service.state()).busy, isFalse);
+    });
+
+    test('a busy that is not a bool is invalid_response', () async {
+      final json = jsonDecode(fixtureText('state.json')) as Map;
+      json['busy'] = 'yes';
+      answer = (_) => _Answer.json(200, json);
+
+      await expectLater(
+        service.state(),
+        throwsA(chatException(200, ChatException.invalidResponse)),
+      );
     });
 
     test('sends before, limit and reminder as query parameters', () async {

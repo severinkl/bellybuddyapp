@@ -62,6 +62,7 @@ class ChatStateDto {
     required this.hasMore,
     required this.chips,
     required this.quota,
+    this.busy = false,
   });
 
   final bool enabled;
@@ -75,6 +76,10 @@ class ChatStateDto {
 
   /// Null when the chat is off.
   final ChatQuota? quota;
+
+  /// A turn of the user is still running on the server (a `POST /` would
+  /// answer 409 `busy`); its messages are stored when it ends.
+  final bool busy;
 }
 
 /// The Buddy chat's backend route `/functions/v1/buddy-chat` (see the
@@ -133,6 +138,7 @@ class BuddyChatService {
         quota:
             ChatQuota.tryParse(json['quota']) ??
             (throw const FormatException('quota')),
+        busy: json['busy'] as bool? ?? false,
       );
     });
   }

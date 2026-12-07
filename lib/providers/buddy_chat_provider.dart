@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,15 +24,62 @@ abstract final class BuddyChatCopy {
       'Keine Verbindung zum Internet. Versuch es gleich noch einmal.';
   static const connectionLost =
       'Die Verbindung ist abgebrochen. Versuch es bitte noch einmal.';
-  static const busy =
-      'Ich antworte gerade noch auf deine letzte Nachricht. Versuch es gleich '
-      'noch einmal.';
   static const invalidRequest =
       'Diese Nachricht konnte ich nicht annehmen. Versuch es bitte anders.';
+  static const slow =
+      'Meine Antwort braucht gerade ungewöhnlich lange. Schau in einem Moment '
+      'noch einmal rein.';
   static final reloadFailed = ErrorCopy.loadFailed('Der Chat');
   static final olderFailed = ErrorCopy.loadFailed(
     'Ältere Nachrichten',
     plural: true,
+  );
+}
+
+/// How the app waits for a turn that still runs on the server (`busy` in
+/// `GET /state`): it asks every [interval], for at most [limit].
+class BuddyChatPolling {
+  const BuddyChatPolling({
+    this.interval = const Duration(seconds: 2),
+    this.limit = const Duration(seconds: 90),
+  });
+
+  final Duration interval;
+  final Duration limit;
+
+  int get rounds =>
+      math.max(1, (limit.inMicroseconds / interval.inMicroseconds).ceil());
+}
+
+/// The waiting of [BuddyChatPolling]; tests make it short.
+final buddyChatPollingProvider = Provider<BuddyChatPolling>(
+  (_) => const BuddyChatPolling(),
+);
+
+/// A turn whose stream the app lost: its user message as [started] (none
+/// when the stream broke before `start`, or for a 409 `busy`), the ids
+/// of the messages on show before it, and the [text] the user sent.
+class _LostTurn {
+  const _LostTurn({
+    required this.started,
+    required this.knownIds,
+    required this.text,
+  });
+
+  final ChatMessage? started;
+  final Set<String> knownIds;
+  final String text;
+
+  /// Whether [messages] hold the turn's user message: by its id, or
+  /// without one, a user message with its text that was not on show before.
+  bool isIn(List<ChatMessage> messages) => messages.any(
+    (m) => switch (started) {
+      final started? => m.id == started.id,
+      null =>
+        m.role == ChatRole.user &&
+            !knownIds.contains(m.id) &&
+            m.text.trim() == text,
+    },
   );
 }
 
@@ -144,6 +194,10 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   bool _opened = false;
   bool _loadingOlder = false;
 
+  /// The pause of the running wait for a server turn.
+  Timer? _pollTimer;
+  Completer<void>? _pollPause;
+
   BuddyChatService get _service => ref.read(buddyChatServiceProvider);
 
   @override
@@ -152,10 +206,15 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     _session = Object();
     _opened = false;
     _loadingOlder = false;
+    ref.onDispose(() {
+      // Ends every running call's session and the wait for a server turn.
+      _session = Object();
+      _stopPolling();
+    });
     return const BuddyChatState();
   }
 
-  bool _live(Object session) => ref.mounted && identical(session, _session);
+  bool _live(Object session) => identical(session, _session) && ref.mounted;
 
   BuddyChatState? get _current => state.value;
 
@@ -164,7 +223,8 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   /// Loads the conversation (`GET /state`; [reminderId]: the user came from
   /// that reminder). Loading until the first answer; a first failure is
   /// the error, a later one keeps what is on show. Does nothing while a
-  /// turn runs.
+  /// turn runs. A turn still running on the server shows as [sending]
+  /// until it ends (see [BuddyChatPolling]).
   Future<void> open({String? reminderId}) async {
     if (ref.read(currentUserIdProvider) == null) return;
     if (_current?.sending ?? false) return;
@@ -175,6 +235,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
       if (!_live(session)) return;
       _opened = true;
       _set(_withState(_current ?? const BuddyChatState(), dto));
+      _waitIfBusy(dto, session);
     } on ChatException catch (e, st) {
       if (!_live(session)) return;
       final gated = _gated(_current ?? const BuddyChatState(), e);
@@ -231,6 +292,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     if (start == null || start.sending || !start.enabled) return;
     if (trimmed.isEmpty && image == null) return;
     final session = _session;
+    final knownIds = {for (final m in start.messages) m.id};
     _set(
       start.copyWith(
         sending: true,
@@ -308,7 +370,11 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
       );
     } on ChatException catch (e) {
       if (!_live(session)) return;
-      await _afterFailedTurn(e, trimmed, started, session);
+      await _afterFailedTurn(
+        e,
+        _LostTurn(started: started, knownIds: knownIds, text: trimmed),
+        session,
+      );
     } catch (e) {
       // Not the service's: never leave the turn running.
       _log.warn('send failed (${e.runtimeType})');
@@ -324,12 +390,28 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
 
   Future<void> _afterFailedTurn(
     ChatException e,
-    String text,
-    ChatMessage? started,
+    _LostTurn turn,
     Object session,
   ) async {
-    final ended = _withoutMessage(_current!._turnEnded(), started);
+    final text = turn.text;
     _log.warn('turn failed (${e.code})');
+    switch (e.code) {
+      case ChatException.connectionLost ||
+          ChatException.invalidResponse ||
+          'busy':
+        // The turn may run on, or have finished, on the server: look, and
+        // wait while it runs. Still sending meanwhile.
+        _set(_current!.copyWith(streamingText: '', streamingCards: const []));
+        await _settleLostTurn(
+          turn,
+          session,
+          failure: e.code == ChatException.connectionLost
+              ? BuddyChatCopy.connectionLost
+              : chatFailedFallbackText,
+        );
+        return;
+    }
+    final ended = _withoutMessage(_current!._turnEnded(), turn.started);
     switch (e.code) {
       case 'plus_required':
         _set(
@@ -345,31 +427,6 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
             unsentText: text,
           ),
         );
-      case ChatException.connectionLost ||
-          ChatException.invalidResponse ||
-          'busy':
-        // The turn may have run on (or finished) on the server.
-        _set(ended);
-        final reloaded = await _reload(session);
-        if (!_live(session)) return;
-        final now = _current!;
-        if (reloaded &&
-            started != null &&
-            now.messages.any((m) => m.id == started.id)) {
-          return;
-        }
-        if (now.needsConsent || !now.enabled) {
-          _set(now.copyWith(unsentText: text));
-          return;
-        }
-        _set(
-          now.copyWith(
-            failure: e.code == 'busy'
-                ? BuddyChatCopy.busy
-                : BuddyChatCopy.connectionLost,
-            unsentText: text,
-          ),
-        );
       default:
         _set(
           _gated(ended, e)?.copyWith(unsentText: text) ??
@@ -378,31 +435,151 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     }
   }
 
+  /// Finds out what became of the lost [turn]: reloads, waits while the
+  /// server still runs a turn, then shows the outcome. Not found: the turn
+  /// failed, [failure] shows and the text comes back.
+  Future<void> _settleLostTurn(
+    _LostTurn turn,
+    Object session, {
+    required String failure,
+  }) async {
+    var line = failure;
+    var dto = await _fetch(session);
+    if (!_live(session)) return;
+    if (dto != null && dto.busy) {
+      _set(_whileBusy(_current!, dto, turn.started));
+      dto = await _pollUntilFree(session);
+      if (!_live(session)) return;
+      if (dto == null) {
+        _endWait(turn);
+        return;
+      }
+      // The wait saw the turn end: without its message it failed there.
+      line = chatFailedFallbackText;
+    }
+    final now = _current!;
+    if (dto == null) {
+      // No answer: the turn's fate is unknown; the text comes back.
+      final ended = _withoutMessage(now._turnEnded(), turn.started);
+      _set(
+        _isGated(ended)
+            ? ended.copyWith(unsentText: turn.text)
+            : ended.copyWith(failure: line, unsentText: turn.text),
+      );
+      return;
+    }
+    final shown = _withState(now, dto)._turnEnded();
+    _set(
+      turn.isIn(dto.messages)
+          ? _withLastMood(shown)
+          : shown.copyWith(failure: line, unsentText: turn.text),
+    );
+  }
+
+  /// [dto] says a turn runs on the server and no turn of this app is
+  /// followed: shows it as [BuddyChatState.sending] until it ends.
+  void _waitIfBusy(ChatStateDto dto, Object session) {
+    final now = _current;
+    if (!dto.busy || now == null || now.sending) return;
+    _set(now.copyWith(sending: true));
+    unawaited(_waitForServerTurn(session));
+  }
+
+  Future<void> _waitForServerTurn(Object session) async {
+    final dto = await _pollUntilFree(session);
+    if (!_live(session)) return;
+    if (dto == null) {
+      _endWait(null);
+      return;
+    }
+    _set(_withLastMood(_withState(_current!, dto)._turnEnded()));
+  }
+
+  /// The wait for a server turn ended without an answer: a gate, or it ran
+  /// out of time (the reply may still come: the text does not come back,
+  /// a later [open] or [refresh] shows it).
+  void _endWait(_LostTurn? turn) {
+    final ended = _current!._turnEnded();
+    if (_isGated(ended)) {
+      _set(
+        _withoutMessage(
+          ended,
+          turn?.started,
+        ).copyWith(unsentText: turn?.text ?? ended.unsentText),
+      );
+      return;
+    }
+    _set(ended.copyWith(failure: BuddyChatCopy.slow));
+  }
+
+  /// Asks `GET /state` every [BuddyChatPolling.interval] until it is no
+  /// longer `busy`: that answer; null when the time ran out, a gate came,
+  /// or the session ended. A failed ask is asked again.
+  Future<ChatStateDto?> _pollUntilFree(Object session) async {
+    final polling = ref.read(buddyChatPollingProvider);
+    for (var round = 0; round < polling.rounds; round++) {
+      await _pause(polling.interval);
+      if (!_live(session)) return null;
+      final dto = await _fetch(session);
+      if (!_live(session)) return null;
+      if (dto == null) {
+        if (_isGated(_current!)) return null;
+        continue;
+      }
+      if (!dto.busy) return dto;
+    }
+    _log.warn('server turn still running after ${polling.limit.inSeconds}s');
+    return null;
+  }
+
+  Future<void> _pause(Duration duration) {
+    _stopPolling();
+    final pause = _pollPause = Completer<void>();
+    _pollTimer = Timer(duration, pause.complete);
+    return pause.future;
+  }
+
+  /// Cancels a running pause; its wait then sees its session ended.
+  void _stopPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    final pause = _pollPause;
+    _pollPause = null;
+    if (pause != null && !pause.isCompleted) pause.complete();
+  }
+
   /// Reloads the conversation (`GET /state`) and replaces the messages.
   /// A failure shows as [BuddyChatState.failure]. Does nothing while a
-  /// turn runs (its messages are not stored yet).
+  /// turn runs (its messages are not stored yet). A turn still running on
+  /// the server shows as [sending] until it ends.
   Future<void> refresh() async {
     if (_current?.sending ?? true) return;
     final session = _session;
-    if (await _reload(session) || !_live(session)) return;
-    final now = _current;
-    if (now == null || now.needsConsent || !now.enabled) return;
-    _set(now.copyWith(failure: BuddyChatCopy.reloadFailed));
+    final dto = await _fetch(session);
+    if (!_live(session)) return;
+    final now = _current!;
+    if (dto == null) {
+      if (!_isGated(now)) {
+        _set(now.copyWith(failure: BuddyChatCopy.reloadFailed));
+      }
+      return;
+    }
+    _set(_withState(now, dto));
+    _waitIfBusy(dto, session);
   }
 
-  /// Reloads the conversation; true when it did. A gate is applied.
-  Future<bool> _reload(Object session) async {
+  /// `GET /state`; null when it failed (a gate is applied) or the session
+  /// ended.
+  Future<ChatStateDto?> _fetch(Object session) async {
     try {
       final dto = await _service.state();
-      if (!_live(session) || _current == null) return false;
-      _set(_withState(_current!, dto));
-      return true;
+      return _live(session) && _current != null ? dto : null;
     } on ChatException catch (e) {
       _log.warn('refresh failed (${e.code})');
       if (_live(session) && _current != null) {
         if (_gated(_current!, e) case final gated?) _set(gated);
       }
-      return false;
+      return null;
     }
   }
 
@@ -517,6 +694,34 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         'no_consent' => base.copyWith(needsConsent: true, failure: null),
         _ => null,
       };
+
+  static bool _isGated(BuddyChatState state) =>
+      state.needsConsent || !state.enabled;
+
+  /// [base] with the answer [dto] of a server still running a turn: the
+  /// lost turn's user message [started] stays on show (it is stored only
+  /// when the turn ends).
+  static BuddyChatState _whileBusy(
+    BuddyChatState base,
+    ChatStateDto dto,
+    ChatMessage? started,
+  ) {
+    final shown = _withState(base, dto);
+    if (started == null || shown.messages.any((m) => m.id == started.id)) {
+      return shown;
+    }
+    return shown.copyWith(messages: [...shown.messages, started]);
+  }
+
+  /// [base] with the mood and action of its newest message when the Buddy
+  /// wrote it.
+  static BuddyChatState _withLastMood(BuddyChatState base) {
+    final last = base.messages.lastOrNull;
+    if (last == null || last.role == ChatRole.user || last.mood == null) {
+      return base;
+    }
+    return base.copyWith(mood: last.mood, action: last.action);
+  }
 
   static BuddyChatState _withoutMessage(
     BuddyChatState base,
