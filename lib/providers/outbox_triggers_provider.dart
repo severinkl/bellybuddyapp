@@ -31,6 +31,17 @@ final connectivityChangesProvider = Provider<Stream<List<ConnectivityResult>>>(
   (ref) => connectivityChanges(),
 );
 
+/// Whether the device has no connection, from the last
+/// [connectivityChangesProvider] change; online until one says otherwise.
+final deviceOfflineProvider = Provider<bool>((ref) {
+  final results = ref.watch(_connectivityProvider).value;
+  return results != null && results.every((r) => r == ConnectivityResult.none);
+});
+
+final _connectivityProvider = StreamProvider<List<ConnectivityResult>>(
+  (ref) => ref.watch(connectivityChangesProvider),
+);
+
 /// Whether the app is in the foreground now (visible: resumed, or inactive
 /// for a blip; before the first lifecycle event too); tests override it.
 final isAppVisibleProvider = Provider<bool Function()>(

@@ -1,0 +1,332 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../config/app_theme.dart';
+import '../../config/constants.dart';
+import '../../models/chat/buddy_memory.dart';
+import '../../models/chat/chat_message.dart';
+import '../../providers/buddy_chat_provider.dart';
+import '../../providers/outbox_triggers_provider.dart';
+import '../../providers/profile_provider.dart';
+import '../../router/navigation_extensions.dart';
+import '../../router/route_names.dart';
+import '../../services/buddy_chat_service.dart';
+import '../../utils/error_copy.dart';
+import '../../utils/reduced_motion.dart';
+import '../../widgets/buddy/animated_buddy.dart';
+import '../../widgets/buddy/buddy_actions.dart';
+import '../../widgets/buddy/buddy_controller.dart';
+import '../../widgets/buddy/buddy_geometry.dart';
+import '../../widgets/buddy/buddy_pose.dart';
+import '../../widgets/common/bb_async_state.dart';
+import 'widgets/chat_bubble.dart';
+import 'widgets/chat_chips.dart';
+import 'widgets/chat_header.dart';
+import 'widgets/chat_input_bar.dart';
+import 'widgets/chat_memory_line.dart';
+import 'widgets/chat_notice.dart';
+import 'widgets/chat_states.dart';
+
+/// The chat with the Belly Buddy ([buddyChatProvider]): loads the
+/// conversation when it appears ([reminderId]: the user came from that
+/// reminder), keeps the newest message in view unless the user scrolled
+/// up, and lets the Buddy in the header think while he answers and show
+/// the mood of his reply. A pull at the top loads older messages.
+class BuddyChatScreen extends ConsumerStatefulWidget {
+  const BuddyChatScreen({
+    super.key,
+    this.reminderId,
+    this.initialText,
+    this.startDictation = false,
+  });
+
+  final String? reminderId;
+
+  /// Fills the input (nothing is sent).
+  final String? initialText;
+
+  /// Starts dictation when the screen opens.
+  final bool startDictation;
+
+  @override
+  ConsumerState<BuddyChatScreen> createState() => _BuddyChatScreenState();
+}
+
+class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
+  /// The small Buddy in the header and the large one above the opener.
+  late final BuddyController _buddy;
+  late final BuddyController _hero;
+  late final TextEditingController _input;
+  final _scroll = ScrollController();
+
+  /// The first [BuddyChatNotifier.open] of this screen runs.
+  bool _opening = true;
+
+  /// The list is at its newest message: new content scrolls into view.
+  bool _followEnd = true;
+
+  /// A reply runs: the header Buddy keeps thinking.
+  bool _thinking = false;
+
+  BuddyChatNotifier get _chat => ref.read(buddyChatProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    final state = ref.read(buddyChatProvider).value;
+    final mood = state?.mood ?? BuddyMood.happy;
+    _buddy = BuddyController(mood: mood)..addListener(_keepThinking);
+    _hero = BuddyController(mood: mood);
+    _input = TextEditingController(text: widget.initialText);
+    _thinking = state?.sending ?? false;
+    // Not while the tree builds: open() changes the provider at once.
+    scheduleMicrotask(_open);
+  }
+
+  @override
+  void dispose() {
+    _buddy
+      ..removeListener(_keepThinking)
+      ..dispose();
+    _hero.dispose();
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open() async {
+    if (!mounted) return;
+    if (!_opening) setState(() => _opening = true);
+    await _chat.open(reminderId: widget.reminderId);
+    if (!mounted) return;
+    setState(() => _opening = false);
+    _followEnd = true;
+    _scrollToEnd(animate: false);
+  }
+
+  /// `think` is a one-shot: played again while the reply runs.
+  void _keepThinking() {
+    if (_thinking && _buddy.currentAction == null) {
+      _buddy.play(BuddyAction.think);
+    }
+  }
+
+  void _onChatChanged(BuddyChatState? before, BuddyChatState now) {
+    for (final c in [_buddy, _hero]) {
+      c.mood = now.mood;
+    }
+    _thinking = now.sending;
+    final action = now.action;
+    if (action != null && action != before?.action) {
+      _buddy.play(action);
+    } else if (now.sending && !(before?.sending ?? false)) {
+      _buddy.play(BuddyAction.think);
+    }
+    final unsent = now.unsentText;
+    if (unsent != null &&
+        unsent != before?.unsentText &&
+        _input.text.trim().isEmpty) {
+      _input.text = unsent;
+    }
+    if (before == null ||
+        !identical(before.messages, now.messages) ||
+        before.streamingText != now.streamingText ||
+        before.sending != now.sending ||
+        !identical(before.justRemembered, now.justRemembered)) {
+      if (_followEnd) _scrollToEnd(animate: true);
+    }
+  }
+
+  /// After the next layout, to the newest message.
+  void _scrollToEnd({required bool animate}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final end = _scroll.position.maxScrollExtent;
+      if (animate && !ReducedMotion.of(context)) {
+        _scroll.animateTo(
+          end,
+          duration: AppConstants.animMedium,
+          curve: Curves.easeOut,
+        );
+      } else {
+        _scroll.jumpTo(end);
+      }
+    });
+  }
+
+  /// Whether the user left the newest message: only their scrolling (and
+  /// where any scrolling ends) decides, not the list growing under them.
+  bool _onScroll(ScrollNotification n) {
+    final userScrolled = n is ScrollUpdateNotification && n.dragDetails != null;
+    if (userScrolled || n is ScrollEndNotification) {
+      final m = n.metrics;
+      _followEnd =
+          m.maxScrollExtent - m.pixels <= AppConstants.chatFollowThreshold;
+    }
+    return false;
+  }
+
+  /// The pull at the top: the older page, staying where the user was; with
+  /// no older messages a reload.
+  Future<void> _loadOlder() async {
+    final state = ref.read(buddyChatProvider).value;
+    if (state == null) return;
+    if (!state.hasMore) return _chat.refresh();
+    final fromEnd = _scroll.hasClients
+        ? _scroll.position.maxScrollExtent - _scroll.position.pixels
+        : 0.0;
+    await _chat.loadOlder();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      _scroll.jumpTo(math.max(0, position.maxScrollExtent - fromEnd));
+    });
+  }
+
+  void _send(String text) {
+    _followEnd = true;
+    unawaited(_chat.send(text));
+  }
+
+  /// „Nochmal“: what failed, again.
+  void _retry(BuddyChatState state) {
+    if (state.failure == BuddyChatCopy.olderFailed) {
+      unawaited(_loadOlder());
+    } else if (state.unsentText case final text?) {
+      _input.clear();
+      _send(text);
+    } else {
+      unawaited(_chat.refresh());
+    }
+  }
+
+  Future<void> _undoMemory(BuddyMemory memory) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _chat.undoMemory(memory.id);
+    } on ChatException {
+      if (mounted) {
+        showErrorSnackOn(
+          messenger,
+          ErrorCopy.actionFailed('Rückgängig machen'),
+        );
+      }
+    }
+  }
+
+  /// The consent screen: a fresh profile first, so the app's own consent
+  /// gate sees the missing consent too.
+  Future<void> _toConsent() async {
+    await ref.read(profileProvider.notifier).fetchProfile();
+    if (mounted) context.go(RoutePaths.healthConsent);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AsyncValue<BuddyChatState>>(buddyChatProvider, (before, now) {
+      if (now.value case final value?) _onChatChanged(before?.value, value);
+    });
+    final chat = ref.watch(buddyChatProvider);
+    return Scaffold(
+      backgroundColor: AppTheme.screenBackground,
+      resizeToAvoidBottomInset: true,
+      appBar: ChatHeader(controller: _buddy, onBack: context.popOrGoDashboard),
+      body: SafeArea(top: false, child: _body(chat)),
+    );
+  }
+
+  Widget _body(AsyncValue<BuddyChatState> chat) {
+    final state = chat.value;
+    if (chat.hasError && !chat.isLoading) {
+      return BbErrorState(message: BuddyChatCopy.reloadFailed, onRetry: _open);
+    }
+    if (state == null ||
+        chat.isLoading ||
+        (_opening && state.messages.isEmpty)) {
+      return const ChatSkeleton();
+    }
+    if (!state.enabled) return const ChatClosed(text: ChatClosed.unavailable);
+    if (state.needsConsent) return ChatClosed.consent(onConsent: _toConsent);
+    final offline = ref.watch(deviceOfflineProvider);
+    final failure = state.failure;
+    return Column(
+      children: [
+        Expanded(child: _messages(state)),
+        if (offline)
+          const ChatNotice(text: ChatNotice.offline)
+        else if (failure != null)
+          ChatNotice(text: failure, onRetry: () => _retry(state)),
+        ChatInputBar(
+          controller: _input,
+          enabled: !offline,
+          canSend: !state.sending,
+          onSend: _send,
+        ),
+      ],
+    );
+  }
+
+  Widget _messages(BuddyChatState state) {
+    final items = _items(state);
+    return RefreshIndicator(
+      onRefresh: _loadOlder,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: ListView.separated(
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppConstants.spacing12,
+            vertical: AppConstants.spacingSm,
+          ),
+          itemCount: items.length,
+          itemBuilder: (_, i) => items[i],
+          separatorBuilder: (_, _) => AppConstants.gap8,
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _items(BuddyChatState state) {
+    final messages = state.messages;
+    final last = messages.lastOrNull;
+    return [
+      // The start of the conversation, opened by the Buddy.
+      if (!state.hasMore &&
+          (messages.isEmpty || messages.first.role == ChatRole.opener))
+        _heroBuddy(),
+      for (final m in messages)
+        ChatBubble(
+          key: ValueKey(m.id),
+          text: m.text,
+          fromUser: m.role == ChatRole.user,
+        ),
+      if (!state.sending &&
+          last?.role == ChatRole.opener &&
+          state.chips.isNotEmpty)
+        ChatChips(chips: state.chips, onTap: _send),
+      if (state.sending)
+        state.streamingText.isEmpty
+            ? const ChatThinkingBubble()
+            : ChatBubble(text: state.streamingText, fromUser: false),
+      for (final memory in state.justRemembered)
+        ChatMemoryLine(
+          key: ValueKey('memory-${memory.id}'),
+          fact: memory.fact,
+          onUndo: () => _undoMemory(memory),
+        ),
+    ];
+  }
+
+  Widget _heroBuddy() => Center(
+    child: SizedBox(
+      height: AppConstants.chatHeroBuddyHeight,
+      width: AppConstants.chatHeroBuddyHeight * kBuddyStageAspect,
+      child: AnimatedBuddy(controller: _hero, name: ChatHeader.name),
+    ),
+  );
+}

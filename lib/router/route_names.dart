@@ -12,6 +12,7 @@ class RouteNames {
   static const String gutFeelingTracker = 'gut-feeling-tracker';
   static const String drinkTracker = 'drink-tracker';
   static const String noteTracker = 'note-tracker';
+  static const String buddyChat = 'buddy-chat';
   static const String diary = 'diary';
   static const String discover = 'discover';
   static const String knowledge = 'knowledge';
@@ -72,6 +73,29 @@ class RoutePaths {
   /// A note; `extra` may carry the `DateTime` to write it at, the
   /// `NoteEntry` to edit or a `String` to fill a new one with.
   static const String noteTracker = '/note-tracker';
+
+  /// The chat with the Belly Buddy (Home while its switch is off); query
+  /// [buddyChatReminderParam], [buddyChatTextParam], [buddyChatMicParam].
+  static const String buddyChat = '/buddy-chat';
+
+  /// [buddyChat] from the reminder [reminderId], its input filled with
+  /// [text], dictation started with [mic].
+  static String buddyChatWith({
+    String? reminderId,
+    String? text,
+    bool mic = false,
+  }) {
+    final query = {
+      buddyChatReminderParam: ?reminderId,
+      buddyChatTextParam: ?text,
+      if (mic) buddyChatMicParam: '1',
+    };
+    return Uri(
+      path: buddyChat,
+      queryParameters: query.isEmpty ? null : query,
+    ).toString();
+  }
+
   static const String diary = '/diary';
   static const String discover = '/discover';
   static const String knowledge = '/discover/knowledge';
@@ -160,6 +184,12 @@ class RoutePaths {
 const collectionWithoutParam = 'ohne';
 const collectionWithoutKindParam = 'ohne_art';
 const collectionWithoutKeyParam = 'ohne_key';
+
+/// The query parameters of [RoutePaths.buddyChat]: the reminder the user
+/// came from, the text to fill the input with, and `=1` to start dictation.
+const buddyChatReminderParam = 'reminder';
+const buddyChatTextParam = 'text';
+const buddyChatMicParam = 'mic';
 
 /// The query parameter of [RoutePaths.ingredientSuggestions] that fills in
 /// its search.

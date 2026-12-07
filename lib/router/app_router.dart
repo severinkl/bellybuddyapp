@@ -7,6 +7,7 @@ import '../models/note_entry.dart';
 import '../config/constants.dart';
 import '../providers/meal_tracker_provider.dart' show MealTrackerState;
 import '../providers/auth_provider.dart';
+import '../providers/buddy_chat_enabled_provider.dart';
 import '../providers/buddy_onboarding_gate_provider.dart';
 import '../providers/health_consent_provider.dart';
 import '../providers/home_cover_provider.dart';
@@ -36,6 +37,7 @@ class _RouterRefreshNotifier extends ChangeNotifier {
     ref.listen(buddyOnboardingGatePendingProvider, (_, _) => notifyListeners());
     ref.listen(paywallEnabledProvider, (_, _) => notifyListeners());
     ref.listen(reliefEnabledProvider, (_, _) => notifyListeners());
+    ref.listen(buddyChatEnabledProvider, (_, _) => notifyListeners());
   }
 }
 
@@ -169,6 +171,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           path == RoutePaths.relief || path.startsWith('${RoutePaths.relief}/');
       if (isRelief && !ref.read(reliefEnabledProvider)) {
         return RoutePaths.discover;
+      }
+
+      // The Buddy chat exists only while its switch is on.
+      if (path == RoutePaths.buddyChat && !ref.read(buddyChatEnabledProvider)) {
+        return RoutePaths.dashboard;
       }
 
       // Authenticated on auth route → dashboard
@@ -357,6 +364,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             at: extra is DateTime ? extra : null,
             edit: extra is NoteEntry ? extra : null,
             prefillText: extra is String ? extra : null,
+          );
+        },
+      ),
+      GoRoute(
+        path: RoutePaths.buddyChat,
+        name: RouteNames.buddyChat,
+        builder: (context, state) {
+          final query = state.uri.queryParameters;
+          return BuddyChatScreen(
+            reminderId: query[buddyChatReminderParam],
+            initialText: query[buddyChatTextParam],
+            startDictation: query[buddyChatMicParam] == '1',
           );
         },
       ),

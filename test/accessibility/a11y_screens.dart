@@ -9,12 +9,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
+import 'package:belly_buddy/models/chat/buddy_memory.dart';
+import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/models/feedback.dart';
 import 'package:belly_buddy/models/insight_rules.dart';
 import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
+import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
+import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/drink_tracker_provider.dart';
 import 'package:belly_buddy/providers/meal_draft_provider.dart';
@@ -40,6 +44,7 @@ import 'package:belly_buddy/widgets/common/bb_bottom_nav.dart';
 import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
 
 import '../helpers/app_host.dart';
+import '../helpers/buddy_chat_fakes.dart';
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/outbox_fakes.dart';
@@ -486,6 +491,53 @@ List<Override> _plusOn() => [
   purchasesGatewayProvider.overrideWithValue(FakePurchasesGateway()),
 ];
 
+/// The Buddy chat switched on, showing [state] (no service called).
+List<Override> _chatSeed(BuddyChatState state) => [
+  buddyChatEnabledProvider.overrideWithValue(true),
+  buddyChatProvider.overrideWith(() => FakeBuddyChatNotifier(state)),
+];
+
+List<Override> _chatOpenerSeed() => _chatSeed(_chatOpener());
+List<Override> _chatTalkSeed() => _chatSeed(_chatTalk());
+List<Override> _chatConsentSeed() =>
+    _chatSeed(const BuddyChatState(needsConsent: true));
+
+/// An empty chat: the opener with its chips.
+BuddyChatState _chatOpener() => BuddyChatState(
+  messages: [
+    testChatMessage(
+      'o1',
+      role: ChatRole.opener,
+      text:
+          'Hallo! Gestern Abend hat dein Bauch gezwickt. Geht es dir heute '
+          'besser?',
+    ),
+  ],
+  chips: const ['Tag erzählen', 'Mir geht es nicht gut', 'Kann ich das essen?'],
+);
+
+/// A conversation: a reply, a remembered fact and a failed turn.
+BuddyChatState _chatTalk() => BuddyChatState(
+  messages: [
+    testChatMessage(
+      'u1',
+      role: ChatRole.user,
+      text: 'Ich mag keinen Knoblauch.',
+    ),
+    testChatMessage('b1', text: 'Gut zu wissen. Das merke ich mir.'),
+  ],
+  hasMore: true,
+  justRemembered: [
+    BuddyMemory(
+      id: 'm1',
+      fact: 'Mag keinen Knoblauch',
+      createdAt: DateTime.utc(2026, 11, 27),
+    ),
+  ],
+  failure: BuddyChatCopy.connectionLost,
+  unsentText: 'Und Zwiebeln?',
+);
+
 class _NoScreenAwake implements ScreenAwake {
   const _NoScreenAwake();
 
@@ -713,6 +765,19 @@ const a11yScreens = <A11yScreen>[
     afterOpen: _scrollToStimmung,
   ),
   A11yScreen('Notiz', RoutePaths.noteTracker),
+
+  // The Buddy chat.
+  A11yScreen('Buddy-Chat', RoutePaths.buddyChat, seed: _chatOpenerSeed),
+  A11yScreen(
+    'Buddy-Chat (Gespräch, Gemerkt, Fehler)',
+    RoutePaths.buddyChat,
+    seed: _chatTalkSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Zustimmung fehlt)',
+    RoutePaths.buddyChat,
+    seed: _chatConsentSeed,
+  ),
   A11yScreen('Getränk', RoutePaths.drinkTracker),
   A11yScreen(
     'Getränk (ohne Verlauf)',

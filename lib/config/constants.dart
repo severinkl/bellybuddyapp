@@ -275,6 +275,26 @@ class AppConstants {
   static const double logSheetRowHeight = 64.0;
   static const double diaryEmptyBuddySize = 96.0;
 
+  /// The Buddy chat: the small Buddy in the header, the large one above
+  /// the opener of an empty chat and the one of a closed chat (off, or
+  /// waiting for consent).
+  static const double chatHeaderBuddySize = 40.0;
+  static const double chatHeroBuddyHeight = 140.0;
+  static const double chatGateBuddyHeight = 120.0;
+
+  /// A chat bubble's widest share of the list's width.
+  static const double chatBubbleMaxWidthFactor = 0.84;
+
+  /// The input field's tallest growth, in lines.
+  static const int chatInputMaxLines = 5;
+
+  /// How close to the end (px) the list still counts as at the newest
+  /// message: new content scrolls into view only from there.
+  static const double chatFollowThreshold = 48.0;
+
+  /// The loading skeleton's bubble heights.
+  static const double chatSkeletonBubbleHeight = 56.0;
+
   // Reminder step: the notification preview's corner radius and app icon,
   // the example week's label column and dots
   static const double notificationPreviewRadius = 20.0;
