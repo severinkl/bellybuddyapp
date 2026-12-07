@@ -191,9 +191,10 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   void _onInputChanged() {
     if (_applyingDictation ||
         _input.text == _dictationShown ||
-        ref.read(dictationProvider) != DictationState.listening) {
+        !_dictation.active) {
       return;
     }
+    // Also while a final result is awaited: the edit wins.
     _dictation.stop();
   }
 
@@ -370,6 +371,9 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
       if (now.value case final value?) _onChatChanged(before?.value, value);
     });
     ref.listen(dictationProvider, _onDictationChanged);
+    ref.listen(deviceOfflineProvider, (_, offline) {
+      if (offline && _dictation.active) _dictation.stop(finalResult: true);
+    });
     final chat = ref.watch(buddyChatProvider);
     return Scaffold(
       backgroundColor: AppTheme.screenBackground,

@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/providers/dictation_provider.dart';
+import 'package:belly_buddy/providers/outbox_triggers_provider.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/chat_notice.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:belly_buddy/screens/buddy_chat/buddy_chat_screen.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_input_bar.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_mic_button.dart';
 import 'package:belly_buddy/utils/url_utils.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod/src/internals.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +27,7 @@ void main() {
     WidgetTester tester, {
     bool startDictation = false,
     BuddyChatState state = const BuddyChatState(),
+    List<Override> overrides = const [],
   }) async {
     chat = FakeBuddyChatNotifier(state);
     final router = GoRouter(
@@ -36,6 +43,7 @@ void main() {
       overrides: [
         buddyChatProvider.overrideWith(() => chat),
         dictationServiceProvider.overrideWithValue(service),
+        ...overrides,
       ],
     );
     await tester.pumpWidget(
@@ -199,6 +207,64 @@ void main() {
     expect(service.stops, greaterThan(stops));
     expect(service.listening, isFalse);
   });
+
+  testWidgets('a hand edit while the final result is awaited drops it', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tapMic(tester);
+    await say(tester, 'Reis');
+    await tapMic(tester); // graceful stop: the final result is awaited
+    await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'Reis und Fisch');
+    await tester.pump();
+    await say(tester, 'Reis.');
+    expect(field(tester), 'Reis und Fisch');
+  });
+
+  testWidgets(
+    'going offline while listening stops it; the mic stays tappable',
+    (tester) async {
+      final changes = StreamController<List<ConnectivityResult>>.broadcast();
+      addTearDown(changes.close);
+      await pump(
+        tester,
+        overrides: [
+          connectivityChangesProvider.overrideWithValue(changes.stream),
+        ],
+      );
+      await tapMic(tester);
+      await say(tester, 'Reis');
+
+      changes.add([ConnectivityResult.none]);
+      await tester.pumpAndSettle();
+
+      expect(find.text(ChatNotice.offline), findsOneWidget);
+      expect(find.bySemanticsLabel('Diktat starten'), findsOneWidget);
+      expect(service.stops, 1);
+      await say(tester, 'Reis jetzt');
+      expect(field(tester), 'Reis jetzt', reason: 'the final result lands');
+
+      // Listening while offline began (mic=1 style): the button still stops.
+      await tester.pumpWidget(
+        germanApp(
+          Scaffold(
+            body: ChatInputBar(
+              onSend: (_) {},
+              onMic: () {},
+              enabled: false,
+              dictating: true,
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester
+            .widget<GestureDetector>(find.byKey(ChatMicButtonKeys.button))
+            .onTap,
+        isNotNull,
+      );
+    },
+  );
 
   testWidgets('the recogniser timing out ends listening, text stays', (
     tester,

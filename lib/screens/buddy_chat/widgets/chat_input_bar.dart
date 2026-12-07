@@ -18,8 +18,9 @@ import 'chat_photo_picking.dart';
 ///
 /// With [onMic] a mic button toggles dictation ([dictating]: it listens;
 /// the screen puts the words into the field). It is as disabled as typing
-/// is, but works while a reply runs. With [onPhoto] a photo button opens the choice of a photo; the picked
-/// [photo] shows as a thumbnail above the input with a remove control
+/// is (but stays tappable while [dictating], to stop it), and works while
+/// a reply runs. With [onPhoto] a photo button opens the choice of a photo;
+/// the picked [photo] shows as a thumbnail above the input with a remove control
 /// ([onRemovePhoto]), and a message may be that photo alone. The photo
 /// button is as disabled as sending is.
 class ChatInputBar extends StatefulWidget {
@@ -166,7 +167,9 @@ class _ChatInputBarState extends State<ChatInputBar> {
           if (widget.onMic != null)
             ChatMicButton(
               listening: widget.dictating,
-              onPressed: widget.enabled ? widget.onMic : null,
+              onPressed: widget.enabled || widget.dictating
+                  ? widget.onMic
+                  : null,
             ),
           ListenableBuilder(
             listenable: _controller,

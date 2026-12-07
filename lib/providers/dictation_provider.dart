@@ -55,6 +55,10 @@ class DictationNotifier extends Notifier<DictationState> {
     return DictationState.idle;
   }
 
+  /// Whether a session still delivers (listening, or its final result is
+  /// awaited after a graceful stop).
+  bool get active => _sub != null;
+
   /// Starts listening; [onTranscript] gets the session's whole transcript
   /// each time it changes. Does nothing while listening or when the device
   /// cannot dictate. Asks for the permissions on the first call.

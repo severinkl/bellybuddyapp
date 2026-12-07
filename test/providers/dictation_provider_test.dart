@@ -113,6 +113,38 @@ void main() {
     expect(state(), DictationState.listening);
   });
 
+  test('start, final, start again, partial: nothing is duplicated', () async {
+    final first = <String>[];
+    final second = <String>[];
+    await notifier().start(first.add);
+    service.say('ein Apfel');
+    await Future<void>.delayed(Duration.zero);
+    await service.finish();
+    await Future<void>.delayed(Duration.zero);
+    expect(state(), DictationState.idle);
+
+    await notifier().start(second.add);
+    service.say('und Reis');
+    await Future<void>.delayed(Duration.zero);
+    expect(first, ['ein Apfel']);
+    expect(second, ['und Reis']);
+    // What the screen shows: the first transcript stays, the second follows.
+    expect(
+      dictationText(dictationText('', first.last), second.last),
+      'ein Apfel und Reis',
+    );
+  });
+
+  test('active while listening and while a final result is awaited', () async {
+    expect(notifier().active, isFalse);
+    await notifier().start(heard.add);
+    expect(notifier().active, isTrue);
+    notifier().stop(finalResult: true);
+    expect(notifier().active, isTrue);
+    notifier().stop();
+    expect(notifier().active, isFalse);
+  });
+
   test('disposing stops the recogniser', () async {
     await notifier().start(heard.add);
     container.dispose();

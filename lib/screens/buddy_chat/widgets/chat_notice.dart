@@ -6,9 +6,9 @@ import '../../../utils/error_copy.dart';
 import '../../../widgets/common/bb_tap_area.dart';
 
 /// A quiet line above the input: why the last turn failed, with „Nochmal“
-/// ([onRetry]), or that the device is offline (no action). With [action]
-/// ([actionLabel], else „Nochmal“) a line of dictation or photos can lead
-/// to the settings.
+/// ([onRetry]), or that the device is offline (no action). [onRetry] is
+/// the line's one action; its words are [actionLabel] („Nochmal“ unless
+/// told otherwise, e.g. „Einstellungen“).
 class ChatNotice extends StatelessWidget {
   const ChatNotice({
     super.key,
