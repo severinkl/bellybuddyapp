@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/constants.dart';
 import '../models/chat/chat_card.dart';
 import '../services/buddy_chat_service.dart';
+import '../utils/json_values.dart';
 import '../utils/logger.dart';
 import 'auth_provider.dart';
 
@@ -35,9 +36,11 @@ class PendingCardResult {
     if (json is! Map) return null;
     final id = json['id'];
     final entryId = json['entry_id'];
-    final state = ChatCardState.values
-        .where((s) => s.name == json['state'])
-        .firstOrNull;
+    final state = lookupWire(
+      ChatCardState.values,
+      (s) => s.name,
+      json['state'],
+    );
     if (id is! String ||
         state == null ||
         state == ChatCardState.proposed ||

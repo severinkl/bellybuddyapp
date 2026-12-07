@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:belly_buddy/models/chat/buddy_memory.dart';
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
+import 'package:belly_buddy/models/chat/chat_photo.dart';
 import 'package:belly_buddy/models/chat/chat_reminder.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/models/drink_entry.dart';
@@ -75,9 +76,11 @@ class FakeBuddyChatNotifier extends BuddyChatNotifier {
   Future<void> open({String? reminderId}) async => opened.add(reminderId);
 
   @override
-  Future<void> send(String text, {Uint8List? image, String? imageMime}) async {
+  Future<void> send(String text, {ChatPhoto? photo}) async {
     sent.add(text);
-    sentPhotos.add(image == null ? null : (bytes: image, mime: imageMime));
+    sentPhotos.add(
+      photo == null ? null : (bytes: photo.bytes, mime: photo.mime),
+    );
   }
 
   @override
@@ -122,7 +125,7 @@ class FakeBuddyChatNotifier extends BuddyChatNotifier {
       current.copyWith(
         messages: const [],
         chips: const [],
-        justRemembered: const [],
+        remembered: const [],
       ),
     );
   }
@@ -535,6 +538,10 @@ class RecordingEntriesNotifier extends EntriesNotifier {
 
   @override
   Future<WriteResult> deleteNote(String id) => _delete('note', id);
+
+  @override
+  Future<WriteResult> deleteByType(String type, String id) =>
+      _delete(type == 'gutFeeling' ? 'gut_feeling' : type, id);
 }
 
 /// A card of [kind] with [payload] for card tests, proposed.

@@ -100,7 +100,7 @@ class _ReminderCardState extends ConsumerState<ReminderCard> {
 
   @override
   Widget build(BuildContext context) {
-    final proposal = ChatProposal.tryParse(_card.kind, _card.payload);
+    final proposal = _card.proposal;
     if (proposal is! ReminderProposal) return const SizedBox.shrink();
     final tooLate =
         _card.state != ChatCardState.proposed &&

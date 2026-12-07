@@ -14,22 +14,11 @@ import 'entry_card.dart';
 import 'relief_card.dart';
 import 'reminder_card.dart';
 
-/// The entry kinds a card can propose.
-const _entryKinds = {
-  ChatCardKind.meal,
-  ChatCardKind.drink,
-  ChatCardKind.toilet,
-  ChatCardKind.gutFeeling,
-  ChatCardKind.note,
-};
-
 /// The entry cards of [cards] that can be shown: of an entry kind, their
 /// payload readable.
 List<ChatCard> shownEntryCards(List<ChatCard> cards) => [
   for (final card in cards)
-    if (_entryKinds.contains(card.kind) &&
-        ChatProposal.tryParse(card.kind, card.payload) is EntryProposal)
-      card,
+    if (ChatProposal.tryParse(card.kind, card.payload) is EntryProposal) card,
 ];
 
 /// The cards of [cards] that show under a reply: readable entry, change,
@@ -82,23 +71,16 @@ class _ChatReplyCardsState extends ConsumerState<ChatReplyCards> {
     if (_saving.contains(groupId)) return;
     setState(() => _saving.add(groupId));
     final messenger = ScaffoldMessenger.of(context);
-    final actions = ref.read(chatCardActionsProvider);
-    final before = {
-      for (final c in ticked)
-        if (!actions.isSavedHere(c)) c.id,
-    };
-    final refusals = await actions.saveAll(ticked);
+    final (:anySaved, :refusal) = await ref
+        .read(chatCardActionsProvider)
+        .saveAll(ticked);
     if (!mounted) return;
     setState(() {
       _saving.remove(groupId);
       _expanded.add(groupId);
     });
-    final refusal = refusals.nonNulls.firstOrNull;
     // Only when this tap saved something.
-    final savedNow = ticked.any(
-      (c) => before.contains(c.id) && actions.isSavedHere(c),
-    );
-    if (savedNow) widget.onBuddy(BuddyAction.celebrate);
+    if (anySaved) widget.onBuddy(BuddyAction.celebrate);
     if (refusal != null) showErrorSnackOn(messenger, refusal);
   }
 

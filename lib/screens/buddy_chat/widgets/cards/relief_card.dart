@@ -20,7 +20,7 @@ abstract final class ReliefCardCopy {
 /// The exercise a relief link [card] opens: null when it is no relief link,
 /// relief is off, or the id is not among the app's exercises.
 ReliefExercise? linkedExercise(WidgetRef ref, ChatCard card) {
-  final link = ChatProposal.tryParse(card.kind, card.payload);
+  final link = card.proposal;
   if (link is! ReliefLink || !ref.watch(reliefEnabledProvider)) return null;
   return exerciseIn(ref.watch(reliefContentProvider), link.exerciseId);
 }

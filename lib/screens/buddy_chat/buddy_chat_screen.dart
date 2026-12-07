@@ -178,8 +178,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     if (!widget.startDictation || _autoDictated) return;
     final state = ref.read(buddyChatProvider).value;
     if (state == null ||
-        !state.enabled ||
-        state.needsConsent ||
+        state.closed ||
         state.quota.inputReplaced ||
         ref.read(deviceOfflineProvider)) {
       return;
@@ -296,7 +295,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
         !identical(before.messages, now.messages) ||
         before.streamingText != now.streamingText ||
         before.sending != now.sending ||
-        !identical(before.justRemembered, now.justRemembered)) {
+        !identical(before.remembered, now.remembered)) {
       if (_followEnd) _scrollToEnd(animate: true);
     }
   }
@@ -368,7 +367,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
         _reportNotice = null;
       });
     }
-    unawaited(_chat.send(text, image: photo?.bytes, imageMime: photo?.mime));
+    unawaited(_chat.send(text, photo: photo));
   }
 
   Future<void> _pickPhoto() async {
@@ -538,8 +537,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
         onBack: context.popOrGoDashboard,
         actions: [
           // Only while the chat is open for talking.
-          if (chat.value case final state?
-              when state.enabled && !state.needsConsent)
+          if (chat.value case final state? when !state.closed)
             ChatMenu(
               onSelected: _onMenu,
               canDeleteConversation: !state.sending,

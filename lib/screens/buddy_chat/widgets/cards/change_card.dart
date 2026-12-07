@@ -35,8 +35,7 @@ abstract final class ChangeCardCopy {
   static const none = '–';
 
   /// „Mahlzeit", „Getränk", … for the entry kind.
-  static String kind(ChatEntryKind kind) =>
-      EntryCardCopy.kind(ChatCardKind.values.byName(kind.name));
+  static String kind(ChatEntryKind kind) => EntryCardCopy.kind(kind);
 
   /// „Klo ändern" / „Klo löschen".
   static String title(ChatEntryKind kind, {required bool delete}) =>
@@ -195,7 +194,7 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
 
   @override
   Widget build(BuildContext context) {
-    final proposal = ChatProposal.tryParse(_card.kind, _card.payload);
+    final proposal = _card.proposal;
     final (kind, before, after) = switch (proposal) {
       ChangeProposal(:final entryKind, :final before, :final after) => (
         entryKind,

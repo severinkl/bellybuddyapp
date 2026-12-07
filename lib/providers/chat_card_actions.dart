@@ -7,7 +7,6 @@ import 'package:uuid/uuid.dart';
 import '../models/chat/chat_card.dart';
 import '../models/chat/chat_photo.dart';
 import '../models/chat/chat_reminder.dart';
-import '../models/diary_entry.dart';
 import '../models/drink.dart';
 import '../models/drink_entry.dart';
 import '../models/gut_feeling_entry.dart';
@@ -66,7 +65,7 @@ enum ReminderSaveResult {
   tooLate,
 
   /// The user has the most open reminders core keeps (409
-  /// [ChatCardActions.reminderLimitCode]): the card stays proposed.
+  /// `reminder_limit`): the card stays proposed.
   limit,
 
   /// Core had settled the card already (saved here with a lost answer, or
@@ -81,6 +80,42 @@ enum ReminderSaveResult {
   none,
 }
 
+/// What „Eintragen" on an entry card came to ([ChatCardActions.save]).
+sealed class EntrySaveResult {
+  const EntrySaveResult();
+
+  /// The entry was saved and the card reported `saved`.
+  static const saved = EntrySaved._();
+
+  /// Nothing happened: not a proposed entry card, saved here already, or
+  /// an action of it runs.
+  static const none = EntrySaveNone._();
+}
+
+final class EntrySaved extends EntrySaveResult {
+  const EntrySaved._();
+}
+
+final class EntrySaveNone extends EntrySaveResult {
+  const EntrySaveNone._();
+}
+
+/// Refused: [text] is the German reason; the card stays proposed.
+final class EntryRefused extends EntrySaveResult {
+  const EntryRefused(this.text);
+
+  final String text;
+
+  @override
+  bool operator ==(Object other) => other is EntryRefused && other.text == text;
+
+  @override
+  int get hashCode => text.hashCode;
+
+  @override
+  String toString() => 'EntryRefused($text)';
+}
+
 /// An entry saved from a card in this session: what „Rückgängig" takes
 /// back. [logged] is null for a note (no Buddy event, no celebration).
 class _SavedHere {
@@ -90,7 +125,7 @@ class _SavedHere {
     required this.logged,
   });
 
-  final ChatCardKind kind;
+  final ChatEntryKind kind;
   final String entryId;
   final LoggedEntry? logged;
 }
@@ -158,9 +193,6 @@ class ChatCardActions {
   bool canUndo(ChatCard card) =>
       card.state == ChatCardState.saved && _savedHere.containsKey(card.id);
 
-  /// Whether an action of [card] runs.
-  bool isBusy(ChatCard card) => _busy.contains(card.id);
-
   /// Whether [card] (change or delete) was dismissed in this session because
   /// its entry is gone ([checkEntry], [applyChange], [applyDelete]).
   bool isGone(ChatCard card) => _gone.contains(card.id);
@@ -173,31 +205,26 @@ class ChatCardActions {
   /// ([saveReminder]): dismissed, or saved too late to fire.
   bool isTooLate(ChatCard card) => _tooLate.contains(card.id);
 
-  /// Whether [card]'s entry was saved by [save] in this session: tells a
-  /// [save] that saved from one that did nothing.
-  bool isSavedHere(ChatCard card) => _savedHere.containsKey(card.id);
-
-  /// Builds the entry from the card and saves it like a tracker would.
-  /// Returns the German refusal, or null.
-  ///
-  /// Null also when nothing happens: the card is not a proposed entry card,
-  /// it is saved here already, or an action of it runs; [isSavedHere] tells
-  /// the two apart. The entry's id is [entryIdFor] the card. A meal's
+  /// Builds the entry from the card and saves it like a tracker would:
+  /// [EntrySaveResult.saved], an [EntryRefused] with the German reason, or
+  /// [EntrySaveResult.none] when nothing happens (the card is not a
+  /// proposed entry card, it is saved here already, or an action of it
+  /// runs). The entry's id is [entryIdFor] the card. A meal's
   /// [photo] (of type [photoExt]) is attached as the meal tracker attaches
   /// one; a card with `has_photo` takes the photo of its turn from the
   /// chat when none is given, and saves without when it is no longer in
   /// memory.
-  Future<String?> save(
+  Future<EntrySaveResult> save(
     ChatCard card, {
     Uint8List? photo,
     String? photoExt,
   }) async {
-    final proposal = ChatProposal.tryParse(card.kind, card.payload);
+    final proposal = card.proposal;
     if (proposal is! EntryProposal ||
         card.state != ChatCardState.proposed ||
         _savedHere.containsKey(card.id) ||
         !_busy.add(card.id)) {
-      return null;
+      return EntrySaveResult.none;
     }
     try {
       if (photo == null && proposal is MealProposal && proposal.hasPhoto) {
@@ -212,34 +239,44 @@ class ChatCardActions {
         photoExt = held?.ext;
       }
       final refusal = _effects.refusal(proposal.trackedAt);
-      if (refusal != null) return refusal;
+      if (refusal != null) return EntryRefused(refusal);
       final _SavedHere saved;
       try {
         final result = await _write(card, proposal, photo, photoExt);
-        if (result == null) return ChatCardCopy.drinkNotFound;
+        if (result == null) {
+          return const EntryRefused(ChatCardCopy.drinkNotFound);
+        }
         saved = result;
       } catch (e, st) {
         _log.error('saving a ${card.kind.name} card failed', e, st);
-        return ChatCardCopy.saveFailed;
+        return EntryRefused(ChatCardCopy.saveFailed);
       }
       _savedHere[card.id] = saved;
       await _report(card, ChatCardState.saved, saved.entryId);
-      return null;
+      return EntrySaveResult.saved;
     } finally {
       _busy.remove(card.id);
     }
   }
 
-  /// Saves [cards] one after the other in time order ([save]). The
-  /// refusals in the order of [cards] (null: saved, or nothing to do).
-  Future<List<String?>> saveAll(List<ChatCard> cards) async {
+  /// Saves [cards] one after the other in time order ([save]): whether
+  /// any of them was saved, and the first refusal in the order of [cards].
+  Future<({bool anySaved, String? refusal})> saveAll(
+    List<ChatCard> cards,
+  ) async {
     final ordered = [...cards]
       ..sort((a, b) => _trackedAt(a).compareTo(_trackedAt(b)));
-    final refusals = <String, String?>{};
+    final results = <String, EntrySaveResult>{};
     for (final card in ordered) {
-      refusals[card.id] = await save(card);
+      results[card.id] = await save(card);
     }
-    return [for (final card in cards) refusals[card.id]];
+    return (
+      anySaved: results.values.any((r) => r is EntrySaved),
+      refusal: [
+        for (final card in cards)
+          if (results[card.id] case EntryRefused(:final text)) text,
+      ].firstOrNull,
+    );
   }
 
   /// „Erinnern" on a proposed reminder [card]: asks for the notification
@@ -258,7 +295,7 @@ class ChatCardActions {
   /// [ReminderSaveResult.settled]: the reminders and the chat load again
   /// and show the server's state.
   Future<ReminderSaveResult> saveReminder(ChatCard card) async {
-    final proposal = ChatProposal.tryParse(card.kind, card.payload);
+    final proposal = card.proposal;
     if (proposal is! ReminderProposal ||
         card.state != ChatCardState.proposed ||
         !_busy.add(card.id)) {
@@ -283,7 +320,7 @@ class ChatCardActions {
         if (e.code == 'invalid_request' && passed(proposal.remindAt)) {
           return await _tooLateFor(card);
         }
-        if (e.code == reminderLimitCode) return ReminderSaveResult.limit;
+        if (e.code == _reminderLimitCode) return ReminderSaveResult.limit;
         if (!ChatCardResults.isSettled(e)) return ReminderSaveResult.failed;
         if (ref.mounted) {
           await Future.wait([
@@ -318,7 +355,7 @@ class ChatCardActions {
 
   /// Core's code for a reminder card refused because the user has 20
   /// open reminders (409; not a settled card).
-  static const reminderLimitCode = 'reminder_limit';
+  static const _reminderLimitCode = 'reminder_limit';
 
   /// Whether this device may show notifications; asks the OS while it
   /// never did.
@@ -338,9 +375,16 @@ class ChatCardActions {
 
   /// The user does not want [card]'s entry.
   Future<void> dismiss(ChatCard card) async {
-    if (card.state != ChatCardState.proposed || !_busy.add(card.id)) return;
+    if (card.state != ChatCardState.proposed) return;
+    await _locked(card, () => _report(card, ChatCardState.dismissed, null));
+  }
+
+  /// Runs [action] holding [card]'s lock; nothing when an action of it
+  /// runs.
+  Future<void> _locked(ChatCard card, Future<void> Function() action) async {
+    if (!_busy.add(card.id)) return;
     try {
-      await _report(card, ChatCardState.dismissed, null);
+      await action();
     } finally {
       _busy.remove(card.id);
     }
@@ -356,7 +400,7 @@ class ChatCardActions {
   /// looks once more. Takes no lock while it looks;
   /// a card an action of it ran or runs for is left alone.
   Future<void> settleIfSaved(ChatCard card, {bool again = false}) async {
-    final kind = _entryKindOf(card.kind);
+    final kind = card.kind.entryKind;
     if (kind == null ||
         ref.read(currentUserIdProvider) == null ||
         card.state != ChatCardState.proposed ||
@@ -376,35 +420,16 @@ class ChatCardActions {
     if (found.status != CardEntryStatus.found ||
         !ref.mounted ||
         _savedHere.containsKey(card.id) ||
-        _reporting.containsKey(card.id) ||
-        !_busy.add(card.id)) {
+        _reporting.containsKey(card.id)) {
       return;
     }
-    try {
-      await _report(card, ChatCardState.changed, id);
-    } finally {
-      _busy.remove(card.id);
-    }
+    await _locked(card, () => _report(card, ChatCardState.changed, id));
   }
-
-  /// The entry kind an entry card of [kind] saves; null for another card.
-  static ChatEntryKind? _entryKindOf(ChatCardKind kind) => switch (kind) {
-    ChatCardKind.meal => ChatEntryKind.meal,
-    ChatCardKind.drink => ChatEntryKind.drink,
-    ChatCardKind.toilet => ChatEntryKind.toilet,
-    ChatCardKind.gutFeeling => ChatEntryKind.gutFeeling,
-    ChatCardKind.note => ChatEntryKind.note,
-    _ => null,
-  };
 
   /// After the tracker saved an edited proposal.
   Future<void> markChanged(ChatCard card, String entryId) async {
-    if (card.state != ChatCardState.proposed || !_busy.add(card.id)) return;
-    try {
-      await _report(card, ChatCardState.changed, entryId);
-    } finally {
-      _busy.remove(card.id);
-    }
+    if (card.state != ChatCardState.proposed) return;
+    await _locked(card, () => _report(card, ChatCardState.changed, entryId));
   }
 
   /// After the tracker's own „Rückgängig" took back the entry it saved for
@@ -421,13 +446,11 @@ class ChatCardActions {
     final saved = _savedHere[card.id];
     if (saved == null || !_busy.add(card.id)) return;
     try {
-      final delete = _deleter(saved);
-      final logged = saved.logged;
-      if (logged == null) {
-        await delete();
-      } else {
-        await _effects.undo(logged, delete: delete);
-      }
+      await _effects.undo(
+        saved.logged,
+        delete: () =>
+            _entries.deleteByType(saved.kind.diaryType.name, saved.entryId),
+      );
       _savedHere.remove(card.id);
       await _report(card, ChatCardState.dismissed, null);
     } finally {
@@ -454,17 +477,8 @@ class ChatCardActions {
     if (gone || current.status == CardEntryStatus.found) {
       _checked.add(card.id);
     }
-    if (!gone ||
-        !ref.mounted ||
-        _reporting.containsKey(card.id) ||
-        !_busy.add(card.id)) {
-      return;
-    }
-    try {
-      await _dismissGone(card);
-    } finally {
-      _busy.remove(card.id);
-    }
+    if (!gone || !ref.mounted || _reporting.containsKey(card.id)) return;
+    await _locked(card, () => _dismissGone(card));
   }
 
   /// Applies a proposed change [card] to its entry: the entry as it is now
@@ -479,7 +493,7 @@ class ChatCardActions {
   /// Null also when nothing happens (not a proposed change card, or an
   /// action of it runs).
   Future<String?> applyChange(ChatCard card) async {
-    final change = ChatProposal.tryParse(card.kind, card.payload);
+    final change = card.proposal;
     if (change is! ChangeProposal ||
         card.state != ChatCardState.proposed ||
         !_busy.add(card.id)) {
@@ -526,7 +540,7 @@ class ChatCardActions {
   /// Null also when nothing happens (not a proposed delete card, its
   /// delete already pending, or an action of it runs).
   Future<String?> applyDelete(ChatCard card) async {
-    final delete = ChatProposal.tryParse(card.kind, card.payload);
+    final delete = card.proposal;
     if (delete is! DeleteProposal ||
         card.state != ChatCardState.proposed ||
         _deleting.containsKey(card.id) ||
@@ -548,7 +562,7 @@ class ChatCardActions {
       final entryId = delete.entryId;
       _deleting[card.id] = entryId;
       _entries.hideForDelete(
-        DiaryEntryType.values.byName(delete.entryKind.name),
+        delete.entryKind.diaryType,
         entryId,
         // Queued as the app was left (or the user changed): final,
         // „Rückgängig" goes. Told while the entries may be going away:
@@ -645,7 +659,7 @@ class ChatCardActions {
 
   /// The entry a change or delete [card] is about.
   static ({ChatEntryKind kind, String id})? _targetOf(ChatCard card) =>
-      switch (ChatProposal.tryParse(card.kind, card.payload)) {
+      switch (card.proposal) {
         ChangeProposal(:final entryKind, :final entryId) ||
         DeleteProposal(
           :final entryKind,
@@ -744,7 +758,7 @@ class ChatCardActions {
     Uint8List? photo,
     String? photoExt,
   ) async {
-    final kind = card.kind;
+    final kind = card.kind.entryKind!;
     final id = entryIdFor(card.id);
     final at = proposal.trackedAt;
     Future<_SavedHere> logged(
@@ -765,7 +779,7 @@ class ChatCardActions {
 
     switch (proposal) {
       case MealProposal():
-        final meal = mealOf(proposal, id: id);
+        final meal = _mealEntryOf(proposal, id: id);
         return logged(EntryKind.meal, () async {
           final result = await _entries.addMeal(
             meal,
@@ -780,17 +794,17 @@ class ChatCardActions {
       case DrinkProposal():
         final drink = await _drinkOf(proposal);
         if (drink == null) return null;
-        final entry = drinkOf(proposal, id: id, drinkName: drink.name);
+        final entry = _drinkEntryOf(proposal, id: id, drinkName: drink.name);
         return logged(EntryKind.drink, () => _entries.addDrinkEntry(entry));
       case ToiletProposal():
-        final entry = toiletOf(proposal, id: id);
+        final entry = _toiletEntryOf(proposal, id: id);
         return logged(
           EntryKind.toilet,
           () => _entries.addToiletEntry(entry),
           sentiment: sentimentForToilet(entry),
         );
       case GutFeelingProposal():
-        final entry = gutFeelingOf(proposal, id: id);
+        final entry = _gutFeelingEntryOf(proposal, id: id);
         return logged(
           EntryKind.gutFeeling,
           () => _entries.addGutFeeling(entry),
@@ -799,7 +813,7 @@ class ChatCardActions {
         );
       case NoteProposal():
         // A note is no care log: no Buddy event, no celebration.
-        await _entries.addNote(noteOf(proposal, id: id));
+        await _entries.addNote(_noteEntryOf(proposal, id: id));
         return _SavedHere(kind: kind, entryId: id, logged: null);
     }
   }
@@ -815,28 +829,6 @@ class ChatCardActions {
       return Drink(id: proposal.drinkId, name: proposal.drinkName);
     }
   }
-
-  Future<void> Function() _deleter(_SavedHere saved) {
-    final id = saved.entryId;
-    return switch (saved.kind) {
-      ChatCardKind.meal => _deleterOf(ChatEntryKind.meal, id),
-      ChatCardKind.drink => _deleterOf(ChatEntryKind.drink, id),
-      ChatCardKind.toilet => _deleterOf(ChatEntryKind.toilet, id),
-      ChatCardKind.gutFeeling => _deleterOf(ChatEntryKind.gutFeeling, id),
-      ChatCardKind.note => _deleterOf(ChatEntryKind.note, id),
-      _ => throw StateError('no entry card: ${saved.kind}'),
-    };
-  }
-
-  /// The delete of entry [id] of [kind], as the Verlauf's delete writes it.
-  Future<void> Function() _deleterOf(ChatEntryKind kind, String id) =>
-      switch (kind) {
-        ChatEntryKind.meal => () => _entries.deleteMeal(id),
-        ChatEntryKind.drink => () => _entries.deleteDrinkEntry(id),
-        ChatEntryKind.toilet => () => _entries.deleteToiletEntry(id),
-        ChatEntryKind.gutFeeling => () => _entries.deleteGutFeeling(id),
-        ChatEntryKind.note => () => _entries.deleteNote(id),
-      };
 
   /// Shows [card] as [state] at once and reports it to core; the card then
   /// shows as core answered. The result is kept in
@@ -880,14 +872,13 @@ class ChatCardActions {
     }
   }
 
-  static DateTime _trackedAt(ChatCard card) =>
-      switch (ChatProposal.tryParse(card.kind, card.payload)) {
-        final EntryProposal p => p.trackedAt,
-        _ => DateTime(0),
-      };
+  static DateTime _trackedAt(ChatCard card) => switch (card.proposal) {
+    final EntryProposal p => p.trackedAt,
+    _ => DateTime(0),
+  };
 
   /// The meal [proposal] proposes, as the new entry [id].
-  static MealEntry mealOf(MealProposal proposal, {required String id}) =>
+  static MealEntry _mealEntryOf(MealProposal proposal, {required String id}) =>
       MealEntry(
         id: id,
         trackedAt: proposal.trackedAt,
@@ -897,7 +888,7 @@ class ChatCardActions {
 
   /// The drink [proposal] proposes, as the new entry [id], named
   /// [drinkName] (the user's drink's name).
-  static DrinkEntry drinkOf(
+  static DrinkEntry _drinkEntryOf(
     DrinkProposal proposal, {
     required String id,
     required String drinkName,
@@ -909,15 +900,17 @@ class ChatCardActions {
     amountMl: proposal.amountMl,
   );
 
-  static ToiletEntry toiletOf(ToiletProposal proposal, {required String id}) =>
-      ToiletEntry(
-        id: id,
-        trackedAt: proposal.trackedAt,
-        stoolType: proposal.stoolType,
-        notes: proposal.notes,
-      );
+  static ToiletEntry _toiletEntryOf(
+    ToiletProposal proposal, {
+    required String id,
+  }) => ToiletEntry(
+    id: id,
+    trackedAt: proposal.trackedAt,
+    stoolType: proposal.stoolType,
+    notes: proposal.notes,
+  );
 
-  static GutFeelingEntry gutFeelingOf(
+  static GutFeelingEntry _gutFeelingEntryOf(
     GutFeelingProposal proposal, {
     required String id,
   }) => GutFeelingEntry(
@@ -935,7 +928,7 @@ class ChatCardActions {
     notes: proposal.notes,
   );
 
-  static NoteEntry noteOf(NoteProposal proposal, {required String id}) =>
+  static NoteEntry _noteEntryOf(NoteProposal proposal, {required String id}) =>
       NoteEntry(id: id, text: proposal.text, trackedAt: proposal.trackedAt);
 }
 

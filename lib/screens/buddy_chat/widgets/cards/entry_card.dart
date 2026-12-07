@@ -32,14 +32,15 @@ abstract final class EntryCardCopy {
   static const dismissed = 'nicht eingetragen';
   static const allGood = 'Alles gut';
 
-  /// „Mahlzeit", „Getränk", „Klo", „Bauchgefühl", „Notiz".
-  static String kind(ChatCardKind kind) => switch (kind) {
-    ChatCardKind.meal => 'Mahlzeit',
-    ChatCardKind.drink => 'Getränk',
-    ChatCardKind.toilet => 'Klo',
-    ChatCardKind.gutFeeling => 'Bauchgefühl',
-    ChatCardKind.note => 'Notiz',
-    _ => '',
+  /// „Mahlzeit", „Getränk", „Klo", „Bauchgefühl", „Notiz"; empty for no
+  /// entry kind.
+  static String kind(ChatEntryKind? kind) => switch (kind) {
+    ChatEntryKind.meal => 'Mahlzeit',
+    ChatEntryKind.drink => 'Getränk',
+    ChatEntryKind.toilet => 'Klo',
+    ChatEntryKind.gutFeeling => 'Bauchgefühl',
+    ChatEntryKind.note => 'Notiz',
+    null => '',
   };
 
   /// [at] (wall clock) as „heute 12:30", „gestern 19:00", else
@@ -53,7 +54,7 @@ abstract final class EntryCardCopy {
 
   /// „Mahlzeit · heute 12:30".
   static String heading(ChatCardKind kind, EntryProposal p, DateTime now) =>
-      '${EntryCardCopy.kind(kind)} · ${time(p.trackedAt, now)}';
+      '${EntryCardCopy.kind(kind.entryKind)} · ${time(p.trackedAt, now)}';
 
   /// A gut symptom's value in words (2 to 5; 1 is none).
   static String level(int value) => switch (value) {
@@ -165,17 +166,18 @@ class _EntryCardState extends ConsumerState<EntryCard> {
       _busy = true;
       _refusal = null;
     });
-    final actions = _actions;
     final card = _card;
-    final wasSaved = actions.isSavedHere(card);
-    final refusal = await actions.save(card);
+    final result = await _actions.save(card);
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _refusal = refusal;
+      _refusal = switch (result) {
+        EntryRefused(:final text) => text,
+        _ => null,
+      };
     });
     // Only a tap that saved: not one that found nothing to do.
-    if (refusal != null || wasSaved || !actions.isSavedHere(card)) return;
+    if (result is! EntrySaved) return;
     switch (card.kind) {
       case ChatCardKind.meal:
         widget.onBuddy(BuddyAction.eat);
@@ -234,9 +236,9 @@ class _EntryCardState extends ConsumerState<EntryCard> {
 
   @override
   Widget build(BuildContext context) {
-    final proposal = ChatProposal.tryParse(_card.kind, _card.payload);
+    final proposal = _card.proposal;
     if (proposal is! EntryProposal) return const SizedBox.shrink();
-    final kind = EntryCardCopy.kind(_card.kind);
+    final kind = EntryCardCopy.kind(_card.kind.entryKind);
     if (_card.state == ChatCardState.dismissed) {
       return ChatCardFrame(
         child: ChatCardDetail('$kind · ${EntryCardCopy.dismissed}'),

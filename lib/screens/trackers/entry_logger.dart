@@ -134,11 +134,7 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
       onUndo: () async {
         try {
-          if (entry == null) {
-            await delete();
-          } else {
-            await effects.undo(entry, delete: delete);
-          }
+          await effects.undo(entry, delete: delete);
         } catch (e, st) {
           _log.error('undo of $what failed', e, st);
           showErrorSnackOn(

@@ -145,7 +145,7 @@ void main() {
   group('builds the entry from the contract fixture', () {
     test('meal: title, ingredient names, the wall-clock time', () async {
       final actions = await build();
-      expect(await actions.save(meal), isNull);
+      expect(await actions.save(meal), EntrySaveResult.saved);
 
       final saved = entries.meals.single;
       expect(saved.title, 'Porridge mit Banane');
@@ -162,7 +162,7 @@ void main() {
 
     test('drink: drink id, the catalogue name, amount, time', () async {
       final actions = await build();
-      expect(await actions.save(drink), isNull);
+      expect(await actions.save(drink), EntrySaveResult.saved);
 
       final saved = entries.drinks.single;
       expect(saved.drinkId, _drinkId);
@@ -174,7 +174,7 @@ void main() {
 
     test('toilet: stool type, notes, time', () async {
       final actions = await build();
-      expect(await actions.save(toilet), isNull);
+      expect(await actions.save(toilet), EntrySaveResult.saved);
 
       final saved = entries.toilets.single;
       expect(saved.stoolType, 2);
@@ -184,7 +184,7 @@ void main() {
 
     test('gut feeling: all nine values, open ones null, notes, time', () async {
       final actions = await build();
-      expect(await actions.save(gut), isNull);
+      expect(await actions.save(gut), EntrySaveResult.saved);
 
       final saved = entries.gutFeelings.single;
       expect(
@@ -207,7 +207,7 @@ void main() {
 
     test('note: text and time', () async {
       final actions = await build();
-      expect(await actions.save(note), isNull);
+      expect(await actions.save(note), EntrySaveResult.saved);
 
       final saved = entries.notes.single;
       expect(saved.text, 'Schlecht geschlafen');
@@ -234,10 +234,10 @@ void main() {
     test('a retry after a failed write writes under the same id', () async {
       final actions = await build();
       entries.addError = StateError('answer lost');
-      expect(await actions.save(drink), ChatCardCopy.saveFailed);
+      expect(await actions.save(drink), EntryRefused(ChatCardCopy.saveFailed));
       entries.addError = null;
 
-      expect(await actions.save(drink), isNull);
+      expect(await actions.save(drink), EntrySaveResult.saved);
 
       expect(entries.attempted, [
         ChatCardActions.entryIdFor(drink.id),
@@ -263,10 +263,10 @@ void main() {
         final repo = container.read(entryRepositoryProvider) as _LandsOnce;
 
         // The first write lands, its answer is an error.
-        expect(await actions.save(note), ChatCardCopy.saveFailed);
+        expect(await actions.save(note), EntryRefused(ChatCardCopy.saveFailed));
         expect(repo.rows, hasLength(1));
         // Again: the row with the card's id is there, the insert is a no-op.
-        expect(await actions.save(note), isNull);
+        expect(await actions.save(note), EntrySaveResult.saved);
 
         expect(repo.rows, hasLength(1));
         expect(repo.rows.single['id'], ChatCardActions.entryIdFor(note.id));
@@ -298,19 +298,14 @@ void main() {
       expect(await waiting(), isEmpty);
     });
 
-    test(
-      'isSavedHere tells a save that saved from one that did nothing',
-      () async {
-        final actions = await build();
-        expect(actions.isSavedHere(meal), isFalse);
+    test('save tells a save that saved from one that did nothing', () async {
+      final actions = await build();
 
-        expect(await actions.save(meal), isNull);
-        expect(actions.isSavedHere(meal), isTrue);
-        // Again: nothing done (already saved here), also null.
-        expect(await actions.save(meal), isNull);
-        expect(entries.meals, hasLength(1));
-      },
-    );
+      expect(await actions.save(meal), EntrySaveResult.saved);
+      // Again: nothing done (already saved here).
+      expect(await actions.save(meal), EntrySaveResult.none);
+      expect(entries.meals, hasLength(1));
+    });
   });
 
   group('save', () {
@@ -318,7 +313,7 @@ void main() {
       'writes once, reports saved with the entry id, replaces the card',
       () async {
         final actions = await build();
-        expect(await actions.save(meal), isNull);
+        expect(await actions.save(meal), EntrySaveResult.saved);
 
         expect(entries.adds, 1);
         final id = entries.meals.single.id;
@@ -377,7 +372,10 @@ void main() {
         );
         final actions = await build(shown: [later]);
 
-        expect(await actions.save(later), futureTimeMessage);
+        expect(
+          await actions.save(later),
+          const EntryRefused(futureTimeMessage),
+        );
         expect(entries.adds, 0);
         expect(service.resolved, isEmpty);
         expect(shownCard(later.id).state, ChatCardState.proposed);
@@ -388,7 +386,10 @@ void main() {
       final actions = await build();
       drinks.seedDrinks([testDrink(id: 'other', name: 'Tee')]);
 
-      expect(await actions.save(drink), ChatCardCopy.drinkNotFound);
+      expect(
+        await actions.save(drink),
+        const EntryRefused(ChatCardCopy.drinkNotFound),
+      );
       expect(entries.adds, 0);
       expect(shownCard(drink.id).state, ChatCardState.proposed);
     });
@@ -397,7 +398,7 @@ void main() {
       final actions = await build();
       entries.addError = StateError('boom');
 
-      expect(await actions.save(toilet), ChatCardCopy.saveFailed);
+      expect(await actions.save(toilet), EntryRefused(ChatCardCopy.saveFailed));
       expect(service.resolved, isEmpty);
       expect(container.read(buddyEventsProvider), isNull);
       expect(shownCard(toilet.id).state, ChatCardState.proposed);
@@ -428,7 +429,7 @@ void main() {
             ),
           ],
         );
-        expect(await actions.save(withPhoto), isNull);
+        expect(await actions.save(withPhoto), EntrySaveResult.saved);
 
         expect(entries.mealPhotos.single, (bytes, 'png'));
       });
@@ -459,7 +460,7 @@ void main() {
 
       test('saves without when the photo is no longer in memory', () async {
         final actions = await build(shown: [withPhoto]);
-        expect(await actions.save(withPhoto), isNull);
+        expect(await actions.save(withPhoto), EntrySaveResult.saved);
 
         expect(entries.meals, hasLength(1));
         expect(entries.mealPhotos.single, (null, null));
@@ -493,7 +494,7 @@ void main() {
       );
       final actions = await build(shown: [relief]);
 
-      expect(await actions.save(relief), isNull);
+      expect(await actions.save(relief), EntrySaveResult.none);
       expect(entries.adds, 0);
       expect(service.resolved, isEmpty);
     });
@@ -505,7 +506,7 @@ void main() {
       entries.result = WriteResult.queued;
       service.resolveErrors.add(chatOffline);
 
-      expect(await actions.save(meal), isNull);
+      expect(await actions.save(meal), EntrySaveResult.saved);
 
       final id = entries.meals.single.id;
       expect(shownCard(meal.id).state, ChatCardState.saved);
@@ -642,9 +643,9 @@ void main() {
       final actions = await build();
       // Unticked: the drink.
       final ticked = [meal, toilet, gut, note];
-      final refusals = await actions.saveAll(ticked);
+      final result = await actions.saveAll(ticked);
 
-      expect(refusals, [null, null, null, null]);
+      expect(result, (anySaved: true, refusal: null));
       expect(service.resolved.map((r) => r.id), [
         note.id, // 06:45
         meal.id, // 07:30
@@ -659,9 +660,9 @@ void main() {
       final actions = await build();
       drinks.seedDrinks(const []);
 
-      final refusals = await actions.saveAll([meal, drink]);
+      final result = await actions.saveAll([meal, drink]);
 
-      expect(refusals, [null, ChatCardCopy.drinkNotFound]);
+      expect(result, (anySaved: true, refusal: ChatCardCopy.drinkNotFound));
     });
   });
 

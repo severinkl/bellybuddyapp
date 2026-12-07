@@ -16,6 +16,7 @@ import '../models/chat/chat_reminder.dart';
 import '../providers/core_providers.dart';
 import '../utils/error_copy.dart';
 import '../utils/function_exception_utils.dart';
+import '../utils/json_values.dart';
 import '../utils/logger.dart';
 import 'app_version_service.dart';
 import 'chat/sse_parser.dart';
@@ -45,6 +46,20 @@ class ChatException implements Exception {
   /// The event stream broke off or ended without `done` or `error`; core
   /// still finishes the turn, `state()` finds it.
   static const connectionLost = 'connection_lost';
+
+  /// The turn's stream was lost ([connectionLost]).
+  static const connectionLostError = ChatException(
+    status: 200,
+    code: connectionLost,
+    message: ErrorCopy.generic,
+  );
+
+  /// A success answer the app cannot read ([invalidResponse]).
+  static const invalidResponseError = ChatException(
+    status: 200,
+    code: invalidResponse,
+    message: ErrorCopy.generic,
+  );
 
   final int status;
   final String code;
@@ -142,10 +157,7 @@ class BuddyChatService {
         enabled: true,
         messages: parseLenientList(json['messages'], ChatMessage.tryParse),
         hasMore: json['has_more'] as bool? ?? false,
-        chips: [
-          for (final chip in json['chips'] as List? ?? const [])
-            if (chip is String) chip,
-        ],
+        chips: jsonStrings(json['chips']).toList(),
         quota:
             ChatQuota.tryParse(json['quota']) ??
             (throw const FormatException('quota')),
@@ -184,11 +196,7 @@ class BuddyChatService {
     );
     if (data is! Stream<List<int>>) {
       _log.warn('send: not an event stream');
-      throw const ChatException(
-        status: 200,
-        code: ChatException.invalidResponse,
-        message: ErrorCopy.generic,
-      );
+      throw ChatException.invalidResponseError;
     }
     // Inactivity is measured on bytes: core's `: ping` comments keep the
     // turn alive without producing an event. On a timeout the error ends
@@ -213,27 +221,17 @@ class BuddyChatService {
       }
     } on _UnreadableDone {
       _log.warn('send: unreadable done');
-      throw const ChatException(
-        status: 200,
-        code: ChatException.invalidResponse,
-        message: ErrorCopy.generic,
-      );
+      throw ChatException.invalidResponseError;
     } catch (e) {
       // Everything else comes from the transport: a cut (also inside a
       // character), a reset, silence. Only the outcome is logged: the
       // error could echo the stream.
       _log.warn('send: stream broke off (${e.runtimeType})');
-      throw _connectionLost;
+      throw ChatException.connectionLostError;
     }
     _log.warn('send: stream ended without done');
-    throw _connectionLost;
+    throw ChatException.connectionLostError;
   }
-
-  static const _connectionLost = ChatException(
-    status: 200,
-    code: ChatException.connectionLost,
-    message: ErrorCopy.generic,
-  );
 
   /// Reports what the user did with card [id] ([ChatCardState.saved] or
   /// [ChatCardState.changed] with the entry's [entryId], none for a
@@ -392,11 +390,7 @@ class BuddyChatService {
       return read();
     } on Object catch (e) {
       _log.warn('$op: unreadable answer (${e.runtimeType})');
-      throw const ChatException(
-        status: 200,
-        code: ChatException.invalidResponse,
-        message: ErrorCopy.generic,
-      );
+      throw ChatException.invalidResponseError;
     }
   }
 }

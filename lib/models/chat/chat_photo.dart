@@ -78,10 +78,7 @@ extension ChatPhotoTurns on List<ChatPhotoTurn> {
   List<ChatPhotoTurn> withReply(String? startedId, ChatMessage reply) {
     final ids = {
       for (final c in reply.cards)
-        if (ChatProposal.tryParse(c.kind, c.payload) case MealProposal(
-          hasPhoto: true,
-        ))
-          c.id,
+        if (c.proposal case MealProposal(hasPhoto: true)) c.id,
     };
     if (startedId == null || ids.isEmpty) return this;
     return [
@@ -89,8 +86,8 @@ extension ChatPhotoTurns on List<ChatPhotoTurn> {
     ];
   }
 
-  /// Without the turns of the messages [ids] (a user message, or the reply
-  /// its photo cards belong to).
+  /// Without the turns of the messages [gone] (a user message, or the
+  /// reply its photo cards belong to).
   List<ChatPhotoTurn> withoutMessages(Iterable<ChatMessage> gone) {
     final ids = {for (final m in gone) m.id};
     final cards = {

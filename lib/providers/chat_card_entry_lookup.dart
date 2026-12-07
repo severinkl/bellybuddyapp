@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/chat/chat_card.dart';
-import '../models/diary_entry.dart';
 import '../repositories/entry_repository.dart';
 import '../services/entry_query_service.dart';
 import '../services/outbox/outbox_item.dart';
@@ -90,11 +89,7 @@ class ChatCardEntryLookup {
     try {
       server = await ref
           .read(entryRepositoryProvider)
-          .fetchEntry(
-            userId: userId,
-            type: DiaryEntryType.values.byName(kind.name),
-            id: id,
-          );
+          .fetchEntry(userId: userId, type: kind.diaryType, id: id);
     } catch (e) {
       _log.warn('entry of a card not loaded (${e.runtimeType})');
       return CardEntry.unknown;

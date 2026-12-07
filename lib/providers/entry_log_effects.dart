@@ -123,15 +123,18 @@ class EntryLogEffects {
   /// Takes a logged entry back: withdraws its Buddy event (Home does not
   /// thank for it), revokes its celebration (also while it shows; the day's
   /// next first entry celebrates), then runs [delete], whose failure is
-  /// the caller's to show.
+  /// the caller's to show. Without [entry] (nothing was logged, e.g. a
+  /// note) only [delete] runs.
   Future<void> undo(
-    LoggedEntry entry, {
+    LoggedEntry? entry, {
     required Future<void> Function() delete,
   }) {
-    ref.read(buddyEventsProvider.notifier).withdraw(entry.event);
-    final celebration = entry.celebration;
-    if (celebration != null) {
-      ref.read(streakCelebrationProvider.notifier).revoke(celebration);
+    if (entry != null) {
+      ref.read(buddyEventsProvider.notifier).withdraw(entry.event);
+      final celebration = entry.celebration;
+      if (celebration != null) {
+        ref.read(streakCelebrationProvider.notifier).revoke(celebration);
+      }
     }
     return delete();
   }

@@ -1141,17 +1141,22 @@ void main() {
   });
 
   group('„Gemerkt" lines stay with their reply', () {
+    /// The reply each bound „Gemerkt" line is bound to, by memory id.
+    Map<String, String> boundTo() => {
+      for (final r in current().remembered) r.memory.id: ?r.replyId,
+    };
+
     test(
       'unbound while the reply runs; bound to the stored reply at done',
       () async {
         final (sending,) = await startTurn();
         await emit([ChatStarted(userMessage), ChatMemoryAdded(_memory('k1'))]);
-        expect(current().rememberedIn, isEmpty);
+        expect(boundTo(), isEmpty);
         expect(current().justRemembered.map((m) => m.id), ['k1']);
 
         await emit([ChatDone(_message('b1'), _quota)]);
         await sending;
-        expect(current().rememberedIn, {'k1': 'b1'});
+        expect(boundTo(), {'k1': 'b1'});
         expect(current().rememberedFor('b1').map((m) => m.id), ['k1']);
         expect(current().rememberedFor(null), isEmpty);
       },
@@ -1177,7 +1182,7 @@ void main() {
       await notifier().deleteMessage('b1');
 
       expect(current().justRemembered.map((m) => m.id), ['k0']);
-      expect(current().rememberedIn, {'k0': 'b0'});
+      expect(boundTo(), {'k0': 'b0'});
     });
 
     test('a reload keeps the lines of the messages still there', () async {
@@ -1204,7 +1209,7 @@ void main() {
       await notifier().refresh();
 
       expect(current().justRemembered.map((m) => m.id), ['k1']);
-      expect(current().rememberedIn, {'k1': 'b1'});
+      expect(boundTo(), {'k1': 'b1'});
     });
 
     test('a lost turn found completed binds its lines to its reply', () async {
@@ -1216,7 +1221,7 @@ void main() {
       service.turn!.addError(_error(200, ChatException.connectionLost));
       await sending;
 
-      expect(current().rememberedIn, {'k1': 'b1'});
+      expect(boundTo(), {'k1': 'b1'});
     });
   });
 

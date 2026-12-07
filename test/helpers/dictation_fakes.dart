@@ -14,7 +14,6 @@ class FakeDictationService implements DictationService {
   int availableCalls = 0;
   int listens = 0;
   int stops = 0;
-  String? lastLocale;
   StreamController<String>? _session;
 
   bool get listening => _session?.hasListener ?? false;
@@ -29,9 +28,8 @@ class FakeDictationService implements DictationService {
   Future<bool> permitted() async => isPermitted;
 
   @override
-  Stream<String> listen({String? localeId}) {
+  Stream<String> listen() {
     listens++;
-    lastLocale = localeId;
     final session = StreamController<String>();
     _session = session;
     return session.stream;

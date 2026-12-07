@@ -28,9 +28,8 @@ abstract class DictationService {
   /// emits the whole transcript of this session so far (partial and final
   /// results alike; each replaces the one before). The stream ends then;
   /// recogniser errors end it quietly. After a successful [available].
-  /// [localeId] defaults to the device's German locale, else
-  /// [fallbackLocale].
-  Stream<String> listen({String? localeId});
+  /// In the device's German locale, else [fallbackLocale].
+  Stream<String> listen();
 
   Future<void> stop();
 }
@@ -174,17 +173,17 @@ class SpeechDictationService implements DictationService {
   }
 
   @override
-  Stream<String> listen({String? localeId}) {
+  Stream<String> listen() {
     _end();
     final session = _Session();
     _session = session;
-    unawaited(_start(session, localeId));
+    unawaited(_start(session));
     return session.stream.stream;
   }
 
-  Future<void> _start(_Session session, String? id) async {
+  Future<void> _start(_Session session) async {
     try {
-      final locale = id ?? await _germanLocale();
+      final locale = await _germanLocale();
       // Stopped (or replaced) while the locale was looked up: never start.
       if (!identical(_session, session)) return;
       session.listenCalled = true;

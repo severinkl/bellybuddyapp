@@ -153,8 +153,10 @@ void main() {
       ]);
       await notifier().send(
         'Teller $n',
-        image: image ?? Uint8List.fromList([int.parse(n)]),
-        imageMime: 'image/png',
+        photo: ChatPhoto(
+          bytes: image ?? Uint8List.fromList([int.parse(n)]),
+          mime: 'image/png',
+        ),
       );
     }
 
@@ -195,7 +197,10 @@ void main() {
         ChatStarted(_user('u1', text: '')),
         ChatDone(testChatMessage('b1'), _quota),
       ]);
-      await notifier().send('', image: _png, imageMime: 'image/png');
+      await notifier().send(
+        '',
+        photo: ChatPhoto(bytes: _png, mime: 'image/png'),
+      );
 
       expect(service.sent.single.text, '');
       expect(current().messages.first.id, 'u1');
@@ -207,7 +212,10 @@ void main() {
         ChatStarted(_user('u1')),
         const ChatFailed('ai_unavailable', 'Gerade nicht erreichbar.'),
       ]);
-      await notifier().send('Teller', image: _png, imageMime: 'image/png');
+      await notifier().send(
+        'Teller',
+        photo: ChatPhoto(bytes: _png, mime: 'image/png'),
+      );
 
       expect(current().unsentText, 'Teller');
       expect(current().unsentPhoto!.bytes, _png);
@@ -252,7 +260,10 @@ void main() {
         ChatStarted(_user('u1')),
         const ChatFailed('ai_unavailable', 'Gerade nicht erreichbar.'),
       ]);
-      await notifier().send('Teller', image: _png, imageMime: 'image/png');
+      await notifier().send(
+        'Teller',
+        photo: ChatPhoto(bytes: _png, mime: 'image/png'),
+      );
 
       await notifier().deleteConversation();
 
@@ -301,7 +312,10 @@ void main() {
           message: 'lost',
         ),
       ]);
-      await notifier().send('Teller', image: _png, imageMime: 'image/png');
+      await notifier().send(
+        'Teller',
+        photo: ChatPhoto(bytes: _png, mime: 'image/png'),
+      );
 
       expect(current().messages.map((m) => m.id), ['u1', 'b1']);
       expect(current().photoTurns.photoOfCard('c1')!.bytes, _png);
@@ -326,7 +340,10 @@ void main() {
           message: 'lost',
         ),
       ]);
-      await notifier().send('Teller', image: _png, imageMime: 'image/png');
+      await notifier().send(
+        'Teller',
+        photo: ChatPhoto(bytes: _png, mime: 'image/png'),
+      );
 
       expect(current().messages.map((m) => m.id), ['u1', 'b1']);
       expect(current().photoTurns.photoOfCard('c1')!.bytes, _png);
@@ -336,7 +353,10 @@ void main() {
       await container.read(buddyChatProvider.future);
       final hold = StreamController<ChatEvent>();
       service.hold = hold.stream;
-      final running = notifier().send('Teller', image: _png);
+      final running = notifier().send(
+        'Teller',
+        photo: ChatPhoto(bytes: _png, mime: 'image/jpeg'),
+      );
       await Future<void>.delayed(Duration.zero);
       expect(notifier().holdsTurnPhoto, isTrue);
 

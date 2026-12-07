@@ -808,11 +808,14 @@ BuddyChatState _chatTalk() => BuddyChatState(
     testChatMessage('b1', text: 'Gut zu wissen. Das merke ich mir.'),
   ],
   hasMore: true,
-  justRemembered: [
-    BuddyMemory(
-      id: 'm1',
-      fact: 'Mag keinen Knoblauch',
-      createdAt: DateTime.utc(2026, 11, 27),
+  remembered: [
+    (
+      memory: BuddyMemory(
+        id: 'm1',
+        fact: 'Mag keinen Knoblauch',
+        createdAt: DateTime.utc(2026, 11, 27),
+      ),
+      replyId: null,
     ),
   ],
   failure: BuddyChatCopy.connectionLost,

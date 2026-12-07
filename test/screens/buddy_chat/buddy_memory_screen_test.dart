@@ -108,7 +108,12 @@ void main() {
   ) async {
     final service = FakeBuddyMemoryService(_facts);
     final chat = FakeBuddyChatNotifier(
-      BuddyChatState(justRemembered: [_facts[0], _facts[1]]),
+      BuddyChatState(
+        remembered: [
+          (memory: _facts[0], replyId: null),
+          (memory: _facts[1], replyId: null),
+        ],
+      ),
     );
     await _pump(tester, service, chat: chat);
 
@@ -126,7 +131,7 @@ void main() {
   ) async {
     final service = FakeBuddyMemoryService(_facts);
     final chat = FakeBuddyChatNotifier(
-      BuddyChatState(justRemembered: [_facts[0]]),
+      BuddyChatState(remembered: [(memory: _facts[0], replyId: null)]),
     );
     await _pump(tester, service, chat: chat);
     service.error = chatOffline;
@@ -259,7 +264,7 @@ void main() {
         'empty state', (tester) async {
       final service = FakeBuddyMemoryService(_facts);
       final chat = FakeBuddyChatNotifier(
-        BuddyChatState(justRemembered: [_facts[0]]),
+        BuddyChatState(remembered: [(memory: _facts[0], replyId: null)]),
       );
       await _pump(tester, service, chat: chat);
 

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:belly_buddy/models/chat/chat_card.dart';
+import 'package:belly_buddy/models/chat/chat_photo.dart';
 import 'package:belly_buddy/models/chat/chat_event.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/models/chat/chat_quota.dart';
@@ -237,7 +238,10 @@ void main() {
     unawaited(
       container
           .read(buddyChatProvider.notifier)
-          .send('Mein Frühstück', image: _png, imageMime: 'image/png'),
+          .send(
+            'Mein Frühstück',
+            photo: ChatPhoto(bytes: _png, mime: 'image/png'),
+          ),
     );
     await tester.pump();
     await reply(tester, [_mealCard]);

@@ -2,7 +2,9 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../config/constants.dart';
 import '../../services/relief/relief_content.dart';
+import '../../utils/json_values.dart';
 import '../../utils/wall_clock.dart';
+import '../diary_entry.dart';
 import 'chat_json.dart';
 
 part 'chat_card.freezed.dart';
@@ -18,7 +20,18 @@ enum ChatCardKind {
   change,
   delete,
   reminder,
-  relief,
+  relief;
+
+  /// The entry kind an entry card of this kind proposes; null for the
+  /// other cards.
+  ChatEntryKind? get entryKind => switch (this) {
+    meal => ChatEntryKind.meal,
+    drink => ChatEntryKind.drink,
+    toilet => ChatEntryKind.toilet,
+    gutFeeling => ChatEntryKind.gutFeeling,
+    note => ChatEntryKind.note,
+    change || delete || reminder || relief => null,
+  };
 }
 
 enum ChatCardState { proposed, saved, dismissed, changed }
@@ -37,12 +50,17 @@ enum ChatEntryKind {
   final String wire;
 
   /// The kind named [json]; null for anything else.
-  static ChatEntryKind? fromWire(Object? json) {
-    for (final kind in values) {
-      if (kind.wire == json) return kind;
-    }
-    return null;
-  }
+  static ChatEntryKind? fromWire(Object? json) =>
+      lookupWire(values, (k) => k.wire, json);
+
+  /// The diary's type of this kind.
+  DiaryEntryType get diaryType => switch (this) {
+    meal => DiaryEntryType.meal,
+    drink => DiaryEntryType.drink,
+    toilet => DiaryEntryType.toilet,
+    gutFeeling => DiaryEntryType.gutFeeling,
+    note => DiaryEntryType.note,
+  };
 }
 
 /// A proposal the Buddy shows under its reply (contract `Card`). Its
@@ -79,9 +97,15 @@ abstract class ChatCard with _$ChatCard {
     return card;
   }
 
-  /// The typed [payload]. Every card from [tryParse] has one; a card built
-  /// by hand with a payload its kind's reader rejects throws here.
-  ChatProposal get proposal => ChatProposal.tryParse(kind, payload)!;
+  /// The typed [payload], read once per card. Every card from [tryParse]
+  /// has one; a card built by hand with a payload its kind's reader
+  /// rejects throws here.
+  ChatProposal get proposal =>
+      _proposals[this] ??= ChatProposal.tryParse(kind, payload)!;
+
+  /// [proposal] by card instance (outside the card: equality and JSON stay
+  /// as they are).
+  static final _proposals = Expando<ChatProposal>('ChatCard.proposal');
 }
 
 /// The typed payload of a [ChatCard], one reader per [ChatCardKind]. The
@@ -414,8 +438,8 @@ class ChangeProposal extends ChatProposal {
     final change = ChangeProposal(
       entryKind: kind,
       entryId: p.get<String>('entry_id'),
-      before: p.entry(kind, 'before', lenient: true),
-      after: p.entry(kind, 'after', lenient: true),
+      before: p.entry(kind, 'before'),
+      after: p.entry(kind, 'after'),
     );
     final changed = change.changed;
     if (changed.isEmpty) throw const FormatException('no change');
@@ -488,7 +512,7 @@ class DeleteProposal extends ChatProposal {
     return DeleteProposal(
       entryKind: kind,
       entryId: p.get<String>('entry_id'),
-      before: p.entry(kind, 'before', lenient: true),
+      before: p.entry(kind, 'before'),
     );
   });
 }
@@ -594,7 +618,8 @@ class _Payload {
   ChatEntryKind entryKind(String key) =>
       ChatEntryKind.fromWire(_json[key]) ?? (throw FormatException('bad $key'));
 
-  EntryProposal entry(ChatEntryKind kind, String key, {bool lenient = false}) =>
-      EntryProposal.tryParse(kind, _json[key], lenient: lenient) ??
+  /// The stored entry [key] in the shape of [kind], read leniently.
+  EntryProposal entry(ChatEntryKind kind, String key) =>
+      EntryProposal.tryParse(kind, _json[key], lenient: true) ??
       (throw FormatException('bad $key'));
 }

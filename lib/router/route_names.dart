@@ -187,8 +187,8 @@ const collectionWithoutParam = 'ohne';
 const collectionWithoutKindParam = 'ohne_art';
 const collectionWithoutKeyParam = 'ohne_key';
 
-/// The query parameters of [RoutePaths.buddyChat]: the reminder the user
-/// came from, the text to fill the input with, and `=1` to start dictation.
+/// The query parameter of [RoutePaths.buddyChat]: the reminder the user
+/// came from.
 const buddyChatReminderParam = 'reminder';
 
 /// The `extra` of [RoutePaths.buddyChat] that starts dictation as the chat

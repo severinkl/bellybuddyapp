@@ -332,11 +332,14 @@ void main() {
   ) async {
     final fake = FakeBuddyChatNotifier(
       _openerState().copyWith(
-        justRemembered: [
-          BuddyMemory(
-            id: 'm1',
-            fact: 'Mag keinen Knoblauch',
-            createdAt: DateTime.utc(2026, 12, 6),
+        remembered: [
+          (
+            memory: BuddyMemory(
+              id: 'm1',
+              fact: 'Mag keinen Knoblauch',
+              createdAt: DateTime.utc(2026, 12, 6),
+            ),
+            replyId: null,
           ),
         ],
       ),
@@ -365,8 +368,9 @@ void main() {
             testChatMessage('u2', role: ChatRole.user, text: 'Und heute?'),
             testChatMessage('b2', text: 'Heute passt Reis.'),
           ],
-          justRemembered: [fact('m1', 'Mag keinen Knoblauch')],
-          rememberedIn: const {'m1': 'b1'},
+          remembered: [
+            (memory: fact('m1', 'Mag keinen Knoblauch'), replyId: 'b1'),
+          ],
         ),
       ),
     );
