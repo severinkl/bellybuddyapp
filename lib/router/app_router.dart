@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
 import '../models/chat/chat_card.dart';
 import '../models/meal_entry.dart';
@@ -37,9 +38,9 @@ class _RouterRefreshNotifier extends ChangeNotifier {
     ref.listen(healthConsentRequiredProvider, (_, _) => notifyListeners());
     ref.listen(buddyOnboardingRequiredProvider, (_, _) => notifyListeners());
     ref.listen(buddyOnboardingGatePendingProvider, (_, _) => notifyListeners());
-    ref.listen(paywallEnabledProvider, (_, _) => notifyListeners());
-    ref.listen(reliefEnabledProvider, (_, _) => notifyListeners());
-    ref.listen(buddyChatEnabledProvider, (_, _) => notifyListeners());
+    for (final gate in _configGates) {
+      ref.listen(gate.enabled, (_, _) => notifyListeners());
+    }
   }
 }
 
@@ -73,11 +74,42 @@ Uri restingAtLaunch(Uri location) {
   return restingLocation(location);
 }
 
+/// A part of the app the redirect gates by a switch from `app_config`:
+/// its paths ([matches]), the switch ([enabled]) and where a path goes
+/// while it is off ([fallback]).
+typedef _ConfigGate = ({
+  bool Function(String path) matches,
+  ProviderListenable<bool> enabled,
+  String fallback,
+});
+
+final _configGates = <_ConfigGate>[
+  // The paywall exists only while the Plus switch is on.
+  (
+    matches: isPlusPath,
+    enabled: paywallEnabledProvider,
+    fallback: RoutePaths.dashboard,
+  ),
+  // Ruhe für den Bauch is invisible while its gate is off; never behind
+  // the paywall.
+  (
+    matches: isReliefPath,
+    enabled: reliefEnabledProvider,
+    fallback: RoutePaths.discover,
+  ),
+  // The Buddy chat exists only while its switch is on.
+  (
+    matches: isBuddyChatPath,
+    enabled: buddyChatEnabledProvider,
+    fallback: RoutePaths.dashboard,
+  ),
+];
+
 /// Whether the redirect sends [location] away while `app_config` is
-/// missing ([isPlusPath], [isReliefPath], [isBuddyChatPath]).
+/// missing ([_configGates]).
 bool isGatedByAppConfig(String location) {
   final path = Uri.tryParse(location)?.path ?? location;
-  return isPlusPath(path) || isReliefPath(path) || isBuddyChatPath(path);
+  return _configGates.any((gate) => gate.matches(path));
 }
 
 final navigatorKeyProvider = Provider<GlobalKey<NavigatorState>>((ref) {
@@ -197,20 +229,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       );
       if (buddyRedirect != null) return buddyRedirect;
 
-      // The paywall exists only while the Plus switch is on.
-      if (isPlusPath(path) && !ref.read(paywallEnabledProvider)) {
-        return RoutePaths.dashboard;
-      }
-
-      // Ruhe für den Bauch is invisible while its gate is off; never behind
-      // the paywall.
-      if (isReliefPath(path) && !ref.read(reliefEnabledProvider)) {
-        return RoutePaths.discover;
-      }
-
-      // The Buddy chat exists only while its switch is on.
-      if (isBuddyChatPath(path) && !ref.read(buddyChatEnabledProvider)) {
-        return RoutePaths.dashboard;
+      // A part of the app whose `app_config` switch is off.
+      for (final gate in _configGates) {
+        if (gate.matches(path) && !ref.read(gate.enabled)) {
+          return gate.fallback;
+        }
       }
 
       // Authenticated on auth route → dashboard
