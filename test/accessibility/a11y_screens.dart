@@ -503,6 +503,31 @@ List<Override> _chatOpenerSeed() => _chatSeed(_chatOpener());
 List<Override> _chatTalkSeed() => _chatSeed(_chatTalk());
 List<Override> _chatConsentSeed() =>
     _chatSeed(const BuddyChatState(needsConsent: true));
+List<Override> _chatPhotoSeed() => _chatSeed(
+  BuddyChatState(
+    messages: [
+      testChatMessage(
+        'u1',
+        role: ChatRole.user,
+        text: 'Mein Teller',
+      ).copyWith(hadImage: true),
+      testChatMessage(
+        'b1',
+        text: 'Das sieht nach Porridge aus.',
+        cards: [
+          testChatCard('c1', ChatCardKind.meal, {
+            'title': 'Porridge',
+            'ingredients': [
+              {'name': 'Haferflocken', 'fodmaps': <String>[]},
+            ],
+            'tracked_at': '2026-03-25T08:00:00+00:00',
+            'has_photo': true,
+          }),
+        ],
+      ),
+    ],
+  ),
+);
 List<Override> _chatGroupSeed() => _chatSeed(_chatCards(group: true));
 List<Override> _chatCardsSeed() => _chatSeed(_chatCards(group: false));
 List<Override> _chatChangeSeed() => [
@@ -864,6 +889,11 @@ const a11yScreens = <A11yScreen>[
     'Buddy-Chat (Ändern, Löschen, Akuthilfe)',
     RoutePaths.buddyChat,
     seed: _chatChangeSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Foto, Ohne Foto)',
+    RoutePaths.buddyChat,
+    seed: _chatPhotoSeed,
   ),
   A11yScreen(
     'Buddy-Chat (Eintrag-Karten)',

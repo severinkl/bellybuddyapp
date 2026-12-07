@@ -1,18 +1,35 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
+import 'chat_photo_picking.dart';
 
 /// One message of the chat: the user's on the right in the primary colour,
 /// the Belly Buddy's on the left on the card colour, its corner towards
 /// the sender squared. The text is selectable (copy through the
 /// selection's menu); message actions (delete, report) go into that menu
 /// through [SelectableText.contextMenuBuilder].
+///
+/// A user message that came with a photo shows it above the text while
+/// the [photo] is in memory; else, with [hadPhoto], a small „Foto“ tag
+/// (the server does not keep chat photos).
 class ChatBubble extends StatelessWidget {
-  const ChatBubble({super.key, required this.text, required this.fromUser});
+  const ChatBubble({
+    super.key,
+    required this.text,
+    required this.fromUser,
+    this.photo,
+    this.hadPhoto = false,
+  });
+
+  static const photoKey = Key('chat_bubble_photo');
+  static const photoTagKey = Key('chat_bubble_photo_tag');
 
   final String text;
   final bool fromUser;
+  final Uint8List? photo;
+  final bool hadPhoto;
 
   /// Round corners, the one towards the sender squared.
   static BorderRadius shapeFor({required bool fromUser}) {
@@ -44,13 +61,57 @@ class ChatBubble extends StatelessWidget {
           ),
           child: Padding(
             padding: padding,
-            child: SelectableText(
-              text,
-              style: const TextStyle(
-                fontSize: AppTheme.fontSizeBodyLG,
-                height: AppTheme.lineHeightBody,
-                color: AppTheme.foreground,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (photo case final photo?)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: text.isEmpty ? 0 : AppConstants.spacingSm,
+                    ),
+                    child: Semantics(
+                      label: ChatPhotoCopy.attached,
+                      image: true,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          AppConstants.radiusSm,
+                        ),
+                        child: Image.memory(
+                          photo,
+                          key: photoKey,
+                          width: AppConstants.chatPhotoBubbleWidth,
+                          fit: BoxFit.cover,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                    ),
+                  )
+                else if (hadPhoto)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: text.isEmpty ? 0 : AppConstants.spacingXs,
+                    ),
+                    child: const Text(
+                      ChatPhotoCopy.tag,
+                      key: photoTagKey,
+                      style: TextStyle(
+                        fontSize: AppTheme.fontSizeCaption,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.mutedForeground,
+                      ),
+                    ),
+                  ),
+                if (text.isNotEmpty || (photo == null && !hadPhoto))
+                  SelectableText(
+                    text,
+                    style: const TextStyle(
+                      fontSize: AppTheme.fontSizeBodyLG,
+                      height: AppTheme.lineHeightBody,
+                      color: AppTheme.foreground,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),

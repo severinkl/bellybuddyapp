@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/chat/chat_card.dart';
+import '../../../../providers/buddy_chat_provider.dart';
 import '../../../../providers/chat_card_actions.dart';
 import '../../../../providers/outbox_provider.dart' show pendingOutboxProvider;
 import '../../../../router/tracker_routes.dart';
@@ -13,6 +14,7 @@ import '../../../../utils/drink_helpers.dart';
 import '../../../../utils/error_copy.dart';
 import '../../../../widgets/buddy/buddy_actions.dart';
 import '../../../../widgets/common/bb_tap_area.dart';
+import '../chat_photo_picking.dart';
 import 'card_frame.dart';
 
 /// The German texts of the entry cards.
@@ -237,6 +239,25 @@ class _EntryCardState extends ConsumerState<EntryCard> {
             ],
           ),
           EntryCardContent(proposal: proposal),
+          if (proposed &&
+              actionable &&
+              proposal is MealProposal &&
+              proposal.hasPhoto &&
+              !ref.watch(
+                buddyChatProvider.select(
+                  (chat) => chat.value?.photoOfCard(_card.id) != null,
+                ),
+              ))
+            const Padding(
+              padding: EdgeInsets.only(top: AppConstants.spacingXs),
+              child: Text(
+                ChatPhotoCopy.withoutPhoto,
+                style: TextStyle(
+                  fontSize: AppTheme.fontSizeCaption,
+                  color: AppTheme.mutedForeground,
+                ),
+              ),
+            ),
           if (proposed && actionable) ...[
             if (_refusal case final refusal?)
               Padding(

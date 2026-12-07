@@ -123,7 +123,9 @@ class ChatCardActions {
   /// it is saved here already, or an action of it runs; [isSavedHere] tells
   /// the two apart. The entry's id is [entryIdFor] the card. A meal's
   /// [photo] (of type [photoExt]) is attached as the meal tracker attaches
-  /// one.
+  /// one; a card with `has_photo` takes the photo of its turn from the
+  /// chat when none is given, and saves without when it is no longer in
+  /// memory.
   Future<String?> save(
     ChatCard card, {
     Uint8List? photo,
@@ -137,6 +139,13 @@ class ChatCardActions {
       return null;
     }
     try {
+      if (photo == null && proposal is MealProposal && proposal.hasPhoto) {
+        // The photo the user sent with this turn, while in memory; an
+        // older turn's meal saves without.
+        final held = ref.read(buddyChatProvider).value?.photoOfCard(card.id);
+        photo = held?.bytes;
+        photoExt = held?.ext;
+      }
       final refusal = _effects.refusal(proposal.trackedAt);
       if (refusal != null) return refusal;
       final _SavedHere saved;

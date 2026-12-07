@@ -292,6 +292,10 @@ class AppConstants {
   /// message: new content scrolls into view only from there.
   static const double chatFollowThreshold = 48.0;
 
+  /// The photo above the input (square) and in a user's bubble (width).
+  static const double chatPhotoPreviewSize = 64.0;
+  static const double chatPhotoBubbleWidth = 160.0;
+
   /// The loading skeleton's bubble heights.
   static const double chatSkeletonBubbleHeight = 56.0;
 

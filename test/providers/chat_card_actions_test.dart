@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/chat/chat_card.dart';
+import 'package:belly_buddy/models/chat/chat_photo.dart';
 import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
@@ -88,6 +89,7 @@ void main() {
     List<ChatCard>? shown,
     Map<String, Object> prefs = const {},
     bool realEntries = false,
+    List<ChatPhotoTurn> photoTurns = const [],
   }) async {
     SharedPreferences.setMockInitialValues(prefs);
     service = FakeBuddyChatService();
@@ -96,7 +98,10 @@ void main() {
     drinks = FakeDrinkRepository()
       ..seedDrinks([testDrink(id: _drinkId, name: 'Kaffee')]);
     chat = FakeBuddyChatNotifier(
-      BuddyChatState(messages: [testChatMessage('b1', cards: shown ?? cards)]),
+      BuddyChatState(
+        messages: [testChatMessage('b1', cards: shown ?? cards)],
+        photoTurns: photoTurns,
+      ),
     );
     container = ProviderContainer.test(
       overrides: [
@@ -404,6 +409,53 @@ void main() {
       await actions.save(meal, photo: photo, photoExt: 'jpg');
 
       expect(entries.mealPhotos.single, (photo, 'jpg'));
+    });
+
+    group('a meal card from the chat photo', () {
+      final withPhoto = meal.copyWith(
+        payload: {...meal.payload, 'has_photo': true},
+      );
+      final bytes = Uint8List.fromList([9, 8, 7]);
+
+      test('saves with the photo of its turn', () async {
+        final actions = await build(
+          shown: [withPhoto],
+          photoTurns: [
+            ChatPhotoTurn(
+              userMessageId: 'u1',
+              photo: ChatPhoto(bytes: bytes, mime: 'image/png'),
+              cardIds: {withPhoto.id},
+            ),
+          ],
+        );
+        expect(await actions.save(withPhoto), isNull);
+
+        expect(entries.mealPhotos.single, (bytes, 'png'));
+      });
+
+      test('saves without when the photo is no longer in memory', () async {
+        final actions = await build(shown: [withPhoto]);
+        expect(await actions.save(withPhoto), isNull);
+
+        expect(entries.meals, hasLength(1));
+        expect(entries.mealPhotos.single, (null, null));
+      });
+
+      test('a card without has_photo never takes a photo', () async {
+        final actions = await build(
+          shown: [meal],
+          photoTurns: [
+            ChatPhotoTurn(
+              userMessageId: 'u1',
+              photo: ChatPhoto(bytes: bytes, mime: 'image/jpeg'),
+              cardIds: {meal.id},
+            ),
+          ],
+        );
+        await actions.save(meal);
+
+        expect(entries.mealPhotos.single, (null, null));
+      });
     });
 
     test('a card of another kind is not saved', () async {

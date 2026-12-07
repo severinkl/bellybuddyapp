@@ -9,12 +9,14 @@ import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../models/chat/buddy_memory.dart';
 import '../../models/chat/chat_message.dart';
+import '../../models/chat/chat_photo.dart';
 import '../../providers/buddy_chat_provider.dart';
 import '../../providers/outbox_triggers_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../router/route_names.dart';
 import '../../services/buddy_chat_service.dart';
+import '../../services/photo_picker.dart';
 import '../../utils/error_copy.dart';
 import '../../utils/reduced_motion.dart';
 import '../../widgets/buddy/animated_buddy.dart';
@@ -30,6 +32,7 @@ import 'widgets/chat_header.dart';
 import 'widgets/chat_input_bar.dart';
 import 'widgets/chat_memory_line.dart';
 import 'widgets/chat_notice.dart';
+import 'widgets/chat_photo_picking.dart';
 import 'widgets/chat_states.dart';
 
 /// The chat with the Belly Buddy ([buddyChatProvider]): loads the
@@ -75,6 +78,13 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
 
   /// A reply runs: the header Buddy keeps thinking.
   bool _thinking = false;
+
+  /// The photo that goes with the next message, and why a pick gave none.
+  ChatPhoto? _photo;
+  String? _photoNotice;
+
+  /// A pick runs (its sheet is open).
+  bool _picking = false;
 
   BuddyChatNotifier get _chat => ref.read(buddyChatProvider.notifier);
 
@@ -135,6 +145,11 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
         unsent != before?.unsentText &&
         _input.text.trim().isEmpty) {
       _input.text = unsent;
+    }
+    // The failed turn's photo comes back with its text.
+    if (now.unsentPhoto case final back?
+        when !identical(back, before?.unsentPhoto) && _photo == null) {
+      setState(() => _photo = back);
     }
     if (before == null ||
         !identical(before.messages, now.messages) ||
@@ -198,8 +213,34 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
 
   void _send(String text) {
     _followEnd = true;
-    unawaited(_chat.send(text));
+    final photo = _photo;
+    if (photo != null || _photoNotice != null) {
+      setState(() {
+        _photo = null;
+        _photoNotice = null;
+      });
+    }
+    unawaited(_chat.send(text, image: photo?.bytes, imageMime: photo?.mime));
   }
+
+  Future<void> _pickPhoto() async {
+    if (_picking) return;
+    _picking = true;
+    final ChatPhotoPick? pick;
+    try {
+      pick = await pickChatPhoto(context, ref.read(photoPickerProvider));
+    } finally {
+      _picking = false;
+    }
+    // Cancelled: nothing changes.
+    if (pick == null || !mounted) return;
+    setState(() {
+      _photoNotice = pick!.notice;
+      if (pick.photo case final photo?) _photo = photo;
+    });
+  }
+
+  void _removePhoto() => setState(() => _photo = null);
 
   /// „Nochmal“: what failed, again.
   void _retry(BuddyChatState state) {
@@ -207,6 +248,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
       unawaited(_loadOlder());
     } else if (state.unsentText case final text?) {
       _input.clear();
+      // The photo of the failed turn is in the input again: it goes along.
       _send(text);
     } else {
       unawaited(_chat.refresh());
@@ -267,6 +309,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
         Expanded(child: _messages(state)),
         if (offline)
           const ChatNotice(text: ChatNotice.offline)
+        else if (_photoNotice case final notice?)
+          ChatNotice(text: notice)
         else if (failure != null)
           ChatNotice(text: failure, onRetry: () => _retry(state)),
         ChatInputBar(
@@ -274,6 +318,9 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           enabled: !offline,
           canSend: !state.sending,
           onSend: _send,
+          onPhoto: _pickPhoto,
+          photo: _photo?.bytes,
+          onRemovePhoto: _removePhoto,
         ),
       ],
     );
@@ -313,6 +360,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           key: ValueKey(m.id),
           text: m.text,
           fromUser: m.role == ChatRole.user,
+          photo: state.photoOfMessage(m.id)?.bytes,
+          hadPhoto: m.hadImage,
         ),
         if (shownCards(ref, m.cards).isNotEmpty)
           ChatReplyCards(

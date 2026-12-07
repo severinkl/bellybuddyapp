@@ -8,6 +8,7 @@ import '../models/chat/buddy_memory.dart';
 import '../models/chat/chat_card.dart';
 import '../models/chat/chat_event.dart';
 import '../models/chat/chat_message.dart';
+import '../models/chat/chat_photo.dart';
 import '../models/chat/chat_quota.dart';
 import '../services/buddy_chat_service.dart';
 import '../utils/error_copy.dart';
@@ -88,6 +89,10 @@ class _LostTurn {
   );
 }
 
+extension _TakeLast<T> on List<T> {
+  List<T> takeLast(int n) => length <= n ? this : sublist(length - n);
+}
+
 /// The Buddy chat as the screen shows it.
 @immutable
 class BuddyChatState {
@@ -105,6 +110,8 @@ class BuddyChatState {
     this.action,
     this.failure,
     this.unsentText,
+    this.unsentPhoto,
+    this.photoTurns = const [],
     this.justRemembered = const [],
   });
 
@@ -145,11 +152,26 @@ class BuddyChatState {
   /// Restored into the input after a failed turn.
   final String? unsentText;
 
+  /// The photo of the failed turn, restored with [unsentText].
+  final ChatPhoto? unsentPhoto;
+
+  /// The last [BuddyChatNotifier.photoTurnsKept] turns of this session
+  /// that sent a photo, oldest first; memory only.
+  final List<ChatPhotoTurn> photoTurns;
+
   /// What the Buddy remembered in this session („Gemerkt: …“, undo with
   /// [BuddyChatNotifier.undoMemory]).
   final List<BuddyMemory> justRemembered;
 
   static const _keep = Object();
+
+  /// The photo the user sent with the message [messageId], while in memory.
+  ChatPhoto? photoOfMessage(String messageId) =>
+      photoTurns.where((t) => t.userMessageId == messageId).firstOrNull?.photo;
+
+  /// The photo the meal card [cardId] saves with, while in memory.
+  ChatPhoto? photoOfCard(String cardId) =>
+      photoTurns.where((t) => t.cardIds.contains(cardId)).firstOrNull?.photo;
 
   BuddyChatState copyWith({
     List<ChatMessage>? messages,
@@ -165,6 +187,8 @@ class BuddyChatState {
     Object? action = _keep,
     Object? failure = _keep,
     Object? unsentText = _keep,
+    Object? unsentPhoto = _keep,
+    List<ChatPhotoTurn>? photoTurns,
     List<BuddyMemory>? justRemembered,
   }) => BuddyChatState(
     messages: messages ?? this.messages,
@@ -182,6 +206,10 @@ class BuddyChatState {
     unsentText: identical(unsentText, _keep)
         ? this.unsentText
         : unsentText as String?,
+    unsentPhoto: identical(unsentPhoto, _keep)
+        ? this.unsentPhoto
+        : unsentPhoto as ChatPhoto?,
+    photoTurns: photoTurns ?? this.photoTurns,
     justRemembered: justRemembered ?? this.justRemembered,
   );
 
@@ -323,16 +351,48 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   /// Sends [text] (and [image] of type [imageMime]) and follows the turn.
   /// Ignored while a turn runs, while a gate is closed, and for an empty
   /// message. A failed turn takes back the memories it brought.
+  ///
+  /// The photo stays in memory for the last [photoTurnsKept] photo turns
+  /// ([BuddyChatState.photoTurns]); a failed turn hands it back with the
+  /// text ([BuddyChatState.unsentPhoto]).
   Future<void> send(String text, {Uint8List? image, String? imageMime}) async {
+    final photo = image == null
+        ? null
+        : ChatPhoto(bytes: image, mime: imageMime ?? 'image/jpeg');
+    final session = _session;
+    final began = await _send(text, photo);
+    final now = _current;
+    if (!began || photo == null || now == null || !_live(session)) return;
+    if (now.unsentText == null) return;
+    // The turn failed: its message is gone, the photo goes back to the user.
+    final ids = {for (final m in now.messages) m.id};
+    _set(
+      now.copyWith(
+        unsentPhoto: photo,
+        photoTurns: [
+          for (final t in now.photoTurns)
+            if (ids.contains(t.userMessageId)) t,
+        ],
+      ),
+    );
+  }
+
+  /// How many turns' photos the session keeps in memory.
+  static const photoTurnsKept = 3;
+
+  /// Whether the turn began.
+  Future<bool> _send(String text, ChatPhoto? photo) async {
+    final image = photo?.bytes;
+    final imageMime = photo?.mime;
     final start = _current;
     final trimmed = text.trim();
     if (start == null ||
         start.sending ||
         !start.enabled ||
         start.needsConsent) {
-      return;
+      return false;
     }
-    if (trimmed.isEmpty && image == null) return;
+    if (trimmed.isEmpty && image == null) return false;
     final session = _session;
     final knownIds = {for (final m in start.messages) m.id};
     final memoryIds = <String>{};
@@ -345,6 +405,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         action: null,
         failure: null,
         unsentText: null,
+        unsentPhoto: null,
       ),
     );
     ChatMessage? started;
@@ -354,12 +415,25 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         image: image,
         imageMime: imageMime,
       )) {
-        if (!_live(session)) return;
+        if (!_live(session)) return true;
         final now = _current!;
         switch (event) {
           case ChatStarted(:final userMessage):
             started = userMessage;
-            _set(now.copyWith(messages: [...now.messages, userMessage]));
+            _set(
+              now.copyWith(
+                messages: [...now.messages, userMessage],
+                photoTurns: photo == null
+                    ? null
+                    : [
+                        ...now.photoTurns,
+                        ChatPhotoTurn(
+                          userMessageId: userMessage.id,
+                          photo: photo,
+                        ),
+                      ].takeLast(photoTurnsKept),
+              ),
+            );
           case ChatDelta(text: final delta):
             _set(now.copyWith(streamingText: now.streamingText + delta));
           case ChatMood(:final mood, :final action):
@@ -391,13 +465,14 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
             _set(
               now._turnEnded().copyWith(
                 messages: [...now.messages, message],
+                photoTurns: _withReplyCards(now.photoTurns, started, message),
                 chips: const [],
                 quota: quota,
                 mood: message.mood,
                 action: message.action,
               ),
             );
-            return;
+            return true;
           case ChatFailed(:final message):
             _set(
               _forgetting(
@@ -405,7 +480,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
                 memoryIds,
               ).copyWith(failure: message, unsentText: trimmed),
             );
-            return;
+            return true;
         }
       }
       // The service ends every turn with done, failed or an exception.
@@ -415,7 +490,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         message: ErrorCopy.generic,
       );
     } on ChatException catch (e) {
-      if (!_live(session)) return;
+      if (!_live(session)) return true;
       await _afterFailedTurn(
         e,
         _LostTurn(
@@ -429,7 +504,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     } catch (e) {
       // Not the service's: never leave the turn running.
       _log.warn('send failed (${e.runtimeType})');
-      if (!_live(session)) return;
+      if (!_live(session)) return true;
       _set(
         _forgetting(
           _withoutMessage(_current!._turnEnded(), started),
@@ -437,6 +512,28 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         ).copyWith(failure: chatFailedFallbackText, unsentText: trimmed),
       );
     }
+    return true;
+  }
+
+  /// [turns] with the meal cards of [reply] that come from the photo of
+  /// the turn [started].
+  List<ChatPhotoTurn>? _withReplyCards(
+    List<ChatPhotoTurn> turns,
+    ChatMessage? started,
+    ChatMessage reply,
+  ) {
+    final ids = {
+      for (final c in reply.cards)
+        if (ChatProposal.tryParse(c.kind, c.payload) case MealProposal(
+          hasPhoto: true,
+        ))
+          c.id,
+    };
+    if (started == null || ids.isEmpty) return null;
+    return [
+      for (final t in turns)
+        t.userMessageId == started.id ? t.withCards(ids) : t,
+    ];
   }
 
   Future<void> _afterFailedTurn(

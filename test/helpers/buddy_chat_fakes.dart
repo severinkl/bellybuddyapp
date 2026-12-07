@@ -47,6 +47,9 @@ class FakeBuddyChatNotifier extends BuddyChatNotifier {
   final BuddyChatState initial;
   final opened = <String?>[];
   final sent = <String>[];
+
+  /// The photo of every send, in step with [sent] (null: none).
+  final sentPhotos = <({Uint8List bytes, String? mime})?>[];
   final undone = <String>[];
   int refreshes = 0;
   int olderLoads = 0;
@@ -63,8 +66,10 @@ class FakeBuddyChatNotifier extends BuddyChatNotifier {
   Future<void> open({String? reminderId}) async => opened.add(reminderId);
 
   @override
-  Future<void> send(String text, {Uint8List? image, String? imageMime}) async =>
-      sent.add(text);
+  Future<void> send(String text, {Uint8List? image, String? imageMime}) async {
+    sent.add(text);
+    sentPhotos.add(image == null ? null : (bytes: image, mime: imageMime));
+  }
 
   @override
   Future<void> refresh() async => refreshes++;
