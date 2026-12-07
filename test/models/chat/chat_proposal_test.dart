@@ -256,7 +256,7 @@ void main() {
     });
   });
 
-  group('ChangeProposal: before is read leniently, after strictly', () {
+  group('ChangeProposal: read leniently, the changed fields strictly', () {
     Map<String, dynamic> change(
       String kind,
       Map<String, dynamic> before,
@@ -291,6 +291,65 @@ void main() {
       expect(
         ChangeProposal.tryParse(change('note', note(), note()..['text'] = ' ')),
         isNull,
+      );
+    });
+
+    test('a changed field must hold, an unchanged one need not', () {
+      Map<String, dynamic> bare([String at = _at]) => meal()
+        ..['ingredients'] = <Object>[]
+        ..['tracked_at'] = at;
+      // Unchanged and empty on both sides: the time change shows.
+      expect(
+        ChangeProposal.tryParse(
+          change('meal', bare(), bare('2026-12-05T12:30:00+00:00')),
+        ),
+        isNotNull,
+      );
+      // Emptied by the change: unreadable.
+      expect(ChangeProposal.tryParse(change('meal', meal(), bare())), isNull);
+      // Stool type 7 kept while the notes change: shows.
+      expect(
+        ChangeProposal.tryParse(
+          change(
+            'toilet',
+            toilet()..['stool_type'] = 7,
+            toilet()
+              ..['stool_type'] = 7
+              ..['notes'] = 'neu',
+          ),
+        ),
+        isNotNull,
+      );
+      // Set to 7 by the change: unreadable.
+      expect(
+        ChangeProposal.tryParse(
+          change('toilet', toilet(), toilet()..['stool_type'] = 7),
+        ),
+        isNull,
+      );
+      // An optional gut value set out of range, or cleared.
+      expect(
+        ChangeProposal.tryParse(
+          change('gut_feeling', gut(), gut()..['stress'] = 6),
+        ),
+        isNull,
+      );
+      expect(
+        ChangeProposal.tryParse(
+          change('gut_feeling', gut(), gut()..['stress'] = null),
+        ),
+        isNotNull,
+      );
+    });
+
+    test('a delete of a meal without ingredients is read', () {
+      expect(
+        DeleteProposal.tryParse({
+          'entry_kind': 'meal',
+          'entry_id': 'e1',
+          'before': meal()..['ingredients'] = <Object>[],
+        }),
+        isNotNull,
       );
     });
 

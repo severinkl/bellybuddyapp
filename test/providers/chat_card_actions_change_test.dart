@@ -419,6 +419,54 @@ void main() {
     });
   });
 
+  group('a change of an older entry', () {
+    test('a meal without ingredients: the time only', () async {
+      final bare = _meal.copyWith(ingredients: const []);
+      final card = _change(
+        'meal',
+        _mealPayload(ingredients: const []),
+        _mealPayload(ingredients: const [], at: _sunday),
+      );
+      expect(ChatCard.tryParse(card.toJson()), isNotNull);
+      final actions = await build(card, loaded: _loaded(meals: [bare]));
+
+      expect(await actions.applyChange(card), isNull);
+
+      final (_, meal as MealEntry) = entries.updated.single;
+      expect(meal, bare.copyWith(trackedAt: _sunday));
+    });
+
+    test('a toilet entry of stool type 7: the notes only', () async {
+      final old = _toilet.copyWith(stoolType: 7);
+      final card = _change(
+        'toilet',
+        _toiletPayload(stoolType: 7),
+        _toiletPayload(stoolType: 7, notes: 'neu'),
+      );
+      expect(ChatCard.tryParse(card.toJson()), isNotNull);
+      final actions = await build(card, loaded: _loaded(toilets: [old]));
+
+      expect(await actions.applyChange(card), isNull);
+
+      final (_, fields as Map) = entries.updated.single;
+      expect(fields['stool_type'], 7);
+      expect(fields['notes'], 'neu');
+      expect(fields['tracked_at'], isNull);
+    });
+
+    test('a delete of a meal without ingredients deletes', () async {
+      final card = _delete('meal', _mealPayload(ingredients: const []));
+      expect(ChatCard.tryParse(card.toJson()), isNotNull);
+      final actions = await build(
+        card,
+        loaded: _loaded(meals: [_meal.copyWith(ingredients: const [])]),
+      );
+
+      expect(await actions.applyDelete(card), isNull);
+      expect(entries.deleted, [('meal', _entryId)]);
+    });
+  });
+
   group('applyChange', () {
     test('reports saved with the entry id and shows the card saved', () async {
       final card = _change('note', _notePayload(), _notePayload(text: 'Neu'));

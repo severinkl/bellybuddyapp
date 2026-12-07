@@ -116,15 +116,17 @@ sealed class EntryProposal extends ChatProposal {
   final DateTime trackedAt;
 
   /// [payload] read in the shape of [kind]; null when it does not fit.
-  /// [lenient]: an entry as stored, for display only: scales and a note's
-  /// text are taken as they are (older entries hold values outside
-  /// today's ranges, a stool type 6 or 7).
+  /// [lenient]: an entry as stored, whose older values may lie outside
+  /// today's ranges (a stool type 6 or 7, a meal without ingredients):
+  /// scales, a note's text and a meal's ingredients are taken as they are.
+  /// Where they matter they are checked field by field
+  /// ([ChangeProposal.tryParse]).
   static EntryProposal? tryParse(
     ChatEntryKind kind,
     Object? payload, {
     bool lenient = false,
   }) => switch (kind) {
-    ChatEntryKind.meal => MealProposal.tryParse(payload),
+    ChatEntryKind.meal => MealProposal.tryParse(payload, lenient: lenient),
     ChatEntryKind.drink => DrinkProposal.tryParse(payload),
     ChatEntryKind.toilet => ToiletProposal.tryParse(payload, lenient: lenient),
     ChatEntryKind.gutFeeling => GutFeelingProposal.tryParse(
@@ -160,19 +162,22 @@ class MealProposal extends EntryProposal {
   final bool hasPhoto;
 
   /// Null also without ingredients: the meal tracker saves no such meal.
-  static MealProposal? tryParse(Object? payload) => _read(payload, (p) {
-    final ingredients = [
-      for (final item in p.get<List<dynamic>>('ingredients'))
-        _readIngredient(_Payload.of(item)),
-    ];
-    if (ingredients.isEmpty) throw const FormatException('no ingredients');
-    return MealProposal(
-      title: p.get<String>('title'),
-      ingredients: ingredients,
-      trackedAt: p.wallClock('tracked_at'),
-      hasPhoto: p.get<bool>('has_photo'),
-    );
-  });
+  static MealProposal? tryParse(Object? payload, {bool lenient = false}) =>
+      _read(payload, lenient: lenient, (p) {
+        final ingredients = [
+          for (final item in p.get<List<dynamic>>('ingredients'))
+            _readIngredient(_Payload.of(item)),
+        ];
+        if (!p.lenient && ingredients.isEmpty) {
+          throw const FormatException('no ingredients');
+        }
+        return MealProposal(
+          title: p.get<String>('title'),
+          ingredients: ingredients,
+          trackedAt: p.wallClock('tracked_at'),
+          hasPhoto: p.get<bool>('has_photo'),
+        );
+      });
 
   static MealProposalIngredient _readIngredient(_Payload p) =>
       MealProposalIngredient(
@@ -322,8 +327,8 @@ enum EntryField {
 }
 
 /// A change to an existing entry: [before] and [after] in the shape of
-/// [entryKind]. [after] is read like a new proposal of its kind; [before]
-/// is for display only and read leniently (see [EntryProposal.tryParse]).
+/// [entryKind], both read leniently; the fields that differ must hold as
+/// in a new proposal (see [tryParse]).
 class ChangeProposal extends ChatProposal {
   const ChangeProposal({
     required this.entryKind,
@@ -399,17 +404,70 @@ class ChangeProposal extends ChatProposal {
   }
 
   /// Null also when nothing differs: a change that changes nothing.
+  ///
+  /// Both sides are read leniently (core lays the changed fields over the
+  /// stored entry, so an unchanged field carries the stored value, an older
+  /// one included); the fields that differ, which applying writes, must
+  /// hold as in a new proposal ([_validAfter]).
   static ChangeProposal? tryParse(Object? payload) => _read(payload, (p) {
     final kind = p.entryKind('entry_kind');
     final change = ChangeProposal(
       entryKind: kind,
       entryId: p.get<String>('entry_id'),
       before: p.entry(kind, 'before', lenient: true),
-      after: p.entry(kind, 'after'),
+      after: p.entry(kind, 'after', lenient: true),
     );
-    if (change.changed.isEmpty) throw const FormatException('no change');
+    final changed = change.changed;
+    if (changed.isEmpty) throw const FormatException('no change');
+    for (final field in changed) {
+      if (!_validAfter(field, change.after)) {
+        throw FormatException('bad ${field.name}');
+      }
+    }
     return change;
   });
+
+  /// Whether [after]'s [field] holds as in a new proposal of its kind.
+  static bool _validAfter(EntryField field, EntryProposal after) {
+    bool scale(int? v, {bool optional = false}) =>
+        v == null ? optional : v >= 1 && v <= _scaleMax;
+    return switch ((field, after)) {
+      (EntryField.ingredients, final MealProposal a) =>
+        a.ingredients.isNotEmpty,
+      (EntryField.stoolType, final ToiletProposal a) => scale(a.stoolType),
+      (EntryField.bloating, final GutFeelingProposal a) => scale(a.bloating),
+      (EntryField.gas, final GutFeelingProposal a) => scale(a.gas),
+      (EntryField.cramps, final GutFeelingProposal a) => scale(a.cramps),
+      (EntryField.fullness, final GutFeelingProposal a) => scale(a.fullness),
+      (EntryField.stress, final GutFeelingProposal a) => scale(
+        a.stress,
+        optional: true,
+      ),
+      (EntryField.happiness, final GutFeelingProposal a) => scale(
+        a.happiness,
+        optional: true,
+      ),
+      (EntryField.energy, final GutFeelingProposal a) => scale(
+        a.energy,
+        optional: true,
+      ),
+      (EntryField.focus, final GutFeelingProposal a) => scale(
+        a.focus,
+        optional: true,
+      ),
+      (EntryField.bodyFeel, final GutFeelingProposal a) => scale(
+        a.bodyFeel,
+        optional: true,
+      ),
+      (EntryField.text, final NoteProposal a) =>
+        a.text.isNotEmpty &&
+            a.text.runes.length <= AppConstants.noteEntryMaxLength,
+      _ => true,
+    };
+  }
+
+  /// The top of the stool type and gut feeling scales.
+  static const _scaleMax = 5;
 }
 
 /// Deleting an existing entry; [before] is the entry in the shape of

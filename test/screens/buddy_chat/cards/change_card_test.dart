@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/insights.dart';
+import 'package:belly_buddy/models/meal_entry.dart';
 import 'package:belly_buddy/models/note_entry.dart';
 import 'package:belly_buddy/models/toilet_entry.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
@@ -438,6 +439,122 @@ void main() {
       expect(_button('Löschen: Notiz'), findsOneWidget);
       expect(h.server.fetchedEntries, [_entryId]);
       expect(h.service.resolved, isEmpty);
+    });
+  });
+
+  group('cards of older entries', () {
+    Map<String, dynamic> bareMeal(DateTime at) => {
+      'title': 'Suppe',
+      'ingredients': <Object>[],
+      'tracked_at': wallClockToWire(at),
+      'has_photo': false,
+    };
+
+    testWidgets('a time-only change of a meal without ingredients', (
+      tester,
+    ) async {
+      final card = testChatCard(_changeId, ChatCardKind.change, {
+        'entry_kind': 'meal',
+        'entry_id': _entryId,
+        'before': bareMeal(_yesterday),
+        'after': bareMeal(_dayBefore),
+      });
+      final meal = MealEntry(
+        id: _entryId,
+        trackedAt: _yesterday,
+        title: 'Suppe',
+      );
+      final h = await _pump(tester, [
+        card,
+      ], loaded: EntriesState(meals: [meal]));
+
+      expect(find.text('Mahlzeit ändern · gestern 08:00'), findsOneWidget);
+      expect(find.textContaining('Zutaten'), findsNothing);
+
+      await tester.tap(_button('Übernehmen: Mahlzeit ändern'));
+      await tester.pumpAndSettle();
+
+      final (_, written as MealEntry) = h.entries.updated.single;
+      expect(written, meal.copyWith(trackedAt: _dayBefore));
+    });
+
+    testWidgets('a note-only change of a toilet entry of stool type 7', (
+      tester,
+    ) async {
+      final card = testChatCard(_changeId, ChatCardKind.change, {
+        'entry_kind': 'toilet',
+        'entry_id': _entryId,
+        'before': _toiletPayload(stoolType: 7),
+        'after': _toiletPayload(stoolType: 7, notes: 'neu'),
+      });
+      final h = await _pump(tester, [
+        card,
+      ], loaded: EntriesState(toiletEntries: [_toilet.copyWith(stoolType: 7)]));
+
+      expect(
+        find.bySemanticsLabel('Notiz: vorher nach dem Kaffee, nachher neu'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Konsistenz'), findsNothing);
+
+      await tester.tap(_button('Übernehmen: Klo ändern'));
+      await tester.pumpAndSettle();
+
+      final (_, fields as Map) = h.entries.updated.single;
+      expect(fields['stool_type'], 7);
+      expect(fields['notes'], 'neu');
+    });
+
+    testWidgets('a change emptying ingredients or setting stool type 7: '
+        'not shown', (tester) async {
+      await _pump(tester, [
+        testChatCard(_changeId, ChatCardKind.change, {
+          'entry_kind': 'meal',
+          'entry_id': _entryId,
+          'before': {
+            ...bareMeal(_yesterday),
+            'ingredients': [
+              {'name': 'Nudeln', 'fodmaps': <String>[]},
+            ],
+          },
+          'after': bareMeal(_yesterday),
+        }),
+        testChatCard(_deleteId, ChatCardKind.change, {
+          'entry_kind': 'toilet',
+          'entry_id': _entryId,
+          'before': _toiletPayload(),
+          'after': _toiletPayload(stoolType: 7),
+        }),
+      ]);
+
+      expect(find.byType(ChangeCard), findsNothing);
+    });
+
+    testWidgets('a delete of a meal without ingredients: title, time, '
+        'deleted', (tester) async {
+      final card = testChatCard(_deleteId, ChatCardKind.delete, {
+        'entry_kind': 'meal',
+        'entry_id': _entryId,
+        'before': bareMeal(_yesterday),
+      });
+      final h = await _pump(
+        tester,
+        [card],
+        loaded: EntriesState(
+          meals: [
+            MealEntry(id: _entryId, trackedAt: _yesterday, title: 'Suppe'),
+          ],
+        ),
+      );
+
+      expect(find.text('Mahlzeit löschen · gestern 08:00'), findsOneWidget);
+      expect(find.text('Suppe'), findsOneWidget);
+
+      await tester.tap(_button('Löschen: Mahlzeit'));
+      await tester.pumpAndSettle();
+
+      expect(h.entries.deleted, [('meal', _entryId)]);
+      expect(find.text(ChangeCardCopy.deleted), findsOneWidget);
     });
   });
 
