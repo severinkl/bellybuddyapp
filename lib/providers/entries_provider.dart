@@ -560,6 +560,10 @@ class EntriesNotifier extends Notifier<EntriesState> {
     }
   }
 
+  /// Whether entry [id] is hidden by [hideForDelete] and its delete not
+  /// made yet: its „Rückgängig" may still bring it back.
+  bool isDeletePending(String id) => _pendingDeletes.containsKey(id);
+
   /// Brings back the entry hidden by [hideForDelete] without deleting it
   /// („Rückgängig"). False when it is not pending any more (deleted, or
   /// queued as the user changed or the app was left): nothing comes back.

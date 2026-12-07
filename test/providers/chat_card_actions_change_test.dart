@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:belly_buddy/models/chat/chat_card.dart';
@@ -187,6 +188,38 @@ EntriesState _loaded({
   notes: notes,
 );
 
+/// The note [_entryId] as a queued insert.
+OutboxItem _queuedNote() => OutboxItem(
+  id: _entryId,
+  type: DiaryEntryType.note,
+  op: OutboxOp.upsert,
+  row: {'id': _entryId, ..._notePayload()},
+  queuedAt: DateTime.utc(2026, 12, 1),
+);
+
+/// A queue read from the device only when the test says so ([load]), as
+/// at a cold start: empty until then.
+class _LateOutbox extends PendingOutboxNotifier {
+  _LateOutbox(this._items);
+
+  final List<OutboxItem> _items;
+  final _loaded = Completer<void>();
+
+  @override
+  Future<void> get ready => _loaded.future;
+
+  @override
+  List<OutboxItem> build() => const [];
+
+  @override
+  Future<void> refresh() async {}
+
+  void load() {
+    state = _items;
+    _loaded.complete();
+  }
+}
+
 void main() {
   final now = DateTime.now();
 
@@ -206,6 +239,7 @@ void main() {
     EntryQueryResult onServer = EntryQueryResult.empty,
     bool offline = false,
     List<OutboxItem> pending = const [],
+    PendingOutboxNotifier Function()? outbox,
   }) async {
     SharedPreferences.setMockInitialValues({});
     service = FakeBuddyChatService()..cards.add(card);
@@ -242,7 +276,9 @@ void main() {
           ),
         ),
         entriesProvider.overrideWith(() => entries),
-        pendingOutboxProvider.overrideWith(() => FakePendingOutbox(pending)),
+        pendingOutboxProvider.overrideWith(
+          outbox ?? () => FakePendingOutbox(pending),
+        ),
         drinkRepositoryProvider.overrideWithValue(drinks),
         alternativesGenerationProvider.overrideWith(() => alternatives),
       ],
@@ -520,7 +556,7 @@ void main() {
       expect(actions.isGone(shown(card)), isTrue);
     });
 
-    test('a queued delete of the entry makes it gone', () async {
+    test('a queued delete of the entry: not gone, not to be told', () async {
       final card = _change('note', _notePayload(), _notePayload(text: 'Neu'));
       final actions = await build(
         card,
@@ -542,11 +578,109 @@ void main() {
         ],
       );
 
+      expect(await actions.applyChange(card), ChatCardCopy.changeFailed);
+
+      expect(entries.updated, isEmpty);
+      expect(service.resolved, isEmpty);
+      expect(actions.isGone(shown(card)), isFalse);
+    });
+
+    test('an outbox read from the device late: its insert is seen', () async {
+      final card = _change('note', _notePayload(), _notePayload(text: 'Neu'));
+      final late = _LateOutbox([_queuedNote()]);
+      final actions = await build(card, outbox: () => late);
+
+      final applying = actions.applyChange(card);
+      await pumpEventQueue();
+      // Not decided while the queue is not read yet.
+      expect(service.resolved, isEmpty);
+      late.load();
+
+      expect(await applying, isNull);
+      final (_, note as NoteEntry) = entries.updated.single;
+      expect(note.text, 'Neu');
+      expect(actions.isGone(shown(card)), isFalse);
+    });
+
+    test('an insert sent while the server is asked is not gone', () async {
+      final card = _change('note', _notePayload(), _notePayload(text: 'Neu'));
+      final outbox = FakePendingOutbox([_queuedNote()]);
+      final actions = await build(card, outbox: () => outbox);
+      final hold = server.fetchHold = Completer<void>();
+
+      final applying = actions.applyChange(card);
+      await pumpEventQueue();
+      // The outbox sends it meanwhile: announced, then out of the queue.
+      // The server answers as it was asked: without it.
+      container.read(outboxSentProvider.notifier).announce([_queuedNote()]);
+      outbox.push(const []);
+      hold.complete();
+
+      expect(await applying, isNull);
+      expect(entries.updated, hasLength(1));
+      expect(service.resolved.single.state, ChatCardState.saved);
+    });
+
+    test(
+      'an insert just sent, not on the server answer yet, is there',
+      () async {
+        final card = _delete('note', _notePayload());
+        final actions = await build(card);
+        container.read(outboxSentProvider.notifier).announce([_queuedNote()]);
+
+        await actions.checkEntry(card);
+
+        expect(service.resolved, isEmpty);
+        expect(actions.isGone(shown(card)), isFalse);
+      },
+    );
+
+    test('an id only in another kind\'s list is gone for this kind', () async {
+      final card = _change('note', _notePayload(), _notePayload(text: 'Neu'));
+      final actions = await build(
+        card,
+        loaded: _loaded(toilets: [_toilet]),
+        onServer: EntryQueryResult(
+          meals: const [],
+          toiletEntries: [_toilet],
+          gutFeelings: const [],
+          drinks: const [],
+        ),
+      );
+
       await actions.applyChange(card);
 
       expect(entries.updated, isEmpty);
       expect(actions.isGone(shown(card)), isTrue);
     });
+
+    test('notes are written trimmed, blank as none', () async {
+      final card = _change(
+        'toilet',
+        _toiletPayload(),
+        _toiletPayload(notes: '   '),
+      );
+      final actions = await build(card, loaded: _loaded(toilets: [_toilet]));
+
+      await actions.applyChange(card);
+
+      final (_, fields as Map) = entries.updated.single;
+      expect(fields['notes'], isNull);
+      expect(fields.containsKey('notes'), isTrue);
+    });
+
+    test(
+      'deleted in the Verlauf, „Rückgängig" open: the failure line',
+      () async {
+        final card = _change('note', _notePayload(), _notePayload(text: 'Neu'));
+        final actions = await build(card, loaded: _loaded(notes: [_note]));
+        entries.deletesPending.add(_entryId);
+
+        expect(await actions.applyChange(card), ChatCardCopy.changeFailed);
+        expect(entries.updated, isEmpty);
+        expect(service.resolved, isEmpty);
+      },
+    );
 
     test('offline and not loaded: not gone, the failure line', () async {
       final card = _change('note', _notePayload(), _notePayload(text: 'Neu'));
@@ -573,6 +707,18 @@ void main() {
   });
 
   group('applyDelete', () {
+    test('deleted in the Verlauf, „Rückgängig" open: refused', () async {
+      final card = _delete('note', _notePayload());
+      final actions = await build(card, loaded: _loaded(notes: [_note]));
+      entries.deletesPending.add(_entryId);
+
+      expect(await actions.applyDelete(card), ChatCardCopy.deleteFailed);
+
+      expect(entries.deleted, isEmpty);
+      expect(service.resolved, isEmpty);
+      expect(shown(card).state, ChatCardState.proposed);
+    });
+
     test('deletes through the kind\'s delete and reports saved', () async {
       final card = _delete('toilet', _toiletPayload());
       final actions = await build(card, loaded: _loaded(toilets: [_toilet]));
@@ -649,6 +795,38 @@ void main() {
       await actions.checkEntry(card);
       expect(service.resolved, isEmpty);
       expect(shown(card).state, ChatCardState.proposed);
+    });
+
+    test('an answer is kept: showing again asks the server no more', () async {
+      final card = _delete('note', _notePayload());
+      final actions = await build(
+        card,
+        onServer: EntryQueryResult(
+          meals: const [],
+          toiletEntries: const [],
+          gutFeelings: const [],
+          drinks: const [],
+          notes: [_note],
+        ),
+      );
+
+      await actions.checkEntry(card);
+      await actions.checkEntry(card);
+      expect(server.fetchedEntries, [_entryId]);
+
+      // An apply still looks it up fresh.
+      await actions.applyDelete(card);
+      expect(server.fetchedEntries, [_entryId, _entryId]);
+    });
+
+    test('offline: asked again as it shows again', () async {
+      final card = _delete('note', _notePayload());
+      final actions = await build(card, offline: true);
+
+      await actions.checkEntry(card);
+      await actions.checkEntry(card);
+
+      expect(server.fetchedEntries, [_entryId, _entryId]);
     });
 
     test('a card not proposed any more is not checked', () async {

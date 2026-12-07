@@ -539,6 +539,10 @@ class FakeEntryRepository implements EntryRepository {
   /// The ids [fetchEntry] was asked for, in order.
   final List<String> fetchedEntries = [];
 
+  /// While set, [fetchEntry] answers only once the test completes it (the
+  /// answer as the result was when it was asked).
+  Completer<void>? fetchHold;
+
   /// The entry [id] of [type] among the seeded result ([seedResult]).
   @override
   Future<EntryQueryResult> fetchEntry({
@@ -550,6 +554,7 @@ class FakeEntryRepository implements EntryRepository {
     final error = fetchEntryError;
     if (error != null) throw error;
     final r = _result;
+    if (fetchHold case final hold?) await hold.future;
     bool hit(String entryId) => entryId == id;
     return EntryQueryResult(
       meals: [

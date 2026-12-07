@@ -315,7 +315,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           fromUser: m.role == ChatRole.user,
         ),
         if (shownCards(ref, m.cards).isNotEmpty)
-          ChatEntryCards(
+          ChatReplyCards(
             key: ValueKey('cards-${m.id}'),
             cards: m.cards,
             onBuddy: _buddy.play,
@@ -330,7 +330,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
             ? const ChatThinkingBubble()
             : ChatBubble(text: state.streamingText, fromUser: false),
         if (shownCards(ref, state.streamingCards).isNotEmpty)
-          ChatEntryCards(
+          ChatReplyCards(
             key: const ValueKey('cards-streaming'),
             cards: state.streamingCards,
             onBuddy: _buddy.play,

@@ -21,6 +21,10 @@ abstract final class ChangeCardCopy {
   static const notApplied = 'nicht übernommen';
   static const notDeleted = 'nicht gelöscht';
 
+  /// The close control of a change and of a delete card.
+  static const dismissChange = 'Nicht übernehmen';
+  static const dismissDelete = 'Nicht löschen';
+
   /// A value that is not set (no notes, a mood never set).
   static const none = '–';
 
@@ -207,7 +211,9 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
               if (proposed && actionable)
                 IconButton(
                   onPressed: _busy ? null : _dismiss,
-                  tooltip: EntryCardCopy.dismiss,
+                  tooltip: delete
+                      ? ChangeCardCopy.dismissDelete
+                      : ChangeCardCopy.dismissChange,
                   icon: const Icon(
                     Icons.close,
                     size: AppConstants.iconSizeSm,

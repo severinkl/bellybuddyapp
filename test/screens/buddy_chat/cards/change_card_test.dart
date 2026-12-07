@@ -120,7 +120,7 @@ class _Host extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          ChatEntryCards(cards: cards, onBuddy: (_) {}, actionable: actionable),
+          ChatReplyCards(cards: cards, onBuddy: (_) {}, actionable: actionable),
         ],
       ),
     );
@@ -244,6 +244,7 @@ void main() {
       expect(find.textContaining('Notiz'), findsNothing);
       expect(find.textContaining('nach dem Kaffee'), findsNothing);
       expect(_button('Übernehmen: Klo ändern'), findsOneWidget);
+      expect(find.byTooltip(ChangeCardCopy.dismissChange), findsOneWidget);
     });
 
     testWidgets('„Übernehmen" applies it and the card says „Geändert"', (
@@ -298,7 +299,7 @@ void main() {
         _change,
       ], loaded: EntriesState(toiletEntries: [_toilet]));
 
-      await tester.tap(find.byTooltip(EntryCardCopy.dismiss));
+      await tester.tap(find.byTooltip(ChangeCardCopy.dismissChange));
       await tester.pumpAndSettle();
 
       expect(h.service.resolved.single.state, ChatCardState.dismissed);
@@ -324,6 +325,23 @@ void main() {
         find.bySemanticsLabel('Konsistenz: vorher Stufe 7, nachher Flüssig'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a change with nothing to change: not shown at all', (
+      tester,
+    ) async {
+      final card = testChatCard(_changeId, ChatCardKind.change, {
+        'entry_kind': 'toilet',
+        'entry_id': _entryId,
+        'before': _toiletPayload(),
+        'after': _toiletPayload(notes: ' nach dem Kaffee '),
+      });
+      final h = await _pump(tester, [
+        card,
+      ], loaded: EntriesState(toiletEntries: [_toilet]));
+
+      expect(find.byType(ChangeCard), findsNothing);
+      expect(h.server.fetchedEntries, isEmpty);
     });
 
     testWidgets('an after out of range: not shown at all', (tester) async {
@@ -362,7 +380,7 @@ void main() {
 
       expect(find.text('Klo ändern · gestern 08:00'), findsOneWidget);
       expect(_button('Übernehmen: Klo ändern'), findsNothing);
-      expect(find.byTooltip(EntryCardCopy.dismiss), findsNothing);
+      expect(find.byTooltip(ChangeCardCopy.dismissChange), findsNothing);
       expect(h.server.fetchedEntries, isEmpty);
       expect(h.service.resolved, isEmpty);
     });
@@ -378,6 +396,7 @@ void main() {
 
       expect(find.text('Notiz löschen · gestern 08:00'), findsOneWidget);
       expect(find.text('Schlecht geschlafen'), findsOneWidget);
+      expect(find.byTooltip(ChangeCardCopy.dismissDelete), findsOneWidget);
 
       await tester.tap(_button('Löschen: Notiz'));
       await tester.pumpAndSettle();
@@ -435,7 +454,7 @@ void main() {
         findsOneWidget,
       );
       // A link, not a proposal: nothing to dismiss.
-      expect(find.byTooltip(EntryCardCopy.dismiss), findsNothing);
+      expect(find.byType(IconButton), findsNothing);
 
       await tester.tap(_button('Starten: ${exercise.title}'));
       await tester.pumpAndSettle();

@@ -159,18 +159,20 @@ class MealProposal extends EntryProposal {
   /// the photo it still holds.
   final bool hasPhoto;
 
-  static MealProposal? tryParse(Object? payload) => _read(
-    payload,
-    (p) => MealProposal(
+  /// Null also without ingredients: the meal tracker saves no such meal.
+  static MealProposal? tryParse(Object? payload) => _read(payload, (p) {
+    final ingredients = [
+      for (final item in p.get<List<dynamic>>('ingredients'))
+        _readIngredient(_Payload.of(item)),
+    ];
+    if (ingredients.isEmpty) throw const FormatException('no ingredients');
+    return MealProposal(
       title: p.get<String>('title'),
-      ingredients: [
-        for (final item in p.get<List<dynamic>>('ingredients'))
-          _readIngredient(_Payload.of(item)),
-      ],
+      ingredients: ingredients,
       trackedAt: p.wallClock('tracked_at'),
       hasPhoto: p.get<bool>('has_photo'),
-    ),
-  );
+    );
+  });
 
   static MealProposalIngredient _readIngredient(_Payload p) =>
       MealProposalIngredient(
@@ -355,7 +357,7 @@ class ChangeProposal extends ChatProposal {
         ],
         (final ToiletProposal b, final ToiletProposal a) => [
           if (a.stoolType != b.stoolType) EntryField.stoolType,
-          if (_text(a.notes) != _text(b.notes)) EntryField.notes,
+          if (noteText(a.notes) != noteText(b.notes)) EntryField.notes,
         ],
         (final GutFeelingProposal b, final GutFeelingProposal a) => [
           if (a.bloating != b.bloating) EntryField.bloating,
@@ -367,7 +369,7 @@ class ChangeProposal extends ChatProposal {
           if (a.energy != b.energy) EntryField.energy,
           if (a.focus != b.focus) EntryField.focus,
           if (a.bodyFeel != b.bodyFeel) EntryField.bodyFeel,
-          if (_text(a.notes) != _text(b.notes)) EntryField.notes,
+          if (noteText(a.notes) != noteText(b.notes)) EntryField.notes,
         ],
         (final NoteProposal b, final NoteProposal a) => [
           if (a.text != b.text) EntryField.text,
@@ -390,20 +392,23 @@ class ChangeProposal extends ChatProposal {
     return true;
   }
 
-  /// [text] trimmed; null when blank.
-  static String? _text(String? text) {
+  /// Notes as a change compares and writes them: trimmed, null when blank.
+  static String? noteText(String? text) {
     final t = text?.trim();
     return t == null || t.isEmpty ? null : t;
   }
 
+  /// Null also when nothing differs: a change that changes nothing.
   static ChangeProposal? tryParse(Object? payload) => _read(payload, (p) {
     final kind = p.entryKind('entry_kind');
-    return ChangeProposal(
+    final change = ChangeProposal(
       entryKind: kind,
       entryId: p.get<String>('entry_id'),
       before: p.entry(kind, 'before', lenient: true),
       after: p.entry(kind, 'after'),
     );
+    if (change.changed.isEmpty) throw const FormatException('no change');
+    return change;
   });
 }
 

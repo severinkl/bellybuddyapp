@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/chat/chat_card.dart';
-import '../models/diary_entry.dart';
 import '../models/drink.dart';
 import '../models/drink_entry.dart';
 import '../models/gut_feeling_entry.dart';
@@ -12,24 +11,19 @@ import '../models/meal_entry.dart';
 import '../models/note_entry.dart';
 import '../models/toilet_entry.dart';
 import '../repositories/drink_repository.dart';
-import '../repositories/entry_repository.dart';
 import '../services/buddy/buddy_mood_logic.dart';
 import '../services/buddy_chat_service.dart';
-import '../services/entry_query_service.dart';
-import '../services/outbox/outbox_item.dart';
-import '../services/outbox/pending_merge.dart';
-import '../utils/date_format_utils.dart';
 import '../utils/error_copy.dart';
 import '../utils/gut_feeling_rating.dart';
 import '../utils/logger.dart';
-import '../utils/wall_clock.dart';
 import 'auth_provider.dart';
 import 'buddy_chat_provider.dart';
+import 'chat_card_entry_lookup.dart';
 import 'chat_card_results.dart';
 import 'entries_provider.dart';
 import 'entry_log_effects.dart';
 import 'ingredient_suggestion_provider.dart';
-import 'outbox_provider.dart' show WriteResult, pendingOutboxProvider;
+import 'outbox_provider.dart' show WriteResult;
 
 const _log = AppLogger('ChatCardActions');
 
@@ -46,18 +40,6 @@ abstract final class ChatCardCopy {
   /// entry could not be loaded: offline and not on show).
   static final changeFailed = ErrorCopy.actionFailed('Das Übernehmen');
   static final deleteFailed = ErrorCopy.actionFailed('Das Löschen');
-}
-
-/// The entry a change or delete card is about, as it is now: [entry] when
-/// found; [gone] when neither the loaded entries nor the server have it;
-/// neither when that cannot be told (offline and not loaded).
-class _Current {
-  const _Current.found(Object this.entry) : gone = false;
-  const _Current.gone() : entry = null, gone = true;
-  const _Current.unknown() : entry = null, gone = false;
-
-  final Object? entry;
-  final bool gone;
 }
 
 /// An entry saved from a card in this session: what „Rückgängig" takes
@@ -99,6 +81,10 @@ class ChatCardActions {
   /// is gone.
   final _gone = <String>{};
 
+  /// Change and delete cards whose entry [checkEntry] found there or gone
+  /// in this session: not looked up again as they show again.
+  final _checked = <String>{};
+
   /// The namespace of the entry ids derived from card ids ([entryIdFor]).
   static const _entryIdNamespace = '3f0b9a52-7c1e-4d8a-9b6f-2e5c4a1d8f73';
 
@@ -110,6 +96,7 @@ class ChatCardActions {
       const Uuid().v5(_entryIdNamespace, cardId);
 
   BuddyChatService get _service => ref.read(buddyChatServiceProvider);
+  ChatCardEntryLookup get _lookup => ChatCardEntryLookup(ref);
   EntryLogEffects get _effects => ref.read(entryLogEffectsProvider);
   EntriesNotifier get _entries => ref.read(entriesProvider.notifier);
 
@@ -230,15 +217,25 @@ class ChatCardActions {
   }
 
   /// Looks up the entry of a proposed change or delete [card] as the card
-  /// shows: gone (in neither the loaded entries nor on the server), the
-  /// card is reported `dismissed` ([isGone]). Not loaded and offline is not
-  /// gone. Takes no lock: a tap meanwhile runs, and the card is left alone
-  /// when an action of it ran or runs.
+  /// shows ([ChatCardEntryLookup.find]): gone, the card is reported
+  /// `dismissed` ([isGone]). Not to be told (offline and not loaded, a write
+  /// for it in the outbox) is not gone. An answer (there, or gone) is kept
+  /// for the session: the card showing again asks no more; one that could
+  /// not be told is asked again. Takes no lock: a tap meanwhile runs, and
+  /// the card is left alone when an action of it ran or runs.
   Future<void> checkEntry(ChatCard card) async {
     final target = _targetOf(card);
-    if (target == null || card.state != ChatCardState.proposed) return;
-    final current = await _current(target.kind, target.id);
-    if (!current.gone ||
+    if (target == null ||
+        card.state != ChatCardState.proposed ||
+        _checked.contains(card.id)) {
+      return;
+    }
+    final current = await _lookup.find(target.kind, target.id);
+    final gone = current.status == CardEntryStatus.gone;
+    if (gone || current.status == CardEntryStatus.found) {
+      _checked.add(card.id);
+    }
+    if (!gone ||
         !ref.mounted ||
         _reporting.containsKey(card.id) ||
         !_busy.add(card.id)) {
@@ -275,8 +272,8 @@ class ChatCardActions {
         final refusal = _effects.refusal(change.after.trackedAt);
         if (refusal != null) return refusal;
       }
-      final current = await _current(change.entryKind, change.entryId);
-      if (current.gone) {
+      final current = await _lookup.find(change.entryKind, change.entryId);
+      if (current.status == CardEntryStatus.gone) {
         await _dismissGone(card);
         return null;
       }
@@ -301,7 +298,8 @@ class ChatCardActions {
   /// id. Returns the German refusal (the delete failed), or null. The entry
   /// gone, the card is reported `dismissed` ([isGone]); not to be loaded
   /// (offline), it is deleted all the same. Deleting it again changes
-  /// nothing.
+  /// nothing. Deleted from the Verlauf with its „Rückgängig" still open, it
+  /// is refused (the failure line): that „Rückgängig" could not undo it.
   ///
   /// Null also when nothing happens (not a proposed delete card, or an
   /// action of it runs).
@@ -313,10 +311,16 @@ class ChatCardActions {
       return null;
     }
     try {
-      final current = await _current(delete.entryKind, delete.entryId);
-      if (current.gone) {
-        await _dismissGone(card);
-        return null;
+      final current = await _lookup.find(delete.entryKind, delete.entryId);
+      switch (current.status) {
+        case CardEntryStatus.gone:
+          await _dismissGone(card);
+          return null;
+        // Its „Rückgängig" may still bring it back.
+        case CardEntryStatus.deleting:
+          return ChatCardCopy.deleteFailed;
+        case CardEntryStatus.found || CardEntryStatus.unknown:
+          break;
       }
       try {
         await _deleterOf(delete.entryKind, delete.entryId)();
@@ -346,119 +350,6 @@ class ChatCardActions {
         ) => (kind: entryKind, id: entryId),
         _ => null,
       };
-
-  /// Entry [id] of [kind] as it is now: from the loaded entries, else from
-  /// the server with the outbox's writes for it applied. An entry deleted
-  /// from the Verlauf whose „Rückgängig" is still open is not known.
-  Future<_Current> _current(ChatEntryKind kind, String id) async {
-    if (ref.read(hiddenEntryIdsProvider).contains(id)) {
-      return const _Current.unknown();
-    }
-    final loaded = ref.read(entriesProvider);
-    final shown = _entryIn(
-      EntryQueryResult(
-        meals: loaded.meals,
-        toiletEntries: loaded.toiletEntries,
-        gutFeelings: loaded.gutFeelings,
-        drinks: loaded.drinks,
-        notes: loaded.notes,
-      ),
-      kind,
-      id,
-    );
-    if (shown != null) return _Current.found(shown.entry);
-    final userId = ref.read(currentUserIdProvider);
-    if (userId == null) return const _Current.unknown();
-    final EntryQueryResult server;
-    try {
-      server = await ref
-          .read(entryRepositoryProvider)
-          .fetchEntry(
-            userId: userId,
-            type: DiaryEntryType.values.byName(kind.name),
-            id: id,
-          );
-    } catch (e) {
-      _log.warn('entry of a card not loaded (${e.runtimeType})');
-      return const _Current.unknown();
-    }
-    final found = _entryIn(_withPending(server, kind, id), kind, id);
-    return found == null ? const _Current.gone() : _Current.found(found.entry);
-  }
-
-  /// [server] (holding entry [id], or not) as the outbox's writes waiting
-  /// for [id] change it ([mergePending]), on the day the entry is dated on
-  /// after them.
-  EntryQueryResult _withPending(
-    EntryQueryResult server,
-    ChatEntryKind kind,
-    String id,
-  ) {
-    final items = [
-      for (final i in ref.read(pendingOutboxProvider))
-        if (i.id == id) i,
-    ];
-    if (items.isEmpty) return server;
-    var at = _entryIn(server, kind, id)?.trackedAt;
-    for (final item in items) {
-      if (item.op == OutboxOp.delete) continue;
-      final trackedAt = {...item.display, ...item.row}['tracked_at'];
-      if (trackedAt is! String) continue;
-      try {
-        at = wallClockFromWire(trackedAt);
-      } on FormatException {
-        // Unreadable: the merge leaves it out as well.
-      }
-    }
-    if (at == null) return server;
-    return mergePending(server, items, startOfDay(at));
-  }
-
-  /// Entry [id] of [kind] in [entries], with its time.
-  static ({Object entry, DateTime trackedAt})? _entryIn(
-    EntryQueryResult entries,
-    ChatEntryKind kind,
-    String id,
-  ) {
-    ({Object entry, DateTime trackedAt})? first<T extends Object>(
-      List<T> list,
-      String Function(T) idOf,
-      DateTime Function(T) at,
-    ) {
-      for (final e in list) {
-        if (idOf(e) == id) return (entry: e, trackedAt: at(e));
-      }
-      return null;
-    }
-
-    return switch (kind) {
-      ChatEntryKind.meal => first(
-        entries.meals,
-        (e) => e.id,
-        (e) => e.trackedAt,
-      ),
-      ChatEntryKind.drink => first(
-        entries.drinks,
-        (e) => e.id,
-        (e) => e.trackedAt,
-      ),
-      ChatEntryKind.toilet => first(
-        entries.toiletEntries,
-        (e) => e.id,
-        (e) => e.trackedAt,
-      ),
-      ChatEntryKind.gutFeeling => first(
-        entries.gutFeelings,
-        (e) => e.id,
-        (e) => e.trackedAt,
-      ),
-      ChatEntryKind.note => first(
-        entries.notes,
-        (e) => e.id,
-        (e) => e.trackedAt,
-      ),
-    };
-  }
 
   /// Writes [after]'s [fields] onto [entry] through the Verlauf's edit of
   /// its kind; the time only when it changed (moved, as the Verlauf passes
@@ -503,7 +394,9 @@ class ChatCardActions {
         await _entries.updateToiletById(
           e.id,
           stoolType: has(EntryField.stoolType) ? a.stoolType : e.stoolType,
-          notes: has(EntryField.notes) ? a.notes : e.notes,
+          notes: has(EntryField.notes)
+              ? ChangeProposal.noteText(a.notes)
+              : e.notes,
           trackedAt: movedTo,
           current: e,
         );
@@ -521,7 +414,9 @@ class ChatCardActions {
           energy: pick(EntryField.energy, a.energy, e.energy),
           focus: pick(EntryField.focus, a.focus, e.focus),
           bodyFeel: pick(EntryField.bodyFeel, a.bodyFeel, e.bodyFeel),
-          notes: has(EntryField.notes) ? a.notes : e.notes,
+          notes: has(EntryField.notes)
+              ? ChangeProposal.noteText(a.notes)
+              : e.notes,
           trackedAt: movedTo,
           current: e,
         );

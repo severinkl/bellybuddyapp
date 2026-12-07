@@ -53,8 +53,8 @@ List<ChatCard> shownCards(WidgetRef ref, List<ChatCard> cards) => [
 /// (celebrating when a group is saved). Not [actionable] (the cards of the
 /// reply still running: core stores them when it ends), they show their
 /// content only: no buttons, no ticks.
-class ChatEntryCards extends ConsumerStatefulWidget {
-  const ChatEntryCards({
+class ChatReplyCards extends ConsumerStatefulWidget {
+  const ChatReplyCards({
     super.key,
     required this.cards,
     required this.onBuddy,
@@ -66,10 +66,10 @@ class ChatEntryCards extends ConsumerStatefulWidget {
   final bool actionable;
 
   @override
-  ConsumerState<ChatEntryCards> createState() => _ChatEntryCardsState();
+  ConsumerState<ChatReplyCards> createState() => _ChatReplyCardsState();
 }
 
-class _ChatEntryCardsState extends ConsumerState<ChatEntryCards> {
+class _ChatReplyCardsState extends ConsumerState<ChatReplyCards> {
   /// Groups shown as single cards („Einzeln prüfen", or after saving).
   final _expanded = <String>{};
 

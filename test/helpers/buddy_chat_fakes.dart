@@ -149,6 +149,13 @@ class RecordingEntriesNotifier extends EntriesNotifier {
   RecordingEntriesNotifier({this.loaded = const EntriesState()});
 
   final EntriesState loaded;
+
+  /// Ids deleted from the Verlauf whose „Rückgängig" is still open.
+  final deletesPending = <String>{};
+
+  @override
+  bool isDeletePending(String id) => deletesPending.contains(id);
+
   WriteResult result = WriteResult.sent;
   Object? addError;
   Object? updateError;

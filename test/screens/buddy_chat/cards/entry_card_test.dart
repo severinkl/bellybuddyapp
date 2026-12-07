@@ -64,7 +64,7 @@ class _Host extends ConsumerWidget {
     return Scaffold(
       body: ListView(
         padding: const EdgeInsets.all(12),
-        children: [ChatEntryCards(cards: cards, onBuddy: played.add)],
+        children: [ChatReplyCards(cards: cards, onBuddy: played.add)],
       ),
     );
   }

@@ -306,8 +306,12 @@ void main() {
     });
   });
 
+  test('a meal without ingredients is unreadable', () {
+    expect(MealProposal.tryParse(meal()..['ingredients'] = []), isNull);
+  });
+
   group('ChangeProposal.changed', () {
-    ChangeProposal change(
+    ChangeProposal? read(
       String kind,
       Map<String, dynamic> before,
       Map<String, dynamic> after,
@@ -316,7 +320,12 @@ void main() {
       'entry_id': 'e1',
       'before': before,
       'after': after,
-    })!;
+    });
+    ChangeProposal change(
+      String kind,
+      Map<String, dynamic> before,
+      Map<String, dynamic> after,
+    ) => read(kind, before, after)!;
 
     test('only the fields that differ, the time last', () {
       expect(
@@ -330,7 +339,8 @@ void main() {
         ).changed,
         [EntryField.gas, EntryField.happiness, EntryField.trackedAt],
       );
-      expect(change('note', note(), note()).changed, isEmpty);
+      // Nothing differs: no change to show.
+      expect(read('note', note(), note()), isNull);
     });
 
     test('ingredients by name; their FODMAP labels and has_photo not', () {
@@ -340,7 +350,7 @@ void main() {
           {'name': 'Apfel', 'fodmaps': <String>[]},
         ]
         ..['has_photo'] = true;
-      expect(change('meal', meal(), relabelled).changed, isEmpty);
+      expect(read('meal', meal(), relabelled), isNull);
       final other = meal()
         ..['ingredients'] = [
           {'name': 'Haferflocken', 'fodmaps': <String>[]},
@@ -350,20 +360,13 @@ void main() {
 
     test('a drink by its id, not its name; blank notes are none', () {
       expect(
-        change(
-          'drink',
-          drink(),
-          drink()..['drink_name'] = 'Grüner Tee',
-        ).changed,
-        isEmpty,
+        read('drink', drink(), drink()..['drink_name'] = 'Grüner Tee'),
+        isNull,
       );
       expect(change('drink', drink(), drink()..['drink_id'] = 'd2').changed, [
         EntryField.drink,
       ]);
-      expect(
-        change('toilet', toilet(), toilet()..['notes'] = '  ').changed,
-        isEmpty,
-      );
+      expect(read('toilet', toilet(), toilet()..['notes'] = '  '), isNull);
     });
   });
 

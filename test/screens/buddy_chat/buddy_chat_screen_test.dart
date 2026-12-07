@@ -646,7 +646,7 @@ void _cardsTests() {
       ),
     );
 
-    expect(find.byType(ChatEntryCards), findsNothing);
+    expect(find.byType(ChatReplyCards), findsNothing);
   });
 
   testWidgets('a card of the running reply shows without any action; '
@@ -700,7 +700,7 @@ void _cardsTests() {
     );
 
     tester
-        .widget<ChatEntryCards>(find.byType(ChatEntryCards))
+        .widget<ChatReplyCards>(find.byType(ChatReplyCards))
         .onBuddy(BuddyAction.eat);
     await tester.pump();
 
