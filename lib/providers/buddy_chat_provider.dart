@@ -89,10 +89,6 @@ class _LostTurn {
   );
 }
 
-extension _TakeLast<T> on List<T> {
-  List<T> takeLast(int n) => length <= n ? this : sublist(length - n);
-}
-
 /// The Buddy chat as the screen shows it.
 @immutable
 class BuddyChatState {
@@ -352,7 +348,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   /// Ignored while a turn runs, while a gate is closed, and for an empty
   /// message. A failed turn takes back the memories it brought.
   ///
-  /// The photo stays in memory for the last [photoTurnsKept] photo turns
+  /// The photo stays in memory for the last [ChatPhotoTurns.kept] photo turns
   /// ([BuddyChatState.photoTurns]); a failed turn hands it back with the
   /// text ([BuddyChatState.unsentPhoto]).
   Future<void> send(String text, {Uint8List? image, String? imageMime}) async {
@@ -365,20 +361,13 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     if (!began || photo == null || now == null || !_live(session)) return;
     if (now.unsentText == null) return;
     // The turn failed: its message is gone, the photo goes back to the user.
-    final ids = {for (final m in now.messages) m.id};
     _set(
       now.copyWith(
         unsentPhoto: photo,
-        photoTurns: [
-          for (final t in now.photoTurns)
-            if (ids.contains(t.userMessageId)) t,
-        ],
+        photoTurns: now.photoTurns.onlyIn(now.messages),
       ),
     );
   }
-
-  /// How many turns' photos the session keeps in memory.
-  static const photoTurnsKept = 3;
 
   /// Whether the turn began.
   Future<bool> _send(String text, ChatPhoto? photo) async {
@@ -425,13 +414,12 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
                 messages: [...now.messages, userMessage],
                 photoTurns: photo == null
                     ? null
-                    : [
-                        ...now.photoTurns,
+                    : now.photoTurns.withTurn(
                         ChatPhotoTurn(
                           userMessageId: userMessage.id,
                           photo: photo,
                         ),
-                      ].takeLast(photoTurnsKept),
+                      ),
               ),
             );
           case ChatDelta(text: final delta):
@@ -465,7 +453,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
             _set(
               now._turnEnded().copyWith(
                 messages: [...now.messages, message],
-                photoTurns: _withReplyCards(now.photoTurns, started, message),
+                photoTurns: now.photoTurns.withReply(started?.id, message),
                 chips: const [],
                 quota: quota,
                 mood: message.mood,
@@ -513,27 +501,6 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
       );
     }
     return true;
-  }
-
-  /// [turns] with the meal cards of [reply] that come from the photo of
-  /// the turn [started].
-  List<ChatPhotoTurn>? _withReplyCards(
-    List<ChatPhotoTurn> turns,
-    ChatMessage? started,
-    ChatMessage reply,
-  ) {
-    final ids = {
-      for (final c in reply.cards)
-        if (ChatProposal.tryParse(c.kind, c.payload) case MealProposal(
-          hasPhoto: true,
-        ))
-          c.id,
-    };
-    if (started == null || ids.isEmpty) return null;
-    return [
-      for (final t in turns)
-        t.userMessageId == started.id ? t.withCards(ids) : t,
-    ];
   }
 
   Future<void> _afterFailedTurn(
@@ -783,6 +750,11 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
           for (final m in now.messages)
             if (m.id != id) m,
         ],
+        // The photo goes with its message (and with the reply it made).
+        photoTurns: now.photoTurns.withoutMessages([
+          for (final m in now.messages)
+            if (m.id == id) m,
+        ]),
       ),
     );
   }
@@ -798,6 +770,8 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         hasMore: false,
         chips: const [],
         justRemembered: const [],
+        photoTurns: const [],
+        unsentPhoto: null,
       ),
     );
   }

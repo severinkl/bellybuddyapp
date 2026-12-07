@@ -96,6 +96,19 @@ abstract final class EntryCardCopy {
   };
 }
 
+/// Whether [card] is a proposed meal that comes from the photo of its turn
+/// ([MealProposal.hasPhoto]) whose bytes are no longer in memory: it saves
+/// without a photo.
+bool lacksChatPhoto(WidgetRef ref, ChatCard card, EntryProposal proposal) =>
+    card.state == ChatCardState.proposed &&
+    proposal is MealProposal &&
+    proposal.hasPhoto &&
+    !ref.watch(
+      buddyChatProvider.select(
+        (chat) => chat.value?.photoOfCard(card.id) != null,
+      ),
+    );
+
 /// A proposed diary entry under the Belly Buddy's reply: what it is and
 /// when, its content, „Ändern" (the kind's tracker, filled with it) and
 /// „Eintragen" (saved like a tracker saves, [ChatCardActions.save]). Saved,
@@ -239,15 +252,7 @@ class _EntryCardState extends ConsumerState<EntryCard> {
             ],
           ),
           EntryCardContent(proposal: proposal),
-          if (proposed &&
-              actionable &&
-              proposal is MealProposal &&
-              proposal.hasPhoto &&
-              !ref.watch(
-                buddyChatProvider.select(
-                  (chat) => chat.value?.photoOfCard(_card.id) != null,
-                ),
-              ))
+          if (proposed && actionable && lacksChatPhoto(ref, _card, proposal))
             const Padding(
               padding: EdgeInsets.only(top: AppConstants.spacingXs),
               child: Text(

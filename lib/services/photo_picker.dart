@@ -15,10 +15,6 @@ class PhotoPicker {
   /// under core's 5 MB cap at [_quality]).
   static const labelMaxWidth = 2048.0;
 
-  /// What core's photo calls take at most (5 MB); a larger photo is not
-  /// sent.
-  static const maxBytes = 5 * 1024 * 1024;
-
   static const _quality = 85;
 
   /// Picks a photo from [source]; null when the user cancels.

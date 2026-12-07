@@ -38,8 +38,8 @@ typedef ChatPhotoPick = ({ChatPhoto? photo, String? notice});
 /// [picker], scaled as a meal photo is. Null when the user cancels
 /// (nothing to change, nothing to say); else the photo, or the German
 /// notice for a denied access, a failed pick or a photo the backend does
-/// not take (another type than JPEG, PNG or WebP, or over
-/// [PhotoPicker.maxBytes]).
+/// not take (another type than JPEG, PNG or WebP, or a data URL longer
+/// than [ChatPhoto.maxDataUrlLength]).
 Future<ChatPhotoPick?> pickChatPhoto(
   BuildContext context,
   PhotoPicker picker,
@@ -82,7 +82,7 @@ Future<ChatPhotoPick?> pickChatPhoto(
   if (file == null) return null;
   final bytes = await file.readAsBytes();
   final mime = mimeTypeForExtension(file.name.split('.').last);
-  if (!ChatPhoto.mimes.contains(mime) || bytes.length > PhotoPicker.maxBytes) {
+  if (!ChatPhoto.fits(bytes.length, mime)) {
     return (photo: null, notice: ChatPhotoCopy.unusable);
   }
   return (photo: ChatPhoto(bytes: bytes, mime: mime), notice: null);

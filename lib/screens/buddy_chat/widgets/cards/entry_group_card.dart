@@ -7,6 +7,7 @@ import '../../../../models/chat/chat_card.dart';
 import '../../../../providers/chat_card_actions.dart';
 import '../../../../utils/error_copy.dart';
 import '../../../../widgets/buddy/buddy_actions.dart';
+import '../chat_photo_picking.dart';
 import 'card_frame.dart';
 import 'change_card.dart';
 import 'entry_card.dart';
@@ -269,7 +270,7 @@ class _EntryGroupCardState extends State<EntryGroupCard> {
 
 /// One entry of a group: its tick, what and when, and its content in one
 /// line. A line already saved shows a check without a tick to change.
-class _GroupLine extends StatelessWidget {
+class _GroupLine extends ConsumerWidget {
   const _GroupLine({
     required this.card,
     required this.now,
@@ -287,8 +288,10 @@ class _GroupLine extends StatelessWidget {
   final VoidCallback? onToggle;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final proposal = card.proposal as EntryProposal;
+    // Not for a reply still running: its cards are not linked to a photo yet.
+    final withoutPhoto = showsTick && lacksChatPhoto(ref, card, proposal);
     final heading = EntryCardCopy.heading(card.kind, proposal, now);
     final summary = EntryCardCopy.summary(proposal);
     final saved =
@@ -329,6 +332,7 @@ class _GroupLine extends StatelessWidget {
           ),
         ),
         if (saved) const ChatCardDetail(EntryCardCopy.saved),
+        if (withoutPhoto) const ChatCardDetail(ChatPhotoCopy.withoutPhoto),
       ],
     );
     final row = Padding(
@@ -350,6 +354,8 @@ class _GroupLine extends StatelessWidget {
       enabled: onToggle != null,
       label: saved
           ? '$heading: $summary, ${EntryCardCopy.saved}'
+          : withoutPhoto
+          ? '$heading: $summary, ${ChatPhotoCopy.withoutPhoto}'
           : '$heading: $summary',
       onTap: onToggle,
       child: ExcludeSemantics(

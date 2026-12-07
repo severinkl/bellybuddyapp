@@ -433,6 +433,30 @@ void main() {
         expect(entries.mealPhotos.single, (bytes, 'png'));
       });
 
+      test('two photo turns each save their own photo', () async {
+        final second = withPhoto.copyWith(id: 'c2-second');
+        final bytes2 = Uint8List.fromList([4, 5]);
+        final actions = await build(
+          shown: [withPhoto, second],
+          photoTurns: [
+            ChatPhotoTurn(
+              userMessageId: 'u1',
+              photo: ChatPhoto(bytes: bytes, mime: 'image/png'),
+              cardIds: {withPhoto.id},
+            ),
+            ChatPhotoTurn(
+              userMessageId: 'u2',
+              photo: ChatPhoto(bytes: bytes2, mime: 'image/webp'),
+              cardIds: {second.id},
+            ),
+          ],
+        );
+        await actions.save(second);
+        await actions.save(withPhoto);
+
+        expect(entries.mealPhotos, [(bytes2, 'webp'), (bytes, 'png')]);
+      });
+
       test('saves without when the photo is no longer in memory', () async {
         final actions = await build(shown: [withPhoto]);
         expect(await actions.save(withPhoto), isNull);

@@ -25,12 +25,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../helpers/app_host.dart';
 import '../../helpers/buddy_chat_fakes.dart';
 import '../../helpers/fake_photo_picker.dart';
+import '../../helpers/logs.dart';
 import '../../helpers/riverpod_helpers.dart';
 
 /// A 1x1 PNG.
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
 );
+
+/// The most bytes of a JPEG whose data URL (`data:image/jpeg;base64,` and
+/// four characters per three bytes) stays within 5 * 1024 * 1024 characters:
+/// 23 + 4 * ceil(n / 3) <= 5242880.
+const _maxJpegBytes = 3932142;
 
 const _quota = ChatQuota(plus: false, dayLeft: 10);
 
@@ -55,6 +61,9 @@ ChatMessage _user(String id, {String text = 'Mein Teller', bool had = true}) =>
 /// (a list of events per turn, or an exception thrown by the stream).
 class _PhotoService extends Fake implements BuddyChatService {
   final turns = <List<Object>>[];
+
+  /// What `state` answers.
+  var stateMessages = <ChatMessage>[];
   final sent = <({String text, Uint8List? image, String? mime})>[];
 
   @override
@@ -62,14 +71,20 @@ class _PhotoService extends Fake implements BuddyChatService {
     String? before,
     int limit = 50,
     String? reminderId,
-  }) async => const ChatStateDto(
+  }) async => ChatStateDto(
     enabled: true,
-    messages: [],
+    messages: stateMessages,
     hasMore: false,
-    chips: [],
+    chips: const [],
     quota: _quota,
     busy: false,
   );
+
+  @override
+  Future<void> deleteMessage(String id) async {}
+
+  @override
+  Future<void> deleteConversation() async {}
 
   @override
   Stream<ChatEvent> send({
@@ -97,14 +112,17 @@ void main() {
   group('the chat provider keeps the photo in memory', () {
     late _PhotoService service;
     late ProviderContainer container;
+    late SwitchableUserId user;
 
     setUp(() {
+      captureLogs();
       SharedPreferences.setMockInitialValues({});
       service = _PhotoService();
+      user = SwitchableUserId();
       container = createContainer(
         overrides: [
           buddyChatServiceProvider.overrideWithValue(service),
-          SwitchableUserId().override,
+          user.override,
         ],
       );
       container.listen(buddyChatProvider, (_, _) {});
@@ -192,6 +210,101 @@ void main() {
       expect(current().messages, isEmpty);
     });
 
+    test('two photo turns each keep their own photo', () async {
+      await container.read(buddyChatProvider.future);
+      await sendTurn('1', hasPhotoCard: true);
+      await sendTurn('2', hasPhotoCard: true);
+
+      expect(current().photoOfCard('c1')!.bytes, [1]);
+      expect(current().photoOfCard('c2')!.bytes, [2]);
+    });
+
+    test('a user change lets go of every photo', () async {
+      await container.read(buddyChatProvider.future);
+      await sendTurn('1', hasPhotoCard: true);
+
+      user.set(container, 'someone-else');
+      await container.read(buddyChatProvider.future);
+
+      expect(current().photoTurns, isEmpty);
+      expect(current().photoOfCard('c1'), isNull);
+    });
+
+    test('deleting the conversation lets go of every photo', () async {
+      await container.read(buddyChatProvider.future);
+      await sendTurn('1', hasPhotoCard: true);
+      await sendTurn('2', hasPhotoCard: true);
+
+      await notifier().deleteConversation();
+
+      expect(current().photoTurns, isEmpty);
+      expect(current().photoOfCard('c2'), isNull);
+    });
+
+    test('deleting the conversation drops the restored photo too', () async {
+      await container.read(buddyChatProvider.future);
+      service.turns.add([
+        ChatStarted(_user('u1')),
+        const ChatFailed('ai_unavailable', 'Gerade nicht erreichbar.'),
+      ]);
+      await notifier().send('Teller', image: _png, imageMime: 'image/png');
+
+      await notifier().deleteConversation();
+
+      expect(current().unsentPhoto, isNull);
+    });
+
+    test(
+      'deleting the user message drops its photo, the others stay',
+      () async {
+        await container.read(buddyChatProvider.future);
+        await sendTurn('1', hasPhotoCard: true);
+        await sendTurn('2', hasPhotoCard: true);
+
+        await notifier().deleteMessage('u1');
+
+        expect(current().photoOfMessage('u1'), isNull);
+        expect(current().photoOfCard('c1'), isNull);
+        expect(current().photoOfCard('c2')!.bytes, [2]);
+      },
+    );
+
+    test('deleting the reply drops the photo its cards would save', () async {
+      await container.read(buddyChatProvider.future);
+      await sendTurn('1', hasPhotoCard: true);
+      await sendTurn('2', hasPhotoCard: true);
+
+      await notifier().deleteMessage('b2');
+
+      expect(current().photoOfCard('c2'), isNull);
+      expect(current().photoOfCard('c1')!.bytes, [1]);
+    });
+
+    test('a turn recovered through a reload saves without a photo', () async {
+      await container.read(buddyChatProvider.future);
+      // The stream breaks after `start`; the server did store the turn.
+      service.stateMessages = [
+        _user('u1'),
+        testChatMessage('b1', cards: [_mealCard('c1', hasPhoto: true)]),
+      ];
+      service.turns.add([
+        ChatStarted(_user('u1')),
+        const ChatException(
+          status: 0,
+          code: ChatException.connectionLost,
+          message: 'lost',
+        ),
+      ]);
+      await notifier().send('Teller', image: _png, imageMime: 'image/png');
+
+      expect(current().messages.map((m) => m.id), ['u1', 'b1']);
+      expect(current().photoOfCard('c1'), isNull);
+
+      // A refresh changes nothing about that.
+      await notifier().refresh();
+      expect(current().photoOfCard('c1'), isNull);
+    });
+
     test('a message without a photo leaves no unsent photo', () async {
       await container.read(buddyChatProvider.future);
       service.turns.add([
@@ -201,6 +314,35 @@ void main() {
 
       expect(current().unsentText, 'Nur Text');
       expect(current().unsentPhoto, isNull);
+    });
+  });
+
+  group('the size limit is the data URL\'s', () {
+    test('the boundary of a JPEG', () {
+      expect(ChatPhoto.fits(_maxJpegBytes, 'image/jpeg'), isTrue);
+      expect(ChatPhoto.fits(_maxJpegBytes + 1, 'image/jpeg'), isFalse);
+      expect(
+        ChatPhoto.dataUrlLength(_maxJpegBytes, 'image/jpeg'),
+        lessThanOrEqualTo(5 * 1024 * 1024),
+      );
+      expect(
+        ChatPhoto.dataUrlLength(_maxJpegBytes + 1, 'image/jpeg'),
+        greaterThan(5 * 1024 * 1024),
+      );
+    });
+
+    test('the length is the encoded one', () {
+      for (final n in [0, 1, 2, 3, 4, 100]) {
+        expect(
+          ChatPhoto.dataUrlLength(n, 'image/png'),
+          'data:image/png;base64,${base64Encode(Uint8List(n))}'.length,
+        );
+      }
+    });
+
+    test('PNG has a shorter prefix, other types never fit', () {
+      expect(ChatPhoto.fits(_maxJpegBytes + 1, 'image/png'), isFalse);
+      expect(ChatPhoto.fits(10, 'image/gif'), isFalse);
     });
   });
 
@@ -430,7 +572,7 @@ void main() {
 
     testWidgets('a photo too large is not attached', (tester) async {
       final picker = FakePhotoPicker(
-        result: MemoryXFile(Uint8List(PhotoPicker.maxBytes + 1), 'gross.jpg'),
+        result: MemoryXFile(Uint8List(_maxJpegBytes + 1), 'gross.jpg'),
       );
       await pump(tester, picker: picker);
 
@@ -527,6 +669,92 @@ void main() {
       );
 
       expect(find.text('Ohne Foto'), findsOneWidget);
+    });
+
+    testWidgets('a has_photo meal in a group says Ohne Foto on its row', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        state: BuddyChatState(
+          messages: [
+            testChatMessage(
+              'b1',
+              cards: [
+                testChatCard('n1', ChatCardKind.note, {
+                  'text': 'Notiz',
+                  'tracked_at': '2026-12-06T09:00:00+00:00',
+                }, groupId: 'g'),
+                _mealCard('c1', hasPhoto: true).copyWith(groupId: 'g'),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      expect(find.text('Alle 2 eintragen'), findsOneWidget);
+      expect(find.text('Ohne Foto'), findsOneWidget);
+    });
+
+    testWidgets('a reply still running never says Ohne Foto', (tester) async {
+      await pump(
+        tester,
+        state: BuddyChatState(
+          sending: true,
+          streamingText: 'Ich schaue',
+          streamingCards: [_mealCard('c1', hasPhoto: true)],
+        ),
+      );
+
+      expect(find.text('Porridge'), findsOneWidget);
+      expect(find.text('Ohne Foto'), findsNothing);
+    });
+
+    testWidgets('a newer photo is kept when the failed turn\'s comes back', (
+      tester,
+    ) async {
+      final newer = Uint8List.fromList([..._png, 0]);
+      final picker = FakePhotoPicker(result: MemoryXFile(newer, 'neu.png'));
+      final fake = await pump(tester, picker: picker);
+      await choose(tester, 'Aus Galerie wählen');
+
+      fake.emit(
+        fake.current.copyWith(
+          failure: BuddyChatCopy.connectionLost,
+          unsentText: 'Teller',
+          unsentPhoto: ChatPhoto(bytes: _png, mime: 'image/png'),
+        ),
+      );
+      await tester.pump();
+
+      final shown = tester.widget<Image>(
+        find.descendant(
+          of: find.byKey(ChatInputBar.photoPreviewKey),
+          matching: find.byType(Image),
+        ),
+      );
+      expect((shown.image as MemoryImage).bytes, newer);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(ChatInputBar.fieldKey))
+            .controller!
+            .text,
+        'Teller',
+      );
+    });
+
+    testWidgets('the remove control has the minimum touch size', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        picker: FakePhotoPicker(result: MemoryXFile(_png, 'a.png')),
+      );
+      await choose(tester, 'Aus Galerie wählen');
+
+      final size = tester.getSize(find.byKey(ChatInputBar.removePhotoKey));
+      expect(size.width, greaterThanOrEqualTo(44));
+      expect(size.height, greaterThanOrEqualTo(44));
     });
 
     testWidgets('a has_photo meal card with its bytes does not', (

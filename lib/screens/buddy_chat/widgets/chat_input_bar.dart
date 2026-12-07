@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
+import '../../../widgets/common/bb_tap_area.dart';
 import '../../../widgets/common/circle_icon_button.dart';
 import 'chat_photo_picking.dart';
 
@@ -212,15 +213,24 @@ class _PhotoPreview extends StatelessWidget {
           Positioned(
             top: 0,
             right: 0,
-            child: CircleIconButton(
+            child: BbTapArea(
               tapKey: ChatInputBar.removePhotoKey,
-              icon: Icons.close,
-              semanticLabel: ChatPhotoCopy.remove,
-              size: AppConstants.iconBadgeXs,
-              iconSize: AppConstants.iconSizeSm,
-              backgroundColor: AppTheme.background,
-              raised: true,
-              onPressed: onRemove,
+              label: ChatPhotoCopy.remove,
+              excludeChild: true,
+              onTap: onRemove,
+              child: Container(
+                width: AppConstants.iconBadgeXs,
+                height: AppConstants.iconBadgeXs,
+                decoration: const BoxDecoration(
+                  color: AppTheme.background,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.close,
+                  size: AppConstants.iconSizeSm,
+                  color: AppTheme.foreground,
+                ),
+              ),
             ),
           ),
         ],
