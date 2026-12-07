@@ -102,18 +102,9 @@ final _png = base64Decode(
 );
 
 /// Opens the chat on [container] (and again, after [_leave]).
-Future<void> _mount(
-  WidgetTester tester,
-  ProviderContainer container, {
-  String? text,
-}) async {
+Future<void> _mount(WidgetTester tester, ProviderContainer container) async {
   final router = GoRouter(
-    routes: [
-      GoRoute(
-        path: '/',
-        builder: (_, _) => BuddyChatScreen(initialText: text),
-      ),
-    ],
+    routes: [GoRoute(path: '/', builder: (_, _) => const BuddyChatScreen())],
   );
   addTearDown(router.dispose);
   await tester.pumpWidget(
@@ -814,25 +805,6 @@ void main() {
       await _mount(tester, container);
 
       expect(find.byKey(ChatInputBar.photoPreviewKey), findsNothing);
-      expect(_fieldText(tester), isEmpty);
-    });
-
-    testWidgets('a route text wins and drops the unsent one', (tester) async {
-      final chat = FakeBuddyChatNotifier(
-        _state(_plusUser).copyWith(
-          unsentText: 'Alt',
-          unsentPhoto: ChatPhoto(bytes: _png, mime: 'image/png'),
-        ),
-      );
-      final container = _containerWith(chat);
-      await _mount(tester, container, text: 'Vom Link');
-      expect(_fieldText(tester), 'Vom Link');
-      expect(chat.current.unsentText, isNull);
-      expect(chat.current.unsentPhoto, isNull);
-
-      await _leave(tester);
-      await _mount(tester, container);
-
       expect(_fieldText(tester), isEmpty);
     });
 

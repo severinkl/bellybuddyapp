@@ -164,7 +164,7 @@ void main() {
 
       expect(service.sent.single.image, [1]);
       expect(service.sent.single.mime, 'image/png');
-      expect(current().photoOfMessage('u1')!.bytes, [1]);
+      expect(current().photoTurns.photoOfMessage('u1')!.bytes, [1]);
     });
 
     test('a meal card with has_photo gets the bytes of its turn', () async {
@@ -172,9 +172,9 @@ void main() {
       await sendTurn('1', hasPhotoCard: true);
       await sendTurn('2');
 
-      expect(current().photoOfCard('c1')!.bytes, [1]);
-      expect(current().photoOfCard('c1')!.ext, 'png');
-      expect(current().photoOfCard('other'), isNull);
+      expect(current().photoTurns.photoOfCard('c1')!.bytes, [1]);
+      expect(current().photoTurns.photoOfCard('c1')!.ext, 'png');
+      expect(current().photoTurns.photoOfCard('other'), isNull);
     });
 
     test('only the last three photo turns stay', () async {
@@ -183,9 +183,9 @@ void main() {
         await sendTurn(n, hasPhotoCard: true);
       }
 
-      expect(current().photoOfMessage('u1'), isNull);
-      expect(current().photoOfCard('c1'), isNull);
-      expect(current().photoOfCard('c4'), isNotNull);
+      expect(current().photoTurns.photoOfMessage('u1'), isNull);
+      expect(current().photoTurns.photoOfCard('c1'), isNull);
+      expect(current().photoTurns.photoOfCard('c4'), isNotNull);
       expect(current().photoTurns, hasLength(3));
     });
 
@@ -220,8 +220,8 @@ void main() {
       await sendTurn('1', hasPhotoCard: true);
       await sendTurn('2', hasPhotoCard: true);
 
-      expect(current().photoOfCard('c1')!.bytes, [1]);
-      expect(current().photoOfCard('c2')!.bytes, [2]);
+      expect(current().photoTurns.photoOfCard('c1')!.bytes, [1]);
+      expect(current().photoTurns.photoOfCard('c2')!.bytes, [2]);
     });
 
     test('a user change lets go of every photo', () async {
@@ -232,7 +232,7 @@ void main() {
       await container.read(buddyChatProvider.future);
 
       expect(current().photoTurns, isEmpty);
-      expect(current().photoOfCard('c1'), isNull);
+      expect(current().photoTurns.photoOfCard('c1'), isNull);
     });
 
     test('deleting the conversation lets go of every photo', () async {
@@ -243,7 +243,7 @@ void main() {
       await notifier().deleteConversation();
 
       expect(current().photoTurns, isEmpty);
-      expect(current().photoOfCard('c2'), isNull);
+      expect(current().photoTurns.photoOfCard('c2'), isNull);
     });
 
     test('deleting the conversation drops the restored photo too', () async {
@@ -268,9 +268,9 @@ void main() {
 
         await notifier().deleteMessage('u1');
 
-        expect(current().photoOfMessage('u1'), isNull);
-        expect(current().photoOfCard('c1'), isNull);
-        expect(current().photoOfCard('c2')!.bytes, [2]);
+        expect(current().photoTurns.photoOfMessage('u1'), isNull);
+        expect(current().photoTurns.photoOfCard('c1'), isNull);
+        expect(current().photoTurns.photoOfCard('c2')!.bytes, [2]);
       },
     );
 
@@ -281,11 +281,12 @@ void main() {
 
       await notifier().deleteMessage('b2');
 
-      expect(current().photoOfCard('c2'), isNull);
-      expect(current().photoOfCard('c1')!.bytes, [1]);
+      expect(current().photoTurns.photoOfCard('c2'), isNull);
+      expect(current().photoTurns.photoOfCard('c1')!.bytes, [1]);
     });
 
-    test('a turn recovered through a reload saves without a photo', () async {
+    test('a turn recovered through a reload: its reply\'s meal card saves '
+        'with the kept photo', () async {
       await container.read(buddyChatProvider.future);
       // The stream breaks after `start`; the server did store the turn.
       service.stateMessages = [
@@ -303,11 +304,32 @@ void main() {
       await notifier().send('Teller', image: _png, imageMime: 'image/png');
 
       expect(current().messages.map((m) => m.id), ['u1', 'b1']);
-      expect(current().photoOfCard('c1'), isNull);
+      expect(current().photoTurns.photoOfCard('c1')!.bytes, _png);
+      expect(current().photoTurns.photoOfMessage('u1')!.bytes, _png);
 
       // A refresh changes nothing about that.
       await notifier().refresh();
-      expect(current().photoOfCard('c1'), isNull);
+      expect(current().photoTurns.photoOfCard('c1')!.bytes, _png);
+    });
+
+    test('lost before it started, recovered through a reload: the photo '
+        'comes along all the same', () async {
+      await container.read(buddyChatProvider.future);
+      service.stateMessages = [
+        _user('u1', text: 'Teller'),
+        testChatMessage('b1', cards: [_mealCard('c1', hasPhoto: true)]),
+      ];
+      service.turns.add([
+        const ChatException(
+          status: 0,
+          code: ChatException.connectionLost,
+          message: 'lost',
+        ),
+      ]);
+      await notifier().send('Teller', image: _png, imageMime: 'image/png');
+
+      expect(current().messages.map((m) => m.id), ['u1', 'b1']);
+      expect(current().photoTurns.photoOfCard('c1')!.bytes, _png);
     });
 
     test('a user change drops the running turn\'s photo', () async {

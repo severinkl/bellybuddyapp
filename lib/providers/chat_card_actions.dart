@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/chat/chat_card.dart';
+import '../models/chat/chat_photo.dart';
 import '../models/chat/chat_reminder.dart';
 import '../models/diary_entry.dart';
 import '../models/drink.dart';
@@ -202,7 +203,11 @@ class ChatCardActions {
       if (photo == null && proposal is MealProposal && proposal.hasPhoto) {
         // The photo the user sent with this turn, while in memory; an
         // older turn's meal saves without.
-        final held = ref.read(buddyChatProvider).value?.photoOfCard(card.id);
+        final held = ref
+            .read(buddyChatProvider)
+            .value
+            ?.photoTurns
+            .photoOfCard(card.id);
         photo = held?.bytes;
         photoExt = held?.ext;
       }

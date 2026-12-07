@@ -221,50 +221,49 @@ void main() {
     expect(field(tester), 'Reis und Fisch');
   });
 
-  testWidgets(
-    'going offline while listening stops it; the mic stays tappable',
-    (tester) async {
-      final changes = StreamController<List<ConnectivityResult>>.broadcast();
-      addTearDown(changes.close);
-      await pump(
-        tester,
-        overrides: [
-          connectivityChangesProvider.overrideWithValue(changes.stream),
-        ],
-      );
-      await tapMic(tester);
-      await say(tester, 'Reis');
+  testWidgets('going offline while listening stops it; the mic stays tappable', (
+    tester,
+  ) async {
+    final changes = StreamController<List<ConnectivityResult>>.broadcast();
+    addTearDown(changes.close);
+    await pump(
+      tester,
+      overrides: [
+        connectivityChangesProvider.overrideWithValue(changes.stream),
+      ],
+    );
+    await tapMic(tester);
+    await say(tester, 'Reis');
 
-      changes.add([ConnectivityResult.none]);
-      await tester.pumpAndSettle();
+    changes.add([ConnectivityResult.none]);
+    await tester.pumpAndSettle();
 
-      expect(find.text(ChatNotice.offline), findsOneWidget);
-      expect(find.bySemanticsLabel('Diktat starten'), findsOneWidget);
-      expect(service.stops, 1);
-      await say(tester, 'Reis jetzt');
-      expect(field(tester), 'Reis jetzt', reason: 'the final result lands');
+    expect(find.text(ChatNotice.offline), findsOneWidget);
+    expect(find.bySemanticsLabel('Diktat starten'), findsOneWidget);
+    expect(service.stops, 1);
+    await say(tester, 'Reis jetzt');
+    expect(field(tester), 'Reis jetzt', reason: 'the final result lands');
 
-      // Listening while offline began (mic=1 style): the button still stops.
-      await tester.pumpWidget(
-        germanApp(
-          Scaffold(
-            body: ChatInputBar(
-              onSend: (_) {},
-              onMic: () {},
-              enabled: false,
-              dictating: true,
-            ),
+    // Listening while offline began (started from the pill): the button still stops.
+    await tester.pumpWidget(
+      germanApp(
+        Scaffold(
+          body: ChatInputBar(
+            onSend: (_) {},
+            onMic: () {},
+            enabled: false,
+            dictating: true,
           ),
         ),
-      );
-      expect(
-        tester
-            .widget<GestureDetector>(find.byKey(ChatMicButtonKeys.button))
-            .onTap,
-        isNotNull,
-      );
-    },
-  );
+      ),
+    );
+    expect(
+      tester
+          .widget<GestureDetector>(find.byKey(ChatMicButtonKeys.button))
+          .onTap,
+      isNotNull,
+    );
+  });
 
   testWidgets('the recogniser timing out ends listening, text stays', (
     tester,
@@ -288,13 +287,16 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('mic=1 starts listening once the chat is loaded', (tester) async {
-    await pump(tester, startDictation: true);
-    expect(service.listens, 1);
-    expect(service.listening, isTrue);
-  });
+  testWidgets(
+    'dictation from the pill starts listening once the chat is loaded',
+    (tester) async {
+      await pump(tester, startDictation: true);
+      expect(service.listens, 1);
+      expect(service.listening, isTrue);
+    },
+  );
 
-  testWidgets('mic=1 with dictation unavailable only hides the button', (
+  testWidgets('dictation from the pill, unavailable: only hides the button', (
     tester,
   ) async {
     service.isAvailable = false;

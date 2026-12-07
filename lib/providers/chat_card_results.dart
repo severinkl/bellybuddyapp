@@ -113,10 +113,11 @@ class ChatCardResults {
     ],
   );
 
-  /// Reports every waiting result, in order. One that core takes, or
-  /// that is settled there ([isSettled]), is dropped ([settle]); another
-  /// failure leaves it waiting, and without a connection the rest waits
-  /// too. Never throws.
+  /// Reports every waiting result, in order. One that core takes, that is
+  /// settled there ([isSettled]) or that core refuses as malformed (400:
+  /// it would be refused forever), is dropped ([settle]); another failure
+  /// leaves it waiting, and without a connection the rest waits too.
+  /// Never throws.
   Future<void> flush() async {
     final service = ref.read(buddyChatServiceProvider);
     for (final result in await pending()) {
@@ -127,7 +128,9 @@ class ChatCardResults {
           entryId: result.entryId,
         );
       } on ChatException catch (e) {
-        if (!isSettled(e)) {
+        if (e.status == 400) {
+          _log.warn('card result refused, dropped (${e.code})');
+        } else if (!isSettled(e)) {
           _log.warn('card result still waits (${e.code})');
           if (e.code == ChatException.network) return;
           continue;

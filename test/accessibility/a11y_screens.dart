@@ -649,7 +649,9 @@ List<Override> _meChatSeed() => [
 List<Override> _chatOpenerSeed() => _chatSeed(_chatOpener());
 List<Override> _chatTalkSeed() => _chatSeed(_chatTalk());
 
-/// The chat opened with `mic=1`: listening (a recogniser that is there) or
+Object _dictationExtra() => const BuddyChatDictation();
+
+/// The chat opened for dictation (the pill's microphone): listening (a recogniser that is there) or
 /// the denied line (one whose permission is missing).
 List<Override> _chatListeningSeed() => [
   ..._chatOpenerSeed(),
@@ -1111,12 +1113,14 @@ const a11yScreens = <A11yScreen>[
   ),
   A11yScreen(
     'Buddy-Chat (Diktat hört zu)',
-    '${RoutePaths.buddyChat}?$buddyChatMicParam=1',
+    RoutePaths.buddyChat,
+    extra: _dictationExtra,
     seed: _chatListeningSeed,
   ),
   A11yScreen(
     'Buddy-Chat (Diktat: Mikrofon verweigert)',
-    '${RoutePaths.buddyChat}?$buddyChatMicParam=1',
+    RoutePaths.buddyChat,
+    extra: _dictationExtra,
     seed: _chatDeniedSeed,
   ),
   A11yScreen(

@@ -165,18 +165,6 @@ void main() {
     expect(_field(tester).controller!.text, isEmpty);
   });
 
-  testWidgets('initialText fills the input without sending', (tester) async {
-    final fake = FakeBuddyChatNotifier(_openerState());
-    await _pump(
-      tester,
-      fake,
-      screen: const BuddyChatScreen(initialText: 'Bauchweh seit Mittag'),
-    );
-
-    expect(_field(tester).controller!.text, 'Bauchweh seit Mittag');
-    expect(fake.sent, isEmpty);
-  });
-
   testWidgets('while sending: the Buddy thinks, the reply grows, no chips', (
     tester,
   ) async {
@@ -531,6 +519,7 @@ void main() {
       WidgetTester tester, {
       required bool enabled,
       String path = RoutePaths.buddyChat,
+      Object? extra,
     }) async {
       captureLogs();
       final container = ProviderContainer.test(
@@ -549,7 +538,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final router = container.read(routerProvider)..go(path);
+      final router = container.read(routerProvider)..go(path, extra: extra);
       await tester.pumpAndSettle();
       return router;
     }
@@ -564,25 +553,34 @@ void main() {
       expect(find.byType(BuddyChatScreen), findsNothing);
     });
 
-    testWidgets('the switch on: the chat with its query parameters', (
-      tester,
-    ) async {
+    testWidgets('the switch on: the reminder from the query, dictation '
+        'from the extra', (tester) async {
       await openRoute(
         tester,
         enabled: true,
-        path: RoutePaths.buddyChatWith(
-          reminderId: 'r1',
-          text: 'Hallo Buddy',
-          mic: true,
-        ),
+        path: RoutePaths.buddyChatWith(reminderId: 'r1'),
+        extra: const BuddyChatDictation(),
       );
 
       final screen = tester.widget<BuddyChatScreen>(
         find.byType(BuddyChatScreen),
       );
       expect(screen.reminderId, 'r1');
-      expect(screen.initialText, 'Hallo Buddy');
       expect(screen.startDictation, isTrue);
+    });
+
+    testWidgets('a link\'s mic=1 or text= does nothing', (tester) async {
+      await openRoute(
+        tester,
+        enabled: true,
+        path: '${RoutePaths.buddyChat}?mic=1&text=Hallo',
+      );
+
+      final screen = tester.widget<BuddyChatScreen>(
+        find.byType(BuddyChatScreen),
+      );
+      expect(screen.startDictation, isFalse);
+      expect(_field(tester).controller!.text, isEmpty);
     });
 
     test('buddyChatWith leaves out what is not given', () {

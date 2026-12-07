@@ -70,9 +70,13 @@ class _LostTurn {
     required this.knownIds,
     required this.text,
     required this.memoryIds,
+    this.photo,
   });
 
   final ChatMessage? started;
+
+  /// The photo the turn sent.
+  final ChatPhoto? photo;
   final Set<String> knownIds;
   final String text;
   final Set<String> memoryIds;
@@ -89,13 +93,29 @@ class _LostTurn {
           m.text.trim() == text,
   };
 
-  /// The id of the Buddy's reply to the turn in [messages]: the message
-  /// right after its user message, when the Buddy wrote it.
-  String? replyIn(List<ChatMessage> messages) {
+  /// The Buddy's reply to the turn in [messages]: the message right after
+  /// its user message, when the Buddy wrote it.
+  ChatMessage? replyIn(List<ChatMessage> messages) {
     final i = messages.indexWhere(_isMine);
     if (i < 0 || i + 1 >= messages.length) return null;
     final next = messages[i + 1];
-    return next.role == ChatRole.buddy ? next.id : null;
+    return next.role == ChatRole.buddy ? next : null;
+  }
+
+  /// [turns] with the turn's [photo] kept for its user message in
+  /// [messages] and given to its [reply]'s meal cards.
+  List<ChatPhotoTurn> photoIn(
+    List<ChatPhotoTurn> turns,
+    List<ChatMessage> messages,
+    ChatMessage reply,
+  ) {
+    final photo = this.photo;
+    final mine = messages.where(_isMine).firstOrNull;
+    if (photo == null || mine == null) return turns;
+    final kept = turns.any((t) => t.userMessageId == mine.id)
+        ? turns
+        : turns.withTurn(ChatPhotoTurn(userMessageId: mine.id, photo: photo));
+    return kept.withReply(mine.id, reply);
   }
 }
 
@@ -162,7 +182,7 @@ class BuddyChatState {
   /// The photo of the failed turn, restored with [unsentText].
   final ChatPhoto? unsentPhoto;
 
-  /// The last [BuddyChatNotifier.photoTurnsKept] turns of this session
+  /// The last [ChatPhotoTurns.kept] turns of this session
   /// that sent a photo, oldest first; memory only.
   final List<ChatPhotoTurn> photoTurns;
 
@@ -182,14 +202,6 @@ class BuddyChatState {
   ];
 
   static const _keep = Object();
-
-  /// The photo the user sent with the message [messageId], while in memory.
-  ChatPhoto? photoOfMessage(String messageId) =>
-      photoTurns.where((t) => t.userMessageId == messageId).firstOrNull?.photo;
-
-  /// The photo the meal card [cardId] saves with, while in memory.
-  ChatPhoto? photoOfCard(String cardId) =>
-      photoTurns.where((t) => t.cardIds.contains(cardId)).firstOrNull?.photo;
 
   BuddyChatState copyWith({
     List<ChatMessage>? messages,
@@ -566,6 +578,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
           knownIds: knownIds,
           text: trimmed,
           memoryIds: memoryIds,
+          photo: photo,
         ),
         session,
       );
@@ -672,7 +685,17 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
       final reply = turn.replyIn(dto.messages);
       _set(
         _withLastMood(
-          reply == null ? shown : shown._bindRemembered(turn.memoryIds, reply),
+          reply == null
+              ? shown
+              : shown
+                    ._bindRemembered(turn.memoryIds, reply.id)
+                    .copyWith(
+                      photoTurns: turn.photoIn(
+                        shown.photoTurns,
+                        dto.messages,
+                        reply,
+                      ),
+                    ),
         ),
       );
     } else if (_isGated(shown)) {

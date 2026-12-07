@@ -584,6 +584,32 @@ void main() {
       expect(await waiting(), isEmpty);
     });
 
+    test(
+      'a flush drops a result core refuses with 400; a 500 waits on',
+      () async {
+        await build(
+          prefs: {
+            '${AppConstants.keyChatCardResultsPrefix}$testUserId':
+                '[{"id":"a","state":"saved","entry_id":"e1"},'
+                '{"id":"b","state":"dismissed","entry_id":null}]',
+          },
+        );
+        service.resolveErrors.addAll([
+          const ChatException(
+            status: 400,
+            code: 'invalid_request',
+            message: 'x',
+          ),
+          const ChatException(status: 500, code: 'internal', message: 'x'),
+        ]);
+
+        await container.read(chatCardResultsProvider).flush();
+
+        expect(service.resolved.map((r) => r.id), ['a', 'b']);
+        expect((await waiting()).map((r) => r.id), ['b']);
+      },
+    );
+
     test('the waiting results are the user\'s own', () async {
       await build(
         prefs: {

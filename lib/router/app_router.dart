@@ -418,8 +418,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final query = state.uri.queryParameters;
           return BuddyChatScreen(
             reminderId: query[buddyChatReminderParam],
-            initialText: query[buddyChatTextParam],
-            startDictation: query[buddyChatMicParam] == '1',
+            startDictation: state.extra is BuddyChatDictation,
           );
         },
       ),

@@ -56,14 +56,10 @@ class BuddyChatScreen extends ConsumerStatefulWidget {
   const BuddyChatScreen({
     super.key,
     this.reminderId,
-    this.initialText,
     this.startDictation = false,
   });
 
   final String? reminderId;
-
-  /// Fills the input (nothing is sent).
-  final String? initialText;
 
   /// Starts dictation when the screen opens.
   final bool startDictation;
@@ -100,7 +96,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
 
   /// Dictation: the field's text when listening began, the text this
   /// screen last put there (a different text is the user's edit), the
-  /// line about a failed start, and whether `mic=1` has started it.
+  /// line about a failed start, and whether [BuddyChatScreen.startDictation]
+  /// has started it.
   late final DictationNotifier _dictation;
   String _dictationBase = '';
   String _dictationShown = '';
@@ -126,12 +123,11 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     _hero = BuddyController(mood: mood);
     // A refused or failed turn's text (and photo) waits in the notifier: back
     // in the input, never sent by itself, and the notifier forgets it (below)
-    // so a deleted draft does not come back. A route text wins.
+    // so a deleted draft does not come back.
     _photo = state?.unsentPhoto;
     if (state?.failure != null) _retryText = state?.unsentText;
-    _input = TextEditingController(
-      text: widget.initialText ?? state?.unsentText,
-    )..addListener(_onInputChanged);
+    _input = TextEditingController(text: state?.unsentText)
+      ..addListener(_onInputChanged);
     _dictation = ref.read(dictationProvider.notifier);
     _thinking = state?.sending ?? false;
     // Not while the tree builds: these change the provider at once.
@@ -166,7 +162,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     _startDictationFromRoute();
   }
 
-  /// `mic=1`: once the chat is loaded and the input usable, listening
+  /// [BuddyChatScreen.startDictation]: once the chat is loaded and the input usable, listening
   /// starts once, as if the user had tapped the mic.
   void _startDictationFromRoute() {
     if (!widget.startDictation || _autoDictated) return;
@@ -617,7 +613,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           key: ValueKey(m.id),
           text: m.text,
           fromUser: m.role == ChatRole.user,
-          photo: state.photoOfMessage(m.id)?.bytes,
+          photo: state.photoTurns.photoOfMessage(m.id)?.bytes,
           hadPhoto: m.hadImage,
           onLongPress: () => unawaited(_onMessageActions(m)),
         ),

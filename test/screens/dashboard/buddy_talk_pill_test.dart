@@ -1,12 +1,16 @@
 import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
+import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/buddy_talk_pill.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+final _extras = <Object?>[];
+
 Future<List<String>> _pump(WidgetTester tester, {required bool enabled}) async {
   final pushed = <String>[];
+  _extras.clear();
   final router = GoRouter(
     routes: [
       GoRoute(
@@ -19,6 +23,7 @@ Future<List<String>> _pump(WidgetTester tester, {required bool enabled}) async {
         path: '/buddy-chat',
         builder: (_, state) {
           pushed.add(state.uri.toString());
+          _extras.add(state.extra);
           return const Scaffold(body: Text('stub chat'));
         },
       ),
@@ -88,12 +93,12 @@ void main() {
     expect(find.text('above'), findsOneWidget);
   });
 
-  testWidgets('a tap on the microphone pushes the chat with mic=1', (
-    tester,
-  ) async {
+  testWidgets('a tap on the microphone pushes the chat with dictation '
+      '(in the extra, not the URL)', (tester) async {
     final pushed = await _pump(tester, enabled: true);
     await tester.tap(find.byKey(BuddyTalkPill.micKey));
     await tester.pumpAndSettle();
-    expect(pushed, ['/buddy-chat?mic=1']);
+    expect(pushed, ['/buddy-chat']);
+    expect(_extras.single, isA<BuddyChatDictation>());
   });
 }

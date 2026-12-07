@@ -108,7 +108,7 @@ bool lacksChatPhoto(WidgetRef ref, ChatCard card, EntryProposal proposal) =>
     proposal.hasPhoto &&
     !ref.watch(
       buddyChatProvider.select(
-        (chat) => chat.value?.photoOfCard(card.id) != null,
+        (chat) => chat.value?.photoTurns.photoOfCard(card.id) != null,
       ),
     );
 

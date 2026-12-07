@@ -73,11 +73,14 @@ class RoutePaths {
   static const String drinkTracker = '/drink-tracker';
 
   /// A note; `extra` may carry the `DateTime` to write it at, the
-  /// `NoteEntry` to edit or a `String` to fill a new one with.
+  /// `NoteEntry` to edit or the chat's `TrackerProposal<NoteProposal>` to
+  /// fill a new one with.
   static const String noteTracker = '/note-tracker';
 
   /// The chat with the Belly Buddy (Home while its switch is off); query
-  /// [buddyChatReminderParam], [buddyChatTextParam], [buddyChatMicParam].
+  /// [buddyChatReminderParam]. Pushed in the app with a
+  /// [BuddyChatDictation] as `extra`, it starts dictation (never from a
+  /// link).
   static const String buddyChat = '/buddy-chat';
 
   /// What the Buddy remembers about the user (same gate as [buddyChat]).
@@ -86,18 +89,9 @@ class RoutePaths {
   /// The open reminders set through the Buddy (same gate as [buddyChat]).
   static const String buddyReminders = '/buddy-chat/reminders';
 
-  /// [buddyChat] from the reminder [reminderId], its input filled with
-  /// [text], dictation started with [mic].
-  static String buddyChatWith({
-    String? reminderId,
-    String? text,
-    bool mic = false,
-  }) {
-    final query = {
-      buddyChatReminderParam: ?reminderId,
-      buddyChatTextParam: ?text,
-      if (mic) buddyChatMicParam: '1',
-    };
+  /// [buddyChat] from the reminder [reminderId].
+  static String buddyChatWith({String? reminderId}) {
+    final query = {buddyChatReminderParam: ?reminderId};
     return Uri(
       path: buddyChat,
       queryParameters: query.isEmpty ? null : query,
@@ -196,8 +190,12 @@ const collectionWithoutKeyParam = 'ohne_key';
 /// The query parameters of [RoutePaths.buddyChat]: the reminder the user
 /// came from, the text to fill the input with, and `=1` to start dictation.
 const buddyChatReminderParam = 'reminder';
-const buddyChatTextParam = 'text';
-const buddyChatMicParam = 'mic';
+
+/// The `extra` of [RoutePaths.buddyChat] that starts dictation as the chat
+/// opens (the Home pill's microphone). In-app only: a URL cannot carry it.
+class BuddyChatDictation {
+  const BuddyChatDictation();
+}
 
 /// The query parameter of [RoutePaths.ingredientSuggestions] that fills in
 /// its search.

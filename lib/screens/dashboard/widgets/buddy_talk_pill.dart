@@ -87,8 +87,10 @@ class BuddyTalkPill extends ConsumerWidget {
                   semanticLabel: micLabel,
                   backgroundColor: AppTheme.foreground,
                   iconColor: AppTheme.background,
-                  onPressed: () =>
-                      context.push(RoutePaths.buddyChatWith(mic: true)),
+                  onPressed: () => context.push(
+                    RoutePaths.buddyChat,
+                    extra: const BuddyChatDictation(),
+                  ),
                 ),
               ),
             ],
