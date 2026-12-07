@@ -226,6 +226,7 @@ class BuddyCopy {
     BuddyAnnouncement.streakBroken ||
     BuddyAnnouncement.weeklyTipsOffer ||
     BuddyAnnouncement.firstTipOffer ||
+    BuddyAnnouncement.day3Recipe ||
     BuddyAnnouncement.journeyReward ||
     BuddyAnnouncement.patternsUnlocked ||
     // The test's cues name their subject: the hero says them.

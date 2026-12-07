@@ -2166,6 +2166,18 @@ void main() {
         );
       });
 
+      /// Home's offer of day 3's owed recipe ([buddyOffersProvider]): it
+      /// becomes pending, as the dashboard hands it to the Buddy.
+      void offerOwedRecipe(ProviderContainer container) {
+        expect(
+          container.read(buddyOffersProvider),
+          containsPair(BuddyAnnouncement.day3Recipe, onceSuffix),
+        );
+        buddy.push(
+          _status(announcements: const [BuddyAnnouncement.day3Recipe]),
+        );
+      }
+
       /// Leaves Home and comes back: the next visit.
       Future<void> nextVisit(WidgetTester tester) async {
         visible.value = false;
@@ -2277,9 +2289,9 @@ void main() {
         expect(firstTip.accepts, 0);
         expect(buddy.shown, [BuddyAnnouncement.firstTipOffer]);
 
-        // Its recipe waits for the next visit.
+        // Its recipe, offered now, waits for the next visit.
         await advance(tester, const Duration(seconds: 6));
-        buddy.push(buddy.state.value!.copyWith());
+        offerOwedRecipe(container);
         await tester.pump();
         await advance(tester, const Duration(seconds: 3));
         expect(find.byType(JourneyDaySheet), findsNothing);
@@ -2292,7 +2304,10 @@ void main() {
 
         await closeOffer(tester, JourneyDaySheet.primaryKey);
         expect(location(), RoutePaths.collectionRecipeFor('r3'));
-        expect(buddy.shown, [BuddyAnnouncement.firstTipOffer]);
+        expect(buddy.shown, [
+          BuddyAnnouncement.firstTipOffer,
+          BuddyAnnouncement.day3Recipe,
+        ]);
       });
 
       testWidgets('„Nein, danke": a line (no sheet) still plays this visit', (
@@ -2318,7 +2333,9 @@ void main() {
       testWidgets('the owed recipe survives a restart: a new start shows it '
           'on its first visit, then no longer owed', (tester) async {
         rewards = day3.copyWith(tipOffer: TipOffer.declined, recipeOwed: true);
-        buddy = _FakeBuddy(() => _status());
+        buddy = _FakeBuddy(
+          () => _status(announcements: const [BuddyAnnouncement.day3Recipe]),
+        );
         final container = await pumpHero(tester);
         await tick(tester);
         await tester.pump(_halfSecond);
@@ -2335,6 +2352,8 @@ void main() {
         await closeOffer(tester, FirstTipOfferSheet.noKey);
         expect(container.read(journeyRewardsProvider)!.recipeOwed, isTrue);
         await advance(tester, const Duration(seconds: 6));
+        offerOwedRecipe(container);
+        await tester.pump();
 
         await openRewards(tester);
         await tester.tap(find.byKey(JourneyRewardListSheet.rowKey(3)));
@@ -2355,7 +2374,7 @@ void main() {
         tester,
       ) async {
         final declined = day3.copyWith(tipOffer: TipOffer.declined);
-        rewards = declined;
+        rewards = declined.copyWith(recipeOwed: true);
         buddy = _FakeBuddy(() => _status());
         final container = await pumpHero(tester);
         await tick(tester);
@@ -2363,9 +2382,9 @@ void main() {
             container.read(journeyRewardsProvider.notifier)
                 as SeededJourneyRewardsNotifier;
 
-        // Owed while „Deine Belohnungen" covers Home: it waits …
+        // Offered while „Deine Belohnungen" covers Home: it waits …
         await openRewards(tester);
-        notifier.set(declined.copyWith(recipeOwed: true));
+        offerOwedRecipe(container);
         await tester.pump();
         await tick(tester);
         // … and is given meanwhile.
@@ -2409,6 +2428,9 @@ void main() {
         expect(find.byType(FirstTipOfferSheet), findsOneWidget);
         await closeOffer(tester, FirstTipOfferSheet.noKey);
         await advance(tester, const Duration(seconds: 6));
+        offerOwedRecipe(container);
+        await tester.pump();
+        await advance(tester, const Duration(seconds: 3));
         expect(find.byType(JourneyDaySheet), findsNothing);
         expect(
           container.read(journeyRewardsProvider)!.tipOffer,

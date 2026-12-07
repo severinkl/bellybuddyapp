@@ -52,16 +52,16 @@ class MusterBlocks {
   final Set<String> _above;
 
   /// [column]'s rows without the foods „Fällt mir auf" holds.
-  MusterColumn column(DayColumn column) => (
-    rows: [
-      for (final i in column.often)
-        if (!_noticed.contains(ingredientKey(i.name))) i,
-    ],
-    inNoticed: [
-      for (final i in column.often)
-        if (_noticed.contains(ingredientKey(i.name))) i.name,
-    ],
-  );
+  MusterColumn column(DayColumn column) {
+    final rows = <IngredientCount>[];
+    final inNoticed = <String>[];
+    for (final i in column.often) {
+      _noticed.contains(ingredientKey(i.name))
+          ? inNoticed.add(i.name)
+          : rows.add(i);
+    }
+    return (rows: rows, inNoticed: inNoticed);
+  }
 
   /// Whether the 90-day ingredient row [item] shows in short form.
   bool statsShort(StatItem item) =>
