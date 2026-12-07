@@ -29,9 +29,12 @@ Query: `before` (message id, optional), `limit` (default 50, max 100), `reminder
   "messages": [Message],
   "has_more": false,
   "chips": ["Tag erzählen", "Mir geht's nicht gut", "Kann ich das essen?", "Was fällt dir bei mir auf?"],
-  "quota": Quota
+  "quota": Quota,
+  "busy": false
 }
 ```
+
+`busy` is true while a turn of this user is still running on the server (the same condition that makes `POST /` answer 409 `busy`). An app that lost the stream of a turn polls `GET /state` while `busy` is true and then finds the finished turn in `messages`, or nothing if the turn failed.
 
 `messages` are oldest first. Without `before`, core first creates today's opener when one is due (at most one per local day, plus one per `reminder`) and includes it. `chips` is non-empty only when the newest message is an opener.
 
