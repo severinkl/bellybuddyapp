@@ -69,6 +69,9 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   /// The list is at its newest message: new content scrolls into view.
   bool _followEnd = true;
 
+  /// The user's drag (or its fling) runs.
+  bool _userScrolling = false;
+
   /// A reply runs: the header Buddy keeps thinking.
   bool _thinking = false;
 
@@ -141,10 +144,11 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     }
   }
 
-  /// After the next layout, to the newest message.
+  /// After the next layout, to the newest message, unless the user left it
+  /// meanwhile.
   void _scrollToEnd({required bool animate}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
+      if (!mounted || !_followEnd || !_scroll.hasClients) return;
       final end = _scroll.position.maxScrollExtent;
       if (animate && !ReducedMotion.of(context)) {
         _scroll.animateTo(
@@ -158,11 +162,15 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     });
   }
 
-  /// Whether the user left the newest message: only their scrolling (and
-  /// where any scrolling ends) decides, not the list growing under them.
+  /// Whether the list follows new content: not while the user scrolls it,
+  /// and after their scrolling only when it ended near the newest message.
+  /// The app's own scrolling and the list growing decide nothing.
   bool _onScroll(ScrollNotification n) {
-    final userScrolled = n is ScrollUpdateNotification && n.dragDetails != null;
-    if (userScrolled || n is ScrollEndNotification) {
+    if (n is ScrollStartNotification && n.dragDetails != null) {
+      _userScrolling = true;
+      _followEnd = false;
+    } else if (n is ScrollEndNotification && _userScrolling) {
+      _userScrolling = false;
       final m = n.metrics;
       _followEnd =
           m.maxScrollExtent - m.pixels <= AppConstants.chatFollowThreshold;

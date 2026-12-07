@@ -31,16 +31,57 @@ final connectivityChangesProvider = Provider<Stream<List<ConnectivityResult>>>(
   (ref) => connectivityChanges(),
 );
 
-/// Whether the device has no connection, from the last
-/// [connectivityChangesProvider] change; online until one says otherwise.
+/// The device's connectivity now: connectivity_plus's check. Tests set it
+/// (see `test/flutter_test_config.dart`) to wifi, so no test reaches the
+/// platform channel; a test of the offline flag overrides
+/// [currentConnectivityProvider].
+@visibleForTesting
+Future<List<ConnectivityResult>> Function() currentConnectivity = () =>
+    Connectivity().checkConnectivity();
+
+/// Asks for the device's connectivity now.
+final currentConnectivityProvider =
+    Provider<Future<List<ConnectivityResult>> Function()>(
+      (ref) => currentConnectivity,
+    );
+
+/// Whether the device has no connection: the last connectivity change, or
+/// before any, the connectivity when first asked; online while unknown.
 final deviceOfflineProvider = Provider<bool>((ref) {
   final results = ref.watch(_connectivityProvider).value;
-  return results != null && results.every((r) => r == ConnectivityResult.none);
+  return results != null &&
+      results.isNotEmpty &&
+      results.every((r) => r == ConnectivityResult.none);
 });
 
-final _connectivityProvider = StreamProvider<List<ConnectivityResult>>(
-  (ref) => ref.watch(connectivityChangesProvider),
-);
+/// The connectivity for [deviceOfflineProvider]: seeded with
+/// [currentConnectivityProvider], then the changes. The changes stream is
+/// shared (broadcast): the platform sends the current state only to its
+/// first listener (the outbox triggers, at app start), so a later listener
+/// would hear nothing until the next change. The seed feeds only this
+/// flag, never the triggers; a change that arrives first wins over it.
+final _connectivityProvider = StreamProvider<List<ConnectivityResult>>((ref) {
+  final controller = StreamController<List<ConnectivityResult>>();
+  var changed = false;
+  final changes = ref.watch(connectivityChangesProvider).listen((results) {
+    changed = true;
+    controller.add(results);
+  }, onError: controller.addError);
+  ref.read(currentConnectivityProvider)().then(
+    (results) {
+      if (!changed && !controller.isClosed) controller.add(results);
+    },
+    onError: (Object e) =>
+        _log.warn('connectivity check failed (${e.runtimeType})'),
+  );
+  ref.onDispose(() {
+    changes.cancel();
+    controller.close();
+  });
+  return controller.stream;
+});
+
+const _log = AppLogger('Connectivity');
 
 /// Whether the app is in the foreground now (visible: resumed, or inactive
 /// for a blip; before the first lifecycle event too); tests override it.

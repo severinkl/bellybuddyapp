@@ -61,9 +61,11 @@ Future<void> _pump(
   final container = ProviderContainer.test(
     overrides: [
       buddyChatProvider.overrideWith(() => fake),
+      // Offline before the chat opened: only the check says so, the
+      // changes stay silent.
       if (offline)
-        connectivityChangesProvider.overrideWithValue(
-          Stream.value([ConnectivityResult.none]),
+        currentConnectivityProvider.overrideWithValue(
+          () async => const [ConnectivityResult.none],
         ),
     ],
   );
@@ -261,7 +263,9 @@ void main() {
     expect(fake.sent, isEmpty);
   });
 
-  testWidgets('offline: the input is disabled with a hint', (tester) async {
+  testWidgets('opened offline: the input is disabled with a hint', (
+    tester,
+  ) async {
     await _pump(tester, FakeBuddyChatNotifier(_openerState()), offline: true);
 
     expect(find.text(ChatNotice.offline), findsOneWidget);
@@ -345,6 +349,147 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ChatSkeleton), findsNothing);
     expect(find.text(_opener.text), findsOneWidget);
+  });
+
+  group('scrolling', () {
+    List<ChatMessage> numbered(int from, int to) => [
+      for (var i = from; i < to; i++)
+        testChatMessage('m$i', text: 'Nachricht $i'),
+    ];
+
+    ScrollPosition list(WidgetTester tester) => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(RefreshIndicator),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+
+    testWidgets('at the newest message, a growing reply stays in view', (
+      tester,
+    ) async {
+      final fake = FakeBuddyChatNotifier(
+        BuddyChatState(messages: numbered(10, 40), hasMore: true),
+      );
+      await _pump(tester, fake);
+      expect(list(tester).pixels, list(tester).maxScrollExtent);
+
+      fake.emit(
+        fake.current.copyWith(
+          sending: true,
+          streamingText: List.filled(40, 'Wort').join(' '),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(list(tester).maxScrollExtent, greaterThan(0));
+      expect(list(tester).pixels, list(tester).maxScrollExtent);
+    });
+
+    testWidgets('scrolled up, a growing reply does not pull the user down', (
+      tester,
+    ) async {
+      final fake = FakeBuddyChatNotifier(
+        BuddyChatState(messages: numbered(10, 40), hasMore: true),
+      );
+      await _pump(tester, fake);
+      await tester.drag(find.text('Nachricht 35'), const Offset(0, 300));
+      await tester.pumpAndSettle();
+      final reading = list(tester).pixels;
+      expect(reading, lessThan(list(tester).maxScrollExtent));
+
+      fake.emit(fake.current.copyWith(sending: true, streamingText: 'Schön'));
+      await tester.pumpAndSettle();
+      fake.emit(
+        fake.current.copyWith(streamingText: List.filled(40, 'Wort').join(' ')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(list(tester).pixels, reading);
+      expect(list(tester).pixels, lessThan(list(tester).maxScrollExtent));
+    });
+
+    testWidgets('a drag under way is not pulled down by a reply', (
+      tester,
+    ) async {
+      final fake = FakeBuddyChatNotifier(
+        BuddyChatState(messages: numbered(10, 40), hasMore: true),
+      );
+      await _pump(tester, fake);
+      final drag = await tester.startGesture(
+        tester.getCenter(find.text('Nachricht 35')),
+      );
+      await drag.moveBy(const Offset(0, 30));
+      await drag.moveBy(const Offset(0, 10));
+      await tester.pump();
+      final held = list(tester).pixels;
+
+      fake.emit(
+        fake.current.copyWith(
+          sending: true,
+          streamingText: List.filled(40, 'Wort').join(' '),
+        ),
+      );
+      // Past any scroll the reply would start.
+      await tester.pumpAndSettle();
+
+      expect(list(tester).pixels, held);
+      expect(list(tester).pixels, lessThan(list(tester).maxScrollExtent));
+      await drag.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a drag that starts before a reply shows is not pulled down', (
+      tester,
+    ) async {
+      final fake = FakeBuddyChatNotifier(
+        BuddyChatState(messages: numbered(10, 40), hasMore: true),
+      );
+      await _pump(tester, fake);
+
+      // The reply lands; before its frame the user starts to drag.
+      fake.emit(
+        fake.current.copyWith(
+          sending: true,
+          streamingText: List.filled(40, 'Wort').join(' '),
+        ),
+      );
+      final drag = await tester.startGesture(
+        tester.getCenter(find.text('Nachricht 35')),
+      );
+      await drag.moveBy(const Offset(0, 30));
+      await drag.moveBy(const Offset(0, 10));
+      await tester.pumpAndSettle();
+
+      expect(list(tester).pixels, lessThan(list(tester).maxScrollExtent));
+      await drag.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('older messages load above, the reading position stays', (
+      tester,
+    ) async {
+      final fake = _PagingChatNotifier(
+        BuddyChatState(messages: numbered(10, 40), hasMore: true),
+        older: numbered(0, 10),
+      );
+      await _pump(tester, fake);
+      // To the top, then the pull.
+      list(tester).jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(find.text('Nachricht 10').hitTestable(), findsOneWidget);
+
+      await tester.fling(find.text('Nachricht 10'), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+
+      expect(fake.olderLoads, 1);
+      expect(fake.current.messages.first.id, 'm0');
+      expect(find.text('Nachricht 10').hitTestable(), findsOneWidget);
+      expect(find.text('Nachricht 0').hitTestable(), findsNothing);
+    });
   });
 
   group('route', () {
@@ -435,5 +580,23 @@ class _SlowChatNotifier extends FakeBuddyChatNotifier {
     state = const AsyncLoading<BuddyChatState>();
     await loaded.future;
     emit(_openerState());
+  }
+}
+
+/// [loadOlder] puts [older] above the messages on show.
+class _PagingChatNotifier extends FakeBuddyChatNotifier {
+  _PagingChatNotifier(super.initial, {required this.older});
+
+  final List<ChatMessage> older;
+
+  @override
+  Future<void> loadOlder() async {
+    await super.loadOlder();
+    emit(
+      current.copyWith(
+        messages: [...older, ...current.messages],
+        hasMore: false,
+      ),
+    );
   }
 }
