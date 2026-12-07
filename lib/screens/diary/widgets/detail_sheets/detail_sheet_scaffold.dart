@@ -6,6 +6,7 @@ import '../../../../config/constants.dart';
 import '../../../../providers/diary_provider.dart';
 import '../../../../utils/date_format_utils.dart';
 import '../../../../providers/entries_provider.dart';
+import '../../../../providers/outbox_provider.dart' show WriteResult;
 import '../../../../utils/logger.dart';
 import '../../../../widgets/common/undo_snack.dart';
 import '../../../../widgets/common/bb_button.dart';
@@ -165,6 +166,38 @@ void deleteWithUndo(BuildContext context, DiaryEntry entry) {
     context,
     listen: false,
   ).read(entriesProvider.notifier);
+  VoidCallback? hideSnack;
+  entries.hideForDelete(
+    entry.type,
+    entry.id,
+    onQueued: () => hideSnack?.call(),
+  );
+  Navigator.pop(context);
+  hideSnack = offerDeleteUndo(
+    messenger,
+    accessibleNavigation: accessibleNavigation,
+    entries: entries,
+    restore: () => entries.restore(entry.id),
+    commit: () => entries.commitDelete(entry.id),
+  );
+}
+
+/// „Eintrag gelöscht." with „Rückgängig" on [messenger] for an entry
+/// hidden with [EntriesNotifier.hideForDelete] ([deleteWithUndo] tells the
+/// whole way). „Rückgängig" runs [restore] (false: too late, said so);
+/// once the SnackBar has gone without it, [commit] makes the delete (one
+/// that waits in the outbox says so, a failure is shown). Leaving the app
+/// (paused or detached) meanwhile makes the delete final
+/// ([EntriesNotifier.queuePendingDeletes]). Returns what takes the SnackBar
+/// away while it shows: for the hide's `onQueued`, and for an undo made
+/// elsewhere.
+VoidCallback offerDeleteUndo(
+  ScaffoldMessengerState messenger, {
+  required bool accessibleNavigation,
+  required EntriesNotifier entries,
+  required bool Function() restore,
+  required Future<WriteResult?> Function() commit,
+}) {
   var showing = true;
   // Queued (the app left, the user signed out): „Rückgängig" can bring
   // nothing back any more, so its SnackBar goes. Still showing, it is the
@@ -173,8 +206,6 @@ void deleteWithUndo(BuildContext context, DiaryEntry entry) {
     if (showing && messenger.mounted) messenger.hideCurrentSnackBar();
   }
 
-  entries.hideForDelete(entry.type, entry.id, onQueued: hideSnack);
-  Navigator.pop(context);
   final onLeave = AppLifecycleListener(
     onStateChange: (state) {
       if (state == AppLifecycleState.paused ||
@@ -189,18 +220,18 @@ void deleteWithUndo(BuildContext context, DiaryEntry entry) {
     accessibleNavigation: accessibleNavigation,
     onUndo: () async {
       // Too late (queued meanwhile): say so rather than seem undone.
-      if (!entries.restore(entry.id) && messenger.mounted) {
+      if (!restore() && messenger.mounted) {
         showErrorSnackOn(messenger, deleteTooLateToUndo);
       }
     },
     onClosedWithoutUndo: () async {
       try {
-        final result = await entries.commitDelete(entry.id);
+        final result = await commit();
         if (result != null && messenger.mounted) {
           showIfQueued(messenger, result);
         }
       } catch (e, st) {
-        _log.error('delete of ${entry.id} failed', e, st);
+        _log.error('delete failed', e, st);
         if (messenger.mounted) {
           showErrorSnackOn(messenger, ErrorCopy.actionFailed('Löschen'));
         }
@@ -211,6 +242,7 @@ void deleteWithUndo(BuildContext context, DiaryEntry entry) {
     showing = false;
     onLeave.dispose();
   });
+  return hideSnack;
 }
 
 /// Reloads the diary's shown day after an edit or delete from a detail

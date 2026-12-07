@@ -2,6 +2,7 @@ import '../../models/diary_entry.dart';
 import '../../models/drink_entry.dart';
 import '../../models/gut_feeling_entry.dart';
 import '../../models/meal_entry.dart';
+import '../../models/note_entry.dart';
 import '../../models/toilet_entry.dart';
 import '../../utils/date_format_utils.dart';
 import '../../utils/wall_clock.dart';
@@ -82,6 +83,15 @@ EntryQueryResult mergePending(
       at: (e) => e.trackedAt,
       toRow: (e) => {'id': e.id, 'user_id': e.userId, ...e.toInsertJson()},
       fromRow: drinkFromRow,
+    ),
+    notes: _merge(
+      server.notes,
+      of(DiaryEntryType.note),
+      target,
+      id: (e) => e.id,
+      at: (e) => e.trackedAt,
+      toRow: (e) => e.toJson(),
+      fromRow: (row, _) => NoteEntry.fromJson(row),
     ),
   );
 }

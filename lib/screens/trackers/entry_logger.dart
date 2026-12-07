@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,12 +10,10 @@ import 'package:material_ui/material_ui.dart'
         VoidCallback;
 import 'package:uuid/uuid.dart';
 
-import '../../providers/buddy_events_provider.dart';
-import '../../providers/buddy_provider.dart';
+import '../../providers/entry_log_effects.dart';
 import '../../providers/entries_provider.dart';
 import '../../providers/log_moment.dart';
 import '../../providers/outbox_provider.dart' show WriteResult;
-import '../../providers/streak_celebration_provider.dart';
 import '../../router/navigation_extensions.dart';
 import '../../services/buddy/buddy_mood_logic.dart';
 import '../../services/buddy/log_moment.dart';
@@ -45,13 +42,13 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// the server; its success page then says so ([savedOnPhoneNote]).
   bool queued = false;
 
-  /// The Buddy event of the latest new entry ([logEntry]), which
-  /// [offerUndo] takes back.
-  BuddyLogEvent? loggedEvent;
+  /// The latest new entry's effects ([logEntry]: its Buddy event and
+  /// celebration), which [offerUndo] takes back.
+  LoggedEntry? loggedEntry;
 
   /// The streak celebration the latest new entry offered (today's first),
   /// which [offerUndo] revokes; null when it offered none.
-  StreakCelebration? offeredCelebration;
+  StreakCelebration? get offeredCelebration => loggedEntry?.celebration;
 
   /// The messenger the undo SnackBar shows on ([offerUndo]), which outlasts
   /// the tracker; a sheet with its own messenger returns the page's.
@@ -81,13 +78,14 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     bool Function()? stored,
     VoidCallback? onRetry,
   }) async {
-    final futureError = futureTimeError(trackedAt, DateTime.now());
+    final effects = ref.read(entryLogEffectsProvider);
+    final futureError = effects.refusal(trackedAt);
     if (futureError != null) {
       showErrorSnack(context, futureError);
       return false;
     }
-    offeredCelebration = null;
-    logMoment = captureLogMoment(
+    loggedEntry = null;
+    final moment = logMoment = captureLogMoment(
       ref,
       kind: kind,
       trackedAt: trackedAt,
@@ -101,36 +99,14 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     }, onRetry: onRetry);
     if (saved && mounted) setState(() => queued = result == WriteResult.queued);
     if (!saved || !mounted || !(stored?.call() ?? true)) return false;
-    final now = ref.read(buddyClockProvider)();
-    final event = loggedEvent = BuddyLogEvent(
-      kind,
-      sentiment,
-      at: now,
+    loggedEntry = effects.afterSave(
+      kind: kind,
       trackedAt: trackedAt,
+      sentiment: sentiment,
+      moment: moment,
+      result: result ?? WriteResult.sent,
     );
-    ref.read(buddyEventsProvider.notifier).emit(event);
-    _offerCelebration(now, sentiment);
     return true;
-  }
-
-  /// Today's first counting entry ([LogMoment.ignitesDay]) queues the
-  /// streak celebration; the app's gate shows it once the tracker has
-  /// closed. Also for an entry that waits in the outbox.
-  void _offerCelebration(DateTime now, LogSentiment sentiment) {
-    final day = logMoment?.ignitesDay;
-    if (day == null) return;
-    final today = startOfDay(now);
-    final week = ref.read(buddyProvider).value?.weekDays ?? const {};
-    final celebration = offeredCelebration = StreakCelebration(
-      day: day,
-      today: today,
-      weekBefore: {
-        for (final d in week)
-          if (startOfDay(d) != today) startOfDay(d),
-      },
-      calm: sentiment == LogSentiment.bad,
-    );
-    unawaited(ref.read(streakCelebrationProvider.notifier).offer(celebration));
   }
 
   /// After a one-tap save of a new entry ([logEntry]) whose tracker or
@@ -149,22 +125,16 @@ mixin EntryLogger<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     required Future<void> Function() delete,
     required String what,
   }) {
-    final events = ref.read(buddyEventsProvider.notifier);
-    final celebrations = ref.read(streakCelebrationProvider.notifier);
-    final celebration = offeredCelebration;
-    final event = loggedEvent;
+    final effects = ref.read(entryLogEffectsProvider);
+    final entry = loggedEntry;
     final messenger = pageMessenger();
     showUndoSnackOn(
       messenger,
       message: savedOnPhoneNote ?? message,
       accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
       onUndo: () async {
-        if (event != null) events.withdraw(event);
-        // The day no longer counts: its celebration goes (also while it
-        // shows), and the day's next first entry celebrates.
-        if (celebration != null) celebrations.revoke(celebration);
         try {
-          await delete();
+          await effects.undo(entry, delete: delete);
         } catch (e, st) {
           _log.error('undo of $what failed', e, st);
           showErrorSnackOn(

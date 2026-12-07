@@ -10,6 +10,7 @@ abstract final class PlusCopy {
   static const title = 'Belly Buddy Plus';
   static const intro = 'Damit holst du mehr aus deinen Einträgen:';
   static const benefits = [
+    'Mit dem Belly Buddy schreiben',
     'Muster: was an guten und schweren Tagen auffällig oft dabei war',
     'Jeden Montag neue Tipps zu deinen Einträgen',
     'Alternativen zu Zutaten, die bei dir auffällig sind',

@@ -134,7 +134,34 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   /// opening the tracker screen. The search is closed, without suggestions.
   void reset({DateTime? trackedAt}) {
     _amountIsPreselected = false;
+    _savedEntryId = null;
     state = DrinkTrackerState(trackedAt: trackedAt ?? DateTime.now());
+  }
+
+  /// The id of the drink entry stored last ([save], [saveLast]); null
+  /// before one, and after [reset].
+  String? get savedEntryId => _savedEntryId;
+  String? _savedEntryId;
+
+  /// Selects the drink [drinkId] of the loaded drinks with [amountMl] (a
+  /// Belly Buddy chat proposal): chosen, as if by the user. A drink not
+  /// among them selects nothing; an amount the form refuses selects none.
+  void choose(String drinkId, int amountMl) {
+    final drink = state.allDrinks.where((d) => d.id == drinkId).firstOrNull;
+    if (drink == null) return;
+    state = state.copyWith(
+      selectedDrink: drink,
+      suggestions: [],
+      isSearchOpen: false,
+    );
+    final valid = DrinkHelpers.isValidAmount(amountMl);
+    // An amount no vessel holds shows in the „Andere Menge" field.
+    final isVessel = DrinkVessel.values.any((v) => v.ml == amountMl);
+    _setAmount(
+      valid ? amountMl : null,
+      preselected: false,
+      customAmount: valid && !isVessel ? '$amountMl' : '',
+    );
   }
 
   Future<void> loadDrinks() async {
@@ -527,32 +554,34 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     await loadDrinks();
   }
 
-  /// Stores the last drink and its amount at [DrinkTrackerState.trackedAt];
-  /// the selection stays untouched.
+  /// Stores the last drink and its amount at [DrinkTrackerState.trackedAt]
+  /// (as entry [id], when given); the selection stays untouched.
   /// Null when there is no last drink.
-  Future<WriteResult?> saveLast() async {
+  Future<WriteResult?> saveLast({String? id}) async {
     final last = state.lastDrink;
     if (last == null) return null;
-    return _store(last.drink, last.amountMl, notes: null);
+    return _store(last.drink, last.amountMl, notes: null, id: id);
   }
 
-  /// Null when no drink and amount is chosen.
-  Future<WriteResult?> save() async {
+  /// Stores the chosen drink (as entry [id], when given). Null when no
+  /// drink and amount is chosen.
+  Future<WriteResult?> save({String? id}) async {
     final drink = state.selectedDrink;
     final amount = state.selectedAmount;
     if (drink == null || amount == null) return null;
-    return _store(drink, amount, notes: state.notes);
+    return _store(drink, amount, notes: state.notes, id: id);
   }
 
   Future<WriteResult> _store(
     Drink drink,
     int amountMl, {
     required String? notes,
+    String? id,
   }) async {
     state = state.copyWith(isSaving: true);
     try {
       final entry = DrinkEntry(
-        id: const Uuid().v4(),
+        id: id ?? const Uuid().v4(),
         trackedAt: state.trackedAt,
         drinkId: drink.id,
         drinkName: drink.name,
@@ -562,6 +591,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       final result = await ref
           .read(entriesProvider.notifier)
           .addDrinkEntry(entry);
+      _savedEntryId = entry.id;
       await loadDayTotal();
 
       state = state.copyWith(isSaving: false, showSuccess: true);

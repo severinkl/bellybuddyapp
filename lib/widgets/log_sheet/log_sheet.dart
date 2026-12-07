@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
+import '../../providers/buddy_chat_enabled_provider.dart';
+import '../../router/route_names.dart';
 import '../../router/tracker_routes.dart';
 import '../../screens/trackers/entry_logger.dart';
 import '../../services/buddy/daily_care.dart';
@@ -12,6 +15,7 @@ import '../buddy/need_icon.dart';
 import '../common/bb_drag_handle.dart';
 import '../common/bb_pill_chip.dart';
 import '../common/bb_sheet_messenger.dart';
+import '../common/mascot_image.dart';
 import '../common/bb_bottom_sheet.dart';
 
 /// Opens the „Eintragen" sheet for [day]: pick what to log, then its tracker
@@ -43,6 +47,12 @@ class LogSheet extends ConsumerStatefulWidget {
 
   /// An option's button: `log_sheet_<need>`.
   static Key optionKey(CareNeed need) => ValueKey('log_sheet_${need.name}');
+
+  /// The full-width „Notiz" row under the four options.
+  static const noteOptionKey = ValueKey('log_sheet_note');
+
+  /// The first row, while the chat is on: „Buddy erzählen".
+  static const talkOptionKey = ValueKey('log_sheet_talk');
 
   /// The one-tap Alles-gut chip in the Bauchgefühl option (today only).
   static const allGoodChipKey = ValueKey('log_sheet_all_good');
@@ -141,6 +151,13 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
             ),
           ),
           AppConstants.gap20,
+          if (ref.watch(buddyChatEnabledProvider)) ...[
+            _TalkOption(
+              key: LogSheet.talkOptionKey,
+              onTap: _saving ? null : _openChat,
+            ),
+            AppConstants.gap12,
+          ],
           Row(
             children: [
               _option(context, CareNeed.food, today),
@@ -155,6 +172,11 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
               const SizedBox(width: AppConstants.spacing12),
               _option(context, CareNeed.toilet, today),
             ],
+          ),
+          AppConstants.gap12,
+          _NoteOption(
+            key: LogSheet.noteOptionKey,
+            onTap: _saving ? null : () => _open(today, openNoteTracker),
           ),
         ],
       ),
@@ -177,16 +199,176 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
             : null,
         onTap: _saving
             ? null
-            : () {
-                HapticService.selection();
-                final at = today
-                    ? null
-                    : buildTrackedAt(widget.day, now: widget.now);
-                // Grab the root-level handles before the sheet's context is gone.
-                final navigator = Navigator.of(context);
-                navigator.pop();
-                openTracker(navigator.context, need, at: at);
-              },
+            : () => _open(
+                today,
+                (context, {at}) => openTracker(context, need, at: at),
+              ),
+      ),
+    );
+  }
+
+  /// Closes the sheet, then opens the chat (pushed, so back returns to the
+  /// page below with no sheet left over it).
+  void _openChat() {
+    HapticService.selection();
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.context.push(RoutePaths.buddyChatWith());
+  }
+
+  /// Closes the sheet and opens a tracker through [open], at the sheet's
+  /// day (null from today: now).
+  void _open(
+    bool today,
+    void Function(BuildContext context, {DateTime? at}) open,
+  ) {
+    HapticService.selection();
+    final at = today ? null : buildTrackedAt(widget.day, now: widget.now);
+    // Grab the root-level handles before the sheet's context is gone.
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    open(navigator.context, at: at);
+  }
+}
+
+/// „Buddy erzählen": the full-width first row, the small Buddy with a
+/// sub-line; opens the chat.
+class _TalkOption extends StatelessWidget {
+  const _TalkOption({super.key, required this.onTap});
+
+  /// Null: takes no tap (a save from the sheet is running).
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppConstants.radiusLg);
+    return Semantics(
+      button: true,
+      label: 'Buddy erzählen, Einfach sagen, was war',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: AppTheme.primarySoft,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: const BorderSide(
+            color: AppTheme.primary,
+            width: AppConstants.borderWidthMd,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: AppConstants.logSheetRowHeight,
+            ),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingMd,
+                vertical: AppConstants.spacingSm,
+              ),
+              child: Row(
+                children: [
+                  MascotImage(
+                    assetPath: AppConstants.mascotHappy,
+                    width: AppConstants.discoverReliefBuddySize,
+                    height: AppConstants.discoverReliefBuddySize,
+                  ),
+                  SizedBox(width: AppConstants.spacing12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Buddy erzählen',
+                          style: TextStyle(
+                            fontSize: AppTheme.fontSizeBody,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.foreground,
+                          ),
+                        ),
+                        Text(
+                          'Einfach sagen, was war',
+                          style: TextStyle(
+                            fontSize: AppTheme.fontSizeBody,
+                            color: AppTheme.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// „Notiz": a full-width row under the grid, styled like its options. A
+/// note is no care need, so it is never the suggested one.
+class _NoteOption extends StatelessWidget {
+  const _NoteOption({super.key, required this.onTap});
+
+  /// Null: takes no tap (a save from the sheet is running).
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppConstants.radiusLg);
+    return Semantics(
+      button: true,
+      child: Material(
+        color: AppTheme.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: const BorderSide(
+            color: AppTheme.border,
+            width: AppConstants.borderWidthMd,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: AppConstants.logSheetRowHeight,
+            ),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingMd,
+                vertical: AppConstants.spacingSm,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      AppConstants.noteEntryIcon,
+                      size: AppConstants.iconSizeLg,
+                      color: AppTheme.noteEntry,
+                    ),
+                  ),
+                  SizedBox(width: AppConstants.spacing12),
+                  Flexible(
+                    child: Text(
+                      'Notiz',
+                      style: TextStyle(
+                        fontSize: AppTheme.fontSizeBody,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

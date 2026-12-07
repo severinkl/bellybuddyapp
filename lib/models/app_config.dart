@@ -7,6 +7,7 @@ class AppConfig {
     required this.latest,
     this.paywallEnabled = false,
     this.akuthilfeEnabled = false,
+    this.buddyChatEnabled = false,
   });
 
   /// Clients below this version are blocked with the "Update erforderlich"
@@ -26,4 +27,8 @@ class AppConfig {
   /// Remote switch of "Ruhe für den Bauch" (`akuthilfe_enabled`); only the
   /// value `true` turns it on, a missing row means off.
   final bool akuthilfeEnabled;
+
+  /// Remote switch of the Buddy chat (`buddy_chat_enabled`); only the value
+  /// `true` turns it on, a missing row means off.
+  final bool buddyChatEnabled;
 }

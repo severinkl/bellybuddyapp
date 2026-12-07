@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:belly_buddy/screens/buddy_chat/widgets/chat_mic_button.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/care_ring.dart';
 import 'package:belly_buddy/screens/streak/streak_celebration_screen.dart';
 import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
@@ -22,6 +23,7 @@ void disableAmbientAnimationsForTests() {
   StreakFlame.ambientEnabled = false;
   StreakCelebrationScreen.raysEnabled = false;
   CountdownBoxes.pulseEnabled = false;
+  ChatMicButton.pulseEnabled = false;
 }
 
 /// Lets the Buddies of every test in the enclosing group (or file) tick:

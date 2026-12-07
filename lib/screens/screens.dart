@@ -1,5 +1,8 @@
 export 'auth/auth_screen.dart';
 export 'buddy/buddy_onboarding_screen.dart';
+export 'buddy_chat/buddy_chat_screen.dart';
+export 'buddy_chat/buddy_memory_screen.dart';
+export 'buddy_chat/chat_reminders_screen.dart';
 export 'dashboard/dashboard_screen.dart';
 export 'not_found_screen.dart';
 export 'diary/diary_screen.dart';
@@ -39,5 +42,6 @@ export 'trackers/drink/drink_tracker_screen.dart';
 export 'trackers/gut_feeling/gut_feeling_tracker_screen.dart';
 export 'trackers/meal/meal_tracker_screen.dart';
 export 'trackers/toilet/toilet_tracker_screen.dart';
+export 'trackers/note/note_tracker_screen.dart';
 export 'upgrade/upgrade_required_screen.dart';
 export 'welcome/welcome_screen.dart';

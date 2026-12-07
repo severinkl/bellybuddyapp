@@ -29,12 +29,14 @@ void main() {
       expect(config.latest, '1.4.2');
       expect(config.paywallEnabled, isFalse);
       expect(config.akuthilfeEnabled, isFalse);
+      expect(config.buddyChatEnabled, isFalse);
       verify(
         () => fb.inFilter('key', [
           'minimum_supported_version',
           'latest_version',
           'paywall_enabled',
           'akuthilfe_enabled',
+          'buddy_chat_enabled',
         ]),
       ).called(1);
     });
@@ -66,6 +68,29 @@ void main() {
 
     test('missing paywall_enabled stays off', () async {
       expect(await paywallWith(null), isFalse);
+    });
+
+    Future<bool> buddyChatWith(String? value) async {
+      final fb = mockSelectRows(
+        client,
+        table: 'app_config',
+        rows: [
+          {'key': 'minimum_supported_version', 'value': '1.2.0'},
+          {'key': 'latest_version', 'value': '1.4.2'},
+          if (value != null) {'key': 'buddy_chat_enabled', 'value': value},
+        ],
+      );
+      when(() => fb.inFilter(any(), any())).thenAnswer((_) => fb);
+      return (await AppConfigRepository(client).fetch()).buddyChatEnabled;
+    }
+
+    test("buddy_chat_enabled 'true' switches the chat on", () async {
+      expect(await buddyChatWith('true'), isTrue);
+    });
+
+    test('buddy_chat_enabled false or missing stays off', () async {
+      expect(await buddyChatWith('false'), isFalse);
+      expect(await buddyChatWith(null), isFalse);
     });
 
     test('still throws when latest_version is missing', () async {

@@ -16,6 +16,7 @@ import 'package:belly_buddy/models/plus_status.dart';
 import 'package:belly_buddy/models/user_profile.dart';
 import 'package:belly_buddy/providers/app_config_provider.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
+import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/practice_provider.dart';
@@ -121,6 +122,7 @@ void main() {
           RoutePaths.shareCreate,
           RoutePaths.plus,
           RoutePaths.feedback,
+          RoutePaths.buddyMemory,
           RoutePaths.settingsNotifications,
         ]),
       ],
@@ -614,6 +616,26 @@ void main() {
     expect(container.read(tutorialProvider), isTrue);
     expect(find.text('page:${RoutePaths.dashboard}'), findsOneWidget);
     expect(router.canPop(), isFalse);
+  });
+
+  testWidgets('„Was Buddy über mich weiß“ shows only while the chat is on', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.byKey(MeScreen.memoryKey), findsNothing);
+  });
+
+  testWidgets('„Was Buddy über mich weiß“ opens the memory page', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      extra: [buddyChatEnabledProvider.overrideWithValue(true)],
+    );
+
+    await tapRow(tester, MeScreen.memoryKey);
+
+    expect(find.text('page:${RoutePaths.buddyMemory}'), findsOneWidget);
   });
 
   testWidgets('Feedback geben opens the in-app form', (tester) async {

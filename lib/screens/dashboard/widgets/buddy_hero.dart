@@ -49,6 +49,7 @@ import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/weekly_tips_switch.dart';
 import '../../buddy/streak_goal_picker.dart';
 import '../../patterns/tolerance_test_screen.dart';
+import 'buddy_talk_pill.dart';
 import 'care_ring.dart';
 import 'home_flame.dart';
 import 'home_streak_badge.dart';
@@ -1492,6 +1493,8 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
             );
           },
         ),
+        // Under the Buddy; nothing while the chat is off.
+        const BuddyTalkPill(),
         AppConstants.gap12,
         KeyedSubtree(
           key: TutorialKeys.nextAction,

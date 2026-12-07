@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:belly_buddy/utils/diary_helpers.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/models/meal_entry.dart';
+import 'package:belly_buddy/models/note_entry.dart';
 import 'package:belly_buddy/models/toilet_entry.dart';
 import 'package:belly_buddy/models/gut_feeling_entry.dart';
 import 'package:belly_buddy/models/drink_entry.dart';
@@ -135,12 +136,42 @@ void main() {
             amountMl: 250,
           ),
         ],
+        notes: [
+          NoteEntry(
+            id: 'n1',
+            trackedAt: DateTime(2026, 1, 1, 14),
+            text: 'Spaziergang',
+          ),
+        ],
       );
       final entries = DiaryHelpers.buildEntries(result);
-      expect(entries.length, 3);
+      expect(entries.length, 4);
       expect(entries[0].id, 'g1'); // 18:00
-      expect(entries[1].id, 'm1'); // 12:00
-      expect(entries[2].id, 'd1'); // 08:00
+      expect(entries[1].id, 'n1'); // 14:00
+      expect(entries[2].id, 'm1'); // 12:00
+      expect(entries[3].id, 'd1'); // 08:00
+    });
+
+    test('builds note entries titled Notiz with their text', () {
+      final note = NoteEntry(
+        id: 'n1',
+        trackedAt: DateTime(2026, 1, 1, 14),
+        text: 'Spaziergang nach dem Essen',
+      );
+      final entries = DiaryHelpers.buildEntries(
+        EntryQueryResult(
+          meals: const [],
+          toiletEntries: const [],
+          gutFeelings: const [],
+          drinks: const [],
+          notes: [note],
+        ),
+      );
+      final entry = entries.single;
+      expect(entry.type, DiaryEntryType.note);
+      expect(entry.title, 'Notiz');
+      expect(entry.subtitle, 'Spaziergang nach dem Essen');
+      expect((entry.data as NoteDiaryData).note, note);
     });
   });
 

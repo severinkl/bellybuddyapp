@@ -604,10 +604,11 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
     );
   }
 
-  /// Stores the meal. A new photo goes to the writer with the meal (it is
-  /// uploaded first, or kept with the meal in the outbox while offline).
-  /// Returns whether the meal was sent or waits on the phone.
-  Future<WriteResult> save() async {
+  /// Stores the meal (a new one as [newId], when given). A new photo goes
+  /// to the writer with the meal (it is uploaded first, or kept with the
+  /// meal in the outbox while offline). Returns whether the meal was sent
+  /// or waits on the phone.
+  Future<WriteResult> save({String? newId}) async {
     state = state.copyWith(isSaving: true);
     try {
       final existingSeed = state.seed;
@@ -618,7 +619,7 @@ class MealTrackerNotifier extends Notifier<MealTrackerState> {
       final hasPhoto = photo != null && fileName != null;
 
       final meal = MealEntry(
-        id: existingSeed?.id ?? const Uuid().v4(),
+        id: existingSeed?.id ?? newId ?? const Uuid().v4(),
         trackedAt: state.trackedAt,
         title: state.title,
         ingredients: state.ingredients,

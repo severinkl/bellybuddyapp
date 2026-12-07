@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/diary_entry.dart';
 import '../models/insight_rules.dart';
 import '../models/insight_source.dart';
 import '../models/meal_entry.dart';
@@ -36,6 +37,14 @@ class EntryRepository {
     date: date,
     ordered: ordered,
   );
+
+  /// [userId]'s entry [id] of [type] on the server: a result holding it,
+  /// or none.
+  Future<EntryQueryResult> fetchEntry({
+    required String userId,
+    required DiaryEntryType type,
+    required String id,
+  }) => _queryService.fetchEntry(userId: userId, type: type, id: id);
 
   Future<LatestEntries> fetchLatestBefore({
     required String userId,

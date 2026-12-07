@@ -21,6 +21,7 @@ class AppConfigRepository {
           'latest_version',
           'paywall_enabled',
           'akuthilfe_enabled',
+          'buddy_chat_enabled',
         ]);
 
     final byKey = <String, String>{
@@ -40,6 +41,7 @@ class AppConfigRepository {
       latest: latest,
       paywallEnabled: byKey['paywall_enabled'] == 'true',
       akuthilfeEnabled: byKey['akuthilfe_enabled'] == 'true',
+      buddyChatEnabled: byKey['buddy_chat_enabled'] == 'true',
     );
   }
 }

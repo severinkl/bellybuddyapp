@@ -162,6 +162,10 @@ class AppTheme {
   static const Color progressTrendBar = primary;
   static const Color careLoo = Color(0xFF9C7350);
   static const Color careLooSoft = Color(0xFFF1E7DE);
+
+  /// A note entry's icon (Verlauf card, Eintragen sheet): a calm violet
+  /// apart from the four care kinds, at least 3:1 on the card.
+  static const Color noteEntry = Color(0xFF7E5BB5);
   static const Color streakFlame = Color(0xFFFF7A2E);
   static const Color streakFlameRed = Color(0xFFE5391F);
   static const Color streakFlameCore = buddySparkle;

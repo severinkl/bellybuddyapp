@@ -2,6 +2,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../models/chat/chat_reminder.dart';
 import '../services/local_notification_service.dart';
 import '../services/notifications/reminder_planner.dart';
 import '../services/push_notification_service.dart';
@@ -15,6 +16,10 @@ abstract class NotificationScheduler {
   /// daily repeats of older builds.
   Future<void> scheduleAll(List<PlannedNotification> plan);
 
+  /// Replaces the pending chat reminders with [reminders] (empty: cancels
+  /// them); never touched by [scheduleAll].
+  Future<void> scheduleChatReminders(List<ChatReminder> reminders);
+
   Future<void> cancelAll();
 }
 
@@ -23,6 +28,10 @@ class LocalNotificationScheduler implements NotificationScheduler {
   @override
   Future<void> scheduleAll(List<PlannedNotification> plan) =>
       LocalNotificationService.scheduleAll(plan);
+
+  @override
+  Future<void> scheduleChatReminders(List<ChatReminder> reminders) =>
+      LocalNotificationService.scheduleChatReminders(reminders);
 
   @override
   Future<void> cancelAll() => LocalNotificationService.cancelAll();
@@ -72,7 +81,50 @@ class NotificationRepository {
     );
   }
 
-  Future<void> cancelAll() => _scheduler.cancelAll();
+  /// [syncChatReminders] and [cancelAll], one after the other: a sign-out's
+  /// cancel waits for a scheduling run in progress, so none of the last
+  /// user's reminders is scheduled after it.
+  Future<void> _chatQueue = Future.value();
+
+  /// Schedules the open chat [reminders] in place of the pending ones
+  /// (the user allowed notifications when they set them), after the
+  /// [syncChatReminders] or [cancelAll] before. Never throws: a failure is
+  /// logged, the pending ones stay.
+  Future<void> syncChatReminders(List<ChatReminder> reminders) =>
+      _chatQueue = _chatQueue.then((_) async {
+        try {
+          await _scheduler.scheduleChatReminders(reminders);
+        } catch (e, st) {
+          _log.error('scheduling the chat reminders failed', e, st);
+        }
+      });
+
+  /// How long [cancelAll] waits for a chat scheduling run in progress.
+  static const cancelWaitLimit = Duration(seconds: 3);
+
+  /// Cancels every notification of this device, the chat reminders
+  /// included (sign-out), once a chat scheduling run in progress is done,
+  /// or after [cancelWaitLimit] (a hung platform call). A run that ends
+  /// after that may have scheduled chat reminders after the cancel: those
+  /// (the chat's range only, so nothing a new user set meanwhile) are
+  /// cancelled once it ends (later runs wait for that).
+  Future<void> cancelAll() {
+    final before = _chatQueue;
+    var late = false;
+    final run = before
+        .timeout(cancelWaitLimit, onTimeout: () => late = true)
+        .then((_) => _scheduler.cancelAll());
+    _chatQueue = run.then<void>((_) async {
+      if (!late) return;
+      await before;
+      try {
+        await _scheduler.scheduleChatReminders(const []);
+      } catch (e, st) {
+        _log.error('cancelling again after a late run failed', e, st);
+      }
+    }, onError: (_) {});
+    return run;
+  }
 
   Stream<RemoteMessage> get onForegroundMessage =>
       PushNotificationService.onForegroundMessage;

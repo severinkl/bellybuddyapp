@@ -7,7 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'config/app_localizations.dart';
 import 'config/app_theme.dart';
+import 'config/constants.dart';
+import 'providers/app_config_provider.dart';
 import 'providers/auth_provider.dart';
+import 'providers/chat_reminders_provider.dart';
 import 'providers/diary_provider.dart';
 import 'providers/discover_news_provider.dart';
 import 'providers/entries_provider.dart';
@@ -51,13 +54,13 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
       _log.debug('no authenticated user on start');
     }
 
-    // Navigate to route from local notification that launched the app
+    // Navigate to route from local notification that launched the app.
     final pendingRoute = ref.read(pendingRouteProvider);
     if (pendingRoute != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
         ref.read(pendingRouteProvider.notifier).consume();
-        ref.read(routerProvider).go(pendingRoute);
+        await _openPendingRoute(pendingRoute);
       });
     }
 
@@ -119,6 +122,40 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
     });
   }
 
+  /// Opens [route], the tap route of the notification that launched the
+  /// app. A route the router gates by `app_config` ([isGatedByAppConfig]:
+  /// a chat reminder's `/buddy-chat`, which would go Home while the chat
+  /// reads off) first waits for it ([_appConfigSettled]); when the user
+  /// moved meanwhile (the location at rest changed, [restingAtLaunch]),
+  /// it is dropped rather than pulling them away.
+  Future<void> _openPendingRoute(String route) async {
+    final router = ref.read(routerProvider);
+    if (isGatedByAppConfig(route)) {
+      Uri here() =>
+          restingAtLaunch(router.routerDelegate.currentConfiguration.uri);
+      final before = here();
+      await _appConfigSettled();
+      if (!mounted) return;
+      if (here() != before) {
+        _log.debug('pending route dropped: the user moved meanwhile');
+        return;
+      }
+    }
+    router.go(route);
+  }
+
+  /// Completes once `app_config` has loaded or failed, at the latest after
+  /// [AppConstants.pendingRouteConfigMaxWait].
+  Future<void> _appConfigSettled() async {
+    try {
+      await ref
+          .read(appConfigProvider.future)
+          .timeout(AppConstants.pendingRouteConfigMaxWait);
+    } catch (e) {
+      _log.warn('pending route: app_config not there (${e.runtimeType})');
+    }
+  }
+
   @override
   void dispose() {
     _foregroundSub?.cancel();
@@ -144,6 +181,8 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
     ref.watch(discoverNewsProvider);
     // Sends the outbox (start, sign-in, back online, foreground, timer).
     ref.watch(outboxTriggersProvider);
+    // Schedules the Buddy's chat reminders (start, sign-in, chat opens).
+    ref.watch(chatReminderSyncProvider);
 
     // Owns the upgrade decision for the whole app lifetime (not the splash),
     // so a slow app_config fetch that resolves after the splash is gone still

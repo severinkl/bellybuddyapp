@@ -509,10 +509,13 @@ void main() {
         until: DateTime(2026, 11, 24),
       );
 
-      for (final f in filters.values) {
+      for (final t in careEntryTables) {
+        final f = filters[t]!;
         verify(() => f.gte('tracked_at', '2026-11-01T00:00:00.000Z')).called(1);
         verify(() => f.lt('tracked_at', '2026-11-24T00:00:00.000Z')).called(1);
       }
+      // A note makes no day active.
+      verifyNever(() => client.from('note_entries'));
     });
   });
 }

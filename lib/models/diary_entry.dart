@@ -1,9 +1,10 @@
 import 'drink_entry.dart';
 import 'gut_feeling_entry.dart';
 import 'meal_entry.dart';
+import 'note_entry.dart';
 import 'toilet_entry.dart';
 
-enum DiaryEntryType { meal, toilet, gutFeeling, drink }
+enum DiaryEntryType { meal, toilet, gutFeeling, drink, note }
 
 /// Type-safe wrapper for entry-specific data.
 sealed class DiaryEntryData {
@@ -28,6 +29,11 @@ class GutFeelingDiaryData extends DiaryEntryData {
 class ToiletDiaryData extends DiaryEntryData {
   final ToiletEntry toilet;
   const ToiletDiaryData(this.toilet);
+}
+
+class NoteDiaryData extends DiaryEntryData {
+  final NoteEntry note;
+  const NoteDiaryData(this.note);
 }
 
 class DiaryEntry {
