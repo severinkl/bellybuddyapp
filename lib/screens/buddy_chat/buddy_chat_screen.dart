@@ -257,21 +257,14 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
       _buddy.play(BuddyAction.think);
     }
     // What the failed turn left comes back into the input and the notifier
-    // forgets it. A field with text in it keeps the values with the notifier
-    // (until a send replaces them or the screen is entered again).
+    // forgets it, whatever the input holds: a field with other text keeps
+    // it (the failed text is then only what „Nochmal“ sends), a photo
+    // slot in use keeps its photo.
     final unsent = now.unsentText;
-    var taken = false;
-    if (unsent != null &&
-        unsent != before?.unsentText &&
-        _input.text.trim().isEmpty) {
-      _input.text = unsent;
-      taken = true;
-    }
-    // The failed turn's photo comes back with its text.
-    if (now.unsentPhoto case final back?
-        when !identical(back, before?.unsentPhoto) && _photo == null) {
-      setState(() => _photo = back);
-      taken = true;
+    final unsentPhoto = now.unsentPhoto;
+    if (unsent != null && _input.text.trim().isEmpty) _input.text = unsent;
+    if (unsentPhoto != null && _photo == null) {
+      setState(() => _photo = unsentPhoto);
     }
     if (now.failure == null) {
       _retryText = null;
@@ -280,7 +273,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     } else if (now.failure != before?.failure) {
       _retryText = null;
     }
-    if (taken) {
+    if (unsent != null || unsentPhoto != null) {
       scheduleMicrotask(() {
         if (mounted) _chat.takeUnsent();
       });

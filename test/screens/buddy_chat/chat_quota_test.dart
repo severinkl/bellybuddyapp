@@ -17,6 +17,7 @@ import 'package:belly_buddy/screens/buddy_chat/widgets/chat_mic_button.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_notice.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_plus_card.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
+import 'package:belly_buddy/services/photo_picker.dart';
 import 'package:belly_buddy/services/plus/plus_copy.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../helpers/app_host.dart';
 import '../../helpers/buddy_chat_fakes.dart';
 import '../../helpers/dictation_fakes.dart';
+import '../../helpers/fake_photo_picker.dart';
 import '../../helpers/logs.dart';
 import '../../helpers/riverpod_helpers.dart';
 
@@ -146,12 +148,26 @@ class _RefusingService extends Fake implements BuddyChatService {
   ChatQuota quota = _taster(2);
   final ChatException refusal;
 
+  /// What `send` was given, and a failure of `state` (null: it answers).
+  final sent = <({String text, bool photo})>[];
+  ChatException? stateError;
+  int stateCalls = 0;
+
+  /// While set, the refusal comes only once the test completes it.
+  Completer<void>? hold;
+
   @override
   Future<ChatStateDto> state({
     String? before,
     int limit = 50,
     String? reminderId,
-  }) async => ChatStateDto(
+  }) async {
+    stateCalls++;
+    if (stateError case final e?) throw e;
+    return _dto();
+  }
+
+  ChatStateDto _dto() => ChatStateDto(
     enabled: true,
     // A buddy reply: no large Buddy (its animation never settles).
     messages: [testChatMessage('b1', text: 'Hallo, wie geht es dir?')],
@@ -166,8 +182,80 @@ class _RefusingService extends Fake implements BuddyChatService {
     required String text,
     Uint8List? image,
     String? imageMime,
-  }) => Stream.error(refusal);
+  }) {
+    sent.add((text: text, photo: image != null));
+    final hold = this.hold;
+    return hold == null
+        ? Stream.error(refusal)
+        : Stream.fromFuture(hold.future.then<ChatEvent>((_) => throw refusal));
+  }
 }
+
+const _failed = ChatException(
+  status: 500,
+  code: 'server_error',
+  message: 'Fehler vom Server',
+);
+const _noPlus = ChatException(
+  status: 402,
+  code: 'plus_required',
+  message: 'Plus nötig',
+);
+const _noDay = ChatException(
+  status: 429,
+  code: 'daily_limit',
+  message: 'Limit',
+);
+
+/// The chat on the real notifier over [service], with a photo to pick.
+Future<ProviderContainer> _pumpReal(
+  WidgetTester tester,
+  _RefusingService service,
+) async {
+  final router = GoRouter(
+    routes: [GoRoute(path: '/', builder: (_, _) => const BuddyChatScreen())],
+  );
+  addTearDown(router.dispose);
+  captureLogs();
+  SharedPreferences.setMockInitialValues({});
+  final user = SwitchableUserId();
+  final container = createContainer(
+    overrides: [
+      buddyChatServiceProvider.overrideWithValue(service),
+      photoPickerProvider.overrideWithValue(
+        FakePhotoPicker(result: MemoryXFile(_png, 'teller.png')),
+      ),
+      user.override,
+    ],
+  );
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: germanRouterApp(router),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
+
+Future<void> _pickPhoto(WidgetTester tester) async {
+  await tester.tap(find.byKey(ChatInputBar.photoKey));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Aus Galerie wählen'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapSend(WidgetTester tester, {String? text}) async {
+  if (text != null) {
+    await tester.enterText(find.byKey(ChatInputBar.fieldKey), text);
+    await tester.pump();
+  }
+  await tester.tap(find.byKey(ChatInputBar.sendKey));
+  await tester.pumpAndSettle();
+}
+
+BuddyChatState _chatState(ProviderContainer c) =>
+    c.read(buddyChatProvider).requireValue;
 
 void main() {
   setUp(_plusVisits.clear);
@@ -473,6 +561,111 @@ void main() {
     });
   });
 
+  group('a failed turn with a photo (real notifier)', () {
+    testWidgets('text and photo are back in the input', (tester) async {
+      final service = _RefusingService(_failed)..quota = _plusUser;
+      final container = await _pumpReal(tester, service);
+      await _pickPhoto(tester);
+      await _tapSend(tester, text: 'Mein Teller');
+
+      expect(_fieldText(tester), 'Mein Teller');
+      expect(find.byKey(ChatInputBar.photoPreviewKey), findsOneWidget);
+      final state = _chatState(container);
+      expect(state.unsentText, isNull);
+      expect(state.unsentPhoto, isNull);
+      // The failed message's photo is not a sent photo.
+      expect(state.photoTurns, isEmpty);
+      expect(service.sent.single, (text: 'Mein Teller', photo: true));
+    });
+
+    testWidgets('a photo alone comes back', (tester) async {
+      final service = _RefusingService(_failed)..quota = _plusUser;
+      final container = await _pumpReal(tester, service);
+      await _pickPhoto(tester);
+      await _tapSend(tester);
+
+      expect(find.byKey(ChatInputBar.photoPreviewKey), findsOneWidget);
+      expect(_fieldText(tester), isEmpty);
+      expect(_chatState(container).photoTurns, isEmpty);
+      expect(_chatState(container).unsentPhoto, isNull);
+      // „Nochmal“ sends the photo again.
+      await tester.tap(find.text('Nochmal'));
+      await tester.pumpAndSettle();
+      expect(service.sent.map((s) => s.photo), [true, true]);
+    });
+
+    testWidgets('402 and 429 keep text and photo for the input', (
+      tester,
+    ) async {
+      final service = _RefusingService(_noPlus);
+      final container = await _pumpReal(tester, service);
+      await _pickPhoto(tester);
+      await _tapSend(tester, text: 'Mein Teller');
+      expect(find.text(_plusLine), findsOneWidget);
+      expect(_chatState(container).photoTurns, isEmpty);
+
+      // The user got Plus; the day is spent.
+      service
+        ..quota = _plusSpent
+        ..stateError = null;
+      await container.read(buddyChatProvider.notifier).open();
+      await tester.pumpAndSettle();
+      expect(find.text(_dayLine), findsOneWidget);
+
+      service.quota = _plusUser;
+      await container.read(buddyChatProvider.notifier).open();
+      await tester.pumpAndSettle();
+      expect(_fieldText(tester), 'Mein Teller');
+      expect(find.byKey(ChatInputBar.photoPreviewKey), findsOneWidget);
+    });
+
+    testWidgets('429 with text and photo: the line, both back with the '
+        'input', (tester) async {
+      final service = _RefusingService(_noDay)..quota = _plusUser;
+      final container = await _pumpReal(tester, service);
+      await _pickPhoto(tester);
+      await _tapSend(tester, text: 'Mein Teller');
+      expect(find.text(_dayLine), findsOneWidget);
+      expect(_chatState(container).photoTurns, isEmpty);
+
+      service.quota = _plusUser;
+      await container.read(buddyChatProvider.notifier).open();
+      // The refusal set no day left; core says there is room again.
+      await tester.pumpAndSettle();
+      expect(_fieldText(tester), 'Mein Teller');
+      expect(find.byKey(ChatInputBar.photoPreviewKey), findsOneWidget);
+    });
+
+    testWidgets('a failure while typing: „Nochmal“ sends the failed text '
+        'once, a later unrelated failure does not offer it', (tester) async {
+      final service = _RefusingService(_failed)
+        ..quota = _plusUser
+        ..hold = Completer<void>();
+      final container = await _pumpReal(tester, service);
+      await _tapSend(tester, text: 'Alt');
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'Neu');
+      service.hold!.complete();
+      await tester.pumpAndSettle();
+
+      expect(_fieldText(tester), 'Neu');
+      expect(_chatState(container).unsentText, isNull);
+      service.hold = null;
+      await tester.tap(find.text('Nochmal'));
+      await tester.pumpAndSettle();
+      expect(service.sent.map((s) => s.text), ['Alt', 'Alt']);
+
+      // The retry failed again, then an unrelated failure line shows.
+      service.stateError = _failed;
+      await container.read(buddyChatProvider.notifier).refresh();
+      await tester.pumpAndSettle();
+      final calls = service.stateCalls;
+      await tester.tap(find.text('Nochmal'));
+      await tester.pumpAndSettle();
+      expect(service.sent.map((s) => s.text), ['Alt', 'Alt']);
+      expect(service.stateCalls, greaterThan(calls));
+    });
+  });
+
   group('the daily limit', () {
     testWidgets('a line replaces the input; the Plus card does not show', (
       tester,
@@ -664,7 +857,7 @@ void main() {
       expect(chat.sent, ['Hallo Buddy']);
     });
 
-    testWidgets('typing keeps a later unsent text with the notifier', (
+    testWidgets('typing: the later unsent text is only what „Nochmal“ sends', (
       tester,
     ) async {
       final chat = FakeBuddyChatNotifier(_state(_plusUser));
@@ -679,9 +872,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // The field is not overwritten; the text waits with the notifier ...
+      // The field is not overwritten and the notifier keeps nothing ...
       expect(_fieldText(tester), 'Neu');
-      expect(chat.current.unsentText, 'Alt');
+      expect(chat.current.unsentText, isNull);
       // ... and „Nochmal“ still sends it.
       await tester.tap(find.text('Nochmal'));
       await tester.pumpAndSettle();

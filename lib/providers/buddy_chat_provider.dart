@@ -271,7 +271,22 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
 
   BuddyChatState? get _current => state.value;
 
-  void _set(BuddyChatState value) => state = AsyncData(value);
+  /// The photo of the turn that runs: when the turn ends without being
+  /// stored, the very state that carries its unsent text carries the photo
+  /// back and the photo turns without its message ([_set]).
+  ChatPhoto? _turnPhoto;
+
+  void _set(BuddyChatState value) {
+    final photo = _turnPhoto;
+    if (photo != null && !value.sending && value.unsentText != null) {
+      _turnPhoto = null;
+      value = value.copyWith(
+        unsentPhoto: photo,
+        photoTurns: value.photoTurns.onlyIn(value.messages),
+      );
+    }
+    state = AsyncData(value);
+  }
 
   /// Loads the conversation (`GET /state`; [reminderId]: the user came from
   /// that reminder), after reporting the card results that wait
@@ -370,18 +385,12 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     final photo = image == null
         ? null
         : ChatPhoto(bytes: image, mime: imageMime ?? 'image/jpeg');
-    final session = _session;
-    final began = await _send(text, photo);
-    final now = _current;
-    if (!began || photo == null || now == null || !_live(session)) return;
-    if (now.unsentText == null) return;
-    // The turn failed: its message is gone, the photo goes back to the user.
-    _set(
-      now.copyWith(
-        unsentPhoto: photo,
-        photoTurns: now.photoTurns.onlyIn(now.messages),
-      ),
-    );
+    try {
+      await _send(text, photo);
+    } finally {
+      // A turn that ended well (or never began) hands nothing back.
+      if (photo != null && identical(_turnPhoto, photo)) _turnPhoto = null;
+    }
   }
 
   /// Whether the turn began.
@@ -401,6 +410,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     final knownIds = {for (final m in start.messages) m.id};
     final memoryIds = <String>{};
     _turns++;
+    _turnPhoto = photo;
     _set(
       start.copyWith(
         sending: true,
