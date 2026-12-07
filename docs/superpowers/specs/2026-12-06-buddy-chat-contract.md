@@ -94,7 +94,7 @@ Cards of one proposal share a `group_id` (the app shows a group of several entry
 | `meal` | `{title, ingredients: [{name, fodmaps: [string]}], tracked_at, has_photo: bool}` |
 | `drink` | `{drink_id: uuid, drink_name, amount_ml: int, tracked_at}` |
 | `toilet` | `{stool_type: 1..5 (the app's consistency steps: 1 Sehr hart, 2 Hart, 3 Normal, 4 Weich, 5 Flüssig), notes: string \| null, tracked_at}` |
-| `gut_feeling` | `{bloating, gas, cramps, fullness: 1..5 (required), stress, happiness, energy, focus, body_feel: 1..5 \| null, notes: string \| null, tracked_at}` (the app's sliders run 1 to 5; the database check up to 7 is a leftover) |
+| `gut_feeling` | `{bloating, gas, cramps, fullness: 1..5 (required), stress, happiness, energy, focus, body_feel: 1..5 \| null, notes: string \| null, tracked_at}` (the app's sliders run 1 to 5; the database check up to 7 is a leftover. Every value says how strongly the person feels it, 1 = not at all, 5 = very much. The five mood fields mean what the app's tracker shows, not what their column names suggest: `stress` gestresst, `happiness` traurig, `energy` müde, `focus` unkonzentriert, `body_feel` unwohl; so `happiness: 5` is very sad) |
 | `note` | `{text, tracked_at}` |
 | `change` | `{entry_kind: "meal" \| "drink" \| "toilet" \| "gut_feeling" \| "note", entry_id: uuid, before: object, after: object}` |
 | `delete` | `{entry_kind, entry_id: uuid, before: object}` |
