@@ -134,7 +134,34 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   /// opening the tracker screen. The search is closed, without suggestions.
   void reset({DateTime? trackedAt}) {
     _amountIsPreselected = false;
+    _savedEntryId = null;
     state = DrinkTrackerState(trackedAt: trackedAt ?? DateTime.now());
+  }
+
+  /// The id of the drink entry stored last ([save], [saveLast]); null
+  /// before one, and after [reset].
+  String? get savedEntryId => _savedEntryId;
+  String? _savedEntryId;
+
+  /// Selects the drink [drinkId] of the loaded drinks with [amountMl] (a
+  /// Belly Buddy chat proposal): chosen, as if by the user. A drink not
+  /// among them selects nothing; an amount the form refuses selects none.
+  void choose(String drinkId, int amountMl) {
+    final drink = state.allDrinks.where((d) => d.id == drinkId).firstOrNull;
+    if (drink == null) return;
+    state = state.copyWith(
+      selectedDrink: drink,
+      suggestions: [],
+      isSearchOpen: false,
+    );
+    final valid = DrinkHelpers.isValidAmount(amountMl);
+    // An amount no vessel holds shows in the „Andere Menge" field.
+    final isVessel = DrinkVessel.values.any((v) => v.ml == amountMl);
+    _setAmount(
+      valid ? amountMl : null,
+      preselected: false,
+      customAmount: valid && !isVessel ? '$amountMl' : '',
+    );
   }
 
   Future<void> loadDrinks() async {
@@ -562,6 +589,7 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
       final result = await ref
           .read(entriesProvider.notifier)
           .addDrinkEntry(entry);
+      _savedEntryId = entry.id;
       await loadDayTotal();
 
       state = state.copyWith(isSaving: false, showSuccess: true);

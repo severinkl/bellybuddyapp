@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../models/chat/chat_card.dart';
 import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
 import '../models/note_entry.dart';
@@ -18,6 +19,7 @@ import '../providers/relief_provider.dart';
 import '../providers/upgrade_gate_provider.dart';
 import '../utils/logger.dart';
 import '../screens/screens.dart';
+import '../screens/trackers/tracker_proposal.dart';
 import '../services/buddy/streak_celebration.dart';
 import '../services/relief/relief_content.dart';
 import '../widgets/common/bb_bottom_nav.dart';
@@ -292,6 +294,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           if (extra is MealTrackerState) {
             return MealTrackerScreen(draft: extra);
           }
+          // „Ändern" on a Buddy chat card.
+          if (extra is TrackerProposal<MealProposal>) {
+            return MealTrackerScreen(proposal: extra);
+          }
           return const MealTrackerScreen();
         },
       ),
@@ -332,6 +338,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra;
           return ToiletTrackerScreen(
             initialDate: extra is DateTime ? extra : null,
+            proposal: extra is TrackerProposal<ToiletProposal> ? extra : null,
           );
         },
       ),
@@ -342,6 +349,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra;
           return GutFeelingTrackerScreen(
             initialDate: extra is DateTime ? extra : null,
+            proposal: extra is TrackerProposal<GutFeelingProposal>
+                ? extra
+                : null,
           );
         },
       ),
@@ -352,6 +362,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra;
           return DrinkTrackerScreen(
             initialTrackedAt: extra is DateTime ? extra : null,
+            proposal: extra is TrackerProposal<DrinkProposal> ? extra : null,
           );
         },
       ),
@@ -363,7 +374,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           return NoteTrackerScreen(
             at: extra is DateTime ? extra : null,
             edit: extra is NoteEntry ? extra : null,
-            prefillText: extra is String ? extra : null,
+            proposal: extra is TrackerProposal<NoteProposal> ? extra : null,
           );
         },
       ),

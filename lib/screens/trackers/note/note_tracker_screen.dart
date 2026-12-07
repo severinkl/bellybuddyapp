@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../config/constants.dart';
+import '../../../models/chat/chat_card.dart';
 import '../../../models/note_entry.dart';
 import '../../../providers/entries_provider.dart';
 import '../../../providers/outbox_provider.dart' show WriteResult;
@@ -16,23 +17,33 @@ import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/pinned_save_bar.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../../../widgets/common/undo_snack.dart';
+import '../tracker_proposal.dart';
 import 'note_text_field.dart';
 
 const _log = AppLogger('NoteTracker');
 
 /// Writes a note („Notiz"): its text and when. New, at [at] (null: now),
-/// or [edit] an existing one; [prefillText] fills a new note's text.
+/// or [edit] an existing one; [prefillText] fills a new note's text. A new
+/// note from a Belly Buddy chat [proposal] starts with its text and time
+/// and tells it the saved note's id.
 ///
 /// Unlike the care trackers it shows no success page and tells the Buddy
 /// nothing (a note is no care log): it closes with „Notiz gespeichert"
 /// and „Rückgängig", which deletes a new note again and puts an edited
 /// one's text and time back.
 class NoteTrackerScreen extends ConsumerStatefulWidget {
-  const NoteTrackerScreen({super.key, this.at, this.edit, this.prefillText});
+  const NoteTrackerScreen({
+    super.key,
+    this.at,
+    this.edit,
+    this.prefillText,
+    this.proposal,
+  });
 
   final DateTime? at;
   final NoteEntry? edit;
   final String? prefillText;
+  final TrackerProposal<NoteProposal>? proposal;
 
   static const savedMessage = 'Notiz gespeichert';
   static const blankHint = 'Schreib zuerst etwas auf.';
@@ -43,10 +54,15 @@ class NoteTrackerScreen extends ConsumerStatefulWidget {
 
 class _NoteTrackerScreenState extends ConsumerState<NoteTrackerScreen> {
   late final String _initialText =
-      widget.edit?.text ?? widget.prefillText ?? '';
+      widget.edit?.text ??
+      widget.proposal?.proposal.text ??
+      widget.prefillText ??
+      '';
   late String _text = _initialText;
   late DateTime _trackedAt =
-      widget.edit?.trackedAt ?? buildTrackedAt(widget.at);
+      widget.edit?.trackedAt ??
+      widget.proposal?.proposal.trackedAt ??
+      buildTrackedAt(widget.at);
   late final DateTime _startedAt = _trackedAt;
   bool _saving = false;
 
@@ -85,6 +101,7 @@ class _NoteTrackerScreenState extends ConsumerState<NoteTrackerScreen> {
     }, onRetry: _save);
     if (!mounted) return;
     if (!saved) return setState(() => _saving = false);
+    if (previous == null) widget.proposal?.onSaved(note.id);
     _offerUndo(
       queued: result == WriteResult.queued,
       undo: previous == null

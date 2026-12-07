@@ -801,6 +801,11 @@ class AppConstants {
   /// device (`firmer_shown_<userId>`, JSON of subject to `yyyy-MM-dd`).
   static const String keyFirmerShownPrefix = 'firmer_shown_';
 
+  /// Prefix of the Buddy chat's card results not yet reported, per user and
+  /// device (`buddy_chat_card_results_<userId>`, JSON list of card id,
+  /// state and entry id).
+  static const String keyChatCardResultsPrefix = 'buddy_chat_card_results_';
+
   /// Maximum length of the Buddy's name, in characters as a person sees
   /// them (grapheme clusters: an emoji is one).
   static const int buddyNameMaxLength = 20;

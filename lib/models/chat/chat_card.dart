@@ -206,7 +206,7 @@ class ToiletProposal extends EntryProposal {
   static ToiletProposal? tryParse(Object? payload) => _read(
     payload,
     (p) => ToiletProposal(
-      stoolType: p.scale('stool_type'),
+      stoolType: p.scale('stool_type', max: 7),
       notes: p.opt<String>('notes'),
       trackedAt: p.wallClock('tracked_at'),
     ),
@@ -228,13 +228,13 @@ class GutFeelingProposal extends EntryProposal {
     required super.trackedAt,
   });
 
-  /// 1 to 7.
+  /// 1 to 5 (the app's sliders).
   final int bloating;
   final int gas;
   final int cramps;
   final int fullness;
 
-  /// 1 to 7, or null.
+  /// 1 to 5, or null.
   final int? stress;
   final int? happiness;
   final int? energy;
@@ -242,18 +242,21 @@ class GutFeelingProposal extends EntryProposal {
   final int? bodyFeel;
   final String? notes;
 
+  /// The top of every gut feeling scale.
+  static const _gutMax = 5;
+
   static GutFeelingProposal? tryParse(Object? payload) => _read(
     payload,
     (p) => GutFeelingProposal(
-      bloating: p.scale('bloating'),
-      gas: p.scale('gas'),
-      cramps: p.scale('cramps'),
-      fullness: p.scale('fullness'),
-      stress: p.optScale('stress'),
-      happiness: p.optScale('happiness'),
-      energy: p.optScale('energy'),
-      focus: p.optScale('focus'),
-      bodyFeel: p.optScale('body_feel'),
+      bloating: p.scale('bloating', max: _gutMax),
+      gas: p.scale('gas', max: _gutMax),
+      cramps: p.scale('cramps', max: _gutMax),
+      fullness: p.scale('fullness', max: _gutMax),
+      stress: p.optScale('stress', max: _gutMax),
+      happiness: p.optScale('happiness', max: _gutMax),
+      energy: p.optScale('energy', max: _gutMax),
+      focus: p.optScale('focus', max: _gutMax),
+      bodyFeel: p.optScale('body_feel', max: _gutMax),
       notes: p.opt<String>('notes'),
       trackedAt: p.wallClock('tracked_at'),
     ),
@@ -391,15 +394,16 @@ class _Payload {
     throw FormatException('bad $key');
   }
 
-  /// A required 1-to-7 scale.
-  int scale(String key) {
+  /// A required scale from 1 to [max].
+  int scale(String key, {required int max}) {
     final value = get<int>(key);
-    if (value < 1 || value > 7) throw FormatException('bad $key');
+    if (value < 1 || value > max) throw FormatException('bad $key');
     return value;
   }
 
-  /// A nullable 1-to-7 scale: null when missing or null.
-  int? optScale(String key) => _json[key] == null ? null : scale(key);
+  /// A nullable scale from 1 to [max]: null when missing or null.
+  int? optScale(String key, {required int max}) =>
+      _json[key] == null ? null : scale(key, max: max);
 
   List<String> strings(String key) => [
     for (final item in get<List<dynamic>>(key))

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
+import '../../../models/chat/chat_card.dart';
 import '../../../models/meal_entry.dart';
 import '../../../models/meal_prefill.dart';
 import '../../../models/user_recipe.dart';
@@ -37,6 +38,7 @@ import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../../../widgets/common/ingredient_search.dart';
 import '../entry_logger.dart';
+import '../tracker_proposal.dart';
 import 'widgets/meal_image_section.dart';
 import 'widgets/meal_title_sheet.dart';
 import 'widgets/product_finder_sheet.dart';
@@ -57,6 +59,7 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
     this.draft,
     this.repeatOf,
     this.repeatMealId,
+    this.proposal,
   });
 
   /// When non-null, the screen renders in edit mode for the meal with this ID.
@@ -91,6 +94,10 @@ class MealTrackerScreen extends ConsumerStatefulWidget {
   /// The meal to log again when [repeatOf] is absent (a deep link): looked
   /// up in [entriesProvider]; a new empty meal when it is not there.
   final String? repeatMealId;
+
+  /// When non-null, a new meal filled with a Belly Buddy chat proposal
+  /// (its title, ingredients and time); told the saved meal's id.
+  final TrackerProposal<MealProposal>? proposal;
 
   /// How long reading a label photo may take before it counts as failed
   /// (the photo is larger than a meal photo's: longer than its analysis).
@@ -185,7 +192,15 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       if (widget.initialDate != null) {
         notifier.setTrackedAt(buildTrackedAt(widget.initialDate));
       }
-      final recipe = widget.initialRecipe;
+      final proposal = widget.proposal?.proposal;
+      final proposed = proposal == null
+          ? null
+          : MealPrefill(
+              title: proposal.title,
+              ingredients: [for (final i in proposal.ingredients) i.name],
+            );
+      if (proposal != null) notifier.setTrackedAt(proposal.trackedAt);
+      final recipe = widget.initialRecipe ?? proposed;
       if (recipe != null) notifier.prefillFromRecipe(recipe);
       if (widget.draft != null) notifier.restoreDraft(widget.draft!);
       final repeat = _repeatMeal;
@@ -265,7 +280,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
     // form.
     if (widget.mealId == null) {
       final current = ref.read(mealTrackerProvider);
-      await logEntry(
+      final logged = await logEntry(
         kind: EntryKind.meal,
         trackedAt: current.trackedAt,
         buddyLine: current.buddyLine,
@@ -277,6 +292,8 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         },
         onRetry: _save,
       );
+      final savedId = ref.read(mealTrackerProvider).savedMealId;
+      if (logged && savedId != null) widget.proposal?.onSaved(savedId);
       return;
     }
     // Edit mode: pop only on success — saveWithFeedback already surfaced the

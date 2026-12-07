@@ -23,6 +23,7 @@ import '../../widgets/buddy/buddy_controller.dart';
 import '../../widgets/buddy/buddy_geometry.dart';
 import '../../widgets/buddy/buddy_pose.dart';
 import '../../widgets/common/bb_async_state.dart';
+import 'widgets/cards/entry_group_card.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/chat_chips.dart';
 import 'widgets/chat_header.dart';
@@ -307,20 +308,34 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
       if (!state.hasMore &&
           (messages.isEmpty || messages.first.role == ChatRole.opener))
         _heroBuddy(),
-      for (final m in messages)
+      for (final m in messages) ...[
         ChatBubble(
           key: ValueKey(m.id),
           text: m.text,
           fromUser: m.role == ChatRole.user,
         ),
+        if (shownEntryCards(m.cards).isNotEmpty)
+          ChatEntryCards(
+            key: ValueKey('cards-${m.id}'),
+            cards: m.cards,
+            onBuddy: _buddy.play,
+          ),
+      ],
       if (!state.sending &&
           last?.role == ChatRole.opener &&
           state.chips.isNotEmpty)
         ChatChips(chips: state.chips, onTap: _send),
-      if (state.sending)
+      if (state.sending) ...[
         state.streamingText.isEmpty
             ? const ChatThinkingBubble()
             : ChatBubble(text: state.streamingText, fromUser: false),
+        if (shownEntryCards(state.streamingCards).isNotEmpty)
+          ChatEntryCards(
+            key: const ValueKey('cards-streaming'),
+            cards: state.streamingCards,
+            onBuddy: _buddy.play,
+          ),
+      ],
       for (final memory in state.justRemembered)
         ChatMemoryLine(
           key: ValueKey('memory-${memory.id}'),

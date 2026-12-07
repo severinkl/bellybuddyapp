@@ -10,6 +10,7 @@ import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
 import 'package:belly_buddy/models/chat/buddy_memory.dart';
+import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/models/feedback.dart';
 import 'package:belly_buddy/models/insight_rules.dart';
@@ -501,6 +502,36 @@ List<Override> _chatOpenerSeed() => _chatSeed(_chatOpener());
 List<Override> _chatTalkSeed() => _chatSeed(_chatTalk());
 List<Override> _chatConsentSeed() =>
     _chatSeed(const BuddyChatState(needsConsent: true));
+List<Override> _chatGroupSeed() => _chatSeed(_chatCards(group: true));
+List<Override> _chatCardsSeed() => _chatSeed(_chatCards(group: false));
+
+/// A reply with the five entry cards of the contract fixture: as one group,
+/// or one by one (a proposed, a saved and a dismissed among them).
+BuddyChatState _chatCards({required bool group}) {
+  final cards = fixtureEntryCards();
+  return BuddyChatState(
+    messages: [
+      testChatMessage(
+        'b1',
+        text: 'Danke! Daraus habe ich fünf Einträge gemacht.',
+        cards: group
+            ? cards
+            : [
+                for (final (i, c) in cards.indexed)
+                  c.copyWith(
+                    groupId: c.id,
+                    state: switch (i) {
+                      1 => ChatCardState.saved,
+                      2 => ChatCardState.dismissed,
+                      _ => ChatCardState.proposed,
+                    },
+                    entryId: i == 1 ? 'e1' : null,
+                  ),
+              ],
+      ),
+    ],
+  );
+}
 
 /// An empty chat: the opener with its chips.
 BuddyChatState _chatOpener() => BuddyChatState(
@@ -777,6 +808,16 @@ const a11yScreens = <A11yScreen>[
     'Buddy-Chat (Zustimmung fehlt)',
     RoutePaths.buddyChat,
     seed: _chatConsentSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Einträge als Liste)',
+    RoutePaths.buddyChat,
+    seed: _chatGroupSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Eintrag-Karten)',
+    RoutePaths.buddyChat,
+    seed: _chatCardsSeed,
   ),
   A11yScreen('Getränk', RoutePaths.drinkTracker),
   A11yScreen(

@@ -33,7 +33,7 @@ Map<String, dynamic> gut() => {
   'bloating': 5,
   'gas': 3,
   'cramps': 1,
-  'fullness': 7,
+  'fullness': 5,
   'stress': 2,
   'happiness': null,
   'energy': null,
@@ -132,7 +132,7 @@ void main() {
     test('reads the payload', () {
       final p = GutFeelingProposal.tryParse(gut())!;
 
-      expect([p.bloating, p.gas, p.cramps, p.fullness], [5, 3, 1, 7]);
+      expect([p.bloating, p.gas, p.cramps, p.fullness], [5, 3, 1, 5]);
       expect(p.stress, 2);
       expect(p.happiness, isNull);
       expect(p.bodyFeel, 3);
@@ -141,11 +141,12 @@ void main() {
 
     test('a missing or out-of-range core scale gives null', () {
       expect(GutFeelingProposal.tryParse(gut()..remove('gas')), isNull);
-      expect(GutFeelingProposal.tryParse(gut()..['fullness'] = 9), isNull);
+      expect(GutFeelingProposal.tryParse(gut()..['fullness'] = 6), isNull);
+      expect(GutFeelingProposal.tryParse(gut()..['bloating'] = 0), isNull);
       expect(GutFeelingProposal.tryParse(gut()..['stress'] = 'hoch'), isNull);
     });
 
-    test('an optional scale outside 1..7 gives null', () {
+    test('an optional scale outside 1..5 gives null', () {
       for (final key in [
         'stress',
         'happiness',
@@ -159,12 +160,12 @@ void main() {
           reason: key,
         );
         expect(
-          GutFeelingProposal.tryParse(gut()..[key] = 8),
+          GutFeelingProposal.tryParse(gut()..[key] = 6),
           isNull,
           reason: key,
         );
         expect(
-          GutFeelingProposal.tryParse(gut()..[key] = 7),
+          GutFeelingProposal.tryParse(gut()..[key] = 5),
           isNotNull,
           reason: key,
         );

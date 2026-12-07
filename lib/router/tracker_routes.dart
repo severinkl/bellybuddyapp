@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../models/chat/chat_card.dart';
+import '../screens/trackers/tracker_proposal.dart';
 import '../services/buddy/daily_care.dart';
 import 'route_names.dart';
 
@@ -21,4 +23,37 @@ void openTracker(BuildContext context, CareNeed need, {DateTime? at}) {
 /// now).
 void openNoteTracker(BuildContext context, {DateTime? at}) {
   context.push(RoutePaths.noteTracker, extra: at);
+}
+
+/// Opens the tracker of [proposal]'s kind, filled with it (a Belly Buddy
+/// chat card's „Ändern"); [onSaved] gets the id of the entry the tracker
+/// saves.
+void openTrackerWithProposal(
+  BuildContext context,
+  EntryProposal proposal, {
+  required void Function(String entryId) onSaved,
+}) {
+  final (String path, Object extra) = switch (proposal) {
+    MealProposal() => (
+      RoutePaths.mealTracker,
+      TrackerProposal<MealProposal>(proposal, onSaved: onSaved),
+    ),
+    DrinkProposal() => (
+      RoutePaths.drinkTracker,
+      TrackerProposal<DrinkProposal>(proposal, onSaved: onSaved),
+    ),
+    ToiletProposal() => (
+      RoutePaths.toiletTracker,
+      TrackerProposal<ToiletProposal>(proposal, onSaved: onSaved),
+    ),
+    GutFeelingProposal() => (
+      RoutePaths.gutFeelingTracker,
+      TrackerProposal<GutFeelingProposal>(proposal, onSaved: onSaved),
+    ),
+    NoteProposal() => (
+      RoutePaths.noteTracker,
+      TrackerProposal<NoteProposal>(proposal, onSaved: onSaved),
+    ),
+  };
+  context.push(path, extra: extra);
 }

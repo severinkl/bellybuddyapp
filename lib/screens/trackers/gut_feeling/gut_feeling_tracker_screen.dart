@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
+import '../../../models/chat/chat_card.dart';
 import '../../../models/gut_feeling_entry.dart';
 import '../../../providers/relief_provider.dart';
 import '../../../router/route_names.dart';
@@ -19,13 +21,19 @@ import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/pinned_save_bar.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
+import '../tracker_proposal.dart';
 import 'widgets/bauchgefuehl_tab.dart';
 import 'widgets/stimmung_tab.dart';
 
 class GutFeelingTrackerScreen extends ConsumerStatefulWidget {
-  const GutFeelingTrackerScreen({super.key, this.initialDate});
+  const GutFeelingTrackerScreen({super.key, this.initialDate, this.proposal});
 
   final DateTime? initialDate;
+
+  /// A Belly Buddy chat proposal to start from (its time, values and
+  /// note; a mood value it leaves open starts at the best); told the saved
+  /// entry's id.
+  final TrackerProposal<GutFeelingProposal>? proposal;
 
   /// The title, also what the screen is found by.
   static const title = "Wie geht's dir?";
@@ -42,7 +50,8 @@ class GutFeelingTrackerScreen extends ConsumerStatefulWidget {
 class _GutFeelingTrackerScreenState
     extends ConsumerState<GutFeelingTrackerScreen>
     with TickerProviderStateMixin, EntryLogger {
-  late DateTime _trackedAt = buildTrackedAt(widget.initialDate);
+  late DateTime _trackedAt =
+      widget.proposal?.proposal.trackedAt ?? buildTrackedAt(widget.initialDate);
   late final DateTime _startedAt = _trackedAt;
   bool _isSaving = false;
 
@@ -55,37 +64,55 @@ class _GutFeelingTrackerScreenState
 
   // Bauchgefuehl values
   static const _defaultLevel = 1;
-  int _bloating = _defaultLevel;
-  int _gas = _defaultLevel;
-  int _cramps = _defaultLevel;
-  int _fullness = _defaultLevel;
+
+  /// The values the form starts with, in the order of [_values]: the
+  /// proposal's, else all at the best.
+  late final List<int> _startValues = switch (widget.proposal?.proposal) {
+    final p? => [
+      p.bloating,
+      p.gas,
+      p.cramps,
+      p.fullness,
+      for (final mood in [p.stress, p.happiness, p.energy, p.focus, p.bodyFeel])
+        mood ?? _defaultLevel,
+    ],
+    null => List.filled(9, _defaultLevel),
+  };
+  late int _bloating = _startValues[0];
+  late int _gas = _startValues[1];
+  late int _cramps = _startValues[2];
+  late int _fullness = _startValues[3];
 
   // Stimmung values: preset to the best value, always saved.
-  int _stress = _defaultLevel;
-  int _happiness = _defaultLevel;
-  int _energy = _defaultLevel;
-  int _focus = _defaultLevel;
-  int _bodyFeel = _defaultLevel;
+  late int _stress = _startValues[4];
+  late int _happiness = _startValues[5];
+  late int _energy = _startValues[6];
+  late int _focus = _startValues[7];
+  late int _bodyFeel = _startValues[8];
+
+  late final String? _startNotes = widget.proposal?.proposal.notes;
 
   /// The note: optional, null for none.
-  String? _notes;
+  late String? _notes = _startNotes;
+
+  List<int> get _values => [
+    _bloating,
+    _gas,
+    _cramps,
+    _fullness,
+    _stress,
+    _happiness,
+    _energy,
+    _focus,
+    _bodyFeel,
+  ];
 
   /// Whether anything differs from the start: a Bauchgefühl or mood value,
   /// the note, or the time (to the minute).
   bool get _dirty =>
       !_saved &&
-      ([
-            _bloating,
-            _gas,
-            _cramps,
-            _fullness,
-            _stress,
-            _happiness,
-            _energy,
-            _focus,
-            _bodyFeel,
-          ].any((v) => v != _defaultLevel) ||
-          _notes != null ||
+      (!listEquals(_values, _startValues) ||
+          _notes != _startNotes ||
           !isSameMinute(_trackedAt, _startedAt));
 
   // Entry animation
@@ -153,6 +180,7 @@ class _GutFeelingTrackerScreenState
     final logged = await logGutFeeling(entry, onRetry: _save);
     if (!mounted) return;
     if (!logged) return setState(() => _isSaving = false);
+    widget.proposal?.onSaved(entry.id);
     final offerRelief =
         ref.read(reliefEnabledProvider) &&
         offersRelief(entry, now: DateTime.now());

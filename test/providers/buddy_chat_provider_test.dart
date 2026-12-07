@@ -6,14 +6,19 @@ import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_event.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/models/chat/chat_quota.dart';
+import 'package:belly_buddy/models/chat/chat_reminder.dart';
+import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
+import 'package:belly_buddy/providers/chat_card_results.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_actions.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_pose.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/fixtures.dart';
 import '../helpers/logs.dart';
 import '../helpers/riverpod_helpers.dart';
 
@@ -94,6 +99,24 @@ class _FakeChatService extends Fake implements BuddyChatService {
   int conversationDeletes = 0;
   ChatException? deleteError;
   StreamController<ChatEvent>? turn;
+  final resolved = <(String, ChatCardState, String?)>[];
+
+  /// Thrown by [resolveCard] when set.
+  ChatException? resolveError;
+
+  @override
+  Future<({ChatCard card, ChatReminder? reminder})> resolveCard(
+    String id,
+    ChatCardState state, {
+    String? entryId,
+  }) async {
+    resolved.add((id, state, entryId));
+    if (resolveError case final e?) throw e;
+    return (
+      card: _card(id).copyWith(state: state, entryId: entryId),
+      reminder: null,
+    );
+  }
 
   @override
   Future<ChatStateDto> state({
@@ -148,6 +171,7 @@ void main() {
   final userMessage = _message('u1', role: ChatRole.user, text: 'Müsli');
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     logs = captureLogs();
     service = _FakeChatService()..states.add(_dto([opener], chips: ['Tag']));
     user = SwitchableUserId();
@@ -181,6 +205,60 @@ void main() {
     }
     await pumpEventQueue();
   }
+
+  group('card results that wait', () {
+    const key = '${AppConstants.keyChatCardResultsPrefix}$testUserId';
+
+    test('open reports them before it loads', () async {
+      SharedPreferences.setMockInitialValues({
+        key: '[{"id":"c1","state":"saved","entry_id":"e1"}]',
+      });
+      service.states
+        ..clear()
+        ..add(
+          _dto([
+            _message('b1', cards: [_card('c1')]),
+          ]),
+        );
+      await container.read(buddyChatProvider.future);
+      await notifier().open();
+
+      expect(service.resolved, [('c1', ChatCardState.saved, 'e1')]);
+      expect(await container.read(chatCardResultsProvider).pending(), isEmpty);
+      expect(
+        current().messages.single.cards.single.state,
+        ChatCardState.proposed,
+      );
+    });
+
+    test(
+      'one still waiting shows over the card core has as proposed',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          key: '[{"id":"c1","state":"saved","entry_id":"e1"}]',
+        });
+        service
+          ..resolveError = _error(0, ChatException.network)
+          ..states.clear()
+          ..states.add(
+            _dto([
+              _message('b1', cards: [_card('c1'), _card('c2')]),
+            ]),
+          );
+        await container.read(buddyChatProvider.future);
+        await notifier().open();
+
+        final cards = current().messages.single.cards;
+        expect(cards[0].state, ChatCardState.saved);
+        expect(cards[0].entryId, 'e1');
+        expect(cards[1].state, ChatCardState.proposed);
+        expect(
+          await container.read(chatCardResultsProvider).pending(),
+          hasLength(1),
+        );
+      },
+    );
+  });
 
   group('open', () {
     test('loads messages, chips and quota', () async {

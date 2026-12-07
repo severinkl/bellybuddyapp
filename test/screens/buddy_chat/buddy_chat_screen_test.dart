@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:belly_buddy/models/chat/buddy_memory.dart';
+import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
@@ -8,6 +9,8 @@ import 'package:belly_buddy/providers/outbox_triggers_provider.dart';
 import 'package:belly_buddy/router/app_router.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/buddy_chat/buddy_chat_screen.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/cards/entry_card.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/cards/entry_group_card.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_header.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_input_bar.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_notice.dart';
@@ -555,6 +558,8 @@ void main() {
       expect(RoutePaths.buddyChatWith(), RoutePaths.buddyChat);
     });
   });
+
+  group('cards', _cardsTests);
 }
 
 /// A first load that fails: the provider's error state.
@@ -599,4 +604,83 @@ class _PagingChatNotifier extends FakeBuddyChatNotifier {
       ),
     );
   }
+}
+
+void _cardsTests() {
+  final cards = fixtureEntryCards();
+
+  testWidgets('a message\'s entry cards show under its bubble', (tester) async {
+    final reply = testChatMessage('b1', text: 'Fünf Einträge', cards: cards);
+    await _pump(
+      tester,
+      FakeBuddyChatNotifier(BuddyChatState(messages: [reply])),
+    );
+
+    expect(find.text('Alle 5 eintragen'), findsOneWidget);
+    final bubble = tester.getRect(find.text('Fünf Einträge'));
+    final group = tester.getRect(find.byType(EntryGroupCard));
+    expect(group.top, greaterThan(bubble.bottom));
+  });
+
+  testWidgets('cards of other kinds or unreadable ones show nothing', (
+    tester,
+  ) async {
+    const relief = ChatCard(
+      id: 'r1',
+      messageId: 'b1',
+      groupId: 'g9',
+      kind: ChatCardKind.relief,
+      state: ChatCardState.proposed,
+      payload: {'exercise_id': 'bauchatmung'},
+    );
+    final broken = cards[4].copyWith(groupId: 'g8', payload: const {});
+    await _pump(
+      tester,
+      FakeBuddyChatNotifier(
+        BuddyChatState(
+          messages: [
+            testChatMessage('b1', cards: [relief, broken]),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.byType(ChatEntryCards), findsNothing);
+  });
+
+  testWidgets('the running reply shows its cards under the growing text', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      FakeBuddyChatNotifier(
+        BuddyChatState(
+          messages: [_opener],
+          sending: true,
+          streamingText: 'Daraus habe ich',
+          streamingCards: [cards[4].copyWith(groupId: 'alone')],
+        ),
+      ),
+    );
+
+    expect(find.text('Daraus habe ich'), findsOneWidget);
+    expect(find.text('Schlecht geschlafen'), findsOneWidget);
+    expect(find.byType(EntryCard), findsOneWidget);
+  });
+
+  testWidgets('a card plays the header Buddy', (tester) async {
+    await _pump(
+      tester,
+      FakeBuddyChatNotifier(
+        BuddyChatState(messages: [testChatMessage('b1', cards: cards)]),
+      ),
+    );
+
+    tester
+        .widget<ChatEntryCards>(find.byType(ChatEntryCards))
+        .onBuddy(BuddyAction.eat);
+    await tester.pump();
+
+    expect(_headerBuddy(tester).currentAction, BuddyAction.eat);
+  });
 }

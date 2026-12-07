@@ -15,6 +15,7 @@ import '../utils/logger.dart';
 import '../widgets/buddy/buddy_actions.dart';
 import '../widgets/buddy/buddy_pose.dart';
 import 'auth_provider.dart';
+import 'chat_card_results.dart';
 
 const _log = AppLogger('BuddyChat');
 
@@ -207,6 +208,25 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   Completer<void>? _pollPause;
 
   BuddyChatService get _service => ref.read(buddyChatServiceProvider);
+  ChatCardResults get _results => ref.read(chatCardResultsProvider);
+
+  /// `GET /state`, its cards showing the results that still wait to be
+  /// reported ([ChatCardResults.shownAs]).
+  Future<ChatStateDto> _state({String? before, String? reminderId}) async {
+    final dto = await _service.state(before: before, reminderId: reminderId);
+    if (!dto.enabled) return dto;
+    return ChatStateDto(
+      enabled: true,
+      messages: [
+        for (final m in dto.messages)
+          m.cards.isEmpty ? m : m.copyWith(cards: _results.shownAs(m.cards)),
+      ],
+      hasMore: dto.hasMore,
+      chips: dto.chips,
+      quota: dto.quota,
+      busy: dto.busy,
+    );
+  }
 
   @override
   Future<BuddyChatState> build() async {
@@ -229,7 +249,8 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   void _set(BuddyChatState value) => state = AsyncData(value);
 
   /// Loads the conversation (`GET /state`; [reminderId]: the user came from
-  /// that reminder). Loading until the first answer; a first failure is
+  /// that reminder), after reporting the card results that wait
+  /// ([ChatCardResults.flush]). Loading until the first answer; a first failure is
   /// the error, a later one keeps what is on show. Does nothing while a
   /// turn runs; an answer that lands after a turn began is dropped. A turn still running on the server shows as [sending]
   /// until it ends (see [BuddyChatPolling]).
@@ -240,7 +261,9 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     final turns = _turns;
     if (!_opened) state = const AsyncLoading<BuddyChatState>();
     try {
-      final dto = await _service.state(reminderId: reminderId);
+      await _results.flush();
+      if (!_live(session) || turns != _turns) return;
+      final dto = await _state(reminderId: reminderId);
       if (!_live(session) || turns != _turns) return;
       _opened = true;
       _set(_withState(_current ?? const BuddyChatState(), dto));
@@ -271,7 +294,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     final session = _session;
     final before = current.messages.first.id;
     try {
-      final dto = await _service.state(before: before);
+      final dto = await _state(before: before);
       if (!_live(session)) return;
       final now = _current!;
       // A reload replaced the list meanwhile: the page no longer fits.
@@ -620,7 +643,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         _current != null &&
         (turns == null || turns == _turns);
     try {
-      final dto = await _service.state();
+      final dto = await _state();
       return current() ? dto : null;
     } on ChatException catch (e) {
       _log.warn('refresh failed (${e.code})');
