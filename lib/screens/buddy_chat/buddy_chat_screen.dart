@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,7 @@ import '../../models/chat/buddy_memory.dart';
 import '../../models/chat/chat_message.dart';
 import '../../models/chat/chat_photo.dart';
 import '../../providers/buddy_chat_provider.dart';
+import '../../providers/dictation_provider.dart';
 import '../../providers/outbox_triggers_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../router/navigation_extensions.dart';
@@ -19,6 +21,7 @@ import '../../services/buddy_chat_service.dart';
 import '../../services/photo_picker.dart';
 import '../../utils/error_copy.dart';
 import '../../utils/reduced_motion.dart';
+import '../../utils/url_utils.dart';
 import '../../widgets/buddy/animated_buddy.dart';
 import '../../widgets/buddy/buddy_actions.dart';
 import '../../widgets/buddy/buddy_controller.dart';
@@ -30,6 +33,7 @@ import 'widgets/chat_bubble.dart';
 import 'widgets/chat_chips.dart';
 import 'widgets/chat_header.dart';
 import 'widgets/chat_input_bar.dart';
+import 'widgets/chat_mic_button.dart';
 import 'widgets/chat_memory_line.dart';
 import 'widgets/chat_notice.dart';
 import 'widgets/chat_photo_picking.dart';
@@ -86,6 +90,16 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   /// A pick runs (its sheet is open).
   bool _picking = false;
 
+  /// Dictation: the field's text when listening began, the text this
+  /// screen last put there (a different text is the user's edit), the
+  /// line about a failed start, and whether `mic=1` has started it.
+  late final DictationNotifier _dictation;
+  String _dictationBase = '';
+  String _dictationShown = '';
+  bool _applyingDictation = false;
+  String? _dictationNotice;
+  bool _autoDictated = false;
+
   BuddyChatNotifier get _chat => ref.read(buddyChatProvider.notifier);
 
   @override
@@ -95,7 +109,9 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     final mood = state?.mood ?? BuddyMood.happy;
     _buddy = BuddyController(mood: mood)..addListener(_keepThinking);
     _hero = BuddyController(mood: mood);
-    _input = TextEditingController(text: widget.initialText);
+    _input = TextEditingController(text: widget.initialText)
+      ..addListener(_onInputChanged);
+    _dictation = ref.read(dictationProvider.notifier);
     _thinking = state?.sending ?? false;
     // Not while the tree builds: open() changes the provider at once.
     scheduleMicrotask(_open);
@@ -103,6 +119,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
 
   @override
   void dispose() {
+    _dictation.stop();
     _buddy
       ..removeListener(_keepThinking)
       ..dispose();
@@ -120,6 +137,75 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     setState(() => _opening = false);
     _followEnd = true;
     _scrollToEnd(animate: false);
+    _startDictationFromRoute();
+  }
+
+  /// `mic=1`: once the chat is loaded and the input usable, listening
+  /// starts once, as if the user had tapped the mic.
+  void _startDictationFromRoute() {
+    if (!widget.startDictation || _autoDictated) return;
+    final state = ref.read(buddyChatProvider).value;
+    if (state == null ||
+        !state.enabled ||
+        state.needsConsent ||
+        ref.read(deviceOfflineProvider)) {
+      return;
+    }
+    _autoDictated = true;
+    unawaited(_toggleDictation());
+  }
+
+  /// Dictation exists on the phones; a device that cannot do it loses the
+  /// button on its first tap.
+  bool get _canDictate =>
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) &&
+      ref.watch(dictationProvider) != DictationState.unavailable;
+
+  Future<void> _toggleDictation() async {
+    if (ref.read(dictationProvider) == DictationState.listening) {
+      _dictation.stop(finalResult: true);
+      return;
+    }
+    setState(() => _dictationNotice = null);
+    _dictationBase = _input.text;
+    _dictationShown = _input.text;
+    await _dictation.start(_showTranscript);
+  }
+
+  /// The session's transcript replaces what it produced before; the text
+  /// from before it stays in front.
+  void _showTranscript(String transcript) {
+    final text = dictationText(_dictationBase, transcript);
+    _dictationShown = text;
+    _applyingDictation = true;
+    _input.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _applyingDictation = false;
+  }
+
+  /// The user edits the field by hand while listening: listening stops and
+  /// the field keeps what it shows.
+  void _onInputChanged() {
+    if (_applyingDictation ||
+        _input.text == _dictationShown ||
+        ref.read(dictationProvider) != DictationState.listening) {
+      return;
+    }
+    _dictation.stop();
+  }
+
+  void _onDictationChanged(DictationState? _, DictationState now) {
+    switch (now) {
+      case DictationState.denied:
+        setState(() => _dictationNotice = ChatDictationCopy.denied);
+      case DictationState.unavailable:
+        setState(() => _dictationNotice = ChatDictationCopy.unavailable);
+      case DictationState.idle || DictationState.listening:
+        break;
+    }
   }
 
   /// `think` is a one-shot: played again while the reply runs.
@@ -212,12 +298,14 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   }
 
   void _send(String text) {
+    _dictation.stop();
     _followEnd = true;
     final photo = _photo;
-    if (photo != null || _photoNotice != null) {
+    if (photo != null || _photoNotice != null || _dictationNotice != null) {
       setState(() {
         _photo = null;
         _photoNotice = null;
+        _dictationNotice = null;
       });
     }
     unawaited(_chat.send(text, image: photo?.bytes, imageMime: photo?.mime));
@@ -281,6 +369,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     ref.listen<AsyncValue<BuddyChatState>>(buddyChatProvider, (before, now) {
       if (now.value case final value?) _onChatChanged(before?.value, value);
     });
+    ref.listen(dictationProvider, _onDictationChanged);
     final chat = ref.watch(buddyChatProvider);
     return Scaffold(
       backgroundColor: AppTheme.screenBackground,
@@ -309,6 +398,15 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
         Expanded(child: _messages(state)),
         if (offline)
           const ChatNotice(text: ChatNotice.offline)
+        else if (_dictationNotice case final notice?)
+          ChatNotice(
+            text: notice,
+            onRetry: notice == ChatDictationCopy.denied
+                ? () => openAppSettings(context)
+                : null,
+            actionLabel: ChatDictationCopy.settings,
+            stacked: true,
+          )
         else if (_photoNotice case final notice?)
           ChatNotice(text: notice)
         else if (failure != null)
@@ -318,6 +416,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           enabled: !offline,
           canSend: !state.sending,
           onSend: _send,
+          onMic: _canDictate ? _toggleDictation : null,
+          dictating: ref.watch(dictationProvider) == DictationState.listening,
           onPhoto: _pickPhoto,
           photo: _photo?.bytes,
           onRemovePhoto: _removePhoto,

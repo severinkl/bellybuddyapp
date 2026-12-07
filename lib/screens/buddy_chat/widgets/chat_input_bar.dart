@@ -5,6 +5,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../widgets/common/bb_tap_area.dart';
 import '../../../widgets/common/circle_icon_button.dart';
+import 'chat_mic_button.dart';
 import 'chat_photo_picking.dart';
 
 /// The chat's input: a growing text field in a pill and the send button.
@@ -15,8 +16,9 @@ import 'chat_photo_picking.dart';
 /// [controller] when given (the screen fills it), else in one of its own
 /// starting with [initialText].
 ///
-/// [onMic] is the slot of dictation: its button comes with that feature.
-/// With [onPhoto] a photo button opens the choice of a photo; the picked
+/// With [onMic] a mic button toggles dictation ([dictating]: it listens;
+/// the screen puts the words into the field). It is as disabled as typing
+/// is, but works while a reply runs. With [onPhoto] a photo button opens the choice of a photo; the picked
 /// [photo] shows as a thumbnail above the input with a remove control
 /// ([onRemovePhoto]), and a message may be that photo alone. The photo
 /// button is as disabled as sending is.
@@ -25,6 +27,7 @@ class ChatInputBar extends StatefulWidget {
     super.key,
     required this.onSend,
     this.onMic,
+    this.dictating = false,
     this.onPhoto,
     this.photo,
     this.onRemovePhoto,
@@ -44,6 +47,7 @@ class ChatInputBar extends StatefulWidget {
 
   final ValueChanged<String> onSend;
   final VoidCallback? onMic;
+  final bool dictating;
   final VoidCallback? onPhoto;
 
   /// The picked photo that goes with the next message.
@@ -159,6 +163,11 @@ class _ChatInputBarState extends State<ChatInputBar> {
               ),
             ),
           ),
+          if (widget.onMic != null)
+            ChatMicButton(
+              listening: widget.dictating,
+              onPressed: widget.enabled ? widget.onMic : null,
+            ),
           ListenableBuilder(
             listenable: _controller,
             builder: (context, _) {

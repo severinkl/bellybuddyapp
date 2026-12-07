@@ -20,6 +20,7 @@ import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
+import 'package:belly_buddy/providers/dictation_provider.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/drink_tracker_provider.dart';
@@ -47,6 +48,7 @@ import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
 
 import '../helpers/app_host.dart';
 import '../helpers/buddy_chat_fakes.dart';
+import '../helpers/dictation_fakes.dart';
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/outbox_fakes.dart';
@@ -501,6 +503,19 @@ List<Override> _chatSeed(BuddyChatState state) => [
 
 List<Override> _chatOpenerSeed() => _chatSeed(_chatOpener());
 List<Override> _chatTalkSeed() => _chatSeed(_chatTalk());
+
+/// The chat opened with `mic=1`: listening (a recogniser that is there) or
+/// the denied line (one whose permission is missing).
+List<Override> _chatListeningSeed() => [
+  ..._chatOpenerSeed(),
+  dictationServiceProvider.overrideWithValue(FakeDictationService()),
+];
+List<Override> _chatDeniedSeed() => [
+  ..._chatOpenerSeed(),
+  dictationServiceProvider.overrideWithValue(
+    FakeDictationService(isAvailable: false, isPermitted: false),
+  ),
+];
 List<Override> _chatConsentSeed() =>
     _chatSeed(const BuddyChatState(needsConsent: true));
 List<Override> _chatPhotoSeed() => _chatSeed(
@@ -889,6 +904,16 @@ const a11yScreens = <A11yScreen>[
     'Buddy-Chat (Ändern, Löschen, Akuthilfe)',
     RoutePaths.buddyChat,
     seed: _chatChangeSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Diktat hört zu)',
+    '${RoutePaths.buddyChat}?$buddyChatMicParam=1',
+    seed: _chatListeningSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Diktat: Mikrofon verweigert)',
+    '${RoutePaths.buddyChat}?$buddyChatMicParam=1',
+    seed: _chatDeniedSeed,
   ),
   A11yScreen(
     'Buddy-Chat (Foto, Ohne Foto)',

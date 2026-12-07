@@ -299,6 +299,11 @@ class AppConstants {
   /// The loading skeleton's bubble heights.
   static const double chatSkeletonBubbleHeight = 56.0;
 
+  /// The listening mic button's pulse: a ring grows to this many times the
+  /// button while it fades out, once per period.
+  static const double chatMicPulseScale = 1.5;
+  static const Duration chatMicPulse = Duration(milliseconds: 1400);
+
   // Reminder step: the notification preview's corner radius and app icon,
   // the example week's label column and dots
   static const double notificationPreviewRadius = 20.0;
