@@ -84,7 +84,9 @@ ChatException _error(int status, String code) =>
 /// A fake route: `state` answers from [states] (the last one repeats),
 /// `send` streams what the test adds to [turn].
 class _FakeChatService extends Fake implements BuddyChatService {
-  final states = <Object>[]; // ChatStateDto or ChatException
+  /// ChatStateDto, ChatException, or a `Completer<ChatStateDto>` the test
+  /// completes (an answer in flight).
+  final states = <Object>[];
   final stateCalls = <({String? before, String? reminderId})>[];
   final sent = <String>[];
   final deletedMessages = <String>[];
@@ -102,6 +104,7 @@ class _FakeChatService extends Fake implements BuddyChatService {
     stateCalls.add((before: before, reminderId: reminderId));
     final answer = states.length > 1 ? states.removeAt(0) : states.first;
     if (answer is ChatException) throw answer;
+    if (answer is Completer<ChatStateDto>) return answer.future;
     return answer as ChatStateDto;
   }
 
@@ -407,20 +410,27 @@ void main() {
       expect(current().failure, isNull);
     });
 
-    test('the gates are not turn failures', () async {
-      var (sending,) = await startTurn('Hallo');
+    test('no_consent is not a turn failure; sending then does '
+        'nothing', () async {
+      final (sending,) = await startTurn('Hallo');
       service.turn!.addError(_error(403, 'no_consent'));
       await sending;
       expect(current().needsConsent, isTrue);
       expect(current().failure, isNull);
       expect(current().unsentText, 'Hallo');
 
-      sending = notifier().send('Nochmal');
-      await pumpEventQueue();
+      await notifier().send('Nochmal');
+      expect(service.sent, ['Hallo']);
+      expect(current().sending, isFalse);
+    });
+
+    test('chat_disabled is not a turn failure', () async {
+      final (sending,) = await startTurn('Hallo');
       service.turn!.addError(_error(503, 'chat_disabled'));
       await sending;
       expect(current().enabled, isFalse);
       expect(current().failure, isNull);
+      expect(current().unsentText, 'Hallo');
     });
 
     test('a network failure sets a failure line', () async {
@@ -802,5 +812,180 @@ void main() {
         expect(service.stateCalls, hasLength(2));
       });
     });
+  });
+
+  group('answers that land late', () {
+    test('a refresh answer that lands during a turn is dropped', () async {
+      await container.read(buddyChatProvider.future);
+      await notifier().open();
+      final inFlight = Completer<ChatStateDto>();
+      service.states
+        ..clear()
+        ..add(inFlight)
+        ..add(_dto([opener]));
+      final refreshing = notifier().refresh();
+      await pumpEventQueue();
+
+      final sending = notifier().send('Müsli');
+      await pumpEventQueue();
+      await emit([ChatStarted(userMessage)]);
+      inFlight.complete(_dto([opener]));
+      await refreshing;
+      expect(current().messages, [opener, userMessage]);
+
+      final reply = _message('b1');
+      await emit([ChatDone(reply, _quota)]);
+      await sending;
+      expect(current().messages, [opener, userMessage, reply]);
+    });
+
+    test('an answer asked for before a turn that already ended is '
+        'dropped', () async {
+      await container.read(buddyChatProvider.future);
+      await notifier().open();
+      final inFlight = Completer<ChatStateDto>();
+      service.states
+        ..clear()
+        ..add(inFlight)
+        ..add(_dto([opener]));
+      final opening = notifier().open();
+      await pumpEventQueue();
+
+      final sending = notifier().send('Müsli');
+      await pumpEventQueue();
+      await emit([
+        ChatStarted(userMessage),
+        const ChatFailed('ai_busy', 'Gerade ist viel los.'),
+      ]);
+      await sending;
+      inFlight.complete(_dto([opener]));
+      await opening;
+
+      expect(current().failure, 'Gerade ist viel los.');
+      expect(current().unsentText, 'Müsli');
+    });
+
+    test('an older page is dropped when a reload replaced the list', () async {
+      final inFlight = Completer<ChatStateDto>();
+      service.states
+        ..clear()
+        ..add(_dto([opener], hasMore: true))
+        ..add(inFlight)
+        ..add(_dto([_message('n1'), _message('n2')], hasMore: true));
+      await container.read(buddyChatProvider.future);
+      await notifier().open();
+      final loading = notifier().loadOlder();
+      await pumpEventQueue();
+      await notifier().refresh();
+
+      inFlight.complete(_dto([_message('old1')]));
+      await loading;
+
+      expect(current().messages.map((m) => m.id), ['n1', 'n2']);
+      expect(current().hasMore, isTrue);
+    });
+
+    test('an older page that says disabled empties the chat', () async {
+      service.states
+        ..clear()
+        ..add(_dto([opener], hasMore: true, chips: ['Tag']))
+        ..add(_disabled);
+      await container.read(buddyChatProvider.future);
+      await notifier().open();
+      await notifier().loadOlder();
+
+      expect(current().enabled, isFalse);
+      expect(current().messages, isEmpty);
+      expect(current().chips, isEmpty);
+      expect(current().hasMore, isFalse);
+    });
+  });
+
+  group('a failed turn takes back its memories', () {
+    final earlier = _memory('k0');
+
+    /// A turn that remembered k0 and ended well, then one that remembers
+    /// k1 and is ended by [end].
+    Future<void> rememberThenFail(Future<void> Function() end) async {
+      var (sending,) = await startTurn('Eins');
+      await emit([
+        ChatStarted(_message('u0', role: ChatRole.user, text: 'Eins')),
+        ChatMemoryAdded(earlier),
+        ChatDone(_message('b0'), _quota),
+      ]);
+      await sending;
+      sending = notifier().send('Müsli');
+      await pumpEventQueue();
+      await emit([ChatStarted(userMessage), ChatMemoryAdded(_memory('k1'))]);
+      expect(current().justRemembered.map((m) => m.id), ['k0', 'k1']);
+      await end();
+      await sending;
+    }
+
+    test('on an error event', () async {
+      await rememberThenFail(
+        () => emit([const ChatFailed('ai_unavailable', 'Fehler')]),
+      );
+      expect(current().justRemembered, [earlier]);
+    });
+
+    test('on an exception', () async {
+      await rememberThenFail(() async {
+        service.turn!.addError(_error(0, ChatException.network));
+      });
+      expect(current().justRemembered, [earlier]);
+    });
+
+    test('on a lost turn that failed on the server', () async {
+      await rememberThenFail(() async {
+        service.states
+          ..clear()
+          ..add(_dto([opener]));
+        service.turn!.addError(_error(200, ChatException.connectionLost));
+      });
+      expect(current().failure, isNotNull);
+      expect(current().justRemembered, [earlier]);
+    });
+
+    test('not on a lost turn that completed', () async {
+      await rememberThenFail(() async {
+        service.states
+          ..clear()
+          ..add(_dto([opener, userMessage, _message('b1')]));
+        service.turn!.addError(_error(200, ChatException.connectionLost));
+      });
+      expect(current().failure, isNull);
+      expect(current().justRemembered.map((m) => m.id), ['k0', 'k1']);
+    });
+  });
+
+  test('a lost turn whose reload says disabled: no failure line', () async {
+    final (sending,) = await startTurn('Mein Bauch');
+    service.states
+      ..clear()
+      ..add(_disabled);
+    await emit([ChatStarted(userMessage)]);
+    service.turn!.addError(_error(200, ChatException.connectionLost));
+    await sending;
+
+    expect(current().enabled, isFalse);
+    expect(current().sending, isFalse);
+    expect(current().failure, isNull);
+    expect(current().unsentText, 'Mein Bauch');
+  });
+
+  test('a lost turn whose reload needs consent: no failure line', () async {
+    final (sending,) = await startTurn('Mein Bauch');
+    service.states
+      ..clear()
+      ..add(_error(403, 'no_consent'));
+    await emit([ChatStarted(userMessage)]);
+    service.turn!.addError(_error(200, ChatException.connectionLost));
+    await sending;
+
+    expect(current().needsConsent, isTrue);
+    expect(current().sending, isFalse);
+    expect(current().failure, isNull);
+    expect(current().unsentText, 'Mein Bauch');
   });
 }

@@ -58,17 +58,21 @@ final buddyChatPollingProvider = Provider<BuddyChatPolling>(
 
 /// A turn whose stream the app lost: its user message as [started] (none
 /// when the stream broke before `start`, or for a 409 `busy`), the ids
-/// of the messages on show before it, and the [text] the user sent.
+/// of the messages on show before it, the [text] the user sent, and the
+/// ids of the memories it brought ([memoryIds]; core rolls them back when
+/// the turn fails).
 class _LostTurn {
   const _LostTurn({
     required this.started,
     required this.knownIds,
     required this.text,
+    required this.memoryIds,
   });
 
   final ChatMessage? started;
   final Set<String> knownIds;
   final String text;
+  final Set<String> memoryIds;
 
   /// Whether [messages] hold the turn's user message: by its id, or
   /// without one, a user message with its text that was not on show before.
@@ -194,6 +198,10 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   bool _opened = false;
   bool _loadingOlder = false;
 
+  /// Counts the turns begun (the app's own and server turns it waits for):
+  /// a `GET /state` answer asked for before a turn began is outdated.
+  int _turns = 0;
+
   /// The pause of the running wait for a server turn.
   Timer? _pollTimer;
   Completer<void>? _pollPause;
@@ -223,21 +231,22 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   /// Loads the conversation (`GET /state`; [reminderId]: the user came from
   /// that reminder). Loading until the first answer; a first failure is
   /// the error, a later one keeps what is on show. Does nothing while a
-  /// turn runs. A turn still running on the server shows as [sending]
+  /// turn runs; an answer that lands after a turn began is dropped. A turn still running on the server shows as [sending]
   /// until it ends (see [BuddyChatPolling]).
   Future<void> open({String? reminderId}) async {
     if (ref.read(currentUserIdProvider) == null) return;
     if (_current?.sending ?? false) return;
     final session = _session;
+    final turns = _turns;
     if (!_opened) state = const AsyncLoading<BuddyChatState>();
     try {
       final dto = await _service.state(reminderId: reminderId);
-      if (!_live(session)) return;
+      if (!_live(session) || turns != _turns) return;
       _opened = true;
       _set(_withState(_current ?? const BuddyChatState(), dto));
       _waitIfBusy(dto, session);
     } on ChatException catch (e, st) {
-      if (!_live(session)) return;
+      if (!_live(session) || turns != _turns) return;
       final gated = _gated(_current ?? const BuddyChatState(), e);
       if (gated != null) {
         _opened = true;
@@ -250,7 +259,8 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     }
   }
 
-  /// Loads the page of messages before the oldest on show.
+  /// Loads the page of messages before the oldest on show. Dropped when
+  /// the list was replaced meanwhile.
   Future<void> loadOlder() async {
     final current = _current;
     if (current == null || !current.hasMore || current.messages.isEmpty) {
@@ -259,12 +269,15 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     if (_loadingOlder) return;
     _loadingOlder = true;
     final session = _session;
+    final before = current.messages.first.id;
     try {
-      final dto = await _service.state(before: current.messages.first.id);
+      final dto = await _service.state(before: before);
       if (!_live(session)) return;
       final now = _current!;
+      // A reload replaced the list meanwhile: the page no longer fits.
+      if (now.messages.firstOrNull?.id != before) return;
       if (!dto.enabled) {
-        _set(now.copyWith(enabled: false));
+        _set(_withState(now, dto));
         return;
       }
       _set(
@@ -285,14 +298,22 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   }
 
   /// Sends [text] (and [image] of type [imageMime]) and follows the turn.
-  /// Ignored while a turn runs, and for an empty message.
+  /// Ignored while a turn runs, while a gate is closed, and for an empty
+  /// message. A failed turn takes back the memories it brought.
   Future<void> send(String text, {Uint8List? image, String? imageMime}) async {
     final start = _current;
     final trimmed = text.trim();
-    if (start == null || start.sending || !start.enabled) return;
+    if (start == null ||
+        start.sending ||
+        !start.enabled ||
+        start.needsConsent) {
+      return;
+    }
     if (trimmed.isEmpty && image == null) return;
     final session = _session;
     final knownIds = {for (final m in start.messages) m.id};
+    final memoryIds = <String>{};
+    _turns++;
     _set(
       start.copyWith(
         sending: true,
@@ -331,8 +352,10 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
               ),
             );
           case ChatMemoryAdded(:final memory):
+            memoryIds.add(memory.id);
             _set(now.copyWith(justRemembered: [...now.justRemembered, memory]));
           case ChatMemoryRemoved(:final id):
+            memoryIds.remove(id);
             _set(
               now.copyWith(
                 justRemembered: [
@@ -354,9 +377,9 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
             return;
           case ChatFailed(:final message):
             _set(
-              _withoutMessage(
-                now._turnEnded(),
-                started,
+              _forgetting(
+                _withoutMessage(now._turnEnded(), started),
+                memoryIds,
               ).copyWith(failure: message, unsentText: trimmed),
             );
             return;
@@ -372,7 +395,12 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
       if (!_live(session)) return;
       await _afterFailedTurn(
         e,
-        _LostTurn(started: started, knownIds: knownIds, text: trimmed),
+        _LostTurn(
+          started: started,
+          knownIds: knownIds,
+          text: trimmed,
+          memoryIds: memoryIds,
+        ),
         session,
       );
     } catch (e) {
@@ -380,9 +408,9 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
       _log.warn('send failed (${e.runtimeType})');
       if (!_live(session)) return;
       _set(
-        _withoutMessage(
-          _current!._turnEnded(),
-          started,
+        _forgetting(
+          _withoutMessage(_current!._turnEnded(), started),
+          memoryIds,
         ).copyWith(failure: chatFailedFallbackText, unsentText: trimmed),
       );
     }
@@ -411,7 +439,10 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         );
         return;
     }
-    final ended = _withoutMessage(_current!._turnEnded(), turn.started);
+    final ended = _forgetting(
+      _withoutMessage(_current!._turnEnded(), turn.started),
+      turn.memoryIds,
+    );
     switch (e.code) {
       case 'plus_required':
         _set(
@@ -437,7 +468,8 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
 
   /// Finds out what became of the lost [turn]: reloads, waits while the
   /// server still runs a turn, then shows the outcome. Not found: the turn
-  /// failed, [failure] shows and the text comes back.
+  /// failed, [failure] shows, the text comes back and its memories go. Its
+  /// fate unknown (no answer, the wait ran out): the memories stay.
   Future<void> _settleLostTurn(
     _LostTurn turn,
     Object session, {
@@ -469,11 +501,19 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
       return;
     }
     final shown = _withState(now, dto)._turnEnded();
-    _set(
-      turn.isIn(dto.messages)
-          ? _withLastMood(shown)
-          : shown.copyWith(failure: line, unsentText: turn.text),
-    );
+    if (turn.isIn(dto.messages)) {
+      _set(_withLastMood(shown));
+    } else if (_isGated(shown)) {
+      // Switched off meanwhile: no failure line, as for the other gates.
+      _set(shown.copyWith(unsentText: turn.text));
+    } else {
+      _set(
+        _forgetting(
+          shown,
+          turn.memoryIds,
+        ).copyWith(failure: line, unsentText: turn.text),
+      );
+    }
   }
 
   /// [dto] says a turn runs on the server and no turn of this app is
@@ -481,6 +521,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   void _waitIfBusy(ChatStateDto dto, Object session) {
     final now = _current;
     if (!dto.busy || now == null || now.sending) return;
+    _turns++;
     _set(now.copyWith(sending: true));
     unawaited(_waitForServerTurn(session));
   }
@@ -550,13 +591,15 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
 
   /// Reloads the conversation (`GET /state`) and replaces the messages.
   /// A failure shows as [BuddyChatState.failure]. Does nothing while a
-  /// turn runs (its messages are not stored yet). A turn still running on
-  /// the server shows as [sending] until it ends.
+  /// turn runs (its messages are not stored yet), and an answer that lands
+  /// after a turn began is dropped. A turn still running on the server
+  /// shows as [sending] until it ends.
   Future<void> refresh() async {
     if (_current?.sending ?? true) return;
     final session = _session;
-    final dto = await _fetch(session);
-    if (!_live(session)) return;
+    final turns = _turns;
+    final dto = await _fetch(session, turns: turns);
+    if (!_live(session) || turns != _turns) return;
     final now = _current!;
     if (dto == null) {
       if (!_isGated(now)) {
@@ -569,14 +612,19 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   }
 
   /// `GET /state`; null when it failed (a gate is applied) or the session
-  /// ended.
-  Future<ChatStateDto?> _fetch(Object session) async {
+  /// ended. With [turns], asked for outside a turn: also null, nothing
+  /// applied, when a turn began meanwhile.
+  Future<ChatStateDto?> _fetch(Object session, {int? turns}) async {
+    bool current() =>
+        _live(session) &&
+        _current != null &&
+        (turns == null || turns == _turns);
     try {
       final dto = await _service.state();
-      return _live(session) && _current != null ? dto : null;
+      return current() ? dto : null;
     } on ChatException catch (e) {
       _log.warn('refresh failed (${e.code})');
-      if (_live(session) && _current != null) {
+      if (current()) {
         if (_gated(_current!, e) case final gated?) _set(gated);
       }
       return null;
@@ -694,6 +742,17 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         'no_consent' => base.copyWith(needsConsent: true, failure: null),
         _ => null,
       };
+
+  /// [base] without the memories [ids] (of a failed turn).
+  static BuddyChatState _forgetting(BuddyChatState base, Set<String> ids) =>
+      ids.isEmpty
+      ? base
+      : base.copyWith(
+          justRemembered: [
+            for (final m in base.justRemembered)
+              if (!ids.contains(m.id)) m,
+          ],
+        );
 
   static bool _isGated(BuddyChatState state) =>
       state.needsConsent || !state.enabled;
