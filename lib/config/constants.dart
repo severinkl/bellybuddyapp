@@ -579,6 +579,9 @@ class AppConstants {
   // counter doubles as a visible limit so the user isn't surprised.
   static const int dislikeCommentMaxLength = 1000;
 
+  /// Longest comment of a reported Buddy reply (contract: 2000).
+  static const int chatReportCommentMaxLength = 2000;
+
   /// Longest feedback message, in characters a person sees.
   static const int feedbackMaxLength = 2000;
 

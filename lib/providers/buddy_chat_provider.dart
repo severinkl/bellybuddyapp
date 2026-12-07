@@ -791,6 +791,23 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     );
   }
 
+  /// Takes the facts [ids] (all when null) off the „Gemerkt“ lines: they
+  /// were deleted on the memory page.
+  void dropRemembered(Set<String>? ids) {
+    final now = _current;
+    if (now == null || now.justRemembered.isEmpty) return;
+    _set(
+      now.copyWith(
+        justRemembered: ids == null
+            ? const []
+            : [
+                for (final m in now.justRemembered)
+                  if (!ids.contains(m.id)) m,
+              ],
+      ),
+    );
+  }
+
   /// Runs [call]; a [ChatException] applies its gate and is rethrown. True
   /// when the state may take the result: the session it started in still
   /// shows a conversation.

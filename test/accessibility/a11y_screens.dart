@@ -19,6 +19,9 @@ import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/chat_menu.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/message_actions_sheet.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/report_sheet.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/providers/dictation_provider.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
@@ -501,6 +504,68 @@ List<Override> _chatSeed(BuddyChatState state) => [
   buddyChatProvider.overrideWith(() => FakeBuddyChatNotifier(state)),
 ];
 
+/// The memory page with three facts, or none.
+List<Override> _memorySeed([bool empty = false]) => [
+  buddyChatEnabledProvider.overrideWithValue(true),
+  buddyChatServiceProvider.overrideWithValue(
+    FakeBuddyMemoryService(
+      empty
+          ? const []
+          : [
+              testMemory('m1', 'Mag keinen Knoblauch'),
+              testMemory('m2', 'Trinkt morgens Kaffee'),
+              testMemory('m3', 'Isst abends meist spät'),
+            ],
+    ),
+  ),
+  buddyChatProvider.overrideWith(
+    () => FakeBuddyChatNotifier(const BuddyChatState()),
+  ),
+];
+List<Override> _memoryEmptySeed() => _memorySeed(true);
+
+/// The chat with the memory and report routes behind it.
+List<Override> _chatMenuSeed() => [
+  ..._chatSeed(
+    BuddyChatState(
+      messages: [
+        testChatMessage(
+          'u1',
+          role: ChatRole.user,
+          text: 'Ich mag keinen Knoblauch.',
+        ),
+        testChatMessage('b1', text: 'Gut zu wissen. Das merke ich mir.'),
+      ],
+    ),
+  ),
+  buddyChatServiceProvider.overrideWithValue(FakeBuddyMemoryService()),
+];
+
+Future<void> _openChatMenu(WidgetTester tester, ProviderContainer _) async {
+  await tester.tap(find.byKey(ChatMenu.menuKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openMessageActions(
+  WidgetTester tester,
+  ProviderContainer _,
+) async {
+  await tester.longPress(find.text('Gut zu wissen. Das merke ich mir.'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openReportSheet(WidgetTester tester, ProviderContainer c) async {
+  await _openMessageActions(tester, c);
+  await tester.tap(find.byKey(MessageActionsCopy.reportKey));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(ReportSheet.commentKey), 'Das war falsch.');
+  await tester.pumpAndSettle();
+}
+
+List<Override> _meChatSeed() => [
+  buddyChatEnabledProvider.overrideWithValue(true),
+];
+
 List<Override> _chatOpenerSeed() => _chatSeed(_chatOpener());
 List<Override> _chatTalkSeed() => _chatSeed(_chatTalk());
 
@@ -920,6 +985,35 @@ const a11yScreens = <A11yScreen>[
     RoutePaths.buddyChat,
     seed: _chatPhotoSeed,
   ),
+  A11yScreen(
+    'Buddy-Chat (Menü offen)',
+    RoutePaths.buddyChat,
+    seed: _chatMenuSeed,
+    afterOpen: _openChatMenu,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Nachrichtenaktionen)',
+    RoutePaths.buddyChat,
+    seed: _chatMenuSeed,
+    afterOpen: _openMessageActions,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Antwort melden)',
+    RoutePaths.buddyChat,
+    seed: _chatMenuSeed,
+    afterOpen: _openReportSheet,
+  ),
+  A11yScreen(
+    'Was Buddy über mich weiß',
+    RoutePaths.buddyMemory,
+    seed: _memorySeed,
+  ),
+  A11yScreen(
+    'Was Buddy über mich weiß (leer)',
+    RoutePaths.buddyMemory,
+    seed: _memoryEmptySeed,
+  ),
+  A11yScreen('Ich (mit Buddy-Chat)', RoutePaths.me, seed: _meChatSeed),
   A11yScreen(
     'Buddy-Chat (Eintrag-Karten)',
     RoutePaths.buddyChat,

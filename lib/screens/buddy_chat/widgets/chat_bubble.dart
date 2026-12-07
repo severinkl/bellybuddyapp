@@ -7,9 +7,10 @@ import 'chat_photo_picking.dart';
 
 /// One message of the chat: the user's on the right in the primary colour,
 /// the Belly Buddy's on the left on the card colour, its corner towards
-/// the sender squared. The text is selectable (copy through the
-/// selection's menu); message actions (delete, report) go into that menu
-/// through [SelectableText.contextMenuBuilder].
+/// the sender squared. With [onLongPress] (a stored message) a long press
+/// opens the message's actions sheet, and the text is not selectable: the
+/// sheet offers „Kopieren“ instead, so the two never fight over the press.
+/// Without it (the reply that still streams) the text is selectable.
 ///
 /// A user message that came with a photo shows it above the text while
 /// the [photo] is in memory; else, with [hadPhoto], a small „Foto“ tag
@@ -21,7 +22,11 @@ class ChatBubble extends StatelessWidget {
     required this.fromUser,
     this.photo,
     this.hadPhoto = false,
+    this.onLongPress,
   });
+
+  /// What assistive tech reads for the long press.
+  static const longPressHint = 'Aktionen für diese Nachricht';
 
   static const photoKey = Key('chat_bubble_photo');
   static const photoTagKey = Key('chat_bubble_photo_tag');
@@ -30,6 +35,9 @@ class ChatBubble extends StatelessWidget {
   final bool fromUser;
   final Uint8List? photo;
   final bool hadPhoto;
+
+  /// Opens the actions of this message; null: it has none.
+  final VoidCallback? onLongPress;
 
   /// Round corners, the one towards the sender squared.
   static BorderRadius shapeFor({required bool fromUser}) {
@@ -50,68 +58,74 @@ class ChatBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const style = TextStyle(
+      fontSize: AppTheme.fontSizeBodyLG,
+      height: AppTheme.lineHeightBody,
+      color: AppTheme.foreground,
+    );
+    final onLongPress = this.onLongPress;
     return ChatBubbleFrame(
       fromUser: fromUser,
       child: Semantics(
         label: fromUser ? 'Du' : 'Belly Buddy',
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: fromUser ? AppTheme.primary : AppTheme.card,
-            borderRadius: shapeFor(fromUser: fromUser),
-          ),
-          child: Padding(
-            padding: padding,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (photo case final photo?)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      bottom: text.isEmpty ? 0 : AppConstants.spacingSm,
-                    ),
-                    child: Semantics(
-                      label: ChatPhotoCopy.attached,
-                      image: true,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          AppConstants.radiusSm,
+        onLongPress: onLongPress,
+        onLongPressHint: onLongPress == null ? null : longPressHint,
+        child: GestureDetector(
+          onLongPress: onLongPress,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: fromUser ? AppTheme.primary : AppTheme.card,
+              borderRadius: shapeFor(fromUser: fromUser),
+            ),
+            child: Padding(
+              padding: padding,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (photo case final photo?)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        bottom: text.isEmpty ? 0 : AppConstants.spacingSm,
+                      ),
+                      child: Semantics(
+                        label: ChatPhotoCopy.attached,
+                        image: true,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.radiusSm,
+                          ),
+                          child: Image.memory(
+                            photo,
+                            key: photoKey,
+                            width: AppConstants.chatPhotoBubbleWidth,
+                            fit: BoxFit.cover,
+                            excludeFromSemantics: true,
+                          ),
                         ),
-                        child: Image.memory(
-                          photo,
-                          key: photoKey,
-                          width: AppConstants.chatPhotoBubbleWidth,
-                          fit: BoxFit.cover,
-                          excludeFromSemantics: true,
+                      ),
+                    )
+                  else if (hadPhoto)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        bottom: text.isEmpty ? 0 : AppConstants.spacingXs,
+                      ),
+                      child: const Text(
+                        ChatPhotoCopy.tag,
+                        key: photoTagKey,
+                        style: TextStyle(
+                          fontSize: AppTheme.fontSizeCaption,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.mutedForeground,
                         ),
                       ),
                     ),
-                  )
-                else if (hadPhoto)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      bottom: text.isEmpty ? 0 : AppConstants.spacingXs,
-                    ),
-                    child: const Text(
-                      ChatPhotoCopy.tag,
-                      key: photoTagKey,
-                      style: TextStyle(
-                        fontSize: AppTheme.fontSizeCaption,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.mutedForeground,
-                      ),
-                    ),
-                  ),
-                if (text.isNotEmpty || (photo == null && !hadPhoto))
-                  SelectableText(
-                    text,
-                    style: const TextStyle(
-                      fontSize: AppTheme.fontSizeBodyLG,
-                      height: AppTheme.lineHeightBody,
-                      color: AppTheme.foreground,
-                    ),
-                  ),
-              ],
+                  if (text.isNotEmpty || (photo == null && !hadPhoto))
+                    onLongPress == null
+                        ? SelectableText(text, style: style)
+                        : Text(text, style: style),
+                ],
+              ),
             ),
           ),
         ),

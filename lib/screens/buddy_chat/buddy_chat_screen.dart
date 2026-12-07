@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,16 +29,20 @@ import '../../widgets/buddy/buddy_controller.dart';
 import '../../widgets/buddy/buddy_geometry.dart';
 import '../../widgets/buddy/buddy_pose.dart';
 import '../../widgets/common/bb_async_state.dart';
+import '../../widgets/common/confirm_dialog.dart';
 import 'widgets/cards/entry_group_card.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/chat_chips.dart';
 import 'widgets/chat_header.dart';
 import 'widgets/chat_input_bar.dart';
+import 'widgets/chat_menu.dart';
 import 'widgets/chat_mic_button.dart';
 import 'widgets/chat_memory_line.dart';
 import 'widgets/chat_notice.dart';
 import 'widgets/chat_photo_picking.dart';
 import 'widgets/chat_states.dart';
+import 'widgets/message_actions_sheet.dart';
+import 'widgets/report_sheet.dart';
 
 /// The chat with the Belly Buddy ([buddyChatProvider]): loads the
 /// conversation when it appears ([reminderId]: the user came from that
@@ -99,6 +104,9 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   bool _applyingDictation = false;
   String? _dictationNotice;
   bool _autoDictated = false;
+
+  /// „Danke, das schauen wir uns an.“ after a report, until the next send.
+  String? _reportNotice;
 
   BuddyChatNotifier get _chat => ref.read(buddyChatProvider.notifier);
 
@@ -302,11 +310,15 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     _dictation.stop();
     _followEnd = true;
     final photo = _photo;
-    if (photo != null || _photoNotice != null || _dictationNotice != null) {
+    if (photo != null ||
+        _photoNotice != null ||
+        _dictationNotice != null ||
+        _reportNotice != null) {
       setState(() {
         _photo = null;
         _photoNotice = null;
         _dictationNotice = null;
+        _reportNotice = null;
       });
     }
     unawaited(_chat.send(text, image: photo?.bytes, imageMime: photo?.mime));
@@ -358,6 +370,72 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     }
   }
 
+  void _onMenu(ChatMenuAction action) {
+    switch (action) {
+      case ChatMenuAction.memory:
+        unawaited(context.push(RoutePaths.buddyMemory));
+      case ChatMenuAction.deleteConversation:
+        unawaited(_deleteConversation());
+    }
+  }
+
+  /// „Gespräch löschen“ after the confirmation; then a fresh opener, if
+  /// the backend has one due.
+  Future<void> _deleteConversation() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showConfirmDialog(
+      context,
+      title: ChatMenu.deleteConversation,
+      body: ChatMenuCopy.deleteConversationBody,
+      cancelLabel: 'Abbrechen',
+      confirmLabel: 'Löschen',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await _chat.deleteConversation();
+    } on ChatException {
+      showErrorSnackOn(messenger, ErrorCopy.actionFailed('Löschen'));
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _reportNotice = null);
+    _followEnd = true;
+    await _chat.open();
+  }
+
+  /// The long press on a stored message: the actions that apply.
+  Future<void> _onMessageActions(ChatMessage message) async {
+    final state = ref.read(buddyChatProvider).value;
+    if (state == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final action = await showMessageActionsSheet(
+      context,
+      // The backend answers `busy` to a delete while a reply runs.
+      canDelete: !state.sending,
+      canReport: message.role != ChatRole.user,
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case MessageAction.copy:
+        await Clipboard.setData(ClipboardData(text: message.text));
+        messenger.showSnackBar(
+          const SnackBar(content: Text(MessageActionsCopy.copied)),
+        );
+      case MessageAction.delete:
+        try {
+          await _chat.deleteMessage(message.id);
+        } on ChatException {
+          showErrorSnackOn(messenger, ErrorCopy.actionFailed('Löschen'));
+        }
+      case MessageAction.report:
+        final sent = await showReportSheet(context, message.id);
+        if (sent == true && mounted) {
+          setState(() => _reportNotice = ReportSheet.thanks);
+        }
+    }
+  }
+
   /// The consent screen: a fresh profile first, so the app's own consent
   /// gate sees the missing consent too.
   Future<void> _toConsent() async {
@@ -378,7 +456,19 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     return Scaffold(
       backgroundColor: AppTheme.screenBackground,
       resizeToAvoidBottomInset: true,
-      appBar: ChatHeader(controller: _buddy, onBack: context.popOrGoDashboard),
+      appBar: ChatHeader(
+        controller: _buddy,
+        onBack: context.popOrGoDashboard,
+        actions: [
+          // Only while the chat is open for talking.
+          if (chat.value case final state?
+              when state.enabled && !state.needsConsent)
+            ChatMenu(
+              onSelected: _onMenu,
+              canDeleteConversation: !state.sending,
+            ),
+        ],
+      ),
       body: SafeArea(top: false, child: _body(chat)),
     );
   }
@@ -412,6 +502,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
             stacked: true,
           )
         else if (_photoNotice case final notice?)
+          ChatNotice(text: notice)
+        else if (_reportNotice case final notice?)
           ChatNotice(text: notice)
         else if (failure != null)
           ChatNotice(text: failure, onRetry: () => _retry(state)),
@@ -466,6 +558,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           fromUser: m.role == ChatRole.user,
           photo: state.photoOfMessage(m.id)?.bytes,
           hadPhoto: m.hadImage,
+          onLongPress: () => unawaited(_onMessageActions(m)),
         ),
         if (shownCards(ref, m.cards).isNotEmpty)
           ChatReplyCards(

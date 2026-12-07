@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
+import '../../providers/buddy_chat_enabled_provider.dart';
 import '../../providers/buddy_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/plus_provider.dart';
@@ -49,6 +50,7 @@ class MeScreen extends ConsumerStatefulWidget {
   static const remindersKey = Key('me_reminders');
   static const streakKey = Key('me_streak');
   static const progressKey = Key('me_progress');
+  static const memoryKey = Key('me_buddy_memory');
   static const shareKey = Key('me_share');
   static const plusKey = Key('me_plus');
   static const settingsKey = Key('me_settings');
@@ -223,6 +225,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
             ),
           )
         : null;
+    final chatOn = ref.watch(buddyChatEnabledProvider);
     final showShareBadge = ref.watch(shareRowBadgeProvider).value ?? false;
 
     final rows = [
@@ -254,6 +257,14 @@ class _MeScreenState extends ConsumerState<MeScreen> {
         subtitle: ProgressCopy.meSubtitle,
         onTap: () => context.push(RoutePaths.progress),
       ),
+      if (chatOn)
+        BbSettingsItem(
+          key: MeScreen.memoryKey,
+          icon: Icons.bookmark_outline,
+          title: 'Was Buddy über mich weiß',
+          subtitle: 'Das merkt sich der Belly Buddy, du kannst es löschen',
+          onTap: () => context.push(RoutePaths.buddyMemory),
+        ),
       BbSettingsItem(
         key: MeScreen.shareKey,
         icon: Icons.person_add_alt_1_outlined,

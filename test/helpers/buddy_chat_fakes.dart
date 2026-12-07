@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:belly_buddy/models/chat/buddy_memory.dart';
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/models/chat/chat_reminder.dart';
@@ -51,6 +52,13 @@ class FakeBuddyChatNotifier extends BuddyChatNotifier {
   /// The photo of every send, in step with [sent] (null: none).
   final sentPhotos = <({Uint8List bytes, String? mime})?>[];
   final undone = <String>[];
+
+  /// The ids of the messages deleted, and how often the conversation was.
+  final deletedMessages = <String>[];
+  int conversationDeletes = 0;
+
+  /// Thrown by the next delete (message or conversation), once.
+  ChatException? deleteError;
   int refreshes = 0;
   int olderLoads = 0;
 
@@ -79,6 +87,98 @@ class FakeBuddyChatNotifier extends BuddyChatNotifier {
 
   @override
   Future<void> undoMemory(String id) async => undone.add(id);
+
+  @override
+  Future<void> deleteMessage(String id) async {
+    if (deleteError case final e?) {
+      deleteError = null;
+      throw e;
+    }
+    deletedMessages.add(id);
+    emit(
+      current.copyWith(
+        messages: [
+          for (final m in current.messages)
+            if (m.id != id) m,
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<void> deleteConversation() async {
+    if (deleteError case final e?) {
+      deleteError = null;
+      throw e;
+    }
+    conversationDeletes++;
+    emit(
+      current.copyWith(
+        messages: const [],
+        chips: const [],
+        justRemembered: const [],
+      ),
+    );
+  }
+}
+
+/// A fact for memory tests.
+BuddyMemory testMemory(String id, String fact) =>
+    BuddyMemory(id: id, fact: fact, createdAt: DateTime.utc(2026, 12, 6, 9));
+
+/// The memory and report routes of the chat service, in memory: what the
+/// server holds ([memoryList]), every call recorded, the next failure
+/// ([error]) thrown once.
+class FakeBuddyMemoryService extends FakeBuddyChatService {
+  FakeBuddyMemoryService([List<BuddyMemory> memories = const []])
+    : memoryList = [...memories];
+
+  final List<BuddyMemory> memoryList;
+  int loads = 0;
+  final deletedMemories = <String>[];
+  int deletedAll = 0;
+  final reports = <({String id, String? comment})>[];
+
+  /// Thrown by the next call of any of the memory or report routes, once.
+  ChatException? error;
+
+  /// While set, the next memory delete or report waits for it.
+  Completer<void>? gate;
+
+  Future<void> _enter() async {
+    if (gate case final gate?) await gate.future;
+    if (error case final e?) {
+      error = null;
+      throw e;
+    }
+  }
+
+  @override
+  Future<List<BuddyMemory>> memories() async {
+    loads++;
+    await _enter();
+    return [...memoryList];
+  }
+
+  @override
+  Future<void> deleteMemory(String id) async {
+    await _enter();
+    deletedMemories.add(id);
+    memoryList.removeWhere((m) => m.id == id);
+  }
+
+  @override
+  Future<void> deleteAllMemories() async {
+    await _enter();
+    deletedAll++;
+    memoryList.clear();
+  }
+
+  @override
+  Future<void> reportMessage(String id, {String? comment}) async {
+    await _enter();
+    reports.add((id: id, comment: comment));
+  }
 }
 
 /// The entry cards of `test/fixtures/chat/entry_cards.json` (one per kind:

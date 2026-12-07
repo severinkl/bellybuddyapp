@@ -13,6 +13,7 @@ class RouteNames {
   static const String drinkTracker = 'drink-tracker';
   static const String noteTracker = 'note-tracker';
   static const String buddyChat = 'buddy-chat';
+  static const String buddyMemory = 'buddy-memory';
   static const String diary = 'diary';
   static const String discover = 'discover';
   static const String knowledge = 'knowledge';
@@ -77,6 +78,9 @@ class RoutePaths {
   /// The chat with the Belly Buddy (Home while its switch is off); query
   /// [buddyChatReminderParam], [buddyChatTextParam], [buddyChatMicParam].
   static const String buddyChat = '/buddy-chat';
+
+  /// What the Buddy remembers about the user (same gate as [buddyChat]).
+  static const String buddyMemory = '/buddy-chat/memory';
 
   /// [buddyChat] from the reminder [reminderId], its input filled with
   /// [text], dictation started with [mic].
