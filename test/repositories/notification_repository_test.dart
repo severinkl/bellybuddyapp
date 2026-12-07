@@ -83,8 +83,8 @@ void main() {
       verify(() => scheduler.cancelAll()).called(1);
     });
 
-    test('a hung scheduling run: cancelled after 3 s all the same; the run '
-        'ending later is cancelled again', () {
+    test('a hung scheduling run: cancelled after 3 s all the same; the chat '
+        'reminders of the run ending later are cancelled again', () {
       fakeAsync((time) {
         // Made in fake time: its queue's futures run there.
         repo = NotificationRepository(
@@ -104,10 +104,18 @@ void main() {
         time.elapse(const Duration(milliseconds: 200));
         verify(() => scheduler.cancelAll()).called(1);
         expect(cancelled, isTrue);
+        verify(() => scheduler.scheduleChatReminders(any())).called(1);
 
         hung.complete();
         time.flushMicrotasks();
-        verify(() => scheduler.cancelAll()).called(1);
+        // Only the chat's range: none of the other notifications.
+        verifyNever(() => scheduler.cancelAll());
+        final again =
+            verify(
+                  () => scheduler.scheduleChatReminders(captureAny()),
+                ).captured.single
+                as List<ChatReminder>;
+        expect(again, isEmpty);
       });
     });
 

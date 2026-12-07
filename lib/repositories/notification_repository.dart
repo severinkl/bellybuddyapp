@@ -105,8 +105,9 @@ class NotificationRepository {
   /// Cancels every notification of this device, the chat reminders
   /// included (sign-out), once a chat scheduling run in progress is done,
   /// or after [cancelWaitLimit] (a hung platform call). A run that ends
-  /// after that may have scheduled after the cancel: the cancel is
-  /// repeated once it ends (later runs wait for that).
+  /// after that may have scheduled chat reminders after the cancel: those
+  /// (the chat's range only, so nothing a new user set meanwhile) are
+  /// cancelled once it ends (later runs wait for that).
   Future<void> cancelAll() {
     final before = _chatQueue;
     var late = false;
@@ -117,7 +118,7 @@ class NotificationRepository {
       if (!late) return;
       await before;
       try {
-        await _scheduler.cancelAll();
+        await _scheduler.scheduleChatReminders(const []);
       } catch (e, st) {
         _log.error('cancelling again after a late run failed', e, st);
       }
