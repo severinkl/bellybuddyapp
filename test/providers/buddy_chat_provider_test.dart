@@ -1010,6 +1010,11 @@ void main() {
 
   group('a failed turn takes back its memories', () {
     final earlier = _memory('k0');
+    // The earlier turn, still stored on a reload.
+    final earlierTurn = [
+      _message('u0', role: ChatRole.user, text: 'Eins'),
+      _message('b0'),
+    ];
 
     /// A turn that remembered k0 and ended well, then one that remembers
     /// k1 and is ended by [end].
@@ -1047,7 +1052,7 @@ void main() {
       await rememberThenFail(() async {
         service.states
           ..clear()
-          ..add(_dto([opener]));
+          ..add(_dto([opener, ...earlierTurn]));
         service.turn!.addError(_error(200, ChatException.connectionLost));
       });
       expect(current().failure, isNotNull);
@@ -1058,11 +1063,91 @@ void main() {
       await rememberThenFail(() async {
         service.states
           ..clear()
-          ..add(_dto([opener, userMessage, _message('b1')]));
+          ..add(_dto([opener, ...earlierTurn, userMessage, _message('b1')]));
         service.turn!.addError(_error(200, ChatException.connectionLost));
       });
       expect(current().failure, isNull);
       expect(current().justRemembered.map((m) => m.id), ['k0', 'k1']);
+    });
+  });
+
+  group('„Gemerkt" lines stay with their reply', () {
+    test(
+      'unbound while the reply runs; bound to the stored reply at done',
+      () async {
+        final (sending,) = await startTurn();
+        await emit([ChatStarted(userMessage), ChatMemoryAdded(_memory('k1'))]);
+        expect(current().rememberedIn, isEmpty);
+        expect(current().justRemembered.map((m) => m.id), ['k1']);
+
+        await emit([ChatDone(_message('b1'), _quota)]);
+        await sending;
+        expect(current().rememberedIn, {'k1': 'b1'});
+        expect(current().rememberedFor('b1').map((m) => m.id), ['k1']);
+        expect(current().rememberedFor(null), isEmpty);
+      },
+    );
+
+    test('deleting the reply drops its lines, not the others', () async {
+      var (sending,) = await startTurn('Eins');
+      await emit([
+        ChatStarted(_message('u0', role: ChatRole.user, text: 'Eins')),
+        ChatMemoryAdded(_memory('k0')),
+        ChatDone(_message('b0'), _quota),
+      ]);
+      await sending;
+      sending = notifier().send('Müsli');
+      await pumpEventQueue();
+      await emit([
+        ChatStarted(userMessage),
+        ChatMemoryAdded(_memory('k1')),
+        ChatDone(_message('b1'), _quota),
+      ]);
+      await sending;
+
+      await notifier().deleteMessage('b1');
+
+      expect(current().justRemembered.map((m) => m.id), ['k0']);
+      expect(current().rememberedIn, {'k0': 'b0'});
+    });
+
+    test('a reload keeps the lines of the messages still there', () async {
+      var (sending,) = await startTurn('Eins');
+      await emit([
+        ChatStarted(_message('u0', role: ChatRole.user, text: 'Eins')),
+        ChatMemoryAdded(_memory('k0')),
+        ChatDone(_message('b0'), _quota),
+      ]);
+      await sending;
+      sending = notifier().send('Müsli');
+      await pumpEventQueue();
+      await emit([
+        ChatStarted(userMessage),
+        ChatMemoryAdded(_memory('k1')),
+        ChatDone(_message('b1'), _quota),
+      ]);
+      await sending;
+      // b0 deleted on another device.
+      service.states
+        ..clear()
+        ..add(_dto([opener, userMessage, _message('b1')]));
+
+      await notifier().refresh();
+
+      expect(current().justRemembered.map((m) => m.id), ['k1']);
+      expect(current().rememberedIn, {'k1': 'b1'});
+    });
+
+    test('a lost turn found completed binds its lines to its reply', () async {
+      final (sending,) = await startTurn();
+      await emit([ChatStarted(userMessage), ChatMemoryAdded(_memory('k1'))]);
+      service.states
+        ..clear()
+        ..add(_dto([opener, userMessage, _message('b1')]));
+      service.turn!.addError(_error(200, ChatException.connectionLost));
+      await sending;
+
+      expect(current().rememberedIn, {'k1': 'b1'});
     });
   });
 

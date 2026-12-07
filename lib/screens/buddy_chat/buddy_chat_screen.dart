@@ -627,6 +627,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
             cards: m.cards,
             onBuddy: _buddy.play,
           ),
+        ..._memoryLines(state.rememberedFor(m.id)),
       ],
       // Not while the input is replaced: a tap would send.
       if (!state.sending &&
@@ -647,14 +648,19 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
             actionable: false,
           ),
       ],
-      for (final memory in state.justRemembered)
-        ChatMemoryLine(
-          key: ValueKey('memory-${memory.id}'),
-          fact: memory.fact,
-          onUndo: () => _undoMemory(memory),
-        ),
+      // The running reply's (or one whose fate is not known yet).
+      ..._memoryLines(state.rememberedFor(null)),
     ];
   }
+
+  Iterable<Widget> _memoryLines(List<BuddyMemory> memories) => [
+    for (final memory in memories)
+      ChatMemoryLine(
+        key: ValueKey('memory-${memory.id}'),
+        fact: memory.fact,
+        onUndo: () => _undoMemory(memory),
+      ),
+  ];
 
   Widget _heroBuddy() => Center(
     child: SizedBox(

@@ -79,15 +79,24 @@ class _LostTurn {
 
   /// Whether [messages] hold the turn's user message: by its id, or
   /// without one, a user message with its text that was not on show before.
-  bool isIn(List<ChatMessage> messages) => messages.any(
-    (m) => switch (started) {
-      final started? => m.id == started.id,
-      null =>
-        m.role == ChatRole.user &&
-            !knownIds.contains(m.id) &&
-            m.text.trim() == text,
-    },
-  );
+  bool isIn(List<ChatMessage> messages) => messages.any(_isMine);
+
+  bool _isMine(ChatMessage m) => switch (started) {
+    final started? => m.id == started.id,
+    null =>
+      m.role == ChatRole.user &&
+          !knownIds.contains(m.id) &&
+          m.text.trim() == text,
+  };
+
+  /// The id of the Buddy's reply to the turn in [messages]: the message
+  /// right after its user message, when the Buddy wrote it.
+  String? replyIn(List<ChatMessage> messages) {
+    final i = messages.indexWhere(_isMine);
+    if (i < 0 || i + 1 >= messages.length) return null;
+    final next = messages[i + 1];
+    return next.role == ChatRole.buddy ? next.id : null;
+  }
 }
 
 /// The Buddy chat as the screen shows it.
@@ -110,6 +119,7 @@ class BuddyChatState {
     this.unsentPhoto,
     this.photoTurns = const [],
     this.justRemembered = const [],
+    this.rememberedIn = const {},
   });
 
   /// Oldest first.
@@ -160,6 +170,17 @@ class BuddyChatState {
   /// [BuddyChatNotifier.undoMemory]).
   final List<BuddyMemory> justRemembered;
 
+  /// The reply each of [justRemembered] came with, by memory id; not there
+  /// while that reply runs (or its fate is unknown). Session only.
+  final Map<String, String> rememberedIn;
+
+  /// The „Gemerkt“ lines of the reply [messageId]; null: those of no stored
+  /// reply (the running one).
+  List<BuddyMemory> rememberedFor(String? messageId) => [
+    for (final m in justRemembered)
+      if (rememberedIn[m.id] == messageId) m,
+  ];
+
   static const _keep = Object();
 
   /// The photo the user sent with the message [messageId], while in memory.
@@ -187,6 +208,7 @@ class BuddyChatState {
     Object? unsentPhoto = _keep,
     List<ChatPhotoTurn>? photoTurns,
     List<BuddyMemory>? justRemembered,
+    Map<String, String>? rememberedIn,
   }) => BuddyChatState(
     messages: messages ?? this.messages,
     hasMore: hasMore ?? this.hasMore,
@@ -208,7 +230,37 @@ class BuddyChatState {
         : unsentPhoto as ChatPhoto?,
     photoTurns: photoTurns ?? this.photoTurns,
     justRemembered: justRemembered ?? this.justRemembered,
+    rememberedIn: rememberedIn ?? this.rememberedIn,
   );
+
+  /// Without the „Gemerkt“ lines [drop] says go.
+  BuddyChatState _rememberedOnly(bool Function(BuddyMemory m) keep) {
+    final kept = [
+      for (final m in justRemembered)
+        if (keep(m)) m,
+    ];
+    if (kept.length == justRemembered.length) return this;
+    final ids = {for (final m in kept) m.id};
+    return copyWith(
+      justRemembered: kept,
+      rememberedIn: {
+        for (final e in rememberedIn.entries)
+          if (ids.contains(e.key)) e.key: e.value,
+      },
+    );
+  }
+
+  /// The unbound „Gemerkt“ lines [ids] bound to the reply [replyId].
+  BuddyChatState _bindRemembered(Set<String> ids, String replyId) {
+    if (ids.isEmpty) return this;
+    return copyWith(
+      rememberedIn: {
+        ...rememberedIn,
+        for (final m in justRemembered)
+          if (ids.contains(m.id)) m.id: replyId,
+      },
+    );
+  }
 
   /// Without the running turn's parts.
   BuddyChatState _turnEnded() =>
@@ -473,24 +525,20 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
             _set(now.copyWith(justRemembered: [...now.justRemembered, memory]));
           case ChatMemoryRemoved(:final id):
             memoryIds.remove(id);
-            _set(
-              now.copyWith(
-                justRemembered: [
-                  for (final m in now.justRemembered)
-                    if (m.id != id) m,
-                ],
-              ),
-            );
+            _set(now._rememberedOnly((m) => m.id != id));
           case ChatDone(:final message, :final quota):
             _set(
-              now._turnEnded().copyWith(
-                messages: [...now.messages, message],
-                photoTurns: now.photoTurns.withReply(started?.id, message),
-                chips: const [],
-                quota: quota,
-                mood: message.mood,
-                action: message.action,
-              ),
+              now
+                  ._turnEnded()
+                  .copyWith(
+                    messages: [...now.messages, message],
+                    photoTurns: now.photoTurns.withReply(started?.id, message),
+                    chips: const [],
+                    quota: quota,
+                    mood: message.mood,
+                    action: message.action,
+                  )
+                  ._bindRemembered(memoryIds, message.id),
             );
             return true;
           case ChatFailed(:final message):
@@ -621,7 +669,12 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     }
     final shown = _withState(now, dto)._turnEnded();
     if (turn.isIn(dto.messages)) {
-      _set(_withLastMood(shown));
+      final reply = turn.replyIn(dto.messages);
+      _set(
+        _withLastMood(
+          reply == null ? shown : shown._bindRemembered(turn.memoryIds, reply),
+        ),
+      );
     } else if (_isGated(shown)) {
       // Switched off meanwhile: no failure line, as for the other gates.
       _set(shown.copyWith(unsentText: turn.text));
@@ -775,7 +828,9 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   /// call (a gate is applied too); the message stays then.
   Future<void> deleteMessage(String id) async {
     if (!await _guarded(() => _service.deleteMessage(id))) return;
-    final now = _current!;
+    final now = _current!._rememberedOnly(
+      (m) => _current!.rememberedIn[m.id] != id,
+    );
     _set(
       now.copyWith(
         messages: [
@@ -802,6 +857,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         hasMore: false,
         chips: const [],
         justRemembered: const [],
+        rememberedIn: const {},
         photoTurns: const [],
         // Nothing is left to retry or to put back into the input.
         failure: null,
@@ -815,15 +871,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   /// [deleteMessage].
   Future<void> undoMemory(String id) async {
     if (!await _guarded(() => _service.deleteMemory(id))) return;
-    final now = _current!;
-    _set(
-      now.copyWith(
-        justRemembered: [
-          for (final m in now.justRemembered)
-            if (m.id != id) m,
-        ],
-      ),
-    );
+    _set(_current!._rememberedOnly((m) => m.id != id));
   }
 
   /// Takes the facts [ids] (all when null) off the „Gemerkt“ lines: they
@@ -831,16 +879,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   void dropRemembered(Set<String>? ids) {
     final now = _current;
     if (now == null || now.justRemembered.isEmpty) return;
-    _set(
-      now.copyWith(
-        justRemembered: ids == null
-            ? const []
-            : [
-                for (final m in now.justRemembered)
-                  if (!ids.contains(m.id)) m,
-              ],
-      ),
-    );
+    _set(now._rememberedOnly((m) => ids != null && !ids.contains(m.id)));
   }
 
   /// Runs [call]; a [ChatException] applies its gate and is rethrown. True
@@ -870,15 +909,25 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         chips: const [],
       );
     }
-    return base.copyWith(
-      enabled: true,
-      needsConsent: false,
-      messages: dto.messages,
-      hasMore: dto.hasMore,
-      chips: dto.chips,
-      quota: dto.quota,
-      failure: null,
-    );
+    // The „Gemerkt“ lines of the messages still there; unbound ones only
+    // while a turn runs (they are its).
+    final present = {for (final m in dto.messages) m.id};
+    return base
+        ._rememberedOnly(
+          (m) => switch (base.rememberedIn[m.id]) {
+            null => base.sending,
+            final reply => present.contains(reply),
+          },
+        )
+        .copyWith(
+          enabled: true,
+          needsConsent: false,
+          messages: dto.messages,
+          hasMore: dto.hasMore,
+          chips: dto.chips,
+          quota: dto.quota,
+          failure: null,
+        );
   }
 
   /// [base] with the gate [e] stands for; null when it is no gate.
@@ -891,14 +940,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
 
   /// [base] without the memories [ids] (of a failed turn).
   static BuddyChatState _forgetting(BuddyChatState base, Set<String> ids) =>
-      ids.isEmpty
-      ? base
-      : base.copyWith(
-          justRemembered: [
-            for (final m in base.justRemembered)
-              if (!ids.contains(m.id)) m,
-          ],
-        );
+      ids.isEmpty ? base : base._rememberedOnly((m) => !ids.contains(m.id));
 
   static bool _isGated(BuddyChatState state) =>
       state.needsConsent || !state.enabled;

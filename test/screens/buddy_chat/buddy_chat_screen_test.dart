@@ -307,6 +307,35 @@ void main() {
     expect(fake.undone, ['m1']);
   });
 
+  testWidgets('a „Gemerkt" line shows under its own reply, not at the end', (
+    tester,
+  ) async {
+    BuddyMemory fact(String id, String text) =>
+        BuddyMemory(id: id, fact: text, createdAt: DateTime.utc(2026, 12, 6));
+    await _pump(
+      tester,
+      FakeBuddyChatNotifier(
+        BuddyChatState(
+          messages: [
+            testChatMessage('u1', role: ChatRole.user, text: 'Kein Knoblauch'),
+            testChatMessage('b1', text: 'Gemerkt, danke.'),
+            testChatMessage('u2', role: ChatRole.user, text: 'Und heute?'),
+            testChatMessage('b2', text: 'Heute passt Reis.'),
+          ],
+          justRemembered: [fact('m1', 'Mag keinen Knoblauch')],
+          rememberedIn: const {'m1': 'b1'},
+        ),
+      ),
+    );
+
+    final line = tester.getTopLeft(find.text('Gemerkt: Mag keinen Knoblauch'));
+    expect(
+      line.dy,
+      greaterThan(tester.getTopLeft(find.text('Gemerkt, danke.')).dy),
+    );
+    expect(line.dy, lessThan(tester.getTopLeft(find.text('Und heute?')).dy));
+  });
+
   testWidgets('switched off on the server: a quiet line, no input', (
     tester,
   ) async {
