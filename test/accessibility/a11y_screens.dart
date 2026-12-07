@@ -504,6 +504,9 @@ List<Override> _chatSeed(BuddyChatState state) => [
   buddyChatProvider.overrideWith(() => FakeBuddyChatNotifier(state)),
 ];
 
+/// Only the chat switch on (the entry points on Home and in „Eintragen").
+List<Override> _chatOn() => [buddyChatEnabledProvider.overrideWithValue(true)];
+
 /// The memory page with three facts, or none.
 List<Override> _memorySeed([bool empty = false]) => [
   buddyChatEnabledProvider.overrideWithValue(true),
@@ -966,6 +969,13 @@ const a11yScreens = <A11yScreen>[
   A11yScreen(
     'Eintragen (heute, mit „Alles gut“)',
     RoutePaths.dashboard,
+    open: _openLogSheet,
+  ),
+  A11yScreen('Home (mit Buddy-Eingabe)', RoutePaths.dashboard, seed: _chatOn),
+  A11yScreen(
+    'Eintragen (mit „Buddy erzählen“)',
+    RoutePaths.dashboard,
+    seed: _chatOn,
     open: _openLogSheet,
   ),
   A11yScreen(

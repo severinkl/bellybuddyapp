@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
@@ -25,6 +26,7 @@ Future<List<(String, Object?)>> _pump(
   required DateTime day,
   CareNeed? suggested,
   FakeEntryRepository? entries,
+  bool chat = false,
 }) async {
   final pushed = <(String, Object?)>[];
   Widget stub(String name) => Scaffold(body: Text('stub $name'));
@@ -45,6 +47,20 @@ Future<List<(String, Object?)>> _pump(
             ),
           ),
         ),
+      ),
+      GoRoute(
+        path: '/buddy-chat',
+        builder: (context, state) {
+          pushed.add((state.uri.toString(), null));
+          return Scaffold(
+            body: Column(
+              children: [
+                const Text('stub chat'),
+                TextButton(onPressed: context.pop, child: const Text('zurück')),
+              ],
+            ),
+          );
+        },
       ),
       for (final path in [
         '/meal-tracker',
@@ -70,6 +86,7 @@ Future<List<(String, Object?)>> _pump(
         ),
         buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
         currentUserIdProvider.overrideWithValue('test-user'),
+        buddyChatEnabledProvider.overrideWithValue(chat),
       ],
       child: MaterialApp.router(routerConfig: router),
     ),
@@ -144,6 +161,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(pushed, [('/drink-tracker', DateTime(2026, 11, 18, 12))]);
     expect(find.text('Eintragen'), findsNothing);
+  });
+
+  group('„Buddy erzählen" row', () {
+    testWidgets('is the first row, above the grid and „Notiz"', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester, day: _now, chat: true);
+      final row = find.byKey(LogSheet.talkOptionKey);
+      expect(row, findsOneWidget);
+      expect(find.text('Buddy erzählen'), findsOneWidget);
+      expect(find.text('Einfach sagen, was war'), findsOneWidget);
+      final rect = tester.getRect(row);
+      expect(
+        rect.bottom,
+        lessThan(
+          tester.getRect(find.byKey(LogSheet.optionKey(CareNeed.food))).top,
+        ),
+      );
+      expect(
+        tester.getRect(find.byKey(LogSheet.noteOptionKey)).top,
+        greaterThan(rect.bottom),
+      );
+      expect(rect.height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSemantics(row),
+        isSemantics(
+          label: 'Buddy erzählen, Einfach sagen, was war',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('is absent with the switch off', (tester) async {
+      await _pump(tester, day: _now);
+      expect(find.byKey(LogSheet.talkOptionKey), findsNothing);
+      expect(find.text('Buddy erzählen'), findsNothing);
+      expect(find.byKey(LogSheet.noteOptionKey), findsOneWidget);
+    });
+
+    testWidgets('closes the sheet, opens the chat, back leaves no sheet', (
+      tester,
+    ) async {
+      final pushed = await _pump(tester, day: _now, chat: true);
+      await tester.tap(find.byKey(LogSheet.talkOptionKey));
+      await tester.pumpAndSettle();
+      expect(pushed, [('/buddy-chat', null)]);
+      expect(find.text('stub chat'), findsOneWidget);
+      expect(find.byType(LogSheet), findsNothing);
+      await tester.tap(find.text('zurück'));
+      await tester.pumpAndSettle();
+      expect(find.text('open'), findsOneWidget);
+      expect(find.byType(LogSheet), findsNothing);
+    });
   });
 
   group('„Notiz" row', () {
