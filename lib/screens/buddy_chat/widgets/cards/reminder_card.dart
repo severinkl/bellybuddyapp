@@ -28,6 +28,8 @@ abstract final class ReminderCardCopy {
   static const permissionNeeded =
       'Dafür brauche ich die Erlaubnis für Mitteilungen.';
   static const openSettings = 'Einstellungen öffnen';
+  static const limit =
+      'Du hast schon 20 offene Erinnerungen. Lösch erst eine, dann klappt es.';
 
   /// The instant [at] in the device's time as „heute 15:00", „morgen
   /// 08:00", else „4. Dez. 19:00", by calendar days from [now] (device
@@ -73,6 +75,9 @@ class _ReminderCardState extends ConsumerState<ReminderCard> {
   /// Why the last „Erinnern" failed.
   String? _failure;
 
+  /// The last „Erinnern" found 20 open reminders.
+  bool _limit = false;
+
   ChatCard get _card => widget.card;
   ChatCardActions get _actions => ref.read(chatCardActionsProvider);
 
@@ -82,12 +87,14 @@ class _ReminderCardState extends ConsumerState<ReminderCard> {
       _busy = true;
       _denied = false;
       _failure = null;
+      _limit = false;
     });
     final result = await _actions.saveReminder(_card);
     if (!mounted) return;
     setState(() {
       _busy = false;
       _denied = result == ReminderSaveResult.permissionDenied;
+      _limit = result == ReminderSaveResult.limit;
       _failure = result == ReminderSaveResult.failed
           ? ChatCardCopy.reminderFailed
           : null;
@@ -157,6 +164,13 @@ class _ReminderCardState extends ConsumerState<ReminderCard> {
                 ],
               ),
             ],
+            if (_limit) ...[
+              const _Notice(ReminderCardCopy.limit, error: false),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: _RemindersLink(),
+              ),
+            ],
             if (_failure case final failure?) _Notice(failure, error: true),
             ChatCardButtons(
               children: [
@@ -213,17 +227,17 @@ class _SavedLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingSm),
+    return const Padding(
+      padding: EdgeInsets.only(top: AppConstants.spacingSm),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.check_circle,
             size: AppConstants.iconSizeXs,
             color: AppTheme.primaryText,
           ),
-          const SizedBox(width: AppConstants.spacing6),
-          const Expanded(
+          SizedBox(width: AppConstants.spacing6),
+          Expanded(
             child: Text(
               ReminderCardCopy.saved,
               style: TextStyle(
@@ -233,24 +247,34 @@ class _SavedLine extends StatelessWidget {
               ),
             ),
           ),
-          BbTapArea(
-            label: ReminderCardCopy.showAll,
-            excludeChild: true,
-            onTap: () => unawaited(context.push(RoutePaths.buddyReminders)),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: AppConstants.spacingSm),
-              child: Text(
-                ReminderCardCopy.showAll,
-                style: TextStyle(
-                  fontSize: AppTheme.fontSizeCaptionLG,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.primaryText,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
-            ),
-          ),
+          _RemindersLink(),
         ],
+      ),
+    );
+  }
+}
+
+/// „Erinnerungen ansehen": opens the reminders page.
+class _RemindersLink extends StatelessWidget {
+  const _RemindersLink();
+
+  @override
+  Widget build(BuildContext context) {
+    return BbTapArea(
+      label: ReminderCardCopy.showAll,
+      excludeChild: true,
+      onTap: () => unawaited(context.push(RoutePaths.buddyReminders)),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: AppConstants.spacingSm),
+        child: Text(
+          ReminderCardCopy.showAll,
+          style: TextStyle(
+            fontSize: AppTheme.fontSizeCaptionLG,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.primaryText,
+            decoration: TextDecoration.underline,
+          ),
+        ),
       ),
     );
   }

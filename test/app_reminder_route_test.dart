@@ -4,7 +4,9 @@ import 'package:belly_buddy/app.dart';
 import 'package:belly_buddy/config/splash_screen_config.dart';
 import 'package:belly_buddy/models/app_config.dart';
 import 'package:belly_buddy/providers/app_config_provider.dart';
+import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
+import 'package:belly_buddy/providers/buddy_onboarding_gate_provider.dart';
 import 'package:belly_buddy/providers/pending_route_provider.dart';
 import 'package:belly_buddy/providers/splash_screen_provider.dart';
 import 'package:belly_buddy/router/app_router.dart';
@@ -157,6 +159,8 @@ void main() {
   });
 
   group('a launch route', () {
+    late List<String> logs;
+
     /// The app launched from a notification with [route], app_config
     /// still on its way ([config]).
     Future<ProviderContainer> launch(
@@ -164,11 +168,14 @@ void main() {
       String route,
       Completer<AppConfig> config, {
       FakeBuddyChatNotifier? chat,
+      bool holdBuddyGate = false,
     }) async {
-      captureLogs();
+      logs = captureLogs();
       final container = ProviderContainer.test(
         overrides: [
           ...baseOverrides(),
+          if (holdBuddyGate)
+            buddyOnboardingGatePendingProvider.overrideWith(_HeldGate.new),
           splashConfigProvider.overrideWithValue(SplashConfig.test),
           appConfigProvider.overrideWith((_) => config.future),
           buddyChatServiceProvider.overrideWithValue(FakeBuddyChatService()),
@@ -224,6 +231,92 @@ void main() {
       expect(chat.opened, isEmpty);
     });
 
+    testWidgets('started on /loading (the Buddy gate still pending): it '
+        'counts as not moved; the route opens once app_config is there', (
+      tester,
+    ) async {
+      final config = Completer<AppConfig>();
+      final chat = FakeBuddyChatNotifier(const BuddyChatState());
+      final container = await launch(
+        tester,
+        _route,
+        config,
+        chat: chat,
+        holdBuddyGate: true,
+      );
+      expect(location(container), startsWith(RoutePaths.loading));
+
+      config.complete(_config(chat: true));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BuddyChatScreen), findsOneWidget);
+      expect(chat.opened, ['r1']);
+    });
+
+    testWidgets('the gate settles on Home while it waits: not moved', (
+      tester,
+    ) async {
+      final config = Completer<AppConfig>();
+      final chat = FakeBuddyChatNotifier(const BuddyChatState());
+      final container = await launch(
+        tester,
+        _route,
+        config,
+        chat: chat,
+        holdBuddyGate: true,
+      );
+
+      container.read(buddyOnboardingGatePendingProvider.notifier).release();
+      await tester.pump();
+      expect(location(container), RoutePaths.dashboard);
+      config.complete(_config(chat: true));
+      await tester.pumpAndSettle();
+
+      expect(chat.opened, ['r1']);
+    });
+
+    testWidgets('app_config never comes: after the longest wait the route '
+        'is tried (the chat reads off, so the router keeps Home)', (
+      tester,
+    ) async {
+      final config = Completer<AppConfig>();
+      final container = await launch(tester, _route, config);
+      expect(logs.where((l) => l.contains('path=/buddy-chat')), isEmpty);
+
+      await tester.pump(AppConstants.pendingRouteConfigMaxWait);
+      await tester.pumpAndSettle();
+
+      expect(logs.where((l) => l.contains('path=/buddy-chat')), isNotEmpty);
+      expect(logs.where((l) => l.contains('pending route dropped')), isEmpty);
+      expect(location(container), RoutePaths.dashboard);
+    });
+
+    testWidgets('app_config fails: the route is tried at once', (tester) async {
+      final config = Completer<AppConfig>();
+      final container = await launch(tester, _route, config);
+
+      config.completeError(StateError('no app_config'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(logs.where((l) => l.contains('path=/buddy-chat')), isNotEmpty);
+      expect(logs.where((l) => l.contains('pending route dropped')), isEmpty);
+      expect(location(container), RoutePaths.dashboard);
+    });
+
+    test('the app\'s own start-up locations count as not moved', () {
+      final home = Uri.parse(RoutePaths.dashboard);
+      expect(restingAtLaunch(Uri()), home);
+      expect(restingAtLaunch(Uri.parse(RoutePaths.welcome)), home);
+      expect(restingAtLaunch(Uri.parse('/loading?to=%2Fdashboard')), home);
+      expect(restingAtLaunch(Uri.parse(RoutePaths.loading)), home);
+      expect(restingAtLaunch(Uri.parse(RoutePaths.dashboard)), home);
+      expect(
+        restingAtLaunch(Uri.parse(RoutePaths.diary)),
+        Uri.parse(RoutePaths.diary),
+      );
+    });
+
     test('the router\'s own gating says which routes wait', () {
       expect(isGatedByAppConfig(_route), isTrue);
       expect(isGatedByAppConfig(RoutePaths.buddyReminders), isTrue);
@@ -234,4 +327,10 @@ void main() {
       expect(isGatedByAppConfig(RoutePaths.dashboard), isFalse);
     });
   });
+}
+
+/// The Buddy onboarding gate pending until the test releases it.
+class _HeldGate extends BuddyOnboardingGatePendingNotifier {
+  @override
+  bool build() => true;
 }

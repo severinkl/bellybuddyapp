@@ -61,6 +61,18 @@ bool isBuddyChatPath(String path) =>
     path == RoutePaths.buddyMemory ||
     path == RoutePaths.buddyReminders;
 
+/// Where the app is at rest while it starts, for [location]: its own
+/// start-up locations (none resolved yet, the initial `/welcome`, the
+/// Buddy gate's `/loading`) all count as the place it is heading for
+/// (Home, or what `/loading` holds: [restingLocation]). Tells the app's
+/// own moves from the user's.
+Uri restingAtLaunch(Uri location) {
+  if (location.path.isEmpty || location.path == RoutePaths.welcome) {
+    return Uri.parse(RoutePaths.dashboard);
+  }
+  return restingLocation(location);
+}
+
 /// Whether the redirect sends [location] away while `app_config` is
 /// missing ([isPlusPath], [isReliefPath], [isBuddyChatPath]).
 bool isGatedByAppConfig(String location) {

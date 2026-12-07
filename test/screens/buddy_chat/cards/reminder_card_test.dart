@@ -1,4 +1,5 @@
 import 'package:belly_buddy/models/chat/chat_card.dart';
+import 'package:belly_buddy/models/chat/chat_reminder.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
@@ -33,6 +34,30 @@ final _now = DateTime(2026, 12, 7, 10);
 
 /// The clock the card actions read; [_pump] sets it to [_now].
 DateTime _clock = _now;
+
+/// Core's answer takes until [_clock] has moved to [after], then refuses
+/// the first save with [error].
+class _PassesDuringCall extends FakeBuddyChatService {
+  _PassesDuringCall(this.after, this.error);
+
+  final DateTime after;
+  ChatException? error;
+
+  @override
+  Future<({ChatCard card, ChatReminder? reminder})> resolveCard(
+    String id,
+    ChatCardState state, {
+    String? entryId,
+  }) async {
+    _clock = after;
+    if (error case final e?) {
+      error = null;
+      resolved.add((id: id, state: state, entryId: entryId));
+      throw e;
+    }
+    return super.resolveCard(id, state, entryId: entryId);
+  }
+}
 
 /// The OS dialog that stays open until [_clock] has moved to [after].
 class _SlowDialog extends FakeNotificationRepository {
@@ -106,11 +131,12 @@ Future<_Harness> _pump(
   bool grantOnRequest = true,
   bool actionable = true,
   FakeNotificationRepository? repository,
+  FakeBuddyChatService? service,
 }) async {
   captureLogs();
   SharedPreferences.setMockInitialValues({});
   _clock = _now;
-  final service = FakeBuddyChatService()..cards.add(card);
+  service = (service ?? FakeBuddyChatService())..cards.add(card);
   final notifications =
       repository ??
       (FakeNotificationRepository()
@@ -358,14 +384,18 @@ void main() {
       expect(h.notifications.chatReminderSyncs, isEmpty);
     });
 
-    testWidgets('core finds the time passed (invalid_request): the '
-        'too-late line, reported dismissed', (tester) async {
-      final h = await _pump(tester, _reminder());
-      h.service.resolveErrors.add(
-        const ChatException(
-          status: 400,
-          code: 'invalid_request',
-          message: 'vorbei',
+    testWidgets('core finds the time passed (invalid_request) and so does '
+        'the app: the too-late line, reported dismissed', (tester) async {
+      final h = await _pump(
+        tester,
+        _reminder(at: _now.add(const Duration(minutes: 5))),
+        service: _PassesDuringCall(
+          _now.add(const Duration(minutes: 6)),
+          const ChatException(
+            status: 400,
+            code: 'invalid_request',
+            message: 'vorbei',
+          ),
         ),
       );
 
@@ -377,6 +407,70 @@ void main() {
       );
       expect(find.text('Die Zeit ist schon vorbei.'), findsOneWidget);
       expect(find.text(ChatCardCopy.reminderFailed), findsNothing);
+    });
+
+    testWidgets('invalid_request while the time is still ahead: the failure '
+        'line, the card stays proposed', (tester) async {
+      final h = await _pump(tester, _reminder());
+      h.service.resolveErrors.add(
+        const ChatException(
+          status: 400,
+          code: 'invalid_request',
+          message: 'nein',
+        ),
+      );
+
+      await _tap(tester, _button('Erinnern: $_text'));
+
+      expect(
+        [for (final r in h.service.resolved) r.state],
+        [ChatCardState.saved],
+      );
+      expect(h.card.state, ChatCardState.proposed);
+      expect(find.text(ChatCardCopy.reminderFailed), findsOneWidget);
+      expect(find.text('Die Zeit ist schon vorbei.'), findsNothing);
+      expect(find.text('Erinnern'), findsOneWidget);
+    });
+
+    testWidgets('20 open reminders (409 reminder_limit): the card stays '
+        'proposed with the line and the way to the page', (tester) async {
+      final h = await _pump(tester, _reminder());
+      await h.container.read(chatRemindersProvider.future);
+      final loads = h.service.reminderLoads;
+      const limit = ChatException(
+        status: 409,
+        code: 'reminder_limit',
+        message: 'zu viele',
+      );
+      expect(ChatCardResults.isSettled(limit), isFalse);
+      h.service.resolveErrors.add(limit);
+
+      await _tap(tester, _button('Erinnern: $_text'));
+
+      expect(
+        [for (final r in h.service.resolved) r.state],
+        [ChatCardState.saved],
+      );
+      expect(h.card.state, ChatCardState.proposed);
+      expect(
+        find.text(
+          'Du hast schon 20 offene Erinnerungen. Lösch erst eine, dann '
+          'klappt es.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(ChatCardCopy.reminderFailed), findsNothing);
+      expect(find.text('Erinnern'), findsOneWidget);
+      // Not a settled card: nothing is loaded again.
+      expect(h.service.reminderLoads, loads);
+      expect(
+        (h.container.read(buddyChatProvider.notifier) as FakeBuddyChatNotifier)
+            .refreshes,
+        0,
+      );
+
+      await _tap(tester, _button('Erinnerungen ansehen'));
+      expect(find.text('reminders-sentinel'), findsOneWidget);
     });
 
     testWidgets('a card core settled already (409): no failure line; the '

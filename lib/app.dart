@@ -10,7 +10,6 @@ import 'config/app_theme.dart';
 import 'config/constants.dart';
 import 'providers/app_config_provider.dart';
 import 'providers/auth_provider.dart';
-import 'providers/buddy_onboarding_gate_provider.dart';
 import 'providers/chat_reminders_provider.dart';
 import 'providers/diary_provider.dart';
 import 'providers/discover_news_provider.dart';
@@ -127,13 +126,13 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
   /// app. A route the router gates by `app_config` ([isGatedByAppConfig]:
   /// a chat reminder's `/buddy-chat`, which would go Home while the chat
   /// reads off) first waits for it ([_appConfigSettled]); when the user
-  /// moved meanwhile (the location at rest changed, [restingLocation]),
+  /// moved meanwhile (the location at rest changed, [restingAtLaunch]),
   /// it is dropped rather than pulling them away.
   Future<void> _openPendingRoute(String route) async {
     final router = ref.read(routerProvider);
     if (isGatedByAppConfig(route)) {
       Uri here() =>
-          restingLocation(router.routerDelegate.currentConfiguration.uri);
+          restingAtLaunch(router.routerDelegate.currentConfiguration.uri);
       final before = here();
       await _appConfigSettled();
       if (!mounted) return;

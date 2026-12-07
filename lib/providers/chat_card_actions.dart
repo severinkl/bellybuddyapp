@@ -62,6 +62,10 @@ enum ReminderSaveResult {
   /// saved it meanwhile, it can never fire ([ChatCardActions.isTooLate]).
   tooLate,
 
+  /// The user has the most open reminders core keeps (409
+  /// [ChatCardActions.reminderLimitCode]): the card stays proposed.
+  limit,
+
   /// Core had settled the card already (saved here with a lost answer, or
   /// on another device): the reminders and the chat are loaded again.
   settled,
@@ -224,8 +228,10 @@ class ChatCardActions {
   /// never queued ([chatCardResultsProvider]): the reminder is core's
   /// answer, so a failure leaves the card proposed; saving it again after
   /// a lost answer gets the same reminder. A time already passed (before
-  /// or after the OS dialog, core's `invalid_request`, or the reminder
-  /// core answers with) is [ReminderSaveResult.tooLate] ([isTooLate]); a
+  /// or after the OS dialog, core's `invalid_request` once it has passed
+  /// here too, or the reminder core answers with) is
+  /// [ReminderSaveResult.tooLate] ([isTooLate]); 20 open reminders are
+  /// [ReminderSaveResult.limit]; a
   /// card core has settled otherwise ([ChatCardResults.isSettled]) is
   /// [ReminderSaveResult.settled]: the reminders and the chat load again
   /// and show the server's state.
@@ -250,7 +256,12 @@ class ChatCardActions {
         answer = await _service.resolveCard(card.id, ChatCardState.saved);
       } on ChatException catch (e) {
         _log.warn('reminder card failed (${e.code})');
-        if (e.code == 'invalid_request') return await _tooLateFor(card);
+        // Core refuses a time that has passed; any other refusal is not
+        // the card's fault and keeps it.
+        if (e.code == 'invalid_request' && passed(proposal.remindAt)) {
+          return await _tooLateFor(card);
+        }
+        if (e.code == reminderLimitCode) return ReminderSaveResult.limit;
         if (!ChatCardResults.isSettled(e)) return ReminderSaveResult.failed;
         if (ref.mounted) {
           await Future.wait([
@@ -282,6 +293,10 @@ class ChatCardActions {
     await _report(card, ChatCardState.dismissed, null);
     return ReminderSaveResult.tooLate;
   }
+
+  /// Core's code for a reminder card refused because the user has 20
+  /// open reminders (409; not a settled card).
+  static const reminderLimitCode = 'reminder_limit';
 
   /// Whether this device may show notifications; asks the OS while it
   /// never did.
