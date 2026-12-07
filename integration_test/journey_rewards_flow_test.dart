@@ -21,6 +21,7 @@ import 'package:belly_buddy/services/journey/journey_copy.dart';
 import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_actions.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_speech_bubble.dart';
+import 'package:belly_buddy/widgets/common/bb_bottom_nav.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -315,9 +316,10 @@ void main() {
     expect(tipsRepo.firstTipRequests, hasLength(1));
   });
 
-  testWidgets('day 3, „Nein, danke": a recipe instead; after a restart no '
-      'offer, no request, the card names day 4 and „Deine Belohnungen" '
-      "keeps day 3's recipe", (tester) async {
+  testWidgets('day 3, „Nein, danke": no other sheet this visit; after a '
+      "restart (the next visit) day 3's recipe instead, then no offer, no "
+      'request, the card names day 4 and „Deine Belohnungen" keeps the '
+      'recipe; a second restart shows it no more', (tester) async {
     final entryRepo = _entries(activeDays: 3, gutFeelings: 1);
     final profileRepo = _profile();
     final tipsRepo = FakeRecommendationRepository()
@@ -333,8 +335,19 @@ void main() {
     await _pumpUntilSheet(tester, FirstTipOfferSheet);
     await tester.tapVisible(find.byKey(FirstTipOfferSheet.noKey));
 
+    // „Nein" ends the sheets of this visit: the recipe is owed (stored).
     expect(find.byType(FirstTipOfferSheet), findsNothing);
-    expect(find.byType(JourneyDaySheet), findsOneWidget);
+    await tester.pump(_cueBeforeSheet);
+    await tester.pumpAndSettle();
+    expect(find.byType(JourneyDaySheet), findsNothing);
+    expect(find.byType(DashboardScreen), findsOneWidget);
+
+    // A restart: a new app over the same preferences (and server), the
+    // next visit of Home. The owed recipe comes.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await _pumpUntilSheet(tester, JourneyDaySheet);
     expect(
       find.text('Alles klar! Dann hier ein Rezept für dich.'),
       findsOneWidget,
@@ -351,15 +364,9 @@ void main() {
     expect(find.byType(JourneyDaySheet), findsNothing);
     expect(find.byType(DashboardScreen), findsOneWidget);
     expect(find.byType(CollectionRecipeScreen), findsNothing);
-
-    // A restart: a new app over the same preferences (and server).
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(app());
-    await tester.pumpAndSettle();
     await tester.pump(_cueBeforeSheet);
     await tester.pumpAndSettle();
 
-    expect(find.byType(DashboardScreen), findsOneWidget);
     expect(find.byType(FirstTipOfferSheet), findsNothing);
     expect(find.byType(JourneyDaySheet), findsNothing);
     await _expectRewardLine(tester, 'Heute wartet: Ein Spruch von mir');
@@ -373,11 +380,23 @@ void main() {
     expect(_inRow(3, find.text(_hirseBowl)), findsOneWidget);
     expect(_inRow(4, find.text('Ein Spruch von mir')), findsOneWidget);
     expect(_inRow(4, find.byIcon(Icons.lock_outline)), findsOneWidget);
+
+    // A second restart: the recipe was given, it comes no more.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tester.pump(_cueBeforeSheet);
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(find.byType(JourneyDaySheet), findsNothing);
+    expect(find.byType(FirstTipOfferSheet), findsNothing);
   });
 
   testWidgets('day 7 with the day-3 offer still open: „Tag 7 geschafft!" → '
       '„Übersicht ansehen" → the Muster page, unlocked; back on Home the '
-      'offer follows', (tester) async {
+      'offer follows; its „Nein" owes day 3\'s recipe to the next visit', (
+    tester,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     // On the journey since before: with 7 days it wouldn't start now.
     await prefs.setBool(
@@ -436,6 +455,17 @@ void main() {
       findsOneWidget,
     );
     await tester.tapVisible(find.byKey(FirstTipOfferSheet.noKey));
+    // No other sheet this visit.
+    await tester.pump(_cueBeforeSheet);
+    await tester.pumpAndSettle();
+    expect(find.byType(JourneyDaySheet), findsNothing);
+    expect(find.byType(DashboardScreen), findsOneWidget);
+
+    // Leave Home (another tab) and come back: the next visit brings the
+    // recipe.
+    await tester.tapVisible(find.byKey(BbBottomNav.navDiaryKey));
+    await tester.tapVisible(find.byKey(BbBottomNav.navHomeKey));
+    await _pumpUntilSheet(tester, JourneyDaySheet);
     expect(
       find.text('Alles klar! Dann hier ein Rezept für dich.'),
       findsOneWidget,
