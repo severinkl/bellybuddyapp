@@ -582,6 +582,60 @@ void main() {
 
         expect(cancelled, isTrue);
       });
+
+      test('the time-out tells when its request ended: a late response '
+          'reached core', () async {
+        final late = Completer<FunctionResponse>();
+        final server = StreamController<List<int>>();
+        addTearDown(server.close);
+        service = _timedService(() => late.future);
+        final time = FakeAsync();
+        Object? error;
+        bool? reached;
+        time.run((_) {
+          service
+              .send(text: 'Hallo', image: Uint8List.fromList([1]))
+              .toList()
+              .then<void>((_) {}, onError: (Object e) => error = e);
+        });
+        await _elapse(time, const Duration(seconds: 61));
+        expect(error, isA<ChatSendTimedOut>());
+        time.run((_) {
+          (error! as ChatSendTimedOut).reached.then((r) => reached = r);
+        });
+        await _elapse(time, const Duration(seconds: 10));
+        expect(reached, isNull, reason: 'still under way');
+
+        time.run((_) {
+          late.complete(FunctionResponse(data: server.stream, status: 200));
+        });
+        await _elapse(time, Duration.zero);
+
+        expect(reached, isTrue);
+      });
+
+      test('a request that fails after the time-out did not reach '
+          'core', () async {
+        final late = Completer<FunctionResponse>();
+        service = _timedService(() => late.future);
+        final time = FakeAsync();
+        Object? error;
+        bool? reached;
+        time.run((_) {
+          service
+              .send(text: 'Hallo')
+              .toList()
+              .then<void>((_) {}, onError: (Object e) => error = e);
+        });
+        await _elapse(time, const Duration(seconds: 31));
+        time.run((_) {
+          (error! as ChatSendTimedOut).reached.then((r) => reached = r);
+          late.completeError(const SocketException('reset'));
+        });
+        await _elapse(time, Duration.zero);
+
+        expect(reached, isFalse);
+      });
     });
 
     test('a stream that breaks off is connection_lost', () async {

@@ -5,6 +5,7 @@ import 'package:belly_buddy/models/chat/buddy_memory.dart';
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_event.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
+import 'package:belly_buddy/models/chat/chat_photo.dart';
 import 'package:belly_buddy/models/chat/chat_quota.dart';
 import 'package:belly_buddy/models/chat/chat_reminder.dart';
 import 'package:belly_buddy/config/constants.dart';
@@ -919,6 +920,105 @@ void main() {
         async.elapse(const Duration(seconds: 10));
         expect(service.stateCalls, hasLength(2));
       });
+    });
+  });
+
+  group('a send that timed out before its response started', () {
+    final photo = ChatPhoto(
+      bytes: Uint8List.fromList([1, 2, 3]),
+      mime: 'image/png',
+    );
+
+    /// Starts a turn with [photo] whose request times out; [late]
+    /// completes when the request itself ends.
+    Future<(Future<void>,)> timeOut(Completer<bool> late) async {
+      container.listen(buddyChatProvider, (_, _) {});
+      await container.read(buddyChatProvider.future);
+      await notifier().open();
+      final sending = notifier().send('Müsli', photo: photo)!;
+      await pumpEventQueue();
+      service.turn!.addError(ChatSendTimedOut(late.future));
+      await pumpEventQueue();
+      return (sending,);
+    }
+
+    test('it waits for the request: no failure line, no second send; '
+        'arrived late, the turn is found', () async {
+      final late = Completer<bool>();
+      final (sending,) = await timeOut(late);
+      final asked = service.stateCalls.length;
+
+      expect(current().sending, isTrue);
+      expect(current().failure, isNull);
+      expect(current().unsentText, isNull);
+      expect(service.stateCalls, hasLength(asked), reason: 'not settled yet');
+      expect(notifier().send('Müsli'), isNull);
+      expect(service.sent, ['Müsli']);
+
+      final reply = _message('b1');
+      service.states
+        ..clear()
+        ..add(_dto([opener, userMessage, reply]));
+      late.complete(true);
+      await sending;
+
+      expect(current().sending, isFalse);
+      expect(current().messages, [opener, userMessage, reply]);
+      expect(current().failure, isNull);
+      expect(current().unsentText, isNull);
+      expect(current().unsentPhoto, isNull);
+      expect(service.sent, ['Müsli']);
+    });
+
+    test('the request failed after all: text and photo come back, '
+        'once', () async {
+      final late = Completer<bool>();
+      final (sending,) = await timeOut(late);
+      final seen = <BuddyChatState>[];
+      container.listen(buddyChatProvider, (_, next) {
+        if (next.value case final value?) seen.add(value);
+      });
+
+      late.complete(false);
+      await sending;
+
+      expect(current().sending, isFalse);
+      expect(current().failure, BuddyChatCopy.connectionLost);
+      expect(current().unsentText, 'Müsli');
+      expect(current().unsentPhoto, photo);
+      expect(notifier().holdsTurnPhoto, isFalse);
+      expect(seen.where((s) => s.unsentText != null), hasLength(1));
+    });
+
+    test('the wait is bounded: then the lost turn is settled as '
+        'before', () async {
+      expect(
+        const BuddyChatPolling().lateSendLimit,
+        const Duration(seconds: 90),
+      );
+      container = createContainer(
+        overrides: [
+          buddyChatServiceProvider.overrideWithValue(service),
+          buddyChatPollingProvider.overrideWithValue(
+            const BuddyChatPolling(
+              interval: Duration(milliseconds: 1),
+              limit: Duration(milliseconds: 5),
+              lateSendLimit: Duration(milliseconds: 1),
+            ),
+          ),
+          user.override,
+        ],
+      );
+      final (sending,) = await timeOut(Completer<bool>());
+      final asked = service.stateCalls.length;
+
+      await sending;
+
+      expect(service.stateCalls.length, greaterThan(asked));
+      expect(current().sending, isFalse);
+      expect(current().failure, BuddyChatCopy.connectionLost);
+      expect(current().unsentText, 'Müsli');
+      expect(current().unsentPhoto, photo);
     });
   });
 

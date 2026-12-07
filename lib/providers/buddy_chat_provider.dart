@@ -42,15 +42,22 @@ abstract final class BuddyChatCopy {
 }
 
 /// How the app waits for a turn that still runs on the server (`busy` in
-/// `GET /state`): it asks every [interval], for at most [limit].
+/// `GET /state`): it asks every [interval], for at most [limit]. A send
+/// whose response did not start in time ([ChatSendTimedOut]) is waited for
+/// [lateSendLimit] at most before that.
 class BuddyChatPolling {
   const BuddyChatPolling({
     this.interval = const Duration(seconds: 2),
     this.limit = const Duration(seconds: 90),
+    this.lateSendLimit = defaultLateSendLimit,
   });
+
+  /// How long a timed-out send's request may still take to end.
+  static const defaultLateSendLimit = Duration(seconds: 90);
 
   final Duration interval;
   final Duration limit;
+  final Duration lateSendLimit;
 
   int get rounds =>
       math.max(1, (limit.inMicroseconds / interval.inMicroseconds).ceil());
@@ -630,6 +637,23 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         // The turn may run on, or have finished, on the server: look, and
         // wait while it runs. Still sending meanwhile.
         _set(_current!.copyWith(streamingText: '', streamingCards: const []));
+        // Timed out before its response: its request may still be under
+        // way. Looked for only once it ended (or the wait ran out); it did
+        // not reach the server: failed, the text and photo come back.
+        if (e is ChatSendTimedOut) {
+          final limit = ref.read(buddyChatPollingProvider).lateSendLimit;
+          final reached = await e.reached.timeout(limit, onTimeout: () => true);
+          if (!_live(session)) return;
+          if (!reached) {
+            _set(
+              endTurn().copyWith(
+                failure: BuddyChatCopy.connectionLost,
+                unsentText: text,
+              ),
+            );
+            return;
+          }
+        }
         await _settleLostTurn(
           turn,
           session,

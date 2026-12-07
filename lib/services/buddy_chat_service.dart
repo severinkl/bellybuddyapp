@@ -69,6 +69,23 @@ class ChatException implements Exception {
   String toString() => 'ChatException($status, $code)';
 }
 
+/// [BuddyChatService.send]'s response did not start in time: the turn
+/// counts as lost ([ChatException.connectionLost]), but its request may
+/// still be under way (a slow upload). [reached] completes when that
+/// request has ended: true when its response started after all (the turn
+/// reached core; the response's stream is cancelled), false when it failed
+/// (no turn was begun). It never fails.
+class ChatSendTimedOut extends ChatException {
+  const ChatSendTimedOut(this.reached)
+    : super(
+        status: 0,
+        code: ChatException.connectionLost,
+        message: ErrorCopy.generic,
+      );
+
+  final Future<bool> reached;
+}
+
 /// The answer of `GET /state`. With [enabled] false the chat is off and
 /// the rest is empty.
 class ChatStateDto {
@@ -171,7 +188,8 @@ class BuddyChatService {
   /// is listened to. A refusal (and a gate) is a [ChatException] before the
   /// first event; a turn that fails in the model ends with [ChatFailed]; a
   /// response that does not start within [sendStartTimeout]
-  /// ([photoSendStartTimeout] with an image), a stream that breaks off, goes
+  /// ([photoSendStartTimeout] with an image; a [ChatSendTimedOut] that
+  /// tells when the request itself ended), a stream that breaks off, goes
   /// [idleTimeout] without any bytes, or ends
   /// without [ChatDone] or [ChatFailed] ends with a [ChatException] of
   /// [ChatException.connectionLost]; an unreadable [ChatDone] is
@@ -192,7 +210,7 @@ class BuddyChatService {
             : 'data:${imageMime ?? 'image/jpeg'};base64,${base64Encode(image)}',
       },
       timeout: image == null ? sendStartTimeout : photoSendStartTimeout,
-      timeoutCode: ChatException.connectionLost,
+      startsTurn: true,
     );
     if (data is! Stream<List<int>>) {
       _log.warn('send: not an event stream');
@@ -336,7 +354,8 @@ class BuddyChatService {
 
   /// Calls [path] under the route and returns the answer's data; any
   /// failure becomes a [ChatException], logged as [op] (never with a
-  /// body). No answer within [timeout] is one of [timeoutCode] (status 0).
+  /// body). No answer within [timeout] is [ChatException.network] (status
+  /// 0); for a call that [startsTurn], a [ChatSendTimedOut].
   Future<Object?> _call(
     String op,
     String path, {
@@ -344,7 +363,7 @@ class BuddyChatService {
     Map<String, Object?>? body,
     Map<String, String>? query,
     Duration timeout = callTimeout,
-    String timeoutCode = ChatException.network,
+    bool startsTurn = false,
   }) async {
     Future<FunctionResponse>? invoke;
     try {
@@ -358,10 +377,12 @@ class BuddyChatService {
       return response.data;
     } on TimeoutException {
       _log.warn('$op timed out');
-      if (invoke != null) unawaited(_dropLate(invoke));
-      throw ChatException(
+      final reached = invoke == null ? Future.value(false) : _dropLate(invoke);
+      if (startsTurn) throw ChatSendTimedOut(reached);
+      unawaited(reached);
+      throw const ChatException(
         status: 0,
-        code: timeoutCode,
+        code: ChatException.network,
         message: ErrorCopy.generic,
       );
     } on FunctionException catch (e) {
@@ -385,14 +406,25 @@ class BuddyChatService {
   }
 
   /// The response of a call that timed out, when it comes after all: its
-  /// stream (a turn's events) is cancelled, so its connection closes.
-  static Future<void> _dropLate(Future<FunctionResponse> late) async {
+  /// stream (a turn's events) is cancelled, so its connection closes. True
+  /// when the response came (a turn reached core), false when the request
+  /// failed.
+  static Future<bool> _dropLate(Future<FunctionResponse> late) async {
+    final FunctionResponse response;
     try {
-      final data = (await late).data;
-      if (data is Stream) await data.listen(null).cancel();
+      response = await late;
     } catch (_) {
-      // A late failure: nothing is open.
+      // A late failure (also a refusal): no turn began, nothing is open.
+      return false;
     }
+    try {
+      if (response.data case final Stream data) {
+        await data.listen(null).cancel();
+      }
+    } catch (_) {
+      // Closing it failed: it reached core all the same.
+    }
+    return true;
   }
 
   /// [read]'s value; an answer it cannot read is a [ChatException] of
