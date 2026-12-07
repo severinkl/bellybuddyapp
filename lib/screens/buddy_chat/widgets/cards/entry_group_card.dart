@@ -32,12 +32,20 @@ List<ChatCard> shownEntryCards(List<ChatCard> cards) => [
 /// of [cards]): a group of two or more (one `group_id`), all still
 /// proposed, as one [EntryGroupCard]; the others, and a group the user
 /// chose to check one by one, as [EntryCard]s. [onBuddy] plays the header
-/// Buddy (celebrating when a group is saved).
+/// Buddy (celebrating when a group is saved). Not [actionable] (the cards
+/// of the reply still running: core stores them when it ends), they show
+/// their content only: no buttons, no ticks.
 class ChatEntryCards extends ConsumerStatefulWidget {
-  const ChatEntryCards({super.key, required this.cards, required this.onBuddy});
+  const ChatEntryCards({
+    super.key,
+    required this.cards,
+    required this.onBuddy,
+    this.actionable = true,
+  });
 
   final List<ChatCard> cards;
   final ValueChanged<BuddyAction> onBuddy;
+  final bool actionable;
 
   @override
   ConsumerState<ChatEntryCards> createState() => _ChatEntryCardsState();
@@ -54,14 +62,23 @@ class _ChatEntryCardsState extends ConsumerState<ChatEntryCards> {
     if (_saving.contains(groupId)) return;
     setState(() => _saving.add(groupId));
     final messenger = ScaffoldMessenger.of(context);
-    final refusals = await ref.read(chatCardActionsProvider).saveAll(ticked);
+    final actions = ref.read(chatCardActionsProvider);
+    final before = {
+      for (final c in ticked)
+        if (!actions.isSavedHere(c)) c.id,
+    };
+    final refusals = await actions.saveAll(ticked);
     if (!mounted) return;
     setState(() {
       _saving.remove(groupId);
       _expanded.add(groupId);
     });
     final refusal = refusals.nonNulls.firstOrNull;
-    if (refusals.any((r) => r == null)) widget.onBuddy(BuddyAction.celebrate);
+    // Only when this tap saved something.
+    final savedNow = ticked.any(
+      (c) => before.contains(c.id) && actions.isSavedHere(c),
+    );
+    if (savedNow) widget.onBuddy(BuddyAction.celebrate);
     if (refusal != null) showErrorSnackOn(messenger, refusal);
   }
 
@@ -84,6 +101,7 @@ class _ChatEntryCardsState extends ConsumerState<ChatEntryCards> {
             key: ValueKey('group-$groupId'),
             cards: cards,
             saving: _saving.contains(groupId),
+            actionable: widget.actionable,
             onSaveAll: (ticked) => _saveAll(groupId, ticked),
             onExpand: () => setState(() => _expanded.add(groupId)),
           ),
@@ -95,6 +113,7 @@ class _ChatEntryCardsState extends ConsumerState<ChatEntryCards> {
               key: ValueKey('card-${card.id}'),
               card: card,
               onBuddy: widget.onBuddy,
+              actionable: widget.actionable,
             ),
           );
         }
@@ -115,7 +134,7 @@ class _ChatEntryCardsState extends ConsumerState<ChatEntryCards> {
 /// Several proposed entries of one reply as one card: a ticked list (each
 /// line can be unticked), „Alle N eintragen" (the ticked ones, in time
 /// order: [onSaveAll]) and „Einzeln prüfen" (as single cards:
-/// [onExpand]).
+/// [onExpand]). Not [actionable]: the list only.
 class EntryGroupCard extends StatefulWidget {
   const EntryGroupCard({
     super.key,
@@ -123,10 +142,12 @@ class EntryGroupCard extends StatefulWidget {
     required this.saving,
     required this.onSaveAll,
     required this.onExpand,
+    this.actionable = true,
   });
 
   final List<ChatCard> cards;
   final bool saving;
+  final bool actionable;
   final ValueChanged<List<ChatCard>> onSaveAll;
   final VoidCallback onExpand;
 
@@ -170,6 +191,7 @@ class _EntryGroupCardState extends State<EntryGroupCard> {
             _GroupLine(
               card: card,
               now: now,
+              showsTick: widget.actionable,
               ticked: !_unticked.contains(card.id),
               onToggle: widget.saving || card.state != ChatCardState.proposed
                   ? null
@@ -178,23 +200,24 @@ class _EntryGroupCardState extends State<EntryGroupCard> {
                     }),
             ),
           ],
-          ChatCardButtons(
-            children: [
-              ChatCardButton(
-                label: EntryGroupCard.checkOneByOne,
-                onTap: widget.saving ? null : widget.onExpand,
-              ),
-              ChatCardButton(
-                label: EntryGroupCard.saveAllLabel(
-                  ticked.length,
-                  proposed.length,
+          if (widget.actionable)
+            ChatCardButtons(
+              children: [
+                ChatCardButton(
+                  label: EntryGroupCard.checkOneByOne,
+                  onTap: widget.saving ? null : widget.onExpand,
                 ),
-                primary: true,
-                busy: widget.saving,
-                onTap: ticked.isEmpty ? null : () => widget.onSaveAll(ticked),
-              ),
-            ],
-          ),
+                ChatCardButton(
+                  label: EntryGroupCard.saveAllLabel(
+                    ticked.length,
+                    proposed.length,
+                  ),
+                  primary: true,
+                  busy: widget.saving,
+                  onTap: ticked.isEmpty ? null : () => widget.onSaveAll(ticked),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -207,12 +230,16 @@ class _GroupLine extends StatelessWidget {
   const _GroupLine({
     required this.card,
     required this.now,
+    required this.showsTick,
     required this.ticked,
     required this.onToggle,
   });
 
   final ChatCard card;
   final DateTime now;
+
+  /// False: the line without a tick box, nothing to tap.
+  final bool showsTick;
   final bool ticked;
   final VoidCallback? onToggle;
 
@@ -265,12 +292,15 @@ class _GroupLine extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: AppConstants.spacing6),
       child: Row(
         children: [
-          box,
-          const SizedBox(width: AppConstants.spacing10),
+          if (showsTick) ...[
+            box,
+            const SizedBox(width: AppConstants.spacing10),
+          ],
           Expanded(child: text),
         ],
       ),
     );
+    if (!showsTick) return row;
     return Semantics(
       container: true,
       checked: on,

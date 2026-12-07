@@ -334,6 +334,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
             key: const ValueKey('cards-streaming'),
             cards: state.streamingCards,
             onBuddy: _buddy.play,
+            // Core stores them when the reply ends: nothing to act on yet.
+            actionable: false,
           ),
       ],
       for (final memory in state.justRemembered)

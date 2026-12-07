@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:belly_buddy/config/constants.dart';
@@ -28,6 +29,7 @@ import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../helpers/buddy_chat_fakes.dart';
 import '../helpers/fakes.dart';
@@ -40,6 +42,28 @@ class _Insights extends InsightsNotifier {
 }
 
 const _drinkId = 'd0000000-0000-4000-8000-000000000001';
+
+/// Entry rows as the server keeps them: an insert under an id that is
+/// there already changes nothing (as `EntryCrudService.insert` with
+/// `ignoreDuplicates`). The first insert lands but answers with an error.
+class _LandsOnce extends FakeEntryRepository {
+  final rows = <Map<String, dynamic>>[];
+  var _answered = false;
+
+  @override
+  Future<void> insertEntry(
+    String table,
+    Map<String, dynamic> data, {
+    required String userId,
+    bool overwrite = false,
+  }) async {
+    if (!rows.any((r) => r['id'] == data['id'])) rows.add(Map.of(data));
+    if (!_answered) {
+      _answered = true;
+      throw StateError('the answer was lost');
+    }
+  }
+}
 
 void main() {
   final now = DateTime.now();
@@ -63,6 +87,7 @@ void main() {
   Future<ChatCardActions> build({
     List<ChatCard>? shown,
     Map<String, Object> prefs = const {},
+    bool realEntries = false,
   }) async {
     SharedPreferences.setMockInitialValues(prefs);
     service = FakeBuddyChatService();
@@ -77,7 +102,9 @@ void main() {
       overrides: [
         currentUserIdProvider.overrideWithValue(testUserId),
         buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
-        entryRepositoryProvider.overrideWithValue(FakeEntryRepository()),
+        entryRepositoryProvider.overrideWithValue(
+          realEntries ? _LandsOnce() : FakeEntryRepository(),
+        ),
         insightsProvider.overrideWith(_Insights.new),
         buddyProvider.overrideWith(
           () => FakeBuddyNotifier(
@@ -88,7 +115,7 @@ void main() {
         careNowProvider.overrideWithValue(CareNow.at(const CareLog(), now)),
         buddyChatServiceProvider.overrideWithValue(service),
         buddyChatProvider.overrideWith(() => chat),
-        entriesProvider.overrideWith(() => entries),
+        if (!realEntries) entriesProvider.overrideWith(() => entries),
         drinkRepositoryProvider.overrideWithValue(drinks),
         alternativesGenerationProvider.overrideWith(() => alternatives),
       ],
@@ -182,18 +209,103 @@ void main() {
       expect(saved.trackedAt, DateTime(2026, 12, 6, 6, 45));
     });
 
-    test('every entry gets a new client id', () async {
+    test('every entry gets the id derived from its card', () async {
       final actions = await build();
       await actions.saveAll(cards);
-      final ids = {
+      final ids = [
         entries.meals.single.id,
         entries.drinks.single.id,
         entries.toilets.single.id,
         entries.gutFeelings.single.id,
         entries.notes.single.id,
-      };
-      expect(ids, hasLength(5));
+      ];
+      expect(ids, [for (final c in cards) ChatCardActions.entryIdFor(c.id)]);
+      expect(ids.toSet(), hasLength(5));
+      expect(Uuid.isValidUUID(fromString: ids.first), isTrue);
     });
+  });
+
+  group('one card, one entry', () {
+    test('a retry after a failed write writes under the same id', () async {
+      final actions = await build();
+      entries.addError = StateError('answer lost');
+      expect(await actions.save(drink), ChatCardCopy.saveFailed);
+      entries.addError = null;
+
+      expect(await actions.save(drink), isNull);
+
+      expect(entries.attempted, [
+        ChatCardActions.entryIdFor(drink.id),
+        ChatCardActions.entryIdFor(drink.id),
+      ]);
+      expect(service.resolved.single.entryId, entries.drinks.single.id);
+    });
+
+    test('after a restart the card writes the same id again', () async {
+      await (await build()).save(note);
+      final first = entries.notes.single.id;
+
+      // A new session: nothing in memory.
+      await (await build()).save(note);
+
+      expect(entries.notes.single.id, first);
+    });
+
+    test(
+      'a write whose row is already there ends as saved and reported',
+      () async {
+        final actions = await build(realEntries: true);
+        final repo = container.read(entryRepositoryProvider) as _LandsOnce;
+
+        // The first write lands, its answer is an error.
+        expect(await actions.save(note), ChatCardCopy.saveFailed);
+        expect(repo.rows, hasLength(1));
+        // Again: the row with the card's id is there, the insert is a no-op.
+        expect(await actions.save(note), isNull);
+
+        expect(repo.rows, hasLength(1));
+        expect(repo.rows.single['id'], ChatCardActions.entryIdFor(note.id));
+        expect(service.resolved.single, (
+          id: note.id,
+          state: ChatCardState.saved,
+          entryId: ChatCardActions.entryIdFor(note.id),
+        ));
+        expect(shownCard(note.id).state, ChatCardState.saved);
+      },
+    );
+
+    test('the result waits on the device while it is reported', () async {
+      final actions = await build();
+      final hold = service.hold = Completer<void>();
+
+      final saving = actions.save(toilet);
+      await pumpEventQueue();
+
+      expect(await waiting(), [
+        PendingCardResult(
+          id: toilet.id,
+          state: ChatCardState.saved,
+          entryId: ChatCardActions.entryIdFor(toilet.id),
+        ),
+      ]);
+      hold.complete();
+      await saving;
+      expect(await waiting(), isEmpty);
+    });
+
+    test(
+      'isSavedHere tells a save that saved from one that did nothing',
+      () async {
+        final actions = await build();
+        expect(actions.isSavedHere(meal), isFalse);
+
+        expect(await actions.save(meal), isNull);
+        expect(actions.isSavedHere(meal), isTrue);
+        // Again: nothing done (already saved here), also null.
+        expect(await actions.save(meal), isNull);
+        expect(entries.meals, hasLength(1));
+      },
+    );
   });
 
   group('save', () {
@@ -464,6 +576,121 @@ void main() {
       expect(shownCard(meal.id).state, ChatCardState.changed);
       expect(entries.adds, 0);
       expect(actions.canUndo(shownCard(meal.id)), isFalse);
+    });
+  });
+
+  group('markUndone', () {
+    test('the tracker took its entry back: reports dismissed', () async {
+      final actions = await build();
+      await actions.markChanged(note, 'e1');
+
+      await actions.markUndone(note);
+
+      expect(service.resolved.last, (
+        id: note.id,
+        state: ChatCardState.dismissed,
+        entryId: null,
+      ));
+      expect(shownCard(note.id).state, ChatCardState.dismissed);
+      expect(await waiting(), isEmpty);
+    });
+
+    test('while changed is still reported, dismissed wins', () async {
+      final actions = await build();
+      final hold = service.hold = Completer<void>();
+      final changing = actions.markChanged(note, 'e1');
+      await pumpEventQueue();
+
+      service.hold = null;
+      await actions.markUndone(note);
+      hold.complete();
+      await changing;
+
+      expect(shownCard(note.id).state, ChatCardState.dismissed);
+      expect(await waiting(), isEmpty);
+    });
+
+    test('offline it waits like any result', () async {
+      final actions = await build();
+      await actions.markChanged(note, 'e1');
+      service.resolveErrors.add(chatOffline);
+
+      await actions.markUndone(note);
+
+      expect(await waiting(), [
+        PendingCardResult(
+          id: note.id,
+          state: ChatCardState.dismissed,
+          entryId: null,
+        ),
+      ]);
+      expect(shownCard(note.id).state, ChatCardState.dismissed);
+    });
+  });
+
+  group('waiting results over core\'s cards', () {
+    PendingCardResult result(ChatCardState state) =>
+        PendingCardResult(id: note.id, state: state, entryId: 'e1');
+
+    Future<List<ChatCard>> shownWith(
+      PendingCardResult waiting,
+      ChatCardState server,
+    ) async {
+      final results = container.read(chatCardResultsProvider);
+      await results.put(waiting);
+      return results.shownAs([note.copyWith(state: server)]);
+    }
+
+    test('a proposed card shows what waits', () async {
+      await build();
+      final shown = await shownWith(
+        result(ChatCardState.saved),
+        ChatCardState.proposed,
+      );
+      expect(shown.single.state, ChatCardState.saved);
+    });
+
+    test('a saved or changed card shows a waiting dismissed only', () async {
+      await build();
+      expect(
+        (await shownWith(
+          result(ChatCardState.dismissed),
+          ChatCardState.changed,
+        )).single.state,
+        ChatCardState.dismissed,
+      );
+      expect(
+        (await shownWith(
+          result(ChatCardState.changed),
+          ChatCardState.saved,
+        )).single.state,
+        ChatCardState.saved,
+      );
+    });
+
+    test('a dismissed card stays dismissed', () async {
+      await build();
+      final shown = await shownWith(
+        result(ChatCardState.saved),
+        ChatCardState.dismissed,
+      );
+      expect(shown.single.state, ChatCardState.dismissed);
+    });
+
+    test('flush stops at the first network failure', () async {
+      await build(
+        prefs: {
+          '${AppConstants.keyChatCardResultsPrefix}$testUserId':
+              '[{"id":"a","state":"saved","entry_id":"e1"},'
+              '{"id":"b","state":"dismissed","entry_id":null}]',
+        },
+      );
+      service.resolveErrors.add(chatOffline);
+
+      await container.read(chatCardResultsProvider).flush();
+
+      expect(service.resolved.map((r) => r.id), ['a']);
+      expect(await waiting(), hasLength(2));
     });
   });
 

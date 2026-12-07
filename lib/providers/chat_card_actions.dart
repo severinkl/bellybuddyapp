@@ -67,6 +67,20 @@ class ChatCardActions {
   /// Cards saved here in this session, by card id.
   final _savedHere = <String, _SavedHere>{};
 
+  /// The state last reported (or being reported) per card: an answer for
+  /// an older one does not replace the card.
+  final _reporting = <String, ChatCardState>{};
+
+  /// The namespace of the entry ids derived from card ids ([entryIdFor]).
+  static const _entryIdNamespace = '3f0b9a52-7c1e-4d8a-9b6f-2e5c4a1d8f73';
+
+  /// The id of the entry saved from card [cardId]: the same for every
+  /// attempt, in this session or after a restart, so a write that landed
+  /// but answered with an error is not written twice (an insert under an
+  /// id that exists is a no-op, see `EntryCrudService.insert`).
+  static String entryIdFor(String cardId) =>
+      const Uuid().v5(_entryIdNamespace, cardId);
+
   BuddyChatService get _service => ref.read(buddyChatServiceProvider);
   EntryLogEffects get _effects => ref.read(entryLogEffectsProvider);
   EntriesNotifier get _entries => ref.read(entriesProvider.notifier);
@@ -79,12 +93,18 @@ class ChatCardActions {
   /// Whether an action of [card] runs.
   bool isBusy(ChatCard card) => _busy.contains(card.id);
 
+  /// Whether [card]'s entry was saved by [save] in this session: tells a
+  /// [save] that saved from one that did nothing.
+  bool isSavedHere(ChatCard card) => _savedHere.containsKey(card.id);
+
   /// Builds the entry from the card and saves it like a tracker would.
   /// Returns the German refusal, or null.
   ///
   /// Null also when nothing happens: the card is not a proposed entry card,
-  /// or an action of it runs. A meal's [photo] (of type [photoExt]) is
-  /// attached as the meal tracker attaches one.
+  /// it is saved here already, or an action of it runs; [isSavedHere] tells
+  /// the two apart. The entry's id is [entryIdFor] the card. A meal's
+  /// [photo] (of type [photoExt]) is attached as the meal tracker attaches
+  /// one.
   Future<String?> save(
     ChatCard card, {
     Uint8List? photo,
@@ -102,7 +122,7 @@ class ChatCardActions {
       if (refusal != null) return refusal;
       final _SavedHere saved;
       try {
-        final result = await _write(card.kind, proposal, photo, photoExt);
+        final result = await _write(card, proposal, photo, photoExt);
         if (result == null) return ChatCardCopy.drinkNotFound;
         saved = result;
       } catch (e, st) {
@@ -149,6 +169,12 @@ class ChatCardActions {
     }
   }
 
+  /// After the tracker's own „Rückgängig" took back the entry it saved for
+  /// [card] ([markChanged]): reports the card `dismissed`. Runs even while
+  /// that report still runs (the later result wins, see [_report]).
+  Future<void> markUndone(ChatCard card) =>
+      _report(card, ChatCardState.dismissed, null);
+
   /// Takes back the entry of [card], saved here in this session ([canUndo]):
   /// deletes it, withdraws its Buddy event and celebration
   /// ([EntryLogEffects.undo]) and reports the card `dismissed`. Throws
@@ -174,12 +200,13 @@ class ChatCardActions {
   /// Writes [proposal] as a new entry of [kind]; null when it is a drink
   /// no longer in the user's drinks.
   Future<_SavedHere?> _write(
-    ChatCardKind kind,
+    ChatCard card,
     EntryProposal proposal,
     Uint8List? photo,
     String? photoExt,
   ) async {
-    final id = const Uuid().v4();
+    final kind = card.kind;
+    final id = entryIdFor(card.id);
     final at = proposal.trackedAt;
     Future<_SavedHere> logged(
       EntryKind entryKind,
@@ -263,35 +290,44 @@ class ChatCardActions {
   }
 
   /// Shows [card] as [state] at once and reports it to core; the card then
-  /// shows as core answered. A report that fails waits in
-  /// [chatCardResultsProvider] (replacing one of the card's that still
-  /// waits); `not_found` and `already_resolved` are settled on the server.
+  /// shows as core answered. The result is kept in
+  /// [chatCardResultsProvider] first (in place of one of the card's that
+  /// still waits) and forgotten once core took it, or found it settled
+  /// (`not_found`, `already_resolved`); a report that fails leaves it
+  /// there for the chat's next open. An answer for a state the card has
+  /// left meanwhile (an undo while it ran) changes nothing.
   Future<void> _report(
     ChatCard card,
     ChatCardState state,
     String? entryId,
   ) async {
     final chat = ref.read(buddyChatProvider.notifier);
+    _reporting[card.id] = state;
     chat.replaceCard(card.copyWith(state: state, entryId: entryId));
     final results = ref.read(chatCardResultsProvider);
+    final result = PendingCardResult(
+      id: card.id,
+      state: state,
+      entryId: entryId,
+    );
+    await results.put(result);
     try {
       final answer = await _service.resolveCard(
         card.id,
         state,
         entryId: entryId,
       );
-      await results.remove(card.id);
-      if (ref.mounted) chat.replaceCard(answer.card);
+      await results.settle(result);
+      if (ref.mounted && _reporting[card.id] == state) {
+        chat.replaceCard(answer.card);
+      }
     } on ChatException catch (e) {
       if (ChatCardResults.isSettled(e)) {
         _log.warn('card already settled (${e.code})');
-        await results.remove(card.id);
+        await results.settle(result);
         return;
       }
       _log.warn('card result waits (${e.code})');
-      await results.put(
-        PendingCardResult(id: card.id, state: state, entryId: entryId),
-      );
     }
   }
 

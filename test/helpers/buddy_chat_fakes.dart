@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -95,6 +96,10 @@ class FakeBuddyChatService extends Fake implements BuddyChatService {
   /// Thrown by the next calls of [resolveCard], first first (each once).
   final resolveErrors = <ChatException>[];
 
+  /// While set, [resolveCard] answers only once the test completes it (a
+  /// report in flight).
+  Completer<void>? hold;
+
   @override
   Future<({ChatCard card, ChatReminder? reminder})> resolveCard(
     String id,
@@ -103,6 +108,7 @@ class FakeBuddyChatService extends Fake implements BuddyChatService {
   }) async {
     resolved.add((id: id, state: state, entryId: entryId));
     if (resolveErrors.isNotEmpty) throw resolveErrors.removeAt(0);
+    if (hold case final hold?) await hold.future;
     final known = fixtureEntryCards().where((c) => c.id == id).firstOrNull;
     final card =
         (known ??
@@ -142,6 +148,9 @@ class RecordingEntriesNotifier extends EntriesNotifier {
   final notes = <NoteEntry>[];
   final deleted = <(String, String)>[];
 
+  /// The id of every add, also of one that failed, in order.
+  final attempted = <String>[];
+
   int get adds =>
       meals.length +
       drinks.length +
@@ -152,7 +161,8 @@ class RecordingEntriesNotifier extends EntriesNotifier {
   @override
   EntriesState build() => const EntriesState();
 
-  Future<WriteResult> _add<T>(List<T> into, T entry) async {
+  Future<WriteResult> _add<T>(List<T> into, T entry, String id) async {
+    attempted.add(id);
     await Future<void>.delayed(Duration.zero);
     if (addError case final e?) throw e;
     into.add(entry);
@@ -172,21 +182,23 @@ class RecordingEntriesNotifier extends EntriesNotifier {
     void Function(String url)? onUploaded,
   }) {
     mealPhotos.add((photo, photoExt));
-    return _add(meals, meal);
+    return _add(meals, meal, meal.id);
   }
 
   @override
-  Future<WriteResult> addDrinkEntry(DrinkEntry entry) => _add(drinks, entry);
+  Future<WriteResult> addDrinkEntry(DrinkEntry entry) =>
+      _add(drinks, entry, entry.id);
 
   @override
-  Future<WriteResult> addToiletEntry(ToiletEntry entry) => _add(toilets, entry);
+  Future<WriteResult> addToiletEntry(ToiletEntry entry) =>
+      _add(toilets, entry, entry.id);
 
   @override
   Future<WriteResult> addGutFeeling(GutFeelingEntry entry) =>
-      _add(gutFeelings, entry);
+      _add(gutFeelings, entry, entry.id);
 
   @override
-  Future<WriteResult> addNote(NoteEntry note) => _add(notes, note);
+  Future<WriteResult> addNote(NoteEntry note) => _add(notes, note, note.id);
 
   @override
   Future<WriteResult> deleteMeal(String id) => _delete('meal', id);

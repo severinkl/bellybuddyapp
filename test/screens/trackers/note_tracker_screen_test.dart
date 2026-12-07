@@ -1,5 +1,6 @@
 // ignore_for_file: invalid_use_of_internal_member
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/note_entry.dart';
 import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
@@ -7,6 +8,7 @@ import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/screens/trackers/note/note_text_field.dart';
 import 'package:belly_buddy/screens/trackers/note/note_tracker_screen.dart';
+import 'package:belly_buddy/screens/trackers/tracker_proposal.dart';
 import 'package:belly_buddy/utils/date_format_utils.dart';
 import 'package:belly_buddy/widgets/common/bb_button.dart';
 import 'package:belly_buddy/widgets/common/date_time_chips.dart';
@@ -229,16 +231,34 @@ void main() {
     });
   });
 
-  testWidgets('prefillText fills a new note', (tester) async {
+  testWidgets('a chat proposal fills a new note; its save and its '
+      '„Rückgängig" are reported', (tester) async {
     final entries = FakeEntryRepository();
+    final saved = <String>[];
+    var undone = 0;
     await _pump(
       tester,
-      const NoteTrackerScreen(prefillText: 'Schlecht geschlafen'),
+      NoteTrackerScreen(
+        proposal: TrackerProposal(
+          NoteProposal(text: 'Schlecht geschlafen', trackedAt: _earlier),
+          onSaved: saved.add,
+          onUndone: () => undone++,
+        ),
+      ),
       entries: entries,
     );
     expect(find.text('Schlecht geschlafen'), findsOneWidget);
     await _tapSave(tester);
-    expect(entries.inserted.single['text'], 'Schlecht geschlafen');
+    final row = entries.inserted.single;
+    expect(row['text'], 'Schlecht geschlafen');
+    expect(saved, [row['id']]);
+    expect(undone, 0);
+
+    await tester.tap(find.text('Rückgängig'));
+    await tester.pumpAndSettle();
+
+    expect(entries.deleted.single.$2, row['id']);
+    expect(undone, 1);
   });
 
   testWidgets('back after typing asks before throwing it away', (tester) async {

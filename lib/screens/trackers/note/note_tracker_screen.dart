@@ -23,26 +23,19 @@ import 'note_text_field.dart';
 const _log = AppLogger('NoteTracker');
 
 /// Writes a note („Notiz"): its text and when. New, at [at] (null: now),
-/// or [edit] an existing one; [prefillText] fills a new note's text. A new
-/// note from a Belly Buddy chat [proposal] starts with its text and time
-/// and tells it the saved note's id.
+/// or [edit] an existing one. A new note from a Belly Buddy chat
+/// [proposal] starts with its text and time, tells it the saved note's id
+/// and, when „Rückgängig" takes the note back, that it is gone.
 ///
 /// Unlike the care trackers it shows no success page and tells the Buddy
 /// nothing (a note is no care log): it closes with „Notiz gespeichert"
 /// and „Rückgängig", which deletes a new note again and puts an edited
 /// one's text and time back.
 class NoteTrackerScreen extends ConsumerStatefulWidget {
-  const NoteTrackerScreen({
-    super.key,
-    this.at,
-    this.edit,
-    this.prefillText,
-    this.proposal,
-  });
+  const NoteTrackerScreen({super.key, this.at, this.edit, this.proposal});
 
   final DateTime? at;
   final NoteEntry? edit;
-  final String? prefillText;
   final TrackerProposal<NoteProposal>? proposal;
 
   static const savedMessage = 'Notiz gespeichert';
@@ -54,10 +47,7 @@ class NoteTrackerScreen extends ConsumerStatefulWidget {
 
 class _NoteTrackerScreenState extends ConsumerState<NoteTrackerScreen> {
   late final String _initialText =
-      widget.edit?.text ??
-      widget.proposal?.proposal.text ??
-      widget.prefillText ??
-      '';
+      widget.edit?.text ?? widget.proposal?.proposal.text ?? '';
   late String _text = _initialText;
   late DateTime _trackedAt =
       widget.edit?.trackedAt ??
@@ -101,21 +91,25 @@ class _NoteTrackerScreenState extends ConsumerState<NoteTrackerScreen> {
     }, onRetry: _save);
     if (!mounted) return;
     if (!saved) return setState(() => _saving = false);
-    if (previous == null) widget.proposal?.onSaved(note.id);
+    final proposal = previous == null ? widget.proposal : null;
+    proposal?.onSaved(note.id);
     _offerUndo(
       queued: result == WriteResult.queued,
       undo: previous == null
           ? () => notifier.deleteNote(note.id)
           : () => notifier.updateNote(previous),
+      onUndone: proposal?.onUndone,
     );
     context.popOrGoDashboard();
   }
 
   /// „Notiz gespeichert" (or that it waits on the phone) with „Rückgängig",
-  /// which runs [undo]; on the page's messenger, which outlasts the tracker.
+  /// which runs [undo] and then [onUndone]; on the page's messenger, which
+  /// outlasts the tracker.
   void _offerUndo({
     required bool queued,
     required Future<WriteResult> Function() undo,
+    VoidCallback? onUndone,
   }) {
     final messenger = ScaffoldMessenger.of(context);
     showUndoSnackOn(
@@ -125,6 +119,7 @@ class _NoteTrackerScreenState extends ConsumerState<NoteTrackerScreen> {
       onUndo: () async {
         try {
           await undo();
+          onUndone?.call();
         } catch (e, st) {
           _log.error('undo of the note failed', e, st);
           showErrorSnackOn(

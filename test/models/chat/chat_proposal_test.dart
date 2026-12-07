@@ -121,9 +121,10 @@ void main() {
       );
     });
 
-    test('a stool type outside 1..7 or wrongly typed notes give null', () {
+    test('a stool type outside 1..5 or wrongly typed notes give null', () {
       expect(ToiletProposal.tryParse(toilet()..['stool_type'] = 0), isNull);
-      expect(ToiletProposal.tryParse(toilet()..['stool_type'] = 8), isNull);
+      expect(ToiletProposal.tryParse(toilet()..['stool_type'] = 6), isNull);
+      expect(ToiletProposal.tryParse(toilet()..['stool_type'] = 5), isNotNull);
       expect(ToiletProposal.tryParse(toilet()..['notes'] = 3), isNull);
     });
   });
@@ -178,6 +179,19 @@ void main() {
       expect(NoteProposal.tryParse(note()..remove('text')), isNull);
       expect(NoteProposal.tryParse(note()..['tracked_at'] = 'heute'), isNull);
       expect(NoteProposal.tryParse(note()..remove('tracked_at')), isNull);
+    });
+
+    test('the text is trimmed; blank or over 2000 characters gives null', () {
+      expect(
+        NoteProposal.tryParse(note()..['text'] = '  Müde  ')!.text,
+        'Müde',
+      );
+      expect(NoteProposal.tryParse(note()..['text'] = '   '), isNull);
+      expect(
+        NoteProposal.tryParse(note()..['text'] = ' ${'ä' * 2000} '),
+        isNotNull,
+      );
+      expect(NoteProposal.tryParse(note()..['text'] = 'ä' * 2001), isNull);
     });
 
     test('extra fields are ignored', () {

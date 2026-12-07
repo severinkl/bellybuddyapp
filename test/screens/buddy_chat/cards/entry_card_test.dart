@@ -245,7 +245,7 @@ void main() {
     ) async {
       final broken = single(
         toilet,
-      ).copyWith(payload: {...toilet.payload, 'stool_type': 9});
+      ).copyWith(payload: {...toilet.payload, 'stool_type': 6});
       await _pump(tester, [broken, single(note)]);
 
       expect(find.text('Hart'), findsNothing);
@@ -293,6 +293,8 @@ void main() {
 
       expect(h.entries.toilets, hasLength(1));
       expect(h.service.resolved, hasLength(1));
+      // A toilet entry plays nothing; nothing played twice either.
+      expect(h.played, isEmpty);
     });
 
     testWidgets('a time in the future is refused; the card stays', (
@@ -433,6 +435,44 @@ void main() {
     ));
     expect(h.card(note.id).state, ChatCardState.changed);
     expect(find.text(EntryCardCopy.saved), findsOneWidget);
+  });
+
+  testWidgets('the tracker\'s own „Rückgängig" after „Ändern" dismisses '
+      'the card', (tester) async {
+    final h = await _pump(tester, [single(note)]);
+    await tester.tap(_button('${EntryCardCopy.change}: Notiz'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(h.card(note.id).state, ChatCardState.changed);
+
+    await tester.tap(find.text(EntryCardCopy.undo));
+    await tester.pumpAndSettle();
+
+    expect(h.entries.deleted.single, ('note', h.entries.notes.single.id));
+    expect(h.service.resolved.last.state, ChatCardState.dismissed);
+    expect(h.card(note.id).state, ChatCardState.dismissed);
+    expect(find.text('Notiz · ${EntryCardCopy.dismissed}'), findsOneWidget);
+  });
+
+  testWidgets('„Ändern" opens one tracker for two taps', (tester) async {
+    await _pump(tester, [single(note)]);
+
+    await tester.tap(_button('${EntryCardCopy.change}: Notiz'));
+    await tester.tap(
+      _button('${EntryCardCopy.change}: Notiz'),
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NoteTrackerScreen), findsOneWidget);
+    GoRouter.of(tester.element(find.byType(NoteTrackerScreen))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(NoteTrackerScreen), findsNothing);
+    // Closed: „Ändern" opens it again.
+    await tester.tap(_button('${EntryCardCopy.change}: Notiz'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NoteTrackerScreen), findsOneWidget);
   });
 
   group('a group', () {

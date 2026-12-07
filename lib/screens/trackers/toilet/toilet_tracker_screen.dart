@@ -35,14 +35,10 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     with EntryLogger {
   static const _defaultStoolType = 3;
 
-  /// What the form starts with: the proposal's (its stool type on the
-  /// slider's scale), else the defaults.
-  late final int _startStoolType = switch (widget.proposal?.proposal) {
-    final p? => p.stoolType.clamp(1, _maxStoolType),
-    null => _defaultStoolType,
-  };
+  /// What the form starts with: the proposal's, else the defaults.
+  late final int _startStoolType =
+      widget.proposal?.proposal.stoolType ?? _defaultStoolType;
   late final String? _startNotes = widget.proposal?.proposal.notes;
-  static const _maxStoolType = 5;
 
   late int _stoolType = _startStoolType;
   late DateTime _trackedAt =
@@ -123,7 +119,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
             BbSlider(
               value: _stoolType,
               min: 1,
-              max: _maxStoolType,
+              max: 5,
               variant: SliderVariant.stool,
               onChanged: (v) => setState(() => _stoolType = v),
               leftLabel: 'sehr hart',

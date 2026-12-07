@@ -71,10 +71,9 @@ abstract final class EntryCardCopy {
     return lines.isEmpty ? const [allGood] : lines;
   }
 
-  /// The stool type's name (1 to 5); a type beyond the app's scale by its
-  /// number.
+  /// The stool type's name (1 to 5, as the reader takes it).
   static String stoolType(int type) =>
-      AppConstants.stoolTypeDescriptions[type] ?? 'Typ $type';
+      AppConstants.stoolTypeDescriptions[type]!;
 
   /// „250 ml Tee".
   static String drink(DrinkProposal p) =>
@@ -99,12 +98,20 @@ abstract final class EntryCardCopy {
 /// „Eintragen" (saved like a tracker saves, [ChatCardActions.save]). Saved,
 /// it says so („Rückgängig" in the session it was saved in), or that it
 /// waits on the phone; dismissed, it is one muted line. [onBuddy] plays
-/// the header Buddy (eating for a meal, drinking for a drink).
+/// the header Buddy (eating for a meal, drinking for a drink). Not
+/// [actionable] (a card of the reply still running, not stored yet), it
+/// shows its content only.
 class EntryCard extends ConsumerStatefulWidget {
-  const EntryCard({super.key, required this.card, required this.onBuddy});
+  const EntryCard({
+    super.key,
+    required this.card,
+    required this.onBuddy,
+    this.actionable = true,
+  });
 
   final ChatCard card;
   final ValueChanged<BuddyAction> onBuddy;
+  final bool actionable;
 
   @override
   ConsumerState<EntryCard> createState() => _EntryCardState();
@@ -117,6 +124,9 @@ class _EntryCardState extends ConsumerState<EntryCard> {
   /// Why the last „Eintragen" was refused.
   String? _refusal;
 
+  /// „Ändern"'s tracker is open: a second tap is ignored.
+  bool _changing = false;
+
   ChatCard get _card => widget.card;
   ChatCardActions get _actions => ref.read(chatCardActionsProvider);
 
@@ -126,14 +136,18 @@ class _EntryCardState extends ConsumerState<EntryCard> {
       _busy = true;
       _refusal = null;
     });
-    final refusal = await _actions.save(_card);
+    final actions = _actions;
+    final card = _card;
+    final wasSaved = actions.isSavedHere(card);
+    final refusal = await actions.save(card);
     if (!mounted) return;
     setState(() {
       _busy = false;
       _refusal = refusal;
     });
-    if (refusal != null) return;
-    switch (_card.kind) {
+    // Only a tap that saved: not one that found nothing to do.
+    if (refusal != null || wasSaved || !actions.isSavedHere(card)) return;
+    switch (card.kind) {
       case ChatCardKind.meal:
         widget.onBuddy(BuddyAction.eat);
       case ChatCardKind.drink:
@@ -143,16 +157,24 @@ class _EntryCardState extends ConsumerState<EntryCard> {
     }
   }
 
-  void _change(EntryProposal proposal) {
-    if (_busy) return;
+  Future<void> _change(EntryProposal proposal) async {
+    if (_busy || _changing) return;
     final actions = _actions;
     final card = _card;
-    setState(() => _refusal = null);
-    openTrackerWithProposal(
-      context,
-      proposal,
-      onSaved: (id) => actions.markChanged(card, id),
-    );
+    setState(() {
+      _refusal = null;
+      _changing = true;
+    });
+    try {
+      await openTrackerWithProposal(
+        context,
+        proposal,
+        onSaved: (id) => actions.markChanged(card, id),
+        onUndone: () => actions.markUndone(card),
+      );
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
   }
 
   Future<void> _dismiss() async {
@@ -189,6 +211,7 @@ class _EntryCardState extends ConsumerState<EntryCard> {
       );
     }
     final proposed = _card.state == ChatCardState.proposed;
+    final actionable = widget.actionable;
     return ChatCardFrame(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -200,7 +223,7 @@ class _EntryCardState extends ConsumerState<EntryCard> {
                   EntryCardCopy.heading(_card.kind, proposal, DateTime.now()),
                 ),
               ),
-              if (proposed)
+              if (proposed && actionable)
                 IconButton(
                   onPressed: _busy ? null : _dismiss,
                   tooltip: EntryCardCopy.dismiss,
@@ -213,7 +236,7 @@ class _EntryCardState extends ConsumerState<EntryCard> {
             ],
           ),
           EntryCardContent(proposal: proposal),
-          if (proposed) ...[
+          if (proposed && actionable) ...[
             if (_refusal case final refusal?)
               Padding(
                 padding: const EdgeInsets.only(top: AppConstants.spacingSm),
@@ -233,7 +256,7 @@ class _EntryCardState extends ConsumerState<EntryCard> {
                 ChatCardButton(
                   label: EntryCardCopy.change,
                   semanticLabel: '${EntryCardCopy.change}: $kind',
-                  onTap: _busy ? null : () => _change(proposal),
+                  onTap: _busy || _changing ? null : () => _change(proposal),
                 ),
                 ChatCardButton(
                   label: EntryCardCopy.save,
@@ -244,7 +267,7 @@ class _EntryCardState extends ConsumerState<EntryCard> {
                 ),
               ],
             ),
-          ] else
+          ] else if (!proposed)
             _SavedLine(card: _card, kind: kind, busy: _busy, onUndo: _undo),
         ],
       ),

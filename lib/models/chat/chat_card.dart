@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../../config/constants.dart';
 import '../../services/relief/relief_content.dart';
 import '../../utils/wall_clock.dart';
 import 'chat_json.dart';
@@ -199,14 +200,14 @@ class ToiletProposal extends EntryProposal {
     required super.trackedAt,
   });
 
-  /// Bristol stool type, 1 to 7.
+  /// The app's consistency step, 1 (sehr hart) to 5 (flüssig).
   final int stoolType;
   final String? notes;
 
   static ToiletProposal? tryParse(Object? payload) => _read(
     payload,
     (p) => ToiletProposal(
-      stoolType: p.scale('stool_type', max: 7),
+      stoolType: p.scale('stool_type', max: 5),
       notes: p.opt<String>('notes'),
       trackedAt: p.wallClock('tracked_at'),
     ),
@@ -266,15 +267,17 @@ class GutFeelingProposal extends EntryProposal {
 class NoteProposal extends EntryProposal {
   const NoteProposal({required this.text, required super.trackedAt});
 
+  /// Trimmed: not blank, at most [AppConstants.noteEntryMaxLength]
+  /// characters (the table's rule).
   final String text;
 
-  static NoteProposal? tryParse(Object? payload) => _read(
-    payload,
-    (p) => NoteProposal(
-      text: p.get<String>('text'),
-      trackedAt: p.wallClock('tracked_at'),
-    ),
-  );
+  static NoteProposal? tryParse(Object? payload) => _read(payload, (p) {
+    final text = p.get<String>('text').trim();
+    if (text.isEmpty || text.runes.length > AppConstants.noteEntryMaxLength) {
+      throw const FormatException('bad text');
+    }
+    return NoteProposal(text: text, trackedAt: p.wallClock('tracked_at'));
+  });
 }
 
 /// A change to an existing entry: [before] and [after] in the shape of

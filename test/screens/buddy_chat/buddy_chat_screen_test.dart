@@ -648,24 +648,46 @@ void _cardsTests() {
     expect(find.byType(ChatEntryCards), findsNothing);
   });
 
-  testWidgets('the running reply shows its cards under the growing text', (
-    tester,
-  ) async {
-    await _pump(
-      tester,
-      FakeBuddyChatNotifier(
-        BuddyChatState(
-          messages: [_opener],
-          sending: true,
-          streamingText: 'Daraus habe ich',
-          streamingCards: [cards[4].copyWith(groupId: 'alone')],
-        ),
+  testWidgets('a card of the running reply shows without any action; '
+      'stored, it has them', (tester) async {
+    final card = cards[4].copyWith(groupId: 'alone');
+    final fake = FakeBuddyChatNotifier(
+      BuddyChatState(
+        messages: [_opener],
+        sending: true,
+        streamingText: 'Daraus habe ich',
+        streamingCards: [card, cards[0], cards[1]],
       ),
     );
+    await _pump(tester, fake);
 
     expect(find.text('Daraus habe ich'), findsOneWidget);
     expect(find.text('Schlecht geschlafen'), findsOneWidget);
-    expect(find.byType(EntryCard), findsOneWidget);
+    expect(find.text('250 ml Kaffee'), findsOneWidget);
+    expect(find.text(EntryCardCopy.save), findsNothing);
+    expect(find.text(EntryCardCopy.change), findsNothing);
+    expect(find.byTooltip(EntryCardCopy.dismiss), findsNothing);
+    expect(find.textContaining('eintragen'), findsNothing);
+    expect(find.text(EntryGroupCard.checkOneByOne), findsNothing);
+    expect(find.byIcon(Icons.check), findsNothing);
+
+    // `done`: the stored message brings the cards.
+    fake.emit(
+      BuddyChatState(
+        messages: [
+          _opener,
+          testChatMessage(
+            'b1',
+            text: 'Daraus habe ich',
+            cards: [card, cards[0], cards[1]],
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(EntryCardCopy.save), findsOneWidget);
+    expect(find.text('Alle 2 eintragen'), findsOneWidget);
   });
 
   testWidgets('a card plays the header Buddy', (tester) async {

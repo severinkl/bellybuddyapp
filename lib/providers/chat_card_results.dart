@@ -104,17 +104,19 @@ class ChatCardResults {
     ],
   );
 
-  /// Forgets the result of card [cardId].
-  Future<void> remove(String cardId) => _change(
+  /// Forgets [result], once core took it or found it settled; one that
+  /// replaced it meanwhile stays.
+  Future<void> settle(PendingCardResult result) => _change(
     (items) => [
       for (final i in items)
-        if (i.id != cardId) i,
+        if (i != result) i,
     ],
   );
 
-  /// Reports every waiting result. One that core takes, or that is
-  /// settled there ([isSettled]), is dropped; others wait on. A result
-  /// replaced meanwhile (an undo) stays. Never throws.
+  /// Reports every waiting result, in order. One that core takes, or
+  /// that is settled there ([isSettled]), is dropped ([settle]); another
+  /// failure leaves it waiting, and without a connection the rest waits
+  /// too. Never throws.
   Future<void> flush() async {
     final service = ref.read(buddyChatServiceProvider);
     for (final result in await pending()) {
@@ -127,31 +129,41 @@ class ChatCardResults {
       } on ChatException catch (e) {
         if (!isSettled(e)) {
           _log.warn('card result still waits (${e.code})');
+          if (e.code == ChatException.network) return;
           continue;
         }
       }
-      await _change(
-        (items) => [
-          for (final i in items)
-            if (i != result) i,
-        ],
-      );
+      await settle(result);
     }
   }
 
-  /// [cards] with the waiting results over them: a card core still has as
-  /// proposed shows what the user did.
+  /// [cards] with the waiting results over them, where core has not
+  /// caught up: a card core still has as proposed shows what the user did;
+  /// one it has as saved or changed shows a waiting `dismissed` (an undo).
+  /// Any other card shows as core has it.
   List<ChatCard> shownAs(List<ChatCard> cards) {
     if (_known.isEmpty) return cards;
     final byId = {for (final r in _known) r.id: r};
     return [
       for (final card in cards)
         switch (byId[card.id]) {
-          final r? => card.copyWith(state: r.state, entryId: r.entryId),
-          null => card,
+          final r? when _isAhead(card.state, r.state) => card.copyWith(
+            state: r.state,
+            entryId: r.entryId,
+          ),
+          _ => card,
         },
     ];
   }
+
+  /// Whether a waiting [result] is newer than core's [server] state.
+  static bool _isAhead(ChatCardState server, ChatCardState result) =>
+      switch (server) {
+        ChatCardState.proposed => true,
+        ChatCardState.saved ||
+        ChatCardState.changed => result == ChatCardState.dismissed,
+        ChatCardState.dismissed => false,
+      };
 
   Future<void> _change(
     List<PendingCardResult> Function(List<PendingCardResult>) change,

@@ -27,33 +27,55 @@ void openNoteTracker(BuildContext context, {DateTime? at}) {
 
 /// Opens the tracker of [proposal]'s kind, filled with it (a Belly Buddy
 /// chat card's „Ändern"); [onSaved] gets the id of the entry the tracker
-/// saves.
-void openTrackerWithProposal(
+/// saves, [onUndone] hears when the tracker's own „Rückgängig" took it
+/// back. Completes when the tracker closes.
+Future<void> openTrackerWithProposal(
   BuildContext context,
   EntryProposal proposal, {
   required void Function(String entryId) onSaved,
-}) {
+  void Function()? onUndone,
+}) async {
   final (String path, Object extra) = switch (proposal) {
     MealProposal() => (
       RoutePaths.mealTracker,
-      TrackerProposal<MealProposal>(proposal, onSaved: onSaved),
+      TrackerProposal<MealProposal>(
+        proposal,
+        onSaved: onSaved,
+        onUndone: onUndone,
+      ),
     ),
     DrinkProposal() => (
       RoutePaths.drinkTracker,
-      TrackerProposal<DrinkProposal>(proposal, onSaved: onSaved),
+      TrackerProposal<DrinkProposal>(
+        proposal,
+        onSaved: onSaved,
+        onUndone: onUndone,
+      ),
     ),
     ToiletProposal() => (
       RoutePaths.toiletTracker,
-      TrackerProposal<ToiletProposal>(proposal, onSaved: onSaved),
+      TrackerProposal<ToiletProposal>(
+        proposal,
+        onSaved: onSaved,
+        onUndone: onUndone,
+      ),
     ),
     GutFeelingProposal() => (
       RoutePaths.gutFeelingTracker,
-      TrackerProposal<GutFeelingProposal>(proposal, onSaved: onSaved),
+      TrackerProposal<GutFeelingProposal>(
+        proposal,
+        onSaved: onSaved,
+        onUndone: onUndone,
+      ),
     ),
     NoteProposal() => (
       RoutePaths.noteTracker,
-      TrackerProposal<NoteProposal>(proposal, onSaved: onSaved),
+      TrackerProposal<NoteProposal>(
+        proposal,
+        onSaved: onSaved,
+        onUndone: onUndone,
+      ),
     ),
   };
-  context.push(path, extra: extra);
+  await context.push<Object?>(path, extra: extra);
 }
