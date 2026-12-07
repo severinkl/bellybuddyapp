@@ -10,6 +10,7 @@ import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_actions.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_pose.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -77,7 +78,47 @@ Map<String, dynamic> cardJson({
   'entry_id': null,
 };
 
+/// The service on a functions client whose every call answers with
+/// [answer]'s future: the time-outs are measured in fake time (the real
+/// client encodes the body on an isolate, outside it).
+BuddyChatService _timedService(Future<FunctionResponse> Function() answer) {
+  final functions = MockFunctionsClient();
+  when(
+    () => functions.invoke(
+      any(),
+      method: any(named: 'method'),
+      body: any(named: 'body'),
+      queryParameters: any(named: 'queryParameters'),
+    ),
+  ).thenAnswer((_) => answer());
+  final client = MockSupabaseClient();
+  when(() => client.functions).thenReturn(functions);
+  return BuddyChatService(client, FakeAppVersionService());
+}
+
+/// Moves [time] on by [by] and lets everything due run: the fake
+/// microtasks, and the real ones a stream's cancel completes on (outside
+/// fake time).
+Future<void> _elapse(FakeAsync time, Duration by) async {
+  Future<void> settle() async {
+    for (var i = 0; i < 5; i++) {
+      time.flushMicrotasks();
+      await pumpEventQueue(times: 2);
+    }
+  }
+
+  await settle();
+  time.elapse(by);
+  await settle();
+}
+
+/// What [_timedService] answers with for a turn: [server]'s bytes.
+Future<FunctionResponse> _streaming(Stream<List<int>> server) async =>
+    FunctionResponse(data: server, status: 200);
+
 void main() {
+  setUpAll(() => registerFallbackValue(HttpMethod.post));
+
   late MockSupabaseClient client;
   late FunctionsClient functions;
   late BuddyChatService service;
@@ -435,29 +476,37 @@ void main() {
         cancelled = false;
         server = StreamController<List<int>>(onCancel: () => cancelled = true);
         addTearDown(server.close);
-        answer = (_) => _Answer.events(server.stream);
-        service = BuddyChatService(
-          client,
-          FakeAppVersionService(),
-          idleTimeout: const Duration(milliseconds: 200),
-        );
+        service = _timedService(() => _streaming(server.stream));
       });
 
       test('no bytes for the idle time is connection_lost, the stream '
           'is cancelled', () async {
-        server.add(utf8.encode(': ping\n\n'));
+        final time = FakeAsync();
+        Object? error;
+        time.run((_) {
+          service
+              .send(text: 'Hallo')
+              .toList()
+              .then<void>((_) {}, onError: (Object e) => error = e);
+          server.add(utf8.encode(': ping\n\n'));
+        });
+        await _elapse(time, const Duration(seconds: 44));
+        expect(error, isNull);
+        expect(cancelled, isFalse);
 
-        await expectLater(
-          service.send(text: 'Hallo').toList(),
-          throwsA(chatException(200, ChatException.connectionLost)),
-        );
+        await _elapse(time, const Duration(seconds: 2));
+        expect(error, chatException(200, ChatException.connectionLost));
         expect(cancelled, isTrue);
       });
 
       test('pings keep a long turn alive', () async {
-        final events = service.send(text: 'Hallo').toList();
+        final time = FakeAsync();
+        List<ChatEvent>? events;
+        time.run((_) {
+          service.send(text: 'Hallo').toList().then((e) => events = e);
+        });
         for (var i = 0; i < 6; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 80));
+          await _elapse(time, const Duration(seconds: 30));
           server.add(utf8.encode(': ping\n\n'));
         }
         server.add(
@@ -465,8 +514,45 @@ void main() {
             'event: done\ndata: ${jsonEncode({'message': messageJson('m2'), 'quota': quotaJson})}\n\n',
           ),
         );
+        await _elapse(time, Duration.zero);
 
-        expect((await events).single, isA<ChatDone>());
+        expect(events!.single, isA<ChatDone>());
+      });
+    });
+
+    group('until the response starts', () {
+      setUp(() => service = _timedService(() => Completer<Never>().future));
+
+      test('no answer in 30 s is connection_lost (the turn may run)', () async {
+        final time = FakeAsync();
+        Object? error;
+        time.run((_) {
+          service
+              .send(text: 'Hallo')
+              .toList()
+              .then<void>((_) {}, onError: (Object e) => error = e);
+        });
+        await _elapse(time, const Duration(seconds: 29));
+        expect(error, isNull);
+
+        await _elapse(time, const Duration(seconds: 2));
+        expect(error, chatException(0, ChatException.connectionLost));
+      });
+
+      test('with a photo it waits 60 s', () async {
+        final time = FakeAsync();
+        Object? error;
+        time.run((_) {
+          service
+              .send(text: 'Hallo', image: Uint8List.fromList([1]))
+              .toList()
+              .then<void>((_) {}, onError: (Object e) => error = e);
+        });
+        await _elapse(time, const Duration(seconds: 59));
+        expect(error, isNull);
+
+        await _elapse(time, const Duration(seconds: 2));
+        expect(error, chatException(0, ChatException.connectionLost));
       });
     });
 
@@ -668,6 +754,28 @@ void main() {
       expect(requests.single.method, 'GET');
       expect(requests.single.url.toString(), '$_base/buddy-chat/reminders');
       expect(reminders.single.text, 'Abendessen eintragen');
+    });
+
+    test('a JSON call without an answer in 20 s is network', () async {
+      service = _timedService(() => Completer<Never>().future);
+      final time = FakeAsync();
+      final errors = <Object>[];
+      time.run((_) {
+        for (final call in [
+          service.state(),
+          service.resolveCard('c1', ChatCardState.dismissed),
+          service.memories(),
+        ]) {
+          call.then<void>((_) {}, onError: (Object e) => errors.add(e));
+        }
+      });
+      await _elapse(time, const Duration(seconds: 19));
+      expect(errors, isEmpty);
+
+      await _elapse(time, const Duration(seconds: 2));
+      expect(errors, [
+        for (var i = 0; i < 3; i++) chatException(0, ChatException.network),
+      ]);
     });
 
     test('404 not_found surfaces on a delete', () async {

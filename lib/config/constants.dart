@@ -901,6 +901,10 @@ class AppConstants {
   /// as if no onboarding were due (a hanging backend never blocks the app).
   static const Duration buddyGateMaxWait = Duration(seconds: 3);
 
+  /// The longest a backend request may take before it counts as failed
+  /// (PostgREST's request timeout, the Buddy chat's JSON calls).
+  static const Duration backendRequestTimeout = Duration(seconds: 20);
+
   /// The longest the loading screen waits for the signed-in user's profile
   /// read (in flight, or not started yet); then it goes on, and the
   /// registration gate still redirects once the profile arrives.

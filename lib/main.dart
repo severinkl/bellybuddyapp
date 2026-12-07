@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'config/constants.dart';
 import 'config/firebase_config.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,7 +37,7 @@ void main() async {
     // A stalled request fails (TimeoutException) instead of hanging a
     // save; the entry then waits in the outbox.
     postgrestOptions: const PostgrestClientOptions(
-      requestTimeout: Duration(seconds: 20),
+      requestTimeout: AppConstants.backendRequestTimeout,
     ),
   );
 

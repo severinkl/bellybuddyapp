@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config/constants.dart';
 import '../models/chat/buddy_memory.dart';
 import '../models/chat/chat_card.dart';
 import '../models/chat/chat_event.dart';
@@ -99,6 +100,16 @@ class BuddyChatService {
   /// least every 15 seconds) before it counts as a lost connection.
   final Duration idleTimeout;
 
+  /// How long a call other than [send] may take before it counts as
+  /// failed ([ChatException.network]).
+  static const callTimeout = AppConstants.backendRequestTimeout;
+
+  /// How long [send] waits for the response to start (its headers): then
+  /// the turn counts as lost ([ChatException.connectionLost]; it may have
+  /// reached core). [photoSendStartTimeout] with a photo to upload.
+  static const sendStartTimeout = Duration(seconds: 30);
+  static const photoSendStartTimeout = Duration(seconds: 60);
+
   static const _log = AppLogger('BuddyChatService');
   static const _route = 'buddy-chat';
 
@@ -147,7 +158,9 @@ class BuddyChatService {
   /// not given) and streams the turn. The request goes out when the stream
   /// is listened to. A refusal (and a gate) is a [ChatException] before the
   /// first event; a turn that fails in the model ends with [ChatFailed]; a
-  /// stream that breaks off, goes [idleTimeout] without any bytes, or ends
+  /// response that does not start within [sendStartTimeout]
+  /// ([photoSendStartTimeout] with an image), a stream that breaks off, goes
+  /// [idleTimeout] without any bytes, or ends
   /// without [ChatDone] or [ChatFailed] ends with a [ChatException] of
   /// [ChatException.connectionLost]; an unreadable [ChatDone] is
   /// [ChatException.invalidResponse]. Events this
@@ -166,6 +179,8 @@ class BuddyChatService {
             ? null
             : 'data:${imageMime ?? 'image/jpeg'};base64,${base64Encode(image)}',
       },
+      timeout: image == null ? sendStartTimeout : photoSendStartTimeout,
+      timeoutCode: ChatException.connectionLost,
     );
     if (data is! Stream<List<int>>) {
       _log.warn('send: not an event stream');
@@ -323,22 +338,33 @@ class BuddyChatService {
 
   /// Calls [path] under the route and returns the answer's data; any
   /// failure becomes a [ChatException], logged as [op] (never with a
-  /// body).
+  /// body). No answer within [timeout] is one of [timeoutCode] (status 0).
   Future<Object?> _call(
     String op,
     String path, {
     HttpMethod method = HttpMethod.post,
     Map<String, Object?>? body,
     Map<String, String>? query,
+    Duration timeout = callTimeout,
+    String timeoutCode = ChatException.network,
   }) async {
     try {
-      final response = await _client.functions.invoke(
-        path.isEmpty ? _route : '$_route/$path',
-        method: method,
-        body: body,
-        queryParameters: query,
-      );
+      final response = await _client.functions
+          .invoke(
+            path.isEmpty ? _route : '$_route/$path',
+            method: method,
+            body: body,
+            queryParameters: query,
+          )
+          .timeout(timeout);
       return response.data;
+    } on TimeoutException {
+      _log.warn('$op timed out');
+      throw ChatException(
+        status: 0,
+        code: timeoutCode,
+        message: ErrorCopy.generic,
+      );
     } on FunctionException catch (e) {
       _log.warn('$op failed (${e.status})');
       throw ChatException(
