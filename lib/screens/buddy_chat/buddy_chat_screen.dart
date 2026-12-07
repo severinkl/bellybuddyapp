@@ -414,6 +414,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
       // The backend answers `busy` to a delete while a reply runs.
       canDelete: !state.sending,
       canReport: message.role != ChatRole.user,
+      canCopy: message.text.isNotEmpty,
     );
     if (action == null || !mounted) return;
     switch (action) {

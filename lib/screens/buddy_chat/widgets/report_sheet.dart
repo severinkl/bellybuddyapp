@@ -35,7 +35,7 @@ class ReportSheet extends ConsumerStatefulWidget {
   static const title = 'Antwort melden';
   static const intro =
       'Was war falsch oder unpassend? Dein Hinweis hilft uns, den Belly '
-      'Buddy besser zu machen.';
+      'Buddy besser zu machen. Ein Hinweis ist freiwillig.';
   static const fieldLabel = 'Dein Hinweis (optional)';
   static const send = 'Senden';
   static const thanks = 'Danke, das schauen wir uns an.';
@@ -146,6 +146,8 @@ class _ReportSheetState extends ConsumerState<ReportSheet> {
                 ),
               ),
               AppConstants.gap12,
+              // The field's name for screen readers; the intro above says it
+              // is optional.
               BbLabeledField(
                 label: ReportSheet.fieldLabel,
                 child: TextField(
@@ -171,9 +173,6 @@ class _ReportSheetState extends ConsumerState<ReportSheet> {
                           color: AppTheme.mutedForeground,
                         ),
                       ),
-                  decoration: const InputDecoration(
-                    hintText: ReportSheet.fieldLabel,
-                  ),
                 ),
               ),
               if (error != null) ...[

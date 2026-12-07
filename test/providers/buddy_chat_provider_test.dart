@@ -638,6 +638,25 @@ void main() {
     expect(current().hasMore, isFalse);
   });
 
+  test(
+    'deleteConversation also drops a leftover failure and unsent text',
+    () async {
+      final (sending,) = await startTurn('Mein Bauch');
+      await emit([
+        ChatStarted(userMessage),
+        const ChatFailed('ai_busy', 'Gerade ist viel los.'),
+      ]);
+      await sending;
+      expect(current().failure, isNotNull);
+      expect(current().unsentText, 'Mein Bauch');
+
+      await notifier().deleteConversation();
+
+      expect(current().failure, isNull);
+      expect(current().unsentText, isNull);
+    },
+  );
+
   test('refresh replaces the messages', () async {
     await container.read(buddyChatProvider.future);
     await notifier().open();

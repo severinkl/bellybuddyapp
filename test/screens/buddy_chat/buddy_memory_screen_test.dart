@@ -156,6 +156,90 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  group('overlapping deletes', () {
+    final threeFacts = [..._facts, testMemory('m3', 'Isst abends spät')];
+
+    Future<void> confirmDeleteAll(WidgetTester tester) async {
+      await tester.tap(find.byKey(BuddyMemoryScreen.deleteAllKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Löschen'));
+      await tester.pump();
+    }
+
+    testWidgets('two single deletes, one failing: only it comes back, in '
+        'its place', (tester) async {
+      final service = FakeBuddyMemoryService(threeFacts)
+        ..deleteGates['m1'] = Completer<void>()
+        ..deleteGates['m2'] = Completer<void>()
+        ..failingDeletes.add('m1');
+      await _pump(tester, service);
+
+      await tester.tap(find.byKey(BuddyMemoryScreen.deleteKey('m1')));
+      await tester.pump();
+      await tester.tap(find.byKey(BuddyMemoryScreen.deleteKey('m2')));
+      await tester.pump();
+      expect(find.text('Isst abends spät'), findsOneWidget);
+      expect(find.text('Mag keinen Knoblauch'), findsNothing);
+      expect(find.text('Trinkt morgens Kaffee'), findsNothing);
+
+      service.deleteGates['m2']!.complete();
+      await tester.pump();
+      service.deleteGates['m1']!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mag keinen Knoblauch'), findsOneWidget);
+      expect(find.text('Trinkt morgens Kaffee'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Mag keinen Knoblauch')).dy,
+        lessThan(tester.getTopLeft(find.text('Isst abends spät')).dy),
+      );
+      expect(find.text(ErrorCopy.actionFailed('Löschen')), findsOneWidget);
+    });
+
+    testWidgets('„Alles löschen“ went through, a single delete fails after '
+        'it: nothing comes back, no failure line', (tester) async {
+      final service = FakeBuddyMemoryService(threeFacts)
+        ..deleteGates['m1'] = Completer<void>()
+        ..failingDeletes.add('m1')
+        ..deleteAllGate = Completer<void>();
+      await _pump(tester, service);
+
+      await tester.tap(find.byKey(BuddyMemoryScreen.deleteKey('m1')));
+      await tester.pump();
+      await confirmDeleteAll(tester);
+      service.deleteAllGate!.complete();
+      await tester.pump();
+      service.deleteGates['m1']!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text(BuddyMemoryScreen.empty), findsOneWidget);
+      expect(find.text('Mag keinen Knoblauch'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('„Alles löschen“ fails after a single delete went '
+        'through: only what the server still has comes back', (tester) async {
+      final service = FakeBuddyMemoryService(threeFacts)
+        ..deleteGates['m1'] = Completer<void>()
+        ..deleteAllGate = Completer<void>()
+        ..failDeleteAll = true;
+      await _pump(tester, service);
+
+      await tester.tap(find.byKey(BuddyMemoryScreen.deleteKey('m1')));
+      await tester.pump();
+      await confirmDeleteAll(tester);
+      service.deleteGates['m1']!.complete();
+      await tester.pump();
+      service.deleteAllGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mag keinen Knoblauch'), findsNothing);
+      expect(find.text('Trinkt morgens Kaffee'), findsOneWidget);
+      expect(find.text('Isst abends spät'), findsOneWidget);
+      expect(find.text(ErrorCopy.actionFailed('Löschen')), findsOneWidget);
+    });
+  });
+
   group('alles löschen', () {
     testWidgets('asks first; cancel keeps everything', (tester) async {
       final service = FakeBuddyMemoryService(_facts);

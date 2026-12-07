@@ -9,13 +9,16 @@ import '../../../widgets/common/bb_sheet_row.dart';
 enum MessageAction { copy, delete, report }
 
 /// The long press on a stored message: a small sheet with the actions that
-/// apply ([canDelete]: no reply runs; [canReport]: a Buddy or opener
-/// message). Returns the picked action, null when dismissed.
+/// apply ([canCopy]: the message has text; [canDelete]: no reply runs;
+/// [canReport]: a Buddy or opener message). Returns the picked action, null when dismissed.
 Future<MessageAction?> showMessageActionsSheet(
   BuildContext context, {
   required bool canDelete,
   required bool canReport,
+  required bool canCopy,
 }) {
+  // Nothing to offer: no sheet.
+  if (!canCopy && !canReport && !canDelete) return Future.value();
   return showBbModalSheet<MessageAction>(
     context: context,
     showDragHandle: true,
@@ -31,14 +34,15 @@ Future<MessageAction?> showMessageActionsSheet(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Row(
-            key: MessageActionsCopy.copyKey,
-            icon: Icons.copy_outlined,
-            label: MessageActionsCopy.copy,
-            onTap: () => Navigator.of(sheetContext).pop(MessageAction.copy),
-          ),
+          if (canCopy)
+            _Row(
+              key: MessageActionsCopy.copyKey,
+              icon: Icons.copy_outlined,
+              label: MessageActionsCopy.copy,
+              onTap: () => Navigator.of(sheetContext).pop(MessageAction.copy),
+            ),
           if (canReport) ...[
-            AppConstants.gap8,
+            if (canCopy) AppConstants.gap8,
             _Row(
               key: MessageActionsCopy.reportKey,
               icon: Icons.flag_outlined,
@@ -47,7 +51,7 @@ Future<MessageAction?> showMessageActionsSheet(
             ),
           ],
           if (canDelete) ...[
-            AppConstants.gap8,
+            if (canCopy || canReport) AppConstants.gap8,
             _Row(
               key: MessageActionsCopy.deleteKey,
               icon: Icons.delete_outline,

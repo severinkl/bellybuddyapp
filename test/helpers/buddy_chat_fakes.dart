@@ -145,6 +145,15 @@ class FakeBuddyMemoryService extends FakeBuddyChatService {
   /// While set, the next memory delete or report waits for it.
   Completer<void>? gate;
 
+  /// Per fact: the single delete waits for the completer, and fails when
+  /// [failingDeletes] holds the id (nothing is deleted then).
+  final deleteGates = <String, Completer<void>>{};
+  final failingDeletes = <String>{};
+
+  /// „Alles löschen“ waits for it; fails when [failDeleteAll] is set.
+  Completer<void>? deleteAllGate;
+  bool failDeleteAll = false;
+
   Future<void> _enter() async {
     if (gate case final gate?) await gate.future;
     if (error case final e?) {
@@ -162,6 +171,8 @@ class FakeBuddyMemoryService extends FakeBuddyChatService {
 
   @override
   Future<void> deleteMemory(String id) async {
+    if (deleteGates[id] case final gate?) await gate.future;
+    if (failingDeletes.contains(id)) throw chatOffline;
     await _enter();
     deletedMemories.add(id);
     memoryList.removeWhere((m) => m.id == id);
@@ -169,6 +180,8 @@ class FakeBuddyMemoryService extends FakeBuddyChatService {
 
   @override
   Future<void> deleteAllMemories() async {
+    if (deleteAllGate case final gate?) await gate.future;
+    if (failDeleteAll) throw chatOffline;
     await _enter();
     deletedAll++;
     memoryList.clear();

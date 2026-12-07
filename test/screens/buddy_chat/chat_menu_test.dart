@@ -13,6 +13,7 @@ import 'package:belly_buddy/screens/buddy_chat/widgets/message_actions_sheet.dar
 import 'package:belly_buddy/screens/buddy_chat/widgets/report_sheet.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/utils/error_copy.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -212,6 +213,67 @@ void main() {
       await _longPress(tester, _opener.text);
 
       expect(find.byKey(MessageActionsCopy.reportKey), findsOneWidget);
+    });
+
+    testWidgets('a photo-only message has no „Kopieren“; with nothing to '
+        'offer no sheet opens', (tester) async {
+      final photoOnly = testChatMessage(
+        'u2',
+        role: ChatRole.user,
+        text: '',
+      ).copyWith(hadImage: true);
+      final fake = FakeBuddyChatNotifier(
+        BuddyChatState(messages: [photoOnly, _buddy]),
+      );
+      await _pump(tester, fake);
+
+      await tester.longPress(find.byKey(ChatBubble.photoTagKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(MessageActionsCopy.copyKey), findsNothing);
+      expect(find.byKey(MessageActionsCopy.deleteKey), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      // A reply runs: no delete, no report for the user's, no text.
+      fake.emit(
+        BuddyChatState(
+          messages: [photoOnly, _buddy],
+          sending: true,
+          streamingText: 'Hm',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.longPress(find.byKey(ChatBubble.photoTagKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+
+    testWidgets('the bubble exposes the long press to assistive tech', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(tester, FakeBuddyChatNotifier(_talk()));
+
+      final bubble = find.byType(ChatBubble).last;
+      final exposed = tester.widget<Semantics>(
+        find.descendant(of: bubble, matching: find.byType(Semantics)).first,
+      );
+      expect(exposed.properties.onLongPress, isNotNull);
+      expect(ChatBubble.longPressHint, 'Aktionen für diese Nachricht');
+      expect(
+        tester
+            .getSemantics(bubble)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.longPress),
+        isTrue,
+      );
+
+      tester.semantics.longPress(
+        find.semantics.byAction(SemanticsAction.longPress).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(MessageActionsCopy.copyKey), findsOneWidget);
+      semantics.dispose();
     });
 
     testWidgets('the user message has no „Antwort melden“', (tester) async {

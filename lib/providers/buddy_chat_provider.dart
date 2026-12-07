@@ -771,6 +771,9 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
         chips: const [],
         justRemembered: const [],
         photoTurns: const [],
+        // Nothing is left to retry or to put back into the input.
+        failure: null,
+        unsentText: null,
         unsentPhoto: null,
       ),
     );
