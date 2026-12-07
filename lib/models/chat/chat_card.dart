@@ -90,10 +90,10 @@ abstract class ChatCard with _$ChatCard {
   /// rejects. Such a card is skipped, never shown half.
   static ChatCard? tryParse(Object? json) {
     final card = tryParseJson(json, ChatCard.fromJson);
-    if (card == null ||
-        ChatProposal.tryParse(card.kind, card.payload) == null) {
-      return null;
-    }
+    if (card == null) return null;
+    final proposal = ChatProposal.tryParse(card.kind, card.payload);
+    if (proposal == null) return null;
+    _proposals[card] = proposal;
     return card;
   }
 
