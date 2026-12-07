@@ -2166,6 +2166,15 @@ void main() {
         );
       });
 
+      /// Leaves Home and comes back: the next visit.
+      Future<void> nextVisit(WidgetTester tester) async {
+        visible.value = false;
+        await tester.pump();
+        visible.value = true;
+        await tester.pump();
+        await tick(tester);
+      }
+
       testWidgets('wave, then the first-tip sheet, never the old one', (
         tester,
       ) async {
@@ -2235,7 +2244,8 @@ void main() {
           BuddyAnnouncement.firstTipOffer,
         ]);
 
-        // The next status update: the offer again.
+        // The next status update: the offer again, on the next visit (one
+        // sheet per visit).
         firstTip.acceptResult = FirstTipAcceptance.started;
         buddy.push(
           _status(announcements: const [BuddyAnnouncement.firstTipOffer]),
@@ -2243,14 +2253,17 @@ void main() {
         await tester.pump();
         await tester.pump();
         await afterWave(tester);
+        expect(find.byType(FirstTipOfferSheet), findsNothing);
+        await nextVisit(tester);
+        await afterWave(tester);
         expect(find.byType(FirstTipOfferSheet), findsOneWidget);
         await closeOffer(tester, FirstTipOfferSheet.yesKey);
         await tick(tester);
         expect(controller(tester).bubble, JourneyCopy.firstTipStarted);
       });
 
-      testWidgets('no → declined, the day-3 recipe sheet with day3AfterNoLine, '
-          'no accept', (tester) async {
+      testWidgets('„Nein, danke" → declined, no further sheet this visit; '
+          'day 3\'s recipe comes on the next visit', (tester) async {
         final container = await pumpHero(tester);
         await afterWave(tester);
 
@@ -2260,45 +2273,68 @@ void main() {
           container.read(journeyRewardsProvider)!.tipOffer,
           TipOffer.declined,
         );
+        expect(find.byType(JourneyDaySheet), findsNothing);
+        expect(firstTip.accepts, 0);
+        expect(buddy.shown, [BuddyAnnouncement.firstTipOffer]);
+
+        // Its recipe waits for the next visit.
+        await advance(tester, const Duration(seconds: 6));
+        buddy.push(buddy.state.value!.copyWith());
+        await tester.pump();
+        await advance(tester, const Duration(seconds: 3));
+        expect(find.byType(JourneyDaySheet), findsNothing);
+
+        await nextVisit(tester);
+        await tester.pump(_halfSecond);
         expect(find.byType(JourneyDaySheet), findsOneWidget);
         expect(find.text(JourneyCopy.day3AfterNoLine), findsOneWidget);
         expect(find.text('Bohnen-Topf'), findsOneWidget);
-        expect(buddy.shown, isEmpty);
 
         await closeOffer(tester, JourneyDaySheet.primaryKey);
-
         expect(location(), RoutePaths.collectionRecipeFor('r3'));
-        expect(firstTip.accepts, 0);
         expect(buddy.shown, [BuddyAnnouncement.firstTipOffer]);
       });
 
-      testWidgets('no, then the recipe: the next cue waits until Home is '
-          'back', (tester) async {
-        unseenTipSet = testRecommendation();
+      testWidgets('the walk: a sheet, then the offer: the offer waits for '
+          'the next visit, and its „Nein" for the one after', (tester) async {
         buddy = _FakeBuddy(
           () => _status(
+            streak: 7,
             announcements: const [
+              BuddyAnnouncement.goalReached,
               BuddyAnnouncement.firstTipOffer,
-              BuddyAnnouncement.tipsArrived,
             ],
           ),
         );
-        await pumpHero(tester);
-        await afterWave(tester);
-        await closeOffer(tester, FirstTipOfferSheet.noKey);
-        await closeOffer(tester, JourneyDaySheet.primaryKey);
-        expect(location(), RoutePaths.collectionRecipeFor('r3'));
-
-        await advance(tester, const Duration(seconds: 6));
-        expect(bubbleBehind(tester), isNot(_tipsArrivedLine));
-        expect(buddy.shown, [BuddyAnnouncement.firstTipOffer]);
-
-        router.pop();
+        final container = await pumpHero(tester);
+        await afterCelebration(tester);
+        expect(find.text(_goalTitle), findsOneWidget);
+        await tester.tapAt(const Offset(10, 10)); // swipe-down / back
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        await tick(tester);
 
-        expect(controller(tester).bubble, _tipsArrivedLine);
+        // No second sheet this visit; status updates don't bring it either.
+        await advance(tester, const Duration(seconds: 6));
+        buddy.push(buddy.state.value!.copyWith());
+        await tester.pump();
+        await advance(tester, const Duration(seconds: 6));
+        expect(find.byType(FirstTipOfferSheet), findsNothing);
+        expect(buddy.shown, [BuddyAnnouncement.goalReached]);
+
+        await nextVisit(tester);
+        await afterWave(tester);
+        expect(find.byType(FirstTipOfferSheet), findsOneWidget);
+        await closeOffer(tester, FirstTipOfferSheet.noKey);
+        await advance(tester, const Duration(seconds: 6));
+        expect(find.byType(JourneyDaySheet), findsNothing);
+        expect(
+          container.read(journeyRewardsProvider)!.tipOffer,
+          TipOffer.declined,
+        );
+
+        await nextVisit(tester);
+        await tick(tester);
+        expect(find.byType(JourneyDaySheet), findsOneWidget);
       });
 
       testWidgets('dismissed → declined, no second sheet, no accept', (

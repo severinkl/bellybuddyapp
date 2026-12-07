@@ -89,7 +89,8 @@ enum FirstTipOutcome {
   /// nothing stored or sent. Not answered: the caller asks again later.
   notReady,
 
-  /// „Nein, danke": answered so, and day 3's recipe given.
+  /// „Nein, danke": answered so, and day 3's recipe given (unless the
+  /// caller gives it itself, `recipeAfterNo`).
   declined,
 
   /// Dismissed, or [offerFirstTip]'s context gone meanwhile: nothing
@@ -106,14 +107,16 @@ enum FirstTipOutcome {
 /// - „Nein, danke" answers the offer so, then gives day 3's recipe
 ///   ([showJourneyDaySheet] after „Nein"; its primary button opens it):
 ///   [FirstTipOutcome.declined]; opening it leaves Home as
-///   [openJourneyReward] does;
+///   [openJourneyReward] does. Without [recipeAfterNo] the recipe is the
+///   caller's (Home's Buddy gives it on a later visit);
 /// - a dismissal stores nothing: [FirstTipOutcome.dismissed].
 ///
 /// The caller presents the outcome. Nothing is requested before „Ja".
 Future<FirstTipOutcome> offerFirstTip(
   BuildContext context,
-  WidgetRef ref,
-) async {
+  WidgetRef ref, {
+  bool recipeAfterNo = true,
+}) async {
   final answer = await showFirstTipOfferSheet(context);
   if (answer == null || !context.mounted) return FirstTipOutcome.dismissed;
   switch (answer) {
@@ -127,7 +130,8 @@ Future<FirstTipOutcome> offerFirstTip(
       await ref
           .read(journeyRewardsProvider.notifier)
           .answerTipOffer(accepted: false);
-      if (context.mounted &&
+      if (recipeAfterNo &&
+          context.mounted &&
           await showJourneyDaySheet(context, day: 3, afterNo: true) &&
           context.mounted) {
         await openJourneyReward(context, ref, 3);

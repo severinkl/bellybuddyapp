@@ -79,6 +79,7 @@ enum _Cue {
   tipsArrived(BuddyAnnouncement.tipsArrived),
   weeklyTipsOffer(BuddyAnnouncement.weeklyTipsOffer, endsInSheet: true),
   firstTipOffer(BuddyAnnouncement.firstTipOffer, endsInSheet: true),
+  day3Recipe(null, endsInSheet: true),
   journeyReward(BuddyAnnouncement.journeyReward, endsInSheet: true),
   patternsUnlocked(BuddyAnnouncement.patternsUnlocked, endsInSheet: true),
   firstTipFailed(BuddyAnnouncement.firstTipFailed),
@@ -97,8 +98,9 @@ enum _Cue {
   final BuddyAnnouncement? announcement;
 
   /// Whether the cue ends in a sheet or page (the streak-lost page, the new
-  /// goal, the weekly-tips or first-tip offer, a day's reward, „Muster
-  /// frei!", the ask for reminders, the test offer).
+  /// goal, the weekly-tips or first-tip offer, day 3's recipe after its
+  /// „Nein", a day's reward, „Muster frei!", the ask for reminders, the test
+  /// offer).
   final bool endsInSheet;
 }
 
@@ -240,6 +242,10 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// queued again before the next visit (also when it was skipped).
   DateTime? _dailyReviewVisitDay;
 
+  /// „Nein, danke" to day 3's offer: its recipe comes on the next visit
+  /// ([_Cue.day3Recipe]; one sheet per visit).
+  bool _day3RecipeOwed = false;
+
   /// The store's rating request is queued or on stage.
   bool _ratingAskQueued = false;
 
@@ -371,6 +377,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         _takeAnnouncements();
         _maybeGreet();
         _queueRemindersAsk();
+        _queueDay3Recipe();
         _queueDailyReview();
         _queueRatingAsk();
         _resume();
@@ -597,6 +604,13 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     }
     _remindersAskQueued = true;
     _enqueue(const [_Cue.remindersAsk]);
+  });
+
+  /// Queues day 3's recipe owed from an earlier visit ([_day3RecipeOwed]).
+  void _queueDay3Recipe() => _whenVisible(() {
+    if (!_day3RecipeOwed) return;
+    _day3RecipeOwed = false;
+    _enqueue(const [_Cue.day3Recipe]);
   });
 
   /// Queues his line to the open daily review ([dailyReviewProvider]),
@@ -845,17 +859,21 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     // Withdrawn meanwhile (the set opened, the weekly tips switched on): it
     // ends unplayed.
     if (!_stillApplies(cue)) return _endWithdrawn();
-    // Never a second sheet after another's this run or visit (one sheet
-    // per Home visit, spec §6): it comes on a later visit.
-    if (cue == _Cue.remindersAsk && (_sheetCuePlayed || _visitSheetCuePlayed)) {
-      return _endRemindersAsk();
-    }
-    // The cues counted only once shown (the test offer, the firmer
-    // finding's note, the „Probiere ich" follow-up) likewise, also after a
-    // sheet earlier this visit; held back until the next visit
-    // ([_heldBack]).
-    if (_countsWhenShown(cue) && (_sheetCuePlayed || _visitSheetCuePlayed)) {
-      _heldBack.add(cue.announcement!);
+    // One sheet per Home visit (spec §6): after a cue's sheet or page this
+    // visit, whatever its answer („Nein", a dismissal), no other sheet cue
+    // plays; it stays pending for the next visit ([_heldBack]). His ask for
+    // reminders and the cues counted only once shown wait also after one
+    // earlier this run („Muster frei!" included).
+    if (cue.endsInSheet &&
+        (_visitSheetCuePlayed ||
+            (_sheetCuePlayed &&
+                (cue == _Cue.remindersAsk || _countsWhenShown(cue))))) {
+      if (cue == _Cue.remindersAsk) return _endRemindersAsk();
+      if (cue == _Cue.day3Recipe) {
+        _day3RecipeOwed = true;
+      } else {
+        _heldBack.add(cue.announcement!);
+      }
       return _endUnshown();
     }
     // Counts as played only once said ([_playDailyReview]).
@@ -893,6 +911,8 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         _playThen(BuddyAction.wave, _offerWeeklyTips);
       case _Cue.firstTipOffer:
         _playThen(BuddyAction.wave, _offerFirstTip);
+      case _Cue.day3Recipe:
+        unawaited(_showDay3Recipe());
       case _Cue.journeyReward:
         _playThen(BuddyAction.celebrate, _showJourneyReward);
       case _Cue.patternsUnlocked:
@@ -1083,14 +1103,15 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// started → he says it is on its way, holding the stage; the opt-in
   /// failed → a SnackBar; not ready yet (the profile loading) → not
   /// answered, the offer stays pending and comes again ([_endUnshown]);
-  /// „Nein, danke" was answered there. A dismissal here counts as „Nein"
+  /// „Nein, danke" was answered there, and its recipe is owed to the next
+  /// visit ([_day3RecipeOwed]). A dismissal here counts as „Nein"
   /// (the offer doesn't come again), but only while the hero is still
   /// here: gone, nothing is stored and the offer comes again. Off the
   /// journey or undecided by now (another user): none.
   Future<void> _offerFirstTip() async {
     if (_deferSheet(_offerFirstTip)) return;
     if (ref.read(journeyProvider) != true) return _nextCue();
-    final outcome = await offerFirstTip(context, ref);
+    final outcome = await offerFirstTip(context, ref, recipeAfterNo: false);
     if (!mounted) return;
     switch (outcome) {
       case FirstTipOutcome.started:
@@ -1102,6 +1123,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       case FirstTipOutcome.notReady:
         _endUnshown();
       case FirstTipOutcome.declined:
+        _day3RecipeOwed = true;
         _nextCue();
       case FirstTipOutcome.dismissed:
         unawaited(
@@ -1111,6 +1133,20 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         );
         _nextCue();
     }
+  }
+
+  /// Day 3's recipe after „Nein, danke" on an earlier visit
+  /// ([showJourneyDaySheet]; its primary button opens it), then continues;
+  /// waits like every cue's sheet ([_deferSheet]).
+  Future<void> _showDay3Recipe() async {
+    if (_deferSheet(_showDay3Recipe)) return;
+    final open = await showJourneyDaySheet(context, day: 3, afterNo: true);
+    if (!mounted) return;
+    if (open) {
+      await openJourneyReward(context, ref, 3, openUrl: widget.openUrl);
+    }
+    if (!mounted) return;
+    _nextCue();
   }
 
   /// After the celebration: the newest earned day's reward in its sheet
