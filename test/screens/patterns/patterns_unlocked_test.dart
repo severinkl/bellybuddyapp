@@ -471,6 +471,7 @@ void main() {
       calm: [
         _stat('ingredient', 'karotte', 'Karotte', StatLevel.calm),
         _stat('ingredient', 'petersilie', 'Petersilie', StatLevel.calm),
+        _stat('ingredient', 'zwiebel', 'Zwiebel', StatLevel.calm),
       ],
     );
 
@@ -509,7 +510,8 @@ void main() {
       );
       expect(find.text('Karotte · an 13 von 18 guten Tagen'), findsOneWidget);
 
-      // 90 days: Zwiebel's row stays (badge, actions) without its counts.
+      // 90 days: Zwiebel's row stays (badge, actions) in short form, its
+      // own 90-day figure kept.
       expect(
         find.byKey(StatsSection.rowKey('ingredient', 'zwiebel')),
         findsOneWidget,
@@ -518,15 +520,24 @@ void main() {
         find.text(StatsCopy.rowLine(stats.ingredients.first)),
         findsNothing,
       );
-      expect(find.text(StatsCopy.shownAbove), findsOneWidget);
+      expect(
+        find.text(StatsCopy.shortRowLine(stats.ingredients.first)),
+        findsOneWidget,
+      );
+      expect(
+        find.text('90 Tage: nach 18 von 40 Tagen damit ein schwerer Tag'),
+        findsOneWidget,
+      );
       expect(
         find.text(StatsCopy.rowLine(stats.ingredients.last)),
         findsOneWidget,
       );
 
-      // „Bei dir unauffällig": Karotte is in the good column already.
-      expect(find.text(StatsCopy.calmLine(stats.calm.first)), findsNothing);
-      expect(find.text(StatsCopy.calmLine(stats.calm.last)), findsOneWidget);
+      // „Bei dir unauffällig": Karotte is only in the good column, so it
+      // stays; a „Fällt mir auf" food would go.
+      expect(find.text(StatsCopy.calmLine(stats.calm[0])), findsOneWidget);
+      expect(find.text(StatsCopy.calmLine(stats.calm[1])), findsOneWidget);
+      expect(find.text(StatsCopy.calmLine(stats.calm[2])), findsNothing);
     });
 
     testWidgets('a column whose items all moved still says they were often '

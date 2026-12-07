@@ -99,9 +99,18 @@ class SeededJourneyRewardsNotifier extends JourneyRewardsNotifier {
   void set(JourneyRewards? rewards) => state = rewards;
 
   @override
-  Future<void> answerTipOffer({required bool accepted}) async {
-    if (state case final r?) state = answerOffer(r, accepted: accepted);
+  Future<void> answerTipOffer({
+    required bool accepted,
+    bool owesRecipe = false,
+  }) async {
+    if (state case final r?) {
+      state = answerOffer(r, accepted: accepted, owesRecipe: owesRecipe);
+    }
   }
+
+  @override
+  Future<void> settleOwedRecipe() async =>
+      state = state?.copyWith(recipeOwed: false);
 
   @override
   Future<void> setFirstTip(FirstTipState firstTip) async =>

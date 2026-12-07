@@ -20,10 +20,12 @@ typedef MusterColumn = ({
 /// - „Deine guten und schweren Tage" leave such a food out and name it in
 ///   one line without numbers ([MusterColumn.inNoticed]); the rest of a
 ///   column keeps its numbers.
-/// - „Genauer hingeschaut" (90 days) shows an ingredient row of a food
-///   listed in either block above by name, badge and actions only, without
-///   its counts ([statsNameOnly]); a FODMAP group row keeps its numbers.
-/// - „Bei dir unauffällig" leaves a food listed above out ([calmShown]).
+/// - „Genauer hingeschaut" (90 days, another window and statistic) keeps
+///   an ingredient row of a food listed in either block above, in short
+///   form: name, badge, its one-line 90-day figure and actions
+///   ([statsShort]); a FODMAP group row stays in full.
+/// - „Bei dir unauffällig" leaves out a food „Fällt mir auf" holds
+///   ([calmShown]); one only in a column stays.
 ///
 /// Pure.
 class MusterBlocks {
@@ -61,10 +63,10 @@ class MusterBlocks {
     ],
   );
 
-  /// Whether the 90-day ingredient row [item] shows without its counts.
-  bool statsNameOnly(StatItem item) =>
+  /// Whether the 90-day ingredient row [item] shows in short form.
+  bool statsShort(StatItem item) =>
       item.kind == 'ingredient' && _above.contains(item.key);
 
   /// Whether „Bei dir unauffällig" lists [item].
-  bool calmShown(StatItem item) => !_above.contains(item.key);
+  bool calmShown(StatItem item) => !_noticed.contains(item.key);
 }

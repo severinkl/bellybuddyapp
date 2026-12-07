@@ -90,24 +90,25 @@ void main() {
     expect(hard.inNoticed, isEmpty);
   });
 
-  test('the 90-day comparison shows a food listed above by name only', () {
-    expect(blocks.statsNameOnly(_stat('ingredient', 'Zwiebel')), isTrue);
+  test('the 90-day comparison shows a food listed above in short form', () {
+    expect(blocks.statsShort(_stat('ingredient', 'Zwiebel')), isTrue);
     // A column-only food too, by its key.
-    expect(blocks.statsNameOnly(_stat('ingredient', 'Zucchini')), isTrue);
-    expect(blocks.statsNameOnly(_stat('ingredient', 'Karotte')), isTrue);
-    expect(blocks.statsNameOnly(_stat('ingredient', 'Paprika')), isFalse);
+    expect(blocks.statsShort(_stat('ingredient', 'Zucchini')), isTrue);
+    expect(blocks.statsShort(_stat('ingredient', 'Karotte')), isTrue);
+    expect(blocks.statsShort(_stat('ingredient', 'Paprika')), isFalse);
     // A FODMAP group is not a food of the 30-day blocks.
-    expect(blocks.statsNameOnly(_stat('group', 'Zwiebel')), isFalse);
+    expect(blocks.statsShort(_stat('group', 'Zwiebel')), isFalse);
   });
 
-  test('„Bei dir unauffällig" leaves out a food listed above', () {
-    expect(blocks.calmShown(_stat('calm', 'Karotte')), isFalse);
+  test('„Bei dir unauffällig" leaves out only a „Fällt mir auf" food', () {
     expect(blocks.calmShown(_stat('calm', 'Zwiebel')), isFalse);
+    // In the good column only: it stays.
+    expect(blocks.calmShown(_stat('calm', 'Karotte')), isTrue);
     expect(blocks.calmShown(_stat('calm', 'Petersilie')), isTrue);
   });
 
   test('none: nothing is above, so every row keeps its numbers', () {
-    expect(MusterBlocks.none.statsNameOnly(_stat('ingredient', 'X')), isFalse);
+    expect(MusterBlocks.none.statsShort(_stat('ingredient', 'X')), isFalse);
     expect(MusterBlocks.none.calmShown(_stat('calm', 'X')), isTrue);
   });
 }

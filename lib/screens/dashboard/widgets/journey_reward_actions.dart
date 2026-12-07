@@ -64,6 +64,8 @@ Future<void> openJourneyReward(
         ref.read(homeCoveredProvider.notifier).leftHome(backInApp());
       }
     case 3:
+      // Opened: an owed recipe ([JourneyRewards.recipeOwed]) is given.
+      unawaited(ref.read(journeyRewardsProvider.notifier).settleOwedRecipe());
       switch (day3Of(rewards, weeklyTips: weeklyTips)) {
         case Day3.waiting || Day3.offerOpen || Day3.tip:
           unawaited(context.push(RoutePaths.recommendations));
@@ -129,7 +131,7 @@ Future<FirstTipOutcome> offerFirstTip(
     case FirstTipAnswer.no:
       await ref
           .read(journeyRewardsProvider.notifier)
-          .answerTipOffer(accepted: false);
+          .answerTipOffer(accepted: false, owesRecipe: !recipeAfterNo);
       if (recipeAfterNo &&
           context.mounted &&
           await showJourneyDaySheet(context, day: 3, afterNo: true) &&

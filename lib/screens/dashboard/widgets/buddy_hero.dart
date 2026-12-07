@@ -137,9 +137,10 @@ _Cue _cueFor(BuddyAnnouncement a) => switch (a) {
 /// (when each need was last logged, seen from the current minute); a new
 /// mood or next action gets his resting line, which names what he needs
 /// next ([BuddyCopy.care]), except while empathetic, in love, asleep, calm
-/// and fed (after a „mittel" Bauchgefühl) or at night. Every write reloads [entriesProvider]; the hero moves it on to
-/// the new day when the day changes ([todayProvider]), and the meters
-/// carry over (the new day's load brings the latest entries before it).
+/// and fed (after a „mittel" Bauchgefühl) or at night. Every write reloads
+/// [entriesProvider]; the hero moves it on to the new day when the day
+/// changes ([todayProvider]), and the meters carry over (the new day's load
+/// brings the latest entries before it).
 /// Everything it says waits until it is visible (`TickerMode` on, i.e. the
 /// dashboard is not under the splash or covered by another route or tab):
 /// the first line, the follow-up to a fresh [BuddyLogEvent] and the
@@ -242,9 +243,13 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// queued again before the next visit (also when it was skipped).
   DateTime? _dailyReviewVisitDay;
 
-  /// „Nein, danke" to day 3's offer: its recipe comes on the next visit
-  /// ([_Cue.day3Recipe]; one sheet per visit).
-  bool _day3RecipeOwed = false;
+  /// Day 3's owed recipe ([JourneyRewards.recipeOwed]) is queued or on
+  /// stage.
+  bool _day3RecipeQueued = false;
+
+  /// Day 3's owed recipe is not taken up again this visit: it was owed
+  /// during it („Nein, danke") or held back after another sheet.
+  bool _day3RecipeWaits = false;
 
   /// The store's rating request is queued or on stage.
   bool _ratingAskQueued = false;
@@ -350,6 +355,12 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     ref.listenManual(ratingAskDueProvider, (_, due) {
       if (_isRatingDue(due)) _afterFrame(_queueRatingAsk);
     }, fireImmediately: true);
+    ref.listenManual(
+      journeyRewardsProvider.select((r) => r?.recipeOwed ?? false),
+      (_, owed) {
+        if (owed) _afterFrame(_queueDay3Recipe);
+      },
+    );
     ref.listenManual(dailyReviewProvider, (_, review) {
       if (review != null) _afterFrame(_queueDailyReview);
     }, fireImmediately: true);
@@ -372,6 +383,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       _visitSheetCuePlayed = false;
       _heldBack.clear();
       _dailyReviewVisitDay = null;
+      _day3RecipeWaits = false;
       _afterFrame(() {
         _consumeEvent();
         _takeAnnouncements();
@@ -609,12 +621,15 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     _enqueue(const [_Cue.remindersAsk]);
   });
 
-  /// Queues day 3's recipe owed from an earlier visit ([_day3RecipeOwed]).
+  /// Queues day 3's recipe owed from an earlier visit
+  /// ([JourneyRewards.recipeOwed], stored, so it survives a restart).
   void _queueDay3Recipe() => _whenVisible(() {
-    if (!_day3RecipeOwed) return;
-    _day3RecipeOwed = false;
+    if (_day3RecipeQueued || _day3RecipeWaits || !_recipeOwed) return;
+    _day3RecipeQueued = true;
     _enqueue(const [_Cue.day3Recipe]);
   });
+
+  bool get _recipeOwed => ref.read(journeyRewardsProvider)?.recipeOwed ?? false;
 
   /// Queues his line to the open daily review ([dailyReviewProvider]),
   /// after whatever is queued already, unless it was taken up this visit
@@ -855,6 +870,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     }
     _cueRunning = true;
     final cue = _playing = _cues.removeFirst();
+    if (cue == _Cue.day3Recipe) _day3RecipeQueued = false;
     _playingKey = switch (cue.announcement) {
       final a? => ref.read(buddyProvider).value?.announcementKeys[a],
       null => null,
@@ -873,7 +889,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
                 (cue == _Cue.remindersAsk || _countsWhenShown(cue))))) {
       if (cue == _Cue.remindersAsk) return _endRemindersAsk();
       if (cue == _Cue.day3Recipe) {
-        _day3RecipeOwed = true;
+        _day3RecipeWaits = true;
       } else {
         _heldBack.add(cue.announcement!);
       }
@@ -1042,10 +1058,11 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     _nextCue();
   }
 
-  /// Whether [cue]'s announcement still applies ([offerStillAppliesProvider]).
+  /// Whether [cue]'s announcement still applies ([offerStillAppliesProvider]);
+  /// day 3's recipe while still owed (not opened in „Deine Belohnungen").
   bool _stillApplies(_Cue? cue) => switch (cue?.announcement) {
     final a? => ref.read(offerStillAppliesProvider(a)),
-    null => true,
+    null => cue != _Cue.day3Recipe || _recipeOwed,
   };
 
   /// Shows the sheet that waited, if any (it checks again whether it may).
@@ -1107,7 +1124,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// failed → a SnackBar; not ready yet (the profile loading) → not
   /// answered, the offer stays pending and comes again ([_endUnshown]);
   /// „Nein, danke" was answered there, and its recipe is owed to the next
-  /// visit ([_day3RecipeOwed]). A dismissal here counts as „Nein"
+  /// visit ([JourneyRewards.recipeOwed]). A dismissal here counts as „Nein"
   /// (the offer doesn't come again), but only while the hero is still
   /// here: gone, nothing is stored and the offer comes again. Off the
   /// journey or undecided by now (another user): none.
@@ -1126,7 +1143,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       case FirstTipOutcome.notReady:
         _endUnshown();
       case FirstTipOutcome.declined:
-        _day3RecipeOwed = true;
+        _day3RecipeWaits = true;
         _nextCue();
       case FirstTipOutcome.dismissed:
         unawaited(
@@ -1140,9 +1157,11 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
 
   /// Day 3's recipe after „Nein, danke" on an earlier visit
   /// ([showJourneyDaySheet]; its primary button opens it), then continues;
-  /// waits like every cue's sheet ([_deferSheet]).
+  /// waits like every cue's sheet ([_deferSheet]). Shown, it is no longer
+  /// owed.
   Future<void> _showDay3Recipe() async {
     if (_deferSheet(_showDay3Recipe)) return;
+    unawaited(ref.read(journeyRewardsProvider.notifier).settleOwedRecipe());
     final open = await showJourneyDaySheet(context, day: 3, afterNo: true);
     if (!mounted) return;
     if (open) {

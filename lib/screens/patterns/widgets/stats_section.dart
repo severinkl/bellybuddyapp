@@ -22,8 +22,8 @@ typedef StatsRowTrailing = Widget? Function(StatItem item);
 /// collapsed limits and the closing line. Not ready: how many rated days
 /// there are. Failed: a line and „Nochmal versuchen". Locked by the server
 /// (402) or signed out: nothing. One block per food ([blocks]): an
-/// ingredient a 30-day block lists shows without its counts, and „Bei dir
-/// unauffällig" leaves it out. Only built where the 30-day Muster show,
+/// ingredient a 30-day block lists shows its short 90-day line, and „Bei
+/// dir unauffällig" leaves out a „Fällt mir auf" food. Only built where the 30-day Muster show,
 /// so Plus gating is the page's ([PatternsUnlocked]). Fetched again when it
 /// opens with the Muster page (spec §4.7).
 class StatsSection extends ConsumerStatefulWidget {
@@ -163,7 +163,7 @@ class _Ready extends StatelessWidget {
       i,
       trailing: trailing,
       nested: nested,
-      nameOnly: blocks.statsNameOnly(i),
+      short: blocks.statsShort(i),
     );
     final shown = [
       if (stats.groups.isNotEmpty)
@@ -229,20 +229,20 @@ class _Group extends StatelessWidget {
 }
 
 /// Name and badge, then the counts line; read as one. A [nested] row (an
-/// ingredient under its group) is indented. A [nameOnly] row says where
-/// its numbers are instead of its counts.
+/// ingredient under its group) is indented. A [short] row has only its
+/// 90-day figure ([StatsCopy.shortRowLine]).
 class _Row extends StatelessWidget {
   const _Row(
     this.item, {
     required this.trailing,
     this.nested = false,
-    this.nameOnly = false,
+    this.short = false,
   });
 
   final StatItem item;
   final StatsRowTrailing? trailing;
   final bool nested;
-  final bool nameOnly;
+  final bool short;
 
   @override
   Widget build(BuildContext context) {
@@ -272,7 +272,9 @@ class _Row extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    nameOnly ? StatsCopy.shownAbove : StatsCopy.rowLine(item),
+                    short
+                        ? StatsCopy.shortRowLine(item)
+                        : StatsCopy.rowLine(item),
                     style: AppTheme.bodyMutedStyle,
                   ),
                 ],
