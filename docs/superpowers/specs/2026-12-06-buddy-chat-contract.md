@@ -94,7 +94,7 @@ Cards of one proposal share a `group_id` (the app shows a group of several entry
 | `meal` | `{title, ingredients: [{name, fodmaps: [string]}], tracked_at, has_photo: bool}` |
 | `drink` | `{drink_id: uuid, drink_name, amount_ml: int, tracked_at}` |
 | `toilet` | `{stool_type: 1..7, notes: string \| null, tracked_at}` |
-| `gut_feeling` | `{bloating, gas, cramps, fullness: 1..7 (required), stress, happiness, energy, focus, body_feel: 1..7 \| null, notes: string \| null, tracked_at}` |
+| `gut_feeling` | `{bloating, gas, cramps, fullness: 1..5 (required), stress, happiness, energy, focus, body_feel: 1..5 \| null, notes: string \| null, tracked_at}` (the app's sliders run 1 to 5; the database check up to 7 is a leftover) |
 | `note` | `{text, tracked_at}` |
 | `change` | `{entry_kind: "meal" \| "drink" \| "toilet" \| "gut_feeling" \| "note", entry_id: uuid, before: object, after: object}` |
 | `delete` | `{entry_kind, entry_id: uuid, before: object}` |
