@@ -62,6 +62,9 @@ ChatMessage _user(String id, {String text = 'Mein Teller', bool had = true}) =>
 class _PhotoService extends Fake implements BuddyChatService {
   final turns = <List<Object>>[];
 
+  /// While set, `send` streams these events (a turn that keeps running).
+  Stream<ChatEvent>? hold;
+
   /// What `state` answers.
   var stateMessages = <ChatMessage>[];
   final sent = <({String text, Uint8List? image, String? mime})>[];
@@ -93,6 +96,7 @@ class _PhotoService extends Fake implements BuddyChatService {
     String? imageMime,
   }) async* {
     sent.add((text: text, image: image, mime: imageMime));
+    if (hold case final hold?) yield* hold;
     for (final e in turns.removeAt(0)) {
       if (e is ChatEvent) yield e;
       if (e is Exception) throw e;
@@ -303,6 +307,22 @@ void main() {
       // A refresh changes nothing about that.
       await notifier().refresh();
       expect(current().photoOfCard('c1'), isNull);
+    });
+
+    test('a user change drops the running turn\'s photo', () async {
+      await container.read(buddyChatProvider.future);
+      final hold = StreamController<ChatEvent>();
+      service.hold = hold.stream;
+      final running = notifier().send('Teller', image: _png);
+      await Future<void>.delayed(Duration.zero);
+      expect(notifier().holdsTurnPhoto, isTrue);
+
+      user.set(container, 'other-user');
+      await container.read(buddyChatProvider.future);
+
+      expect(notifier().holdsTurnPhoto, isFalse);
+      await hold.close();
+      await running;
     });
 
     test('a message without a photo leaves no unsent photo', () async {
@@ -614,6 +634,32 @@ void main() {
             .text,
         'Teller',
       );
+    });
+
+    testWidgets('a photo-only failure leaves a focused field\'s selection', (
+      tester,
+    ) async {
+      final fake = await pump(tester);
+      await tester.tap(find.byKey(ChatInputBar.fieldKey));
+      await tester.pump();
+      final field = tester.widget<TextField>(find.byKey(ChatInputBar.fieldKey));
+      expect(field.controller!.selection.baseOffset, isNonNegative);
+
+      final writes = <TextEditingValue>[];
+      field.controller!.addListener(() => writes.add(field.controller!.value));
+      fake.emit(
+        fake.current.copyWith(
+          failure: BuddyChatCopy.connectionLost,
+          unsentText: '',
+          unsentPhoto: ChatPhoto(bytes: _png, mime: 'image/png'),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(ChatInputBar.photoPreviewKey), findsOneWidget);
+      expect(field.controller!.text, '');
+      expect(writes, isEmpty, reason: 'the input is not written to');
+      expect(field.controller!.selection.baseOffset, isNonNegative);
     });
 
     testWidgets('no photo button action while a reply runs', (tester) async {

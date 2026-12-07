@@ -262,7 +262,9 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     // slot in use keeps its photo.
     final unsent = now.unsentText;
     final unsentPhoto = now.unsentPhoto;
-    if (unsent != null && _input.text.trim().isEmpty) _input.text = unsent;
+    if (unsent != null && unsent.isNotEmpty && _input.text.trim().isEmpty) {
+      _input.text = unsent;
+    }
     if (unsentPhoto != null && _photo == null) {
       setState(() => _photo = unsentPhoto);
     }

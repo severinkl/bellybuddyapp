@@ -259,9 +259,12 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     _session = Object();
     _opened = false;
     _loadingOlder = false;
+    _turnPhoto = null;
     ref.onDispose(() {
-      // Ends every running call's session and the wait for a server turn.
+      // Ends every running call's session and the wait for a server turn;
+      // the running turn's photo is not kept.
       _session = Object();
+      _turnPhoto = null;
       _stopPolling();
     });
     return const BuddyChatState();
@@ -275,6 +278,10 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   /// stored, the very state that carries its unsent text carries the photo
   /// back and the photo turns without its message ([_set]).
   ChatPhoto? _turnPhoto;
+
+  /// Whether the running turn's photo is held in memory (tests).
+  @visibleForTesting
+  bool get holdsTurnPhoto => _turnPhoto != null;
 
   void _set(BuddyChatState value) {
     final photo = _turnPhoto;
