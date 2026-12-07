@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/chat/chat_card.dart';
 import '../models/chat/chat_reminder.dart';
+import '../models/diary_entry.dart';
 import '../models/drink.dart';
 import '../models/drink_entry.dart';
 import '../models/gut_feeling_entry.dart';
@@ -120,6 +122,17 @@ class ChatCardActions {
   /// is gone.
   final _gone = <String>{};
 
+  /// Delete cards whose entry is hidden for its delete while its
+  /// „Rückgängig" is open ([applyDelete]): the entry's id by card id.
+  final _deleting = <String, String>{};
+
+  /// What takes the „Rückgängig" SnackBar of a delete card away, by card
+  /// id ([showsDeleteUndo]).
+  final _deleteSnacks = <String, void Function()>{};
+
+  /// Delete cards whose delete was made final in this session.
+  final _deleted = <String>{};
+
   /// Change and delete cards whose entry [checkEntry] found there or gone
   /// in this session: not looked up again as they show again.
   final _checked = <String>{};
@@ -150,6 +163,10 @@ class ChatCardActions {
   /// Whether [card] (change or delete) was dismissed in this session because
   /// its entry is gone ([checkEntry], [applyChange], [applyDelete]).
   bool isGone(ChatCard card) => _gone.contains(card.id);
+
+  /// Whether [card] (a delete card) has hidden its entry and its
+  /// „Rückgängig" is still open ([undoDelete]).
+  bool isDeletePending(ChatCard card) => _deleting.containsKey(card.id);
 
   /// Whether [card] (a reminder) found its time passed in this session
   /// ([saveReminder]): dismissed, or saved too late to fire.
@@ -490,20 +507,24 @@ class ChatCardActions {
     }
   }
 
-  /// Deletes the entry of a proposed delete [card] as the Verlauf's delete
-  /// does (outbox as usual) and reports the card `saved` with the entry's
-  /// id. Returns the German refusal (the delete failed), or null. The entry
-  /// gone, the card is reported `dismissed` ([isGone]); not to be loaded
-  /// (offline), it is deleted all the same. Deleting it again changes
-  /// nothing. Deleted from the Verlauf with its „Rückgängig" still open, it
-  /// is refused (the failure line): that „Rückgängig" could not undo it.
+  /// Deletes the entry of a proposed delete [card] the way the Verlauf's
+  /// delete does: hidden at once ([EntriesNotifier.hideForDelete]), the
+  /// card shown as deleted, with „Rückgängig" open ([isDeletePending]:
+  /// [undoDelete] brings it back, [finishDelete] makes it final and only
+  /// then reports the card `saved`). Leaving the app meanwhile makes it
+  /// final too. Returns the German refusal, or null. The entry gone, the
+  /// card is reported `dismissed` ([isGone]); not to be loaded (offline),
+  /// it is deleted all the same. Deleted from the Verlauf with its
+  /// „Rückgängig" still open, it is refused (the failure line): that
+  /// „Rückgängig" could not undo it.
   ///
-  /// Null also when nothing happens (not a proposed delete card, or an
-  /// action of it runs).
+  /// Null also when nothing happens (not a proposed delete card, its
+  /// delete already pending, or an action of it runs).
   Future<String?> applyDelete(ChatCard card) async {
     final delete = ChatProposal.tryParse(card.kind, card.payload);
     if (delete is! DeleteProposal ||
         card.state != ChatCardState.proposed ||
+        _deleting.containsKey(card.id) ||
         !_busy.add(card.id)) {
       return null;
     }
@@ -519,17 +540,97 @@ class ChatCardActions {
         case CardEntryStatus.found || CardEntryStatus.unknown:
           break;
       }
-      try {
-        await _deleterOf(delete.entryKind, delete.entryId)();
-      } catch (e, st) {
-        _log.error('deleting a ${delete.entryKind.wire} failed', e, st);
-        return ChatCardCopy.deleteFailed;
-      }
-      await _report(card, ChatCardState.saved, delete.entryId);
+      final entryId = delete.entryId;
+      _deleting[card.id] = entryId;
+      _entries.hideForDelete(
+        DiaryEntryType.values.byName(delete.entryKind.name),
+        entryId,
+        // Queued as the app was left (or the user changed): final,
+        // „Rückgängig" goes. Told while the entries may be going away:
+        // reported after that.
+        onQueued: () {
+          _deleteSnacks.remove(card.id)?.call();
+          scheduleMicrotask(() {
+            if (ref.mounted) unawaited(_finishDelete(card, queued: true));
+          });
+        },
+      );
+      ref
+          .read(buddyChatProvider.notifier)
+          .replaceCard(
+            card.copyWith(state: ChatCardState.saved, entryId: entryId),
+          );
       return null;
     } finally {
       _busy.remove(card.id);
     }
+  }
+
+  /// Keeps [hide], what takes the „Rückgängig" SnackBar of the pending
+  /// delete [card] away: an undo on the card, or the delete queued, hides
+  /// it.
+  void showsDeleteUndo(ChatCard card, void Function() hide) {
+    if (_deleting.containsKey(card.id)) _deleteSnacks[card.id] = hide;
+  }
+
+  /// „Rückgängig" of the pending delete [card] ([applyDelete]): the entry
+  /// comes back, the card is proposed again; nothing is reported. The
+  /// SnackBar's offer goes, unless it is the SnackBar's own [fromSnack]
+  /// (it goes by itself). False when it is too late (the delete was made
+  /// final meanwhile).
+  bool undoDelete(ChatCard card, {bool fromSnack = false}) {
+    final entryId = _deleting.remove(card.id);
+    final hideSnack = _deleteSnacks.remove(card.id);
+    if (!fromSnack) hideSnack?.call();
+    if (entryId == null) return !_deleted.contains(card.id);
+    if (!_entries.restore(entryId)) {
+      // Queued meanwhile: final after all.
+      unawaited(_finishDelete(card, entryId: entryId, queued: true));
+      return false;
+    }
+    ref
+        .read(buddyChatProvider.notifier)
+        .replaceCard(
+          card.copyWith(state: ChatCardState.proposed, entryId: null),
+        );
+    return true;
+  }
+
+  /// The „Rückgängig" of the pending delete [card] has gone without being
+  /// used: the delete is made ([EntriesNotifier.commitDelete]; what it
+  /// came to: null when it was queued already) and the card reported
+  /// `saved`. Once; nothing when the delete is not pending. A failure
+  /// brings the entry and the proposed card back and is rethrown.
+  Future<WriteResult?> finishDelete(ChatCard card) => _finishDelete(card);
+
+  /// [queued]: the entries queued the delete already; only reported.
+  Future<WriteResult?> _finishDelete(
+    ChatCard card, {
+    String? entryId,
+    bool queued = false,
+  }) async {
+    final id = entryId ?? _deleting.remove(card.id);
+    _deleteSnacks.remove(card.id);
+    // Gone with its user: the entries queued it as the user changed.
+    if (id == null || !ref.mounted) return null;
+    _deleted.add(card.id);
+    final WriteResult? result;
+    try {
+      result = queued ? null : await _entries.commitDelete(id);
+    } catch (e, st) {
+      _log.error('deleting a card\'s entry failed', e, st);
+      _deleted.remove(card.id);
+      if (ref.mounted) {
+        ref
+            .read(buddyChatProvider.notifier)
+            .replaceCard(
+              card.copyWith(state: ChatCardState.proposed, entryId: null),
+            );
+      }
+      rethrow;
+    }
+    if (ref.mounted) await _report(card, ChatCardState.saved, id);
+    return result;
   }
 
   Future<void> _dismissGone(ChatCard card) async {

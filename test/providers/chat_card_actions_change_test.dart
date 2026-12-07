@@ -463,6 +463,7 @@ void main() {
       );
 
       expect(await actions.applyDelete(card), isNull);
+      await actions.finishDelete(card);
       expect(entries.deleted, [('meal', _entryId)]);
     });
   });
@@ -767,11 +768,28 @@ void main() {
       expect(shown(card).state, ChatCardState.proposed);
     });
 
-    test('deletes through the kind\'s delete and reports saved', () async {
+    test('hides the entry for the Verlauf\'s delete; the card shows it '
+        'deleted, nothing is reported yet', () async {
       final card = _delete('toilet', _toiletPayload());
       final actions = await build(card, loaded: _loaded(toilets: [_toilet]));
 
       expect(await actions.applyDelete(card), isNull);
+
+      expect(entries.hidden.keys, [_entryId]);
+      expect(entries.hidden[_entryId]!.type, DiaryEntryType.toilet);
+      expect(entries.deleted, isEmpty);
+      expect(service.resolved, isEmpty);
+      expect(shown(card).state, ChatCardState.saved);
+      expect(actions.isDeletePending(shown(card)), isTrue);
+    });
+
+    test('the undo window closes: deleted through the kind\'s delete, '
+        'reported saved', () async {
+      final card = _delete('toilet', _toiletPayload());
+      final actions = await build(card, loaded: _loaded(toilets: [_toilet]));
+      await actions.applyDelete(card);
+
+      await actions.finishDelete(card);
 
       expect(entries.deleted, [('toilet', _entryId)]);
       expect(service.resolved.single, (
@@ -780,17 +798,44 @@ void main() {
         entryId: _entryId,
       ));
       expect(shown(card).state, ChatCardState.saved);
+      expect(actions.isDeletePending(shown(card)), isFalse);
+      // Once only.
+      await actions.finishDelete(card);
+      expect(entries.deleted, hasLength(1));
+      expect(service.resolved, hasLength(1));
     });
 
-    test('the entry gone: dismissed, nothing deleted', () async {
-      final card = _delete('gut_feeling', _gutPayload());
-      final actions = await build(card);
-
+    test('„Rückgängig": the entry comes back, the card is proposed again, '
+        'nothing reported', () async {
+      final card = _delete('note', _notePayload());
+      final actions = await build(card, loaded: _loaded(notes: [_note]));
       await actions.applyDelete(card);
 
+      expect(actions.undoDelete(card), isTrue);
+
+      expect(entries.restored, [_entryId]);
+      expect(shown(card).state, ChatCardState.proposed);
+      expect(actions.isDeletePending(shown(card)), isFalse);
+      // The window closing afterwards changes nothing.
+      await actions.finishDelete(card);
       expect(entries.deleted, isEmpty);
-      expect(service.resolved.single.state, ChatCardState.dismissed);
-      expect(actions.isGone(shown(card)), isTrue);
+      expect(service.resolved, isEmpty);
+      // The snack's own „Rückgängig" after the card's: nothing to say.
+      expect(actions.undoDelete(card), isTrue);
+    });
+
+    test('the app left meanwhile: the delete is final and reported', () async {
+      final card = _delete('note', _notePayload());
+      final actions = await build(card, loaded: _loaded(notes: [_note]));
+      await actions.applyDelete(card);
+
+      entries.queuePendingDeletes();
+      await pumpEventQueue();
+
+      expect(entries.deleted, [('note', _entryId)]);
+      expect(service.resolved.single.state, ChatCardState.saved);
+      // Too late for „Rückgängig".
+      expect(actions.undoDelete(card), isFalse);
     });
 
     test('offline and not loaded: deleted all the same (outbox)', () async {
@@ -798,6 +843,7 @@ void main() {
       final actions = await build(card, offline: true);
 
       expect(await actions.applyDelete(card), isNull);
+      await actions.finishDelete(card);
 
       expect(entries.deleted, [('meal', _entryId)]);
       expect(actions.isGone(shown(card)), isFalse);
@@ -808,6 +854,7 @@ void main() {
       final actions = await build(card, loaded: _loaded(notes: [_note]));
 
       await Future.wait([actions.applyDelete(card), actions.applyDelete(card)]);
+      await actions.finishDelete(card);
 
       expect(entries.deleted, hasLength(1));
     });
@@ -818,6 +865,7 @@ void main() {
       final actions = await build(card, loaded: _loaded(toilets: [_toilet]));
 
       expect(await actions.applyDelete(card), isNull);
+      await actions.finishDelete(card);
       expect(entries.deleted, [('toilet', _entryId)]);
     });
   });

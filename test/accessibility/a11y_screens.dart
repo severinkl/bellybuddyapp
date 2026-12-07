@@ -24,6 +24,7 @@ import 'package:belly_buddy/screens/buddy_chat/widgets/chat_menu.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/message_actions_sheet.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/report_sheet.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
+import 'package:belly_buddy/providers/chat_card_actions.dart';
 import 'package:belly_buddy/providers/dictation_provider.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
@@ -883,6 +884,20 @@ Future<void> _openIngredientField(
 }
 
 /// Opens the „Notiz (optional)" row and types a five-line note.
+/// The chat's delete card deleted, its „Rückgängig" open (the card's own
+/// link; the SnackBar is the Verlauf's, offered by the tap only).
+Future<void> _deleteFromChat(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  final card = [
+    for (final m in container.read(buddyChatProvider).requireValue.messages)
+      ...m.cards,
+  ].firstWhere((c) => c.id == 'c2');
+  await container.read(chatCardActionsProvider).applyDelete(card);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openNote(WidgetTester tester, ProviderContainer _) async {
   await tester.ensureVisible(find.text('Notiz (optional)'));
   await tester.tap(find.text('Notiz (optional)'));
@@ -1087,6 +1102,12 @@ const a11yScreens = <A11yScreen>[
     'Buddy-Chat (Ändern, Löschen, Akuthilfe)',
     RoutePaths.buddyChat,
     seed: _chatChangeSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (gelöscht, Rückgängig offen)',
+    RoutePaths.buddyChat,
+    seed: _chatChangeSeed,
+    afterOpen: _deleteFromChat,
   ),
   A11yScreen(
     'Buddy-Chat (Diktat hört zu)',

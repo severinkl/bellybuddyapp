@@ -7,7 +7,12 @@ import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/chat/chat_card.dart';
 import '../../../../providers/chat_card_actions.dart';
+import '../../../../providers/entries_provider.dart';
 import '../../../../utils/drink_helpers.dart';
+import '../../../../utils/error_copy.dart';
+import '../../../../widgets/common/bb_tap_area.dart';
+import '../../../diary/widgets/detail_sheets/detail_sheet_scaffold.dart'
+    show deleteTooLateToUndo, offerDeleteUndo;
 import 'card_frame.dart';
 import 'entry_card.dart';
 
@@ -107,8 +112,11 @@ abstract final class ChangeCardCopy {
 /// shows the entry and „Löschen" ([ChatCardActions.applyDelete]). Both can
 /// be dismissed. As it shows, the entry is looked up
 /// ([ChatCardActions.checkEntry]): gone, the card says so. Resolved, it
-/// says „Geändert" / „Gelöscht" (no undo here). Not [actionable] (a card of
-/// the reply still running), it shows its content only.
+/// says „Geändert" / „Gelöscht". A delete goes the Verlauf's way: the
+/// entry is hidden, „Eintrag gelöscht." offers „Rückgängig" and so does the
+/// card while it shows; only then is it deleted. A change has no undo. Not
+/// [actionable] (a card of the reply still running), it shows its content
+/// only.
 class ChangeCard extends ConsumerStatefulWidget {
   const ChangeCard({super.key, required this.card, this.actionable = true});
 
@@ -143,9 +151,28 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
       _busy = true;
       _refusal = null;
     });
-    final refusal = delete
-        ? await _actions.applyDelete(_card)
-        : await _actions.applyChange(_card);
+    final actions = _actions;
+    final card = _card;
+    final String? refusal;
+    if (delete) {
+      // Taken now: the card may be gone once the entry is looked up.
+      final messenger = ScaffoldMessenger.of(context);
+      final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
+      final entries = ref.read(entriesProvider.notifier);
+      refusal = await actions.applyDelete(card);
+      if (refusal == null && actions.isDeletePending(card)) {
+        final hide = offerDeleteUndo(
+          messenger,
+          accessibleNavigation: accessibleNavigation,
+          entries: entries,
+          restore: () => actions.undoDelete(card, fromSnack: true),
+          commit: () => actions.finishDelete(card),
+        );
+        actions.showsDeleteUndo(card, hide);
+      }
+    } else {
+      refusal = await actions.applyChange(card);
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -156,6 +183,13 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
   Future<void> _dismiss() async {
     if (_busy) return;
     await _actions.dismiss(_card);
+  }
+
+  /// The card's „Rückgängig" of its pending delete.
+  void _undoDelete() {
+    if (!_actions.undoDelete(_card)) {
+      showErrorSnackOn(ScaffoldMessenger.of(context), deleteTooLateToUndo);
+    }
   }
 
   @override
@@ -195,7 +229,11 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
       );
     }
     final now = DateTime.now();
-    final proposed = _card.state == ChatCardState.proposed;
+    final actions = ref.watch(chatCardActionsProvider);
+    // Hidden for its delete, „Rückgängig" open (also over a reload that
+    // shows it proposed again).
+    final deletePending = delete && actions.isDeletePending(_card);
+    final proposed = _card.state == ChatCardState.proposed && !deletePending;
     final actionable = widget.actionable;
     return ChatCardFrame(
       child: Column(
@@ -266,6 +304,8 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
           ] else if (!proposed)
             _ResolvedLine(
               delete ? ChangeCardCopy.deleted : ChangeCardCopy.changed,
+              undoLabel: deletePending ? '${EntryCardCopy.undo}: $title' : null,
+              onUndo: _undoDelete,
             ),
         ],
       ),
@@ -340,11 +380,14 @@ class _ChangeRow extends StatelessWidget {
   }
 }
 
-/// „Geändert" / „Gelöscht" with a check.
+/// „Geändert" / „Gelöscht" with a check; with [undoLabel] (what assistive
+/// tech reads) „Rückgängig" ([onUndo]).
 class _ResolvedLine extends StatelessWidget {
-  const _ResolvedLine(this.text);
+  const _ResolvedLine(this.text, {this.undoLabel, required this.onUndo});
 
   final String text;
+  final String? undoLabel;
+  final VoidCallback onUndo;
 
   @override
   Widget build(BuildContext context) {
@@ -368,6 +411,26 @@ class _ResolvedLine extends StatelessWidget {
               ),
             ),
           ),
+          if (undoLabel case final label?)
+            BbTapArea(
+              label: label,
+              excludeChild: true,
+              onTap: onUndo,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: AppConstants.spacingSm,
+                ),
+                child: Text(
+                  EntryCardCopy.undo,
+                  style: TextStyle(
+                    fontSize: AppTheme.fontSizeCaptionLG,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primaryText,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

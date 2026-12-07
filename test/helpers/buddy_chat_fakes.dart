@@ -7,6 +7,7 @@ import 'package:belly_buddy/models/chat/buddy_memory.dart';
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/models/chat/chat_reminder.dart';
+import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/models/drink_entry.dart';
 import 'package:belly_buddy/models/gut_feeling_entry.dart';
 import 'package:belly_buddy/models/meal_entry.dart';
@@ -319,8 +320,51 @@ class RecordingEntriesNotifier extends EntriesNotifier {
   /// Ids deleted from the Verlauf whose „Rückgängig" is still open.
   final deletesPending = <String>{};
 
+  /// Entries hidden for a delete with „Rückgängig" ([hideForDelete]), by
+  /// id, with their `onQueued`.
+  final hidden = <String, ({DiaryEntryType type, void Function()? onQueued})>{};
+
+  /// Ids brought back by [restore].
+  final restored = <String>[];
+
   @override
-  bool isDeletePending(String id) => deletesPending.contains(id);
+  bool isDeletePending(String id) =>
+      deletesPending.contains(id) || hidden.containsKey(id);
+
+  @override
+  void hideForDelete(
+    DiaryEntryType type,
+    String id, {
+    void Function()? onQueued,
+  }) => hidden[id] = (type: type, onQueued: onQueued);
+
+  @override
+  Future<WriteResult?> commitDelete(String id) async {
+    final pending = hidden.remove(id);
+    if (pending == null) return null;
+    return _delete(switch (pending.type) {
+      DiaryEntryType.gutFeeling => 'gut_feeling',
+      final type => type.name,
+    }, id);
+  }
+
+  @override
+  bool restore(String id) {
+    if (hidden.remove(id) == null) return false;
+    restored.add(id);
+    return true;
+  }
+
+  /// Makes the pending deletes final as the app is left: queued (recorded
+  /// as deleted), their `onQueued` told.
+  @override
+  void queuePendingDeletes() {
+    for (final id in [...hidden.keys]) {
+      final pending = hidden[id]!;
+      unawaited(commitDelete(id));
+      pending.onQueued?.call();
+    }
+  }
 
   WriteResult result = WriteResult.sent;
   Object? addError;

@@ -402,6 +402,18 @@ void main() {
       await tester.tap(_button('Löschen: Notiz'));
       await tester.pumpAndSettle();
 
+      // Hidden, „Rückgängig" on the card and in the SnackBar; not deleted.
+      expect(h.entries.hidden.keys, [_entryId]);
+      expect(h.entries.deleted, isEmpty);
+      expect(h.service.resolved, isEmpty);
+      expect(find.text(ChangeCardCopy.deleted), findsOneWidget);
+      expect(find.text('Eintrag gelöscht.'), findsOneWidget);
+      expect(_button('Rückgängig: Notiz löschen'), findsOneWidget);
+      expect(_button('Löschen: Notiz'), findsNothing);
+
+      // The SnackBar goes without „Rückgängig": deleted, reported.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       expect(h.entries.deleted, [('note', _entryId)]);
       expect(h.service.resolved.single, (
         id: _deleteId,
@@ -409,7 +421,49 @@ void main() {
         entryId: _entryId,
       ));
       expect(find.text(ChangeCardCopy.deleted), findsOneWidget);
-      expect(_button('Löschen: Notiz'), findsNothing);
+      expect(_button('Rückgängig: Notiz löschen'), findsNothing);
+    });
+
+    testWidgets('„Rückgängig" on the card brings the entry back; the card '
+        'is proposed again, nothing reported', (tester) async {
+      final h = await _pump(tester, [
+        _deleteNote,
+      ], loaded: EntriesState(notes: [_note]));
+      await tester.tap(_button('Löschen: Notiz'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(_button('Rückgängig: Notiz löschen'));
+      await tester.pumpAndSettle();
+
+      expect(h.entries.restored, [_entryId]);
+      expect(find.text('Eintrag gelöscht.'), findsNothing);
+      expect(_button('Löschen: Notiz'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(h.entries.deleted, isEmpty);
+      expect(h.service.resolved, isEmpty);
+      expect(h.card(_deleteId).state, ChatCardState.proposed);
+    });
+
+    testWidgets('„Rückgängig" in the SnackBar does the same', (tester) async {
+      final h = await _pump(tester, [
+        _deleteNote,
+      ], loaded: EntriesState(notes: [_note]));
+      await tester.tap(_button('Löschen: Notiz'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Rückgängig'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(h.entries.restored, [_entryId]);
+      expect(h.entries.deleted, isEmpty);
+      expect(h.service.resolved, isEmpty);
+      expect(_button('Löschen: Notiz'), findsOneWidget);
     });
 
     testWidgets('the entry gone as it shows: the line', (tester) async {
@@ -551,6 +605,8 @@ void main() {
       expect(find.text('Suppe'), findsOneWidget);
 
       await tester.tap(_button('Löschen: Mahlzeit'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
 
       expect(h.entries.deleted, [('meal', _entryId)]);

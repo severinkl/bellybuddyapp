@@ -7,6 +7,10 @@ import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_event.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/models/chat/chat_quota.dart';
+import 'package:belly_buddy/models/note_entry.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/cards/change_card.dart';
+import 'package:belly_buddy/services/entry_query_service.dart';
+import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/providers/chat_card_actions.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
@@ -82,6 +86,21 @@ final _noteCard = ChatCard(
   kind: ChatCardKind.note,
   state: ChatCardState.proposed,
   payload: {'text': 'Viel Stress heute', 'tracked_at': _anHourAgo()},
+);
+
+const _deletedNoteId = 'e0000000-0000-4000-8000-000000000303';
+
+final _deleteCard = ChatCard(
+  id: 'c0000000-0000-4000-8000-000000000303',
+  messageId: 'b2',
+  groupId: 'g0000000-0000-4000-8000-000000000303',
+  kind: ChatCardKind.delete,
+  state: ChatCardState.proposed,
+  payload: {
+    'entry_kind': 'note',
+    'entry_id': _deletedNoteId,
+    'before': {'text': 'Doppelt eingetragen', 'tracked_at': _anHourAgo()},
+  },
 );
 
 /// The chat backend in memory: the conversation, a turn the test streams,
@@ -279,6 +298,61 @@ void main() {
     expect({for (final row in entries.inserted) row['id']}, {entryId});
     expect(shown(_noteCard.id).state, isNot(ChatCardState.proposed));
     expect(shown(_noteCard.id).entryId, entryId);
+    semantics.dispose();
+  });
+
+  testWidgets('a delete card: „Rückgängig" brings the entry back and the '
+      'card returns; deleted again, the delete is made once the undo '
+      'window closes', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpChat(tester);
+    entries.seedResult(
+      EntryQueryResult(
+        meals: const [],
+        toiletEntries: const [],
+        gutFeelings: const [],
+        drinks: const [],
+        notes: [
+          NoteEntry(
+            id: _deletedNoteId,
+            text: 'Doppelt eingetragen',
+            trackedAt: wallClockFromWire(_anHourAgo()),
+          ),
+        ],
+      ),
+    );
+    unawaited(container.read(buddyChatProvider.notifier).send('Weg damit'));
+    await tester.pump();
+    await reply(tester, [_deleteCard]);
+
+    await tester.tap(find.bySemanticsLabel('${ChangeCardCopy.delete}: Notiz'));
+    await tester.pumpAndSettle();
+    expect(find.text(ChangeCardCopy.deleted), findsOneWidget);
+    expect(find.text('Eintrag gelöscht.'), findsOneWidget);
+    expect(entries.deleted, isEmpty);
+
+    // „Rückgängig" on the card: back, the card proposed, nothing reported.
+    await tester.tap(
+      find.bySemanticsLabel('${EntryCardCopy.undo}: Notiz löschen'),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(entries.deleted, isEmpty);
+    expect(backend.resolved, isEmpty);
+    expect(shown(_deleteCard.id).state, ChatCardState.proposed);
+
+    // Deleted again and left alone: deleted once the SnackBar is gone.
+    await tester.tap(find.bySemanticsLabel('${ChangeCardCopy.delete}: Notiz'));
+    await tester.pumpAndSettle();
+    expect(entries.deleted, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    expect(entries.deleted.single.$2, _deletedNoteId);
+    expect(backend.resolved.single.state, ChatCardState.saved);
+    expect(backend.resolved.single.entryId, _deletedNoteId);
+    expect(shown(_deleteCard.id).state, ChatCardState.saved);
     semantics.dispose();
   });
 }
