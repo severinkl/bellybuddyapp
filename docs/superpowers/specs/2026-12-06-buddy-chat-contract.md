@@ -64,9 +64,9 @@ Otherwise `200` with `Content-Type: text/event-stream`. Each event is `event: <n
 | `memory` | `{"memory": Memory}` | the Buddy remembered a fact („Gemerkt: …“) |
 | `memory_removed` | `{"id": uuid}` | the Buddy forgot a fact |
 | `done` | `{"message": Message, "quota": Quota}` | the stored Buddy message, with all its cards |
-| `error` | `{"code": "ai_unavailable" \| "ai_busy", "error": "…"}` | the turn failed; nothing was stored, no quota used. Also when the model's stream ends without its stop, and when a turn takes longer than 240 seconds (`ai_unavailable`) |
+| `error` | `{"code": "ai_unavailable" \| "ai_busy", "error": "…"}` | the turn failed; nothing was stored, no quota used. Also when the model's stream ends without its stop, and when a turn is cut by the reply's length limit or after 240 seconds before any reply text was sent (`ai_unavailable`) |
 
-The stream ends after `done` or `error`. `done.message` is authoritative: its text and cards replace everything streamed for the reply (a refused reply ends with a fixed line and no cards, even if `card` events were sent before). Cards become actionable only with `done`. `memory` and `memory_removed` events stand on their own and are not taken back by `done`; after an `error` the facts of that turn are gone again. If the app disconnects, core finishes and stores the turn; the app finds it with `GET /state`.
+A turn that has already sent reply text and is then cut by the reply's length limit or after 240 seconds ends with `done`: the text sent so far, with the cards of the tool calls that had completed, is stored and counted. The stream ends after `done` or `error`. `done.message` is authoritative: its text and cards replace everything streamed for the reply (a refused reply ends with a fixed line and no cards, even if `card` events were sent before). Cards become actionable only with `done`. `memory` and `memory_removed` events stand on their own and are not taken back by `done`; after an `error` the facts of that turn are gone again. If the app disconnects, core finishes and stores the turn; the app finds it with `GET /state`.
 
 While a turn runs, core sends an SSE comment line (`: ping`) at least every 15 seconds, so proxies keep the connection open and the app can tell a stalled connection from a thinking Buddy. The app treats 45 seconds without any bytes as a lost connection (same handling as a stream that ends without `done` or `error`).
 
@@ -79,7 +79,7 @@ Card     { id: uuid, message_id: uuid, group_id: uuid, kind: CardKind,
            state: "proposed" | "saved" | "dismissed" | "changed",
            payload: object, entry_id: uuid | null }
 Memory   { id: uuid, fact: string, created_at: instant }
-Reminder { id: uuid, remind_at: instant, text: string, state: "open" | "done" | "cancelled" }
+Reminder { id: uuid, remind_at: instant, text: string, state: "open" | "done" }
 Quota    { plus: bool, taster_left: int | null, day_left: int }
 Mood     one of the app's BuddyMood names: happy, nervous, sad, inLove, zen, energetic, empathetic
 Action   one of: celebrate, wave, relief, hug, nodYes, think
@@ -124,7 +124,7 @@ Body: `{"state": "saved" | "dismissed" | "changed", "entry_id": uuid | null}`. `
 ## Reminders
 
 - `GET /reminders` → `{"reminders": [Reminder]}`: the open ones with `remind_at` in the future, soonest first.
-- `DELETE /reminders/{id}` → `{"ok": true}` (state becomes `cancelled`).
+- `DELETE /reminders/{id}` → `{"ok": true}`; the reminder is deleted (a second call answers 404 `not_found`). Core also deletes a reminder 30 days after its `remind_at`.
 
 ## Notes (not part of the route)
 
