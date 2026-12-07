@@ -160,13 +160,16 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
       final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
       final entries = ref.read(entriesProvider.notifier);
       refusal = await actions.applyDelete(card);
-      if (refusal == null && actions.isDeletePending(card)) {
+      // This delete's own: a later delete of the card has its own SnackBar.
+      final pending = actions.pendingDelete(card);
+      if (refusal == null && pending != null) {
         final hide = offerDeleteUndo(
           messenger,
           accessibleNavigation: accessibleNavigation,
           entries: entries,
-          restore: () => actions.undoDelete(card, fromSnack: true),
-          commit: () => actions.finishDelete(card),
+          restore: () =>
+              actions.undoDelete(card, fromSnack: true, delete: pending),
+          commit: () => actions.finishDelete(card, delete: pending),
         );
         actions.showsDeleteUndo(card, hide);
       }

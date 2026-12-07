@@ -22,6 +22,8 @@ import 'package:belly_buddy/screens/buddy_chat/widgets/cards/change_card.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/cards/entry_card.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/cards/entry_group_card.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/cards/relief_card.dart';
+import 'package:belly_buddy/screens/diary/widgets/detail_sheets/detail_sheet_scaffold.dart'
+    show deleteTooLateToUndo;
 import 'package:belly_buddy/services/buddy/care_meters.dart';
 import 'package:belly_buddy/services/buddy/care_now.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
@@ -438,6 +440,34 @@ void main() {
       expect(h.entries.restored, [_entryId]);
       expect(find.text('Eintrag gelöscht.'), findsNothing);
       expect(_button('Löschen: Notiz'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(h.entries.deleted, isEmpty);
+      expect(h.service.resolved, isEmpty);
+      expect(h.card(_deleteId).state, ChatCardState.proposed);
+    });
+
+    testWidgets('a second delete keeps its own undo when the first '
+        'SnackBar closes after it', (tester) async {
+      final h = await _pump(tester, [
+        _deleteNote,
+      ], loaded: EntriesState(notes: [_note]));
+      await tester.tap(_button('Löschen: Notiz'));
+      await tester.pumpAndSettle();
+      // Undone on the card: the first SnackBar starts to go …
+      await tester.tap(_button('Rückgängig: Notiz löschen'));
+      await tester.pump();
+      // … and the card deletes again before it has gone.
+      await tester.tap(_button('Löschen: Notiz'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(h.entries.deleted, isEmpty, reason: 'the first did not commit');
+
+      await tester.tap(_button('Rückgängig: Notiz löschen'));
+      await tester.pumpAndSettle();
+
+      expect(h.entries.restored, [_entryId, _entryId]);
+      expect(find.text(deleteTooLateToUndo), findsNothing);
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
       expect(h.entries.deleted, isEmpty);

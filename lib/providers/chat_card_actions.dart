@@ -130,6 +130,14 @@ class _SavedHere {
   final LoggedEntry? logged;
 }
 
+/// One delete of a delete card while its „Rückgängig" is open: the
+/// closures of its SnackBar act only while it is the card's current one.
+class _PendingDelete {
+  _PendingDelete(this.entryId);
+
+  final String entryId;
+}
+
 /// What the user does with the Belly Buddy's entry cards. Saving goes the
 /// trackers' way ([EntryLogEffects]: future-time refusal, outbox, Buddy
 /// event, streak celebration); the result is reported to core
@@ -159,8 +167,8 @@ class ChatCardActions {
   final _gone = <String>{};
 
   /// Delete cards whose entry is hidden for its delete while its
-  /// „Rückgängig" is open ([applyDelete]): the entry's id by card id.
-  final _deleting = <String, String>{};
+  /// „Rückgängig" is open ([applyDelete]): the delete by card id.
+  final _deleting = <String, _PendingDelete>{};
 
   /// What takes the „Rückgängig" SnackBar of a delete card away, by card
   /// id ([showsDeleteUndo]).
@@ -200,6 +208,11 @@ class ChatCardActions {
   /// Whether [card] (a delete card) has hidden its entry and its
   /// „Rückgängig" is still open ([undoDelete]).
   bool isDeletePending(ChatCard card) => _deleting.containsKey(card.id);
+
+  /// The pending delete of [card] ([isDeletePending]), null when none: what
+  /// its SnackBar passes to [undoDelete] and [finishDelete], so a SnackBar
+  /// that closes late does not act on a later delete of the same card.
+  Object? pendingDelete(ChatCard card) => _deleting[card.id];
 
   /// Whether [card] (a reminder) found its time passed in this session
   /// ([saveReminder]): dismissed, or saved too late to fire.
@@ -560,7 +573,7 @@ class ChatCardActions {
           break;
       }
       final entryId = delete.entryId;
-      _deleting[card.id] = entryId;
+      final pending = _deleting[card.id] = _PendingDelete(entryId);
       _entries.hideForDelete(
         delete.entryKind.diaryType,
         entryId,
@@ -568,9 +581,12 @@ class ChatCardActions {
         // „Rückgängig" goes. Told while the entries may be going away:
         // reported after that.
         onQueued: () {
+          if (!identical(_deleting[card.id], pending)) return;
           _deleteSnacks.remove(card.id)?.call();
           scheduleMicrotask(() {
-            if (ref.mounted) unawaited(_finishDelete(card, queued: true));
+            if (ref.mounted) {
+              unawaited(_finishDelete(card, delete: pending, queued: true));
+            }
           });
         },
       );
@@ -596,9 +612,13 @@ class ChatCardActions {
   /// comes back, the card is proposed again; nothing is reported. The
   /// SnackBar's offer goes, unless it is the SnackBar's own [fromSnack]
   /// (it goes by itself). False when it is too late (the delete was made
-  /// final meanwhile).
-  bool undoDelete(ChatCard card, {bool fromSnack = false}) {
-    final entryId = _deleting.remove(card.id);
+  /// final meanwhile). With [delete] ([pendingDelete]) only that delete is
+  /// undone: one that is no longer pending is left alone.
+  bool undoDelete(ChatCard card, {bool fromSnack = false, Object? delete}) {
+    if (delete != null && !identical(_deleting[card.id], delete)) {
+      return !_deleted.contains(card.id);
+    }
+    final entryId = _deleting.remove(card.id)?.entryId;
     final hideSnack = _deleteSnacks.remove(card.id);
     if (!fromSnack) hideSnack?.call();
     if (entryId == null) return !_deleted.contains(card.id);
@@ -618,17 +638,21 @@ class ChatCardActions {
   /// The „Rückgängig" of the pending delete [card] has gone without being
   /// used: the delete is made ([EntriesNotifier.commitDelete]; what it
   /// came to: null when it was queued already) and the card reported
-  /// `saved`. Once; nothing when the delete is not pending. A failure
-  /// brings the entry and the proposed card back and is rethrown.
-  Future<WriteResult?> finishDelete(ChatCard card) => _finishDelete(card);
+  /// `saved`. Once; nothing when the delete is not pending (with [delete]
+  /// ([pendingDelete]): when that delete is not). A failure brings the
+  /// entry and the proposed card back and is rethrown.
+  Future<WriteResult?> finishDelete(ChatCard card, {Object? delete}) =>
+      _finishDelete(card, delete: delete);
 
   /// [queued]: the entries queued the delete already; only reported.
   Future<WriteResult?> _finishDelete(
     ChatCard card, {
     String? entryId,
+    Object? delete,
     bool queued = false,
   }) async {
-    final id = entryId ?? _deleting.remove(card.id);
+    if (delete != null && !identical(_deleting[card.id], delete)) return null;
+    final id = entryId ?? _deleting.remove(card.id)?.entryId;
     _deleteSnacks.remove(card.id);
     // Gone with its user: the entries queued it as the user changed.
     if (id == null || !ref.mounted) return null;
