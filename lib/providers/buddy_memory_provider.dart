@@ -59,7 +59,9 @@ class BuddyMemoryNotifier extends AsyncNotifier<List<BuddyMemory>> {
   /// Loads the list again (the error state's „Nochmal“).
   Future<void> reload() async {
     state = const AsyncLoading<List<BuddyMemory>>();
-    state = await AsyncValue.guard(_load);
+    final loaded = await AsyncValue.guard(_load);
+    // The page closed meanwhile: nobody to show it to.
+    if (ref.mounted) state = loaded;
   }
 
   /// Makes the Buddy forget the fact [id]. Throws when the call fails and

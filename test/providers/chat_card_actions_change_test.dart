@@ -220,6 +220,12 @@ class _LateOutbox extends PendingOutboxNotifier {
   }
 }
 
+/// A queue whose reading from the device failed: the lookup throws.
+class _BrokenOutbox extends FakePendingOutbox {
+  @override
+  Future<void> get ready => Future.error(StateError('unreadable'));
+}
+
 void main() {
   final now = DateTime.now();
 
@@ -743,6 +749,19 @@ void main() {
       expect(shown(card).state, ChatCardState.proposed);
     });
 
+    test('a lookup that throws: the failure line, the card released', () async {
+      final card = _change('note', _notePayload(), _notePayload(text: 'Neu'));
+      final actions = await build(card, outbox: _BrokenOutbox.new);
+
+      expect(await actions.applyChange(card), ChatCardCopy.changeFailed);
+
+      expect(entries.updated, isEmpty);
+      expect(service.resolved, isEmpty);
+      expect(shown(card).state, ChatCardState.proposed);
+      // Released: the next tap runs (and fails the same way).
+      expect(await actions.applyChange(card), ChatCardCopy.changeFailed);
+    });
+
     test('a write that fails: the failure line, card proposed', () async {
       final card = _change('note', _notePayload(), _notePayload(text: 'Neu'));
       final actions = await build(card, loaded: _loaded(notes: [_note]));
@@ -756,6 +775,19 @@ void main() {
   });
 
   group('applyDelete', () {
+    test('a lookup that throws: the failure line, the card released', () async {
+      final card = _delete('note', _notePayload());
+      final actions = await build(card, outbox: _BrokenOutbox.new);
+
+      expect(await actions.applyDelete(card), ChatCardCopy.deleteFailed);
+
+      expect(entries.hidden, isEmpty);
+      expect(service.resolved, isEmpty);
+      expect(actions.isDeletePending(card), isFalse);
+      expect(shown(card).state, ChatCardState.proposed);
+      expect(await actions.applyDelete(card), ChatCardCopy.deleteFailed);
+    });
+
     test('deleted in the Verlauf, „Rückgängig" open: refused', () async {
       final card = _delete('note', _notePayload());
       final actions = await build(card, loaded: _loaded(notes: [_note]));
@@ -871,6 +903,18 @@ void main() {
   });
 
   group('checkEntry', () {
+    test('a lookup that throws: could not tell, asked again', () async {
+      final card = _delete('note', _notePayload());
+      final actions = await build(card, outbox: _BrokenOutbox.new);
+
+      await actions.checkEntry(card);
+      await actions.checkEntry(card);
+
+      expect(service.resolved, isEmpty);
+      expect(actions.isGone(shown(card)), isFalse);
+      expect(shown(card).state, ChatCardState.proposed);
+    });
+
     test('the entry gone: dismissed with isGone', () async {
       final card = _delete('note', _notePayload());
       final actions = await build(card);

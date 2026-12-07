@@ -109,6 +109,23 @@ void main() {
       expect(DrinkProposal.tryParse(drink()..['amount_ml'] = 250.5), isNull);
       expect(DrinkProposal.tryParse(drink()..['amount_ml'] = '250'), isNull);
     });
+
+    test('an amount the drink tracker would refuse gives null', () {
+      for (final ml in [0, -250, 3001]) {
+        expect(
+          DrinkProposal.tryParse(drink()..['amount_ml'] = ml),
+          isNull,
+          reason: '$ml ml',
+        );
+      }
+      expect(DrinkProposal.tryParse(drink()..['amount_ml'] = 3000), isNotNull);
+      expect(DrinkProposal.tryParse(drink()..['amount_ml'] = 1), isNotNull);
+    });
+  });
+
+  test('a meal with a blank title is unreadable', () {
+    expect(MealProposal.tryParse(meal()..['title'] = '  '), isNull);
+    expect(MealProposal.tryParse(meal()..['title'] = ''), isNull);
   });
 
   group('ToiletProposal', () {
@@ -291,6 +308,44 @@ void main() {
       expect(
         ChangeProposal.tryParse(change('note', note(), note()..['text'] = ' ')),
         isNull,
+      );
+    });
+
+    test('a changed drink amount or meal title must hold as in a new '
+        'card', () {
+      for (final ml in [0, -250, 3001]) {
+        expect(
+          ChangeProposal.tryParse(
+            change('drink', drink(), drink()..['amount_ml'] = ml),
+          ),
+          isNull,
+          reason: '$ml ml',
+        );
+      }
+      expect(
+        ChangeProposal.tryParse(
+          change('drink', drink(), drink()..['amount_ml'] = 500),
+        ),
+        isNotNull,
+      );
+      expect(
+        ChangeProposal.tryParse(
+          change('meal', meal(), meal()..['title'] = ' '),
+        ),
+        isNull,
+      );
+      // An older entry's odd amount, unchanged, does not block a change.
+      expect(
+        ChangeProposal.tryParse(
+          change(
+            'drink',
+            drink()..['amount_ml'] = 5000,
+            drink()
+              ..['amount_ml'] = 5000
+              ..['tracked_at'] = '2026-12-05T12:30:00+00:00',
+          ),
+        ),
+        isNotNull,
       );
     });
 

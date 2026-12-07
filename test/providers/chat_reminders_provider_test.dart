@@ -180,6 +180,20 @@ void main() {
       expect(h.syncs.last, ['r2']);
     });
 
+    test('a cancel answered after the notifier went schedules '
+        'nothing', () async {
+      final h = _harness(reminderIds: ['r1', 'r2']);
+      await h.container.read(chatRemindersProvider.future);
+      await _settle();
+      final syncs = h.syncs.length;
+
+      final cancel = h.notifier.cancel('r1');
+      h.container.dispose();
+
+      await expectLater(cancel, completes);
+      expect(h.syncs.length, syncs);
+    });
+
     test(
       'a failed cancel puts it back, throws and schedules nothing',
       () async {

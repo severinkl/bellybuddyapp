@@ -52,6 +52,7 @@ Future<void> _pump(
   FakeBuddyChatNotifier fake, {
   BuddyChatScreen screen = const BuddyChatScreen(),
   bool offline = false,
+  bool loadedBefore = false,
 }) async {
   final router = GoRouter(
     initialLocation: '/home',
@@ -83,6 +84,9 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  // The chat was loaded before (e.g. opened earlier): its state is there
+  // as the screen starts.
+  if (loadedBefore) await container.read(buddyChatProvider.future);
   unawaited(router.push('/chat'));
   await tester.pumpAndSettle();
 }
@@ -187,6 +191,14 @@ void main() {
     await tester.pump();
     expect(find.text('Schön, dass du da bist.'), findsOneWidget);
     expect(find.text('Belly Buddy denkt nach …'), findsNothing);
+  });
+
+  testWidgets('opened while a reply runs: the Buddy thinks', (tester) async {
+    final fake = FakeBuddyChatNotifier(_openerState().copyWith(sending: true));
+    await _pump(tester, fake, loadedBefore: true);
+
+    expect(find.text('Belly Buddy denkt nach …'), findsOneWidget);
+    expect(_headerBuddy(tester).currentAction, BuddyAction.think);
   });
 
   testWidgets('a reply in a running turn does not send twice', (tester) async {

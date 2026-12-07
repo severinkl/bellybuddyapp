@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../config/constants.dart';
 import '../../services/relief/relief_content.dart';
+import '../../utils/drink_helpers.dart';
 import '../../utils/json_values.dart';
 import '../../utils/wall_clock.dart';
 import '../diary_entry.dart';
@@ -151,7 +152,7 @@ sealed class EntryProposal extends ChatProposal {
     bool lenient = false,
   }) => switch (kind) {
     ChatEntryKind.meal => MealProposal.tryParse(payload, lenient: lenient),
-    ChatEntryKind.drink => DrinkProposal.tryParse(payload),
+    ChatEntryKind.drink => DrinkProposal.tryParse(payload, lenient: lenient),
     ChatEntryKind.toilet => ToiletProposal.tryParse(payload, lenient: lenient),
     ChatEntryKind.gutFeeling => GutFeelingProposal.tryParse(
       payload,
@@ -185,7 +186,8 @@ class MealProposal extends EntryProposal {
   /// the photo it still holds.
   final bool hasPhoto;
 
-  /// Null also without ingredients: the meal tracker saves no such meal.
+  /// Null also without ingredients or with a blank title: the meal
+  /// tracker saves no such meal.
   static MealProposal? tryParse(Object? payload, {bool lenient = false}) =>
       _read(payload, lenient: lenient, (p) {
         final ingredients = [
@@ -195,13 +197,20 @@ class MealProposal extends EntryProposal {
         if (!p.lenient && ingredients.isEmpty) {
           throw const FormatException('no ingredients');
         }
+        final title = p.get<String>('title');
+        if (!p.lenient && !validTitle(title)) {
+          throw const FormatException('blank title');
+        }
         return MealProposal(
-          title: p.get<String>('title'),
+          title: title,
           ingredients: ingredients,
           trackedAt: p.wallClock('tracked_at'),
           hasPhoto: p.get<bool>('has_photo'),
         );
       });
+
+  /// Whether [title] is one a meal may have: not blank.
+  static bool validTitle(String title) => title.trim().isNotEmpty;
 
   static MealProposalIngredient _readIngredient(_Payload p) =>
       MealProposalIngredient(
@@ -222,15 +231,21 @@ class DrinkProposal extends EntryProposal {
   final String drinkName;
   final int amountMl;
 
-  static DrinkProposal? tryParse(Object? payload) => _read(
-    payload,
-    (p) => DrinkProposal(
-      drinkId: p.get<String>('drink_id'),
-      drinkName: p.get<String>('drink_name'),
-      amountMl: p.get<int>('amount_ml'),
-      trackedAt: p.wallClock('tracked_at'),
-    ),
-  );
+  /// Null also for an amount the drink tracker refuses
+  /// ([DrinkHelpers.isValidAmount]), unless [lenient] (an entry as stored).
+  static DrinkProposal? tryParse(Object? payload, {bool lenient = false}) =>
+      _read(payload, lenient: lenient, (p) {
+        final amountMl = p.get<int>('amount_ml');
+        if (!p.lenient && !DrinkHelpers.isValidAmount(amountMl)) {
+          throw const FormatException('amount_ml');
+        }
+        return DrinkProposal(
+          drinkId: p.get<String>('drink_id'),
+          drinkName: p.get<String>('drink_name'),
+          amountMl: amountMl,
+          trackedAt: p.wallClock('tracked_at'),
+        );
+      });
 }
 
 class ToiletProposal extends EntryProposal {
@@ -458,6 +473,12 @@ class ChangeProposal extends ChatProposal {
     return switch ((field, after)) {
       (EntryField.ingredients, final MealProposal a) =>
         a.ingredients.isNotEmpty,
+      (EntryField.title, final MealProposal a) => MealProposal.validTitle(
+        a.title,
+      ),
+      (EntryField.amount, final DrinkProposal a) => DrinkHelpers.isValidAmount(
+        a.amountMl,
+      ),
       (EntryField.stoolType, final ToiletProposal a) => scale(a.stoolType),
       (EntryField.bloating, final GutFeelingProposal a) => scale(a.bloating),
       (EntryField.gas, final GutFeelingProposal a) => scale(a.gas),

@@ -239,8 +239,10 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
       stored: () => ref.read(drinkTrackerProvider).showSuccess,
       onRetry: () => _log(save),
     );
+    // Closed meanwhile: a chat card's entry settles through its lookup.
+    if (!logged || !mounted) return;
     final savedId = ref.read(drinkTrackerProvider.notifier).savedEntryId;
-    if (logged && savedId != null) widget.proposal?.onSaved(savedId);
+    if (savedId != null) widget.proposal?.onSaved(savedId);
   }
 }
 

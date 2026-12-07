@@ -80,7 +80,14 @@ Future<ChatPhotoPick?> pickChatPhoto(
     return (photo: null, notice: ErrorCopy.loadFailed('Das Bild'));
   }
   if (file == null) return null;
-  final bytes = await file.readAsBytes();
+  final Uint8List bytes;
+  try {
+    bytes = await file.readAsBytes();
+  } catch (e) {
+    // Only the outcome: the error could name the file.
+    _log.warn('reading the picked image failed (${e.runtimeType})');
+    return (photo: null, notice: ErrorCopy.loadFailed('Das Bild'));
+  }
   final mime = mimeTypeForExtension(file.name.split('.').last);
   if (!ChatPhoto.fits(bytes.length, mime)) {
     return (photo: null, notice: ChatPhotoCopy.unusable);

@@ -168,7 +168,7 @@ class ChatRemindersNotifier extends AsyncNotifier<List<ChatReminder>> {
         rethrow;
       }
     }
-    if (!identical(session, _session)) return;
+    if (!identical(session, _session) || !ref.mounted) return;
     _cancelled.add(id);
     _server = [
       for (final r in _server)

@@ -130,6 +130,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
       ..addListener(_onInputChanged);
     _dictation = ref.read(dictationProvider.notifier);
     _thinking = state?.sending ?? false;
+    // Opened while a reply runs: he thinks from the start.
+    if (_thinking) _buddy.play(BuddyAction.think);
     // Not while the tree builds: these change the provider at once.
     scheduleMicrotask(() async {
       if (mounted) _chat.takeUnsent();

@@ -297,8 +297,10 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
         },
         onRetry: _save,
       );
+      // Closed meanwhile: a chat card's entry settles through its lookup.
+      if (!logged || !mounted) return;
       final savedId = ref.read(mealTrackerProvider).savedMealId;
-      if (logged && savedId != null) widget.proposal?.onSaved(savedId);
+      if (savedId != null) widget.proposal?.onSaved(savedId);
       return;
     }
     // Edit mode: pop only on success — saveWithFeedback already surfaced the

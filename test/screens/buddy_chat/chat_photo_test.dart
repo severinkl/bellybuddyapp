@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_event.dart';
@@ -105,6 +106,15 @@ class _PhotoService extends Fake implements BuddyChatService {
       if (e is Exception) throw e;
     }
   }
+}
+
+/// A picked file whose bytes cannot be read (gone meanwhile).
+class _UnreadableXFile extends MemoryXFile {
+  _UnreadableXFile() : super(Uint8List(0), 'teller.jpg');
+
+  @override
+  Future<Uint8List> readAsBytes() =>
+      Future.error(const FileSystemException('gone'));
 }
 
 /// [child] in the app's German theme and localizations.
@@ -616,6 +626,17 @@ void main() {
 
       expect(find.byKey(ChatInputBar.photoPreviewKey), findsNothing);
       expect(find.textContaining('Foto konnte'), findsNothing);
+    });
+
+    testWidgets('a picked file that cannot be read says so', (tester) async {
+      captureLogs();
+      await pump(tester, picker: FakePhotoPicker(result: _UnreadableXFile()));
+
+      await choose(tester, 'Aus Galerie wählen');
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(ChatInputBar.photoPreviewKey), findsNothing);
+      expect(find.text(ErrorCopy.loadFailed('Das Bild')), findsOneWidget);
     });
 
     testWidgets('a denied camera says so and the chat still sends text', (

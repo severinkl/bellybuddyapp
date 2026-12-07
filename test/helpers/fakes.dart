@@ -589,6 +589,9 @@ class FakeEntryRepository implements EntryRepository {
     return _result;
   }
 
+  /// While set, every insert waits for it.
+  Completer<void>? insertHold;
+
   @override
   Future<void> insertEntry(
     String table,
@@ -596,6 +599,7 @@ class FakeEntryRepository implements EntryRepository {
     required String userId,
     bool overwrite = false,
   }) async {
+    await insertHold?.future;
     if (insertFailures > 0) {
       insertFailures--;
       throw Exception('fake insert failure');

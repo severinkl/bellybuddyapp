@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
+import 'package:belly_buddy/providers/buddy_memory_provider.dart';
 import 'package:belly_buddy/screens/buddy_chat/buddy_memory_screen.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/utils/error_copy.dart';
@@ -61,6 +62,27 @@ Future<ProviderContainer> _pump(
 }
 
 void main() {
+  test('a reload that answers after the page closed is dropped', () async {
+    captureLogs();
+    final service = FakeBuddyMemoryService(_facts);
+    final container = ProviderContainer.test(
+      overrides: [
+        currentUserIdProvider.overrideWithValue('u1'),
+        buddyChatServiceProvider.overrideWithValue(service),
+      ],
+    );
+    final page = container.listen(buddyMemoryProvider, (_, _) {});
+    await container.read(buddyMemoryProvider.future);
+    final gate = service.gate = Completer<void>();
+    final reloading = container.read(buddyMemoryProvider.notifier).reload();
+    // The page closes while the answer is under way.
+    page.close();
+    await pumpEventQueue();
+
+    gate.complete();
+    await expectLater(reloading, completes);
+  });
+
   testWidgets('lists the facts as the server gives them, with the intro', (
     tester,
   ) async {

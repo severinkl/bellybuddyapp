@@ -423,20 +423,26 @@ class ChatCardActions {
       return;
     }
     final id = entryIdFor(card.id);
-    final CardEntry found;
-    try {
-      found = await _lookup.find(kind, id);
-    } catch (e) {
-      _log.warn('entry of a card not looked up (${e.runtimeType})');
-      return;
-    }
-    if (found.status != CardEntryStatus.found ||
+    final found = await _find(kind, id);
+    if (found == null ||
+        found.status != CardEntryStatus.found ||
         !ref.mounted ||
         _savedHere.containsKey(card.id) ||
         _reporting.containsKey(card.id)) {
       return;
     }
     await _locked(card, () => _report(card, ChatCardState.changed, id));
+  }
+
+  /// [ChatCardEntryLookup.find]; null when the lookup failed (could not
+  /// tell).
+  Future<CardEntry?> _find(ChatEntryKind kind, String id) async {
+    try {
+      return await _lookup.find(kind, id);
+    } catch (e) {
+      _log.warn('entry of a card not looked up (${e.runtimeType})');
+      return null;
+    }
   }
 
   /// After the tracker saved an edited proposal.
@@ -485,7 +491,8 @@ class ChatCardActions {
         _checked.contains(card.id)) {
       return;
     }
-    final current = await _lookup.find(target.kind, target.id);
+    final current = await _find(target.kind, target.id);
+    if (current == null) return;
     final gone = current.status == CardEntryStatus.gone;
     if (gone || current.status == CardEntryStatus.found) {
       _checked.add(card.id);
@@ -518,7 +525,9 @@ class ChatCardActions {
         final refusal = _effects.refusal(change.after.trackedAt);
         if (refusal != null) return refusal;
       }
-      final current = await _lookup.find(change.entryKind, change.entryId);
+      final current = await _find(change.entryKind, change.entryId);
+      if (current == null) return ChatCardCopy.changeFailed;
+      if (!ref.mounted) return null;
       if (current.status == CardEntryStatus.gone) {
         await _dismissGone(card);
         return null;
@@ -561,7 +570,9 @@ class ChatCardActions {
       return null;
     }
     try {
-      final current = await _lookup.find(delete.entryKind, delete.entryId);
+      final current = await _find(delete.entryKind, delete.entryId);
+      if (current == null) return ChatCardCopy.deleteFailed;
+      if (!ref.mounted) return null;
       switch (current.status) {
         case CardEntryStatus.gone:
           await _dismissGone(card);

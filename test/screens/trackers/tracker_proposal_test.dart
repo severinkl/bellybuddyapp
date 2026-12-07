@@ -1,4 +1,5 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:belly_buddy/models/chat/chat_card.dart';
@@ -20,6 +21,7 @@ import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:belly_buddy/widgets/common/discard_guard.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/src/internals.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -186,6 +188,67 @@ void main() {
     expect(row['id'], _entryId);
     expect(saved, [_entryId]);
   });
+
+  for (final drink in [true, false]) {
+    testWidgets('${drink ? 'drink' : 'meal'}: closed while it saves, nothing '
+        'is read from the closed tracker', (tester) async {
+      captureLogs();
+      final entries = FakeEntryRepository()..insertHold = Completer<void>();
+      final drinks = FakeDrinkRepository()
+        ..seedDrinks([testDrink(id: 'kaffee', name: 'Kaffee')]);
+      final saved = <String>[];
+      final drinkProposal = TrackerProposal(
+        DrinkProposal(
+          drinkId: 'kaffee',
+          drinkName: 'Kaffee',
+          amountMl: 250,
+          trackedAt: _at,
+        ),
+        entryId: _entryId,
+        onSaved: saved.add,
+      );
+      final mealProposal = TrackerProposal(
+        MealProposal(
+          title: 'Porridge',
+          ingredients: const [
+            MealProposalIngredient(name: 'Haferflocken', fodmaps: []),
+          ],
+          trackedAt: _at,
+          hasPhoto: false,
+        ),
+        entryId: _entryId,
+        onSaved: saved.add,
+      );
+      final open = ValueNotifier(true);
+      addTearDown(open.dispose);
+      await tester.pumpWithProviders(
+        ValueListenableBuilder<bool>(
+          valueListenable: open,
+          builder: (_, shown, _) => !shown
+              ? const SizedBox()
+              : drink
+              ? DrinkTrackerScreen(proposal: drinkProposal)
+              : MealTrackerScreen(proposal: mealProposal),
+        ),
+        overrides: _overrides(entries: entries, drinks: drinks),
+      );
+      await tester.pumpAndSettle();
+
+      final button = drink
+          ? find.byKey(DrinkTrackerScreen.saveKey)
+          : find.text('Speichern');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pump();
+      open.value = false;
+      await tester.pump();
+      entries.insertHold!.complete();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(saved, isEmpty, reason: 'the card settles through its lookup');
+    });
+  }
 
   testWidgets('drink: one no longer in the list leaves the choice open', (
     tester,
