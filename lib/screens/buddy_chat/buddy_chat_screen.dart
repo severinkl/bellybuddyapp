@@ -107,6 +107,10 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   String? _dictationNotice;
   bool _autoDictated = false;
 
+  /// The text of the failed turn behind the failure line on show: what
+  /// „Nochmal“ sends. The notifier no longer holds it once the input took it.
+  String? _retryText;
+
   /// „Danke, das schauen wir uns an.“ after a report, until the next send.
   String? _reportNotice;
 
@@ -120,15 +124,20 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     _buddy = BuddyController(mood: mood)..addListener(_keepThinking);
     _hero = BuddyController(mood: mood);
     // A refused or failed turn's text (and photo) waits in the notifier: back
-    // in the input, never sent by itself. A route text wins.
+    // in the input, never sent by itself, and the notifier forgets it (below)
+    // so a deleted draft does not come back. A route text wins.
     _photo = state?.unsentPhoto;
+    if (state?.failure != null) _retryText = state?.unsentText;
     _input = TextEditingController(
       text: widget.initialText ?? state?.unsentText,
     )..addListener(_onInputChanged);
     _dictation = ref.read(dictationProvider.notifier);
     _thinking = state?.sending ?? false;
-    // Not while the tree builds: open() changes the provider at once.
-    scheduleMicrotask(_open);
+    // Not while the tree builds: these change the provider at once.
+    scheduleMicrotask(() async {
+      if (mounted) _chat.takeUnsent();
+      await _open();
+    });
   }
 
   @override
@@ -247,16 +256,34 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     } else if (now.sending && !(before?.sending ?? false)) {
       _buddy.play(BuddyAction.think);
     }
+    // What the failed turn left comes back into the input and the notifier
+    // forgets it. A field with text in it keeps the values with the notifier
+    // (until a send replaces them or the screen is entered again).
     final unsent = now.unsentText;
+    var taken = false;
     if (unsent != null &&
         unsent != before?.unsentText &&
         _input.text.trim().isEmpty) {
       _input.text = unsent;
+      taken = true;
     }
     // The failed turn's photo comes back with its text.
     if (now.unsentPhoto case final back?
         when !identical(back, before?.unsentPhoto) && _photo == null) {
       setState(() => _photo = back);
+      taken = true;
+    }
+    if (now.failure == null) {
+      _retryText = null;
+    } else if (unsent != null) {
+      _retryText = unsent;
+    } else if (now.failure != before?.failure) {
+      _retryText = null;
+    }
+    if (taken) {
+      scheduleMicrotask(() {
+        if (mounted) _chat.takeUnsent();
+      });
     }
     if (before == null ||
         !identical(before.messages, now.messages) ||
@@ -321,6 +348,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   void _send(String text) {
     _dictation.stop();
     _followEnd = true;
+    _retryText = null;
     final photo = _photo;
     if (photo != null ||
         _photoNotice != null ||
@@ -359,7 +387,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   void _retry(BuddyChatState state) {
     if (state.failure == BuddyChatCopy.olderFailed) {
       unawaited(_loadOlder());
-    } else if (state.unsentText case final text?) {
+    } else if (_retryText case final text?) {
       _input.clear();
       // The photo of the failed turn is in the input again: it goes along.
       _send(text);

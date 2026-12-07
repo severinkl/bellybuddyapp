@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_event.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
+import 'package:belly_buddy/models/chat/chat_photo.dart';
 import 'package:belly_buddy/models/chat/chat_quota.dart';
 import 'package:belly_buddy/providers/app_foreground_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
@@ -91,6 +93,45 @@ Future<ProviderContainer> _pump(
   await tester.pumpAndSettle();
   return container;
 }
+
+/// A 1x1 PNG.
+final _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+);
+
+/// Opens the chat on [container] (and again, after [_leave]).
+Future<void> _mount(
+  WidgetTester tester,
+  ProviderContainer container, {
+  String? text,
+}) async {
+  final router = GoRouter(
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (_, _) => BuddyChatScreen(initialText: text),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: germanRouterApp(router),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _leave(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpAndSettle();
+}
+
+ProviderContainer _containerWith(FakeBuddyChatNotifier chat) =>
+    ProviderContainer.test(
+      overrides: [buddyChatProvider.overrideWith(() => chat)],
+    );
 
 String _fieldText(WidgetTester tester) => tester
     .widget<TextField>(find.byKey(ChatInputBar.fieldKey))
@@ -505,6 +546,21 @@ void main() {
       expect(find.byKey(ChatInputBar.fieldKey), findsOneWidget);
     });
 
+    testWidgets('coming back asks again for a taster user too', (tester) async {
+      final chat = _OpeningChat(
+        _state(const ChatQuota(plus: false, tasterLeft: 3, dayLeft: 0)),
+        after: _state(_taster(3)),
+      );
+      final container = await _pump(tester, chat);
+      expect(find.text(_dayLine), findsOneWidget);
+
+      container.read(appForegroundProvider.notifier).state++;
+      await tester.pumpAndSettle();
+
+      expect(chat.opened, [null, null]);
+      expect(find.byKey(ChatInputBar.fieldKey), findsOneWidget);
+    });
+
     testWidgets('coming back asks nothing while the input is there', (
       tester,
     ) async {
@@ -528,6 +584,108 @@ void main() {
       await _pump(tester, chat);
       expect(_fieldText(tester), 'Hallo Buddy');
       expect(chat.sent, isEmpty);
+    });
+
+    testWidgets('a deleted restored text does not come back', (tester) async {
+      final chat = FakeBuddyChatNotifier(
+        _state(_plusUser).copyWith(unsentText: 'Hallo Buddy'),
+      );
+      final container = _containerWith(chat);
+      await _mount(tester, container);
+      expect(_fieldText(tester), 'Hallo Buddy');
+      // The notifier handed it over.
+      expect(chat.current.unsentText, isNull);
+
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), '');
+      await _leave(tester);
+      await _mount(tester, container);
+
+      expect(_fieldText(tester), isEmpty);
+    });
+
+    testWidgets('a removed restored photo does not come back', (tester) async {
+      final chat = FakeBuddyChatNotifier(
+        _state(_plusUser).copyWith(
+          unsentText: 'Teller',
+          unsentPhoto: ChatPhoto(bytes: _png, mime: 'image/png'),
+        ),
+      );
+      final container = _containerWith(chat);
+      await _mount(tester, container);
+      expect(find.byKey(ChatInputBar.photoPreviewKey), findsOneWidget);
+      expect(chat.current.unsentPhoto, isNull);
+
+      await tester.tap(find.byKey(ChatInputBar.removePhotoKey));
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), '');
+      await _leave(tester);
+      await _mount(tester, container);
+
+      expect(find.byKey(ChatInputBar.photoPreviewKey), findsNothing);
+      expect(_fieldText(tester), isEmpty);
+    });
+
+    testWidgets('a route text wins and drops the unsent one', (tester) async {
+      final chat = FakeBuddyChatNotifier(
+        _state(_plusUser).copyWith(
+          unsentText: 'Alt',
+          unsentPhoto: ChatPhoto(bytes: _png, mime: 'image/png'),
+        ),
+      );
+      final container = _containerWith(chat);
+      await _mount(tester, container, text: 'Vom Link');
+      expect(_fieldText(tester), 'Vom Link');
+      expect(chat.current.unsentText, isNull);
+      expect(chat.current.unsentPhoto, isNull);
+
+      await _leave(tester);
+      await _mount(tester, container);
+
+      expect(_fieldText(tester), isEmpty);
+    });
+
+    testWidgets('a failed turn arriving while the screen is open comes back '
+        'once, and „Nochmal“ still sends it', (tester) async {
+      final chat = FakeBuddyChatNotifier(_state(_plusUser));
+      final container = _containerWith(chat);
+      await _mount(tester, container);
+
+      chat.emit(
+        _state(_plusUser).copyWith(
+          failure: BuddyChatCopy.connectionLost,
+          unsentText: 'Hallo Buddy',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_fieldText(tester), 'Hallo Buddy');
+      expect(chat.current.unsentText, isNull);
+
+      await tester.tap(find.text('Nochmal'));
+      await tester.pumpAndSettle();
+      expect(chat.sent, ['Hallo Buddy']);
+    });
+
+    testWidgets('typing keeps a later unsent text with the notifier', (
+      tester,
+    ) async {
+      final chat = FakeBuddyChatNotifier(_state(_plusUser));
+      final container = _containerWith(chat);
+      await _mount(tester, container);
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'Neu');
+
+      chat.emit(
+        _state(
+          _plusUser,
+        ).copyWith(failure: BuddyChatCopy.connectionLost, unsentText: 'Alt'),
+      );
+      await tester.pumpAndSettle();
+
+      // The field is not overwritten; the text waits with the notifier ...
+      expect(_fieldText(tester), 'Neu');
+      expect(chat.current.unsentText, 'Alt');
+      // ... and „Nochmal“ still sends it.
+      await tester.tap(find.text('Nochmal'));
+      await tester.pumpAndSettle();
+      expect(chat.sent, ['Alt']);
     });
 
     testWidgets('it waits behind the line until the input is back', (
@@ -575,6 +733,34 @@ void main() {
       );
       expect(_plusUser.dayLimitReached, isFalse);
       expect(_taster(3).dayLimitReached, isFalse);
+    });
+
+    test('the whole table for a user without Plus', () {
+      // tasterLeft -> (dayLeft 0 shows, dayLeft 1 shows)
+      const cases = <int?, (String, String)>{
+        null: ('day', 'input'),
+        0: ('card', 'card'),
+        1: ('day', 'input'),
+        5: ('day', 'input'),
+        6: ('day', 'input'),
+      };
+      String shows(ChatQuota q) => q.tasterUsedUp
+          ? 'card'
+          : q.dayLimitReached
+          ? 'day'
+          : 'input';
+      cases.forEach((taster, expected) {
+        expect(
+          shows(ChatQuota(plus: false, tasterLeft: taster, dayLeft: 0)),
+          expected.$1,
+          reason: 'tasterLeft $taster, dayLeft 0',
+        );
+        expect(
+          shows(ChatQuota(plus: false, tasterLeft: taster, dayLeft: 1)),
+          expected.$2,
+          reason: 'tasterLeft $taster, dayLeft 1',
+        );
+      });
     });
 
     test('the quota before the first answer refuses nothing', () {

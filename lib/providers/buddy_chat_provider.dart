@@ -347,6 +347,18 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     }
   }
 
+  /// Hands over the text and photo of a turn that did not go through and
+  /// forgets them here: from now on they live in the input that took them.
+  /// Both null when there is nothing.
+  ({String? text, ChatPhoto? photo}) takeUnsent() {
+    final now = _current;
+    final taken = (text: now?.unsentText, photo: now?.unsentPhoto);
+    if (now != null && (taken.text != null || taken.photo != null)) {
+      _set(now.copyWith(unsentText: null, unsentPhoto: null));
+    }
+    return taken;
+  }
+
   /// Sends [text] (and [image] of type [imageMime]) and follows the turn.
   /// Ignored while a turn runs, while a gate is closed, and for an empty
   /// message. A failed turn takes back the memories it brought.

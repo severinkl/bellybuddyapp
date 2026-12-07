@@ -479,6 +479,16 @@ void main() {
       expect(current().sending, isFalse);
     });
 
+    test('takeUnsent hands the text over once and forgets it', () async {
+      final (sending,) = await startTurn('Hallo');
+      service.turn!.addError(_error(429, 'daily_limit'));
+      await sending;
+
+      expect(notifier().takeUnsent().text, 'Hallo');
+      expect(current().unsentText, isNull);
+      expect(notifier().takeUnsent(), (text: null, photo: null));
+    });
+
     test('plus_required sets no taster left and no failure', () async {
       final (sending,) = await startTurn('Hallo');
       service.turn!.addError(_error(402, 'plus_required'));
