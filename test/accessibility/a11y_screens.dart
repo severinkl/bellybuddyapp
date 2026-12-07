@@ -524,6 +524,81 @@ List<Override> _memorySeed([bool empty = false]) => [
 ];
 List<Override> _memoryEmptySeed() => _memorySeed(true);
 
+/// A reply with three reminder cards: proposed, saved and one whose time
+/// had passed (dismissed).
+List<Override> _chatReminderSeed() {
+  Map<String, dynamic> at(int hours, String text) => {
+    'remind_at': a11yNow.add(Duration(hours: hours)).toUtc().toIso8601String(),
+    'text': text,
+  };
+  return [
+    ..._chatSeed(
+      BuddyChatState(
+        messages: [
+          testChatMessage(
+            'b1',
+            text: 'Soll ich dich daran erinnern?',
+            cards: [
+              testChatCard(
+                'c1',
+                ChatCardKind.reminder,
+                at(20, 'Wasser trinken'),
+              ),
+              testChatCard(
+                'c2',
+                ChatCardKind.reminder,
+                at(3, 'Fencheltee kochen'),
+                state: ChatCardState.saved,
+              ),
+              testChatCard(
+                'c3',
+                ChatCardKind.reminder,
+                at(-1, 'Bauchgefühl eintragen'),
+                state: ChatCardState.dismissed,
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+    buddyChatServiceProvider.overrideWithValue(FakeBuddyChatService()),
+  ];
+}
+
+/// The reminders page with three open reminders, or none.
+List<Override> _remindersSeed([bool empty = false]) => [
+  buddyChatEnabledProvider.overrideWithValue(true),
+  buddyChatServiceProvider.overrideWithValue(
+    FakeBuddyChatService()
+      ..reminderList.addAll(
+        empty
+            ? const []
+            : [
+                testReminder(
+                  'r1',
+                  'Wasser trinken',
+                  a11yNow.add(const Duration(hours: 3)).toUtc(),
+                ),
+                testReminder(
+                  'r2',
+                  'Fencheltee kochen',
+                  a11yNow.add(const Duration(hours: 20)).toUtc(),
+                ),
+                testReminder(
+                  'r3',
+                  'Schau, ob das Ziehen im Bauch nach dem Frühstück besser '
+                      'geworden ist, und erzähl mir davon',
+                  a11yNow.add(const Duration(days: 3)).toUtc(),
+                ),
+              ],
+      ),
+  ),
+  buddyChatProvider.overrideWith(
+    () => FakeBuddyChatNotifier(const BuddyChatState()),
+  ),
+];
+List<Override> _remindersEmptySeed() => _remindersSeed(true);
+
 /// The chat with the memory and report routes behind it.
 List<Override> _chatMenuSeed() => [
   ..._chatSeed(
@@ -1012,6 +1087,17 @@ const a11yScreens = <A11yScreen>[
     'Was Buddy über mich weiß (leer)',
     RoutePaths.buddyMemory,
     seed: _memoryEmptySeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Erinnerungen)',
+    RoutePaths.buddyChat,
+    seed: _chatReminderSeed,
+  ),
+  A11yScreen('Erinnerungen', RoutePaths.buddyReminders, seed: _remindersSeed),
+  A11yScreen(
+    'Erinnerungen (leer)',
+    RoutePaths.buddyReminders,
+    seed: _remindersEmptySeed,
   ),
   A11yScreen('Ich (mit Buddy-Chat)', RoutePaths.me, seed: _meChatSeed),
   A11yScreen(

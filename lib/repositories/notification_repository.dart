@@ -2,6 +2,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../models/chat/chat_reminder.dart';
 import '../services/local_notification_service.dart';
 import '../services/notifications/reminder_planner.dart';
 import '../services/push_notification_service.dart';
@@ -15,6 +16,10 @@ abstract class NotificationScheduler {
   /// daily repeats of older builds.
   Future<void> scheduleAll(List<PlannedNotification> plan);
 
+  /// Replaces the pending chat reminders with [reminders] (empty: cancels
+  /// them); never touched by [scheduleAll].
+  Future<void> scheduleChatReminders(List<ChatReminder> reminders);
+
   Future<void> cancelAll();
 }
 
@@ -23,6 +28,10 @@ class LocalNotificationScheduler implements NotificationScheduler {
   @override
   Future<void> scheduleAll(List<PlannedNotification> plan) =>
       LocalNotificationService.scheduleAll(plan);
+
+  @override
+  Future<void> scheduleChatReminders(List<ChatReminder> reminders) =>
+      LocalNotificationService.scheduleChatReminders(reminders);
 
   @override
   Future<void> cancelAll() => LocalNotificationService.cancelAll();
@@ -72,6 +81,19 @@ class NotificationRepository {
     );
   }
 
+  /// Schedules the open chat [reminders] in place of the pending ones
+  /// (the user allowed notifications when they set them). Never throws: a
+  /// failure is logged, the pending ones stay.
+  Future<void> syncChatReminders(List<ChatReminder> reminders) async {
+    try {
+      await _scheduler.scheduleChatReminders(reminders);
+    } catch (e, st) {
+      _log.error('scheduling the chat reminders failed', e, st);
+    }
+  }
+
+  /// Cancels every notification of this device, the chat reminders
+  /// included (sign-out).
   Future<void> cancelAll() => _scheduler.cancelAll();
 
   Stream<RemoteMessage> get onForegroundMessage =>

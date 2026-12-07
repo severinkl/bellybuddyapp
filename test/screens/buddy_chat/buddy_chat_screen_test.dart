@@ -622,17 +622,15 @@ void _cardsTests() {
     expect(group.top, greaterThan(bubble.bottom));
   });
 
-  testWidgets('cards of other kinds or unreadable ones show nothing', (
-    tester,
-  ) async {
-    // A kind this screen does not show yet.
+  testWidgets('unreadable cards show nothing', (tester) async {
+    // A reminder without its time.
     const reminder = ChatCard(
       id: 'r1',
       messageId: 'b1',
       groupId: 'g9',
       kind: ChatCardKind.reminder,
       state: ChatCardState.proposed,
-      payload: {'remind_at': '2026-12-08T09:00:00+01:00', 'text': 'Tee'},
+      payload: {'text': 'Tee'},
     );
     final broken = cards[4].copyWith(groupId: 'g8', payload: const {});
     await _pump(

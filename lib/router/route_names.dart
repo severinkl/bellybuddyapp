@@ -14,6 +14,7 @@ class RouteNames {
   static const String noteTracker = 'note-tracker';
   static const String buddyChat = 'buddy-chat';
   static const String buddyMemory = 'buddy-memory';
+  static const String buddyReminders = 'buddy-reminders';
   static const String diary = 'diary';
   static const String discover = 'discover';
   static const String knowledge = 'knowledge';
@@ -81,6 +82,9 @@ class RoutePaths {
 
   /// What the Buddy remembers about the user (same gate as [buddyChat]).
   static const String buddyMemory = '/buddy-chat/memory';
+
+  /// The open reminders set through the Buddy (same gate as [buddyChat]).
+  static const String buddyReminders = '/buddy-chat/reminders';
 
   /// [buddyChat] from the reminder [reminderId], its input filled with
   /// [text], dictation started with [mic].

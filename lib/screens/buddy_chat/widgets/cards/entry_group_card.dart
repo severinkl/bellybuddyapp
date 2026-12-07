@@ -12,6 +12,7 @@ import 'card_frame.dart';
 import 'change_card.dart';
 import 'entry_card.dart';
 import 'relief_card.dart';
+import 'reminder_card.dart';
 
 /// The entry kinds a card can propose.
 const _entryKinds = {
@@ -31,13 +32,13 @@ List<ChatCard> shownEntryCards(List<ChatCard> cards) => [
       card,
 ];
 
-/// The cards of [cards] that show under a reply: readable entry, change
-/// and delete cards, and relief links to an exercise the app shows
+/// The cards of [cards] that show under a reply: readable entry, change,
+/// delete and reminder cards, and relief links to an exercise the app shows
 /// ([linkedExercise]).
 List<ChatCard> shownCards(WidgetRef ref, List<ChatCard> cards) => [
   for (final card in cards)
     if (switch (card.kind) {
-      ChatCardKind.change || ChatCardKind.delete =>
+      ChatCardKind.change || ChatCardKind.delete || ChatCardKind.reminder =>
         ChatProposal.tryParse(card.kind, card.payload) != null,
       ChatCardKind.relief => linkedExercise(ref, card) != null,
       _ => shownEntryCards([card]).isNotEmpty,
@@ -50,10 +51,10 @@ List<ChatCard> shownCards(WidgetRef ref, List<ChatCard> cards) => [
 /// all still proposed, as one [EntryGroupCard] where its first card is;
 /// the others, and a group the user chose to check one by one, as
 /// [EntryCard]s. A change or delete card is a [ChangeCard], never part of
-/// a group; a relief link a [ReliefCard]. [onBuddy] plays the header Buddy
-/// (celebrating when a group is saved). Not [actionable] (the cards of the
-/// reply still running: core stores them when it ends), they show their
-/// content only: no buttons, no ticks.
+/// a group; a reminder a [ReminderCard]; a relief link a [ReliefCard].
+/// [onBuddy] plays the header Buddy (celebrating when a group is saved).
+/// Not [actionable] (the cards of the reply still running: core stores
+/// them when it ends), they show their content only: no buttons, no ticks.
 class ChatReplyCards extends ConsumerStatefulWidget {
   const ChatReplyCards({
     super.key,
@@ -113,6 +114,14 @@ class _ChatReplyCardsState extends ConsumerState<ChatReplyCards> {
         case ChatCardKind.change || ChatCardKind.delete:
           children.add(
             ChangeCard(
+              key: ValueKey('card-${card.id}'),
+              card: card,
+              actionable: widget.actionable,
+            ),
+          );
+        case ChatCardKind.reminder:
+          children.add(
+            ReminderCard(
               key: ValueKey('card-${card.id}'),
               card: card,
               actionable: widget.actionable,

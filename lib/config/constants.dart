@@ -299,6 +299,9 @@ class AppConstants {
   /// The loading skeleton's bubble heights.
   static const double chatSkeletonBubbleHeight = 56.0;
 
+  /// The reminders page's loading skeleton: the height of a row.
+  static const double reminderSkeletonRowHeight = 64.0;
+
   /// The listening mic button's pulse: a ring grows to this many times the
   /// button while it fades out, once per period.
   static const double chatMicPulseScale = 1.5;
@@ -902,6 +905,12 @@ class AppConstants {
   /// read (in flight, or not started yet); then it goes on, and the
   /// registration gate still redirects once the profile arrives.
   static const Duration profileGateMaxWait = Duration(seconds: 20);
+
+  /// The longest a notification that launched the app waits for
+  /// `app_config` before its route opens: the switches the router reads
+  /// from it (the Buddy chat's, a reminder's target) are off until it is
+  /// there.
+  static const Duration pendingRouteConfigMaxWait = Duration(seconds: 5);
 
   // Animation durations
   static const Duration animFast = Duration(milliseconds: 150);

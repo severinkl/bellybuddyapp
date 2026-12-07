@@ -59,6 +59,10 @@ Future<FakeBuddyMemoryService> _pump(
         path: RoutePaths.buddyMemory,
         builder: (_, _) => const Scaffold(body: Text('memory-sentinel')),
       ),
+      GoRoute(
+        path: RoutePaths.buddyReminders,
+        builder: (_, _) => const Scaffold(body: Text('reminders-sentinel')),
+      ),
     ],
   );
   addTearDown(router.dispose);
@@ -93,15 +97,25 @@ Future<void> _longPress(WidgetTester tester, String text) async {
 
 void main() {
   group('header menu', () {
-    testWidgets('has the two entries and no dead „Erinnerungen“', (
-      tester,
-    ) async {
+    testWidgets('has its three entries in order', (tester) async {
       await _pump(tester, FakeBuddyChatNotifier(_talk()));
       await _openMenu(tester);
 
-      expect(find.text('Was Buddy über mich weiß'), findsOneWidget);
-      expect(find.text('Gespräch löschen'), findsOneWidget);
-      expect(find.text('Erinnerungen'), findsNothing);
+      final memory = tester.getTopLeft(find.text('Was Buddy über mich weiß'));
+      final reminders = tester.getTopLeft(find.text('Erinnerungen'));
+      final delete = tester.getTopLeft(find.text('Gespräch löschen'));
+      expect(memory.dy, lessThan(reminders.dy));
+      expect(reminders.dy, lessThan(delete.dy));
+    });
+
+    testWidgets('„Erinnerungen“ opens the reminders page', (tester) async {
+      await _pump(tester, FakeBuddyChatNotifier(_talk()));
+      await _openMenu(tester);
+
+      await tester.tap(find.text('Erinnerungen'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('reminders-sentinel'), findsOneWidget);
     });
 
     testWidgets('„Was Buddy über mich weiß“ opens the memory page', (
@@ -498,7 +512,11 @@ void main() {
   });
 
   group('route', () {
-    Future<GoRouter> openRoute(WidgetTester tester, bool enabled) async {
+    Future<GoRouter> openRoute(
+      WidgetTester tester,
+      bool enabled, {
+      String path = RoutePaths.buddyMemory,
+    }) async {
       captureLogs();
       final container = ProviderContainer.test(
         overrides: [
@@ -515,7 +533,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final router = container.read(routerProvider)..go(RoutePaths.buddyMemory);
+      final router = container.read(routerProvider)..go(path);
       await tester.pumpAndSettle();
       return router;
     }
@@ -535,6 +553,26 @@ void main() {
       expect(
         router.routerDelegate.currentConfiguration.uri.path,
         RoutePaths.buddyMemory,
+      );
+    });
+
+    testWidgets('the reminders page: Home while off, open while on', (
+      tester,
+    ) async {
+      var router = await openRoute(
+        tester,
+        false,
+        path: RoutePaths.buddyReminders,
+      );
+      expect(
+        router.routerDelegate.currentConfiguration.uri.path,
+        RoutePaths.dashboard,
+      );
+
+      router = await openRoute(tester, true, path: RoutePaths.buddyReminders);
+      expect(
+        router.routerDelegate.currentConfiguration.uri.path,
+        RoutePaths.buddyReminders,
       );
     });
   });

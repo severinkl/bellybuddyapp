@@ -176,7 +176,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       // The Buddy chat exists only while its switch is on.
-      if ((path == RoutePaths.buddyChat || path == RoutePaths.buddyMemory) &&
+      if ((path == RoutePaths.buddyChat ||
+              path == RoutePaths.buddyMemory ||
+              path == RoutePaths.buddyReminders) &&
           !ref.read(buddyChatEnabledProvider)) {
         return RoutePaths.dashboard;
       }
@@ -396,6 +398,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: RoutePaths.buddyMemory,
         name: RouteNames.buddyMemory,
         builder: (context, state) => const BuddyMemoryScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.buddyReminders,
+        name: RouteNames.buddyReminders,
+        builder: (context, state) => const ChatRemindersScreen(),
       ),
 
       // Settings routes

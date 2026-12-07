@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../config/app_theme.dart';
 
 /// What the header menu can do.
-enum ChatMenuAction { memory, deleteConversation }
+enum ChatMenuAction { memory, reminders, deleteConversation }
 
 /// The words of the chat menu's confirmations.
 abstract final class ChatMenuCopy {
@@ -11,9 +11,9 @@ abstract final class ChatMenuCopy {
       'Das ganze Gespräch löschen? Was der Buddy sich gemerkt hat, bleibt.';
 }
 
-/// The chat's menu in the header: „Was Buddy über mich weiß“ and, unless a
-/// reply runs ([canDeleteConversation]: the backend would answer `busy`),
-/// „Gespräch löschen“.
+/// The chat's menu in the header: „Was Buddy über mich weiß“,
+/// „Erinnerungen“ and, unless a reply runs ([canDeleteConversation]: the
+/// backend would answer `busy`), „Gespräch löschen“.
 class ChatMenu extends StatelessWidget {
   const ChatMenu({
     super.key,
@@ -24,6 +24,7 @@ class ChatMenu extends StatelessWidget {
   static const menuKey = Key('chat_menu');
   static const tooltip = 'Menü';
   static const memory = 'Was Buddy über mich weiß';
+  static const reminders = 'Erinnerungen';
   static const deleteConversation = 'Gespräch löschen';
 
   final ValueChanged<ChatMenuAction> onSelected;
@@ -38,6 +39,10 @@ class ChatMenu extends StatelessWidget {
       onSelected: onSelected,
       itemBuilder: (_) => [
         const PopupMenuItem(value: ChatMenuAction.memory, child: Text(memory)),
+        const PopupMenuItem(
+          value: ChatMenuAction.reminders,
+          child: Text(reminders),
+        ),
         if (canDeleteConversation)
           const PopupMenuItem(
             value: ChatMenuAction.deleteConversation,

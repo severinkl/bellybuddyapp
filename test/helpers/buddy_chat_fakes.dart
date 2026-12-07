@@ -249,9 +249,57 @@ class FakeBuddyChatService extends Fake implements BuddyChatService {
                   },
                 ))
             .copyWith(state: state, entryId: entryId);
-    return (card: card, reminder: null);
+    final proposal = ChatProposal.tryParse(card.kind, card.payload);
+    final reminder =
+        state == ChatCardState.saved && proposal is ReminderProposal
+        ? testReminder('r-$id', proposal.text, proposal.remindAt)
+        : null;
+    if (reminder != null) reminderList.add(reminder);
+    return (card: card, reminder: reminder);
+  }
+
+  /// The open reminders the server holds ([reminders]); a saved reminder
+  /// card adds its own (`r-<card id>`).
+  final reminderList = <ChatReminder>[];
+  int reminderLoads = 0;
+  final cancelledReminders = <String>[];
+
+  /// Thrown by the next [reminders] or [cancelReminder], once.
+  ChatException? reminderError;
+
+  /// While set, [reminders] answers only once the test completes it.
+  Completer<void>? reminderGate;
+
+  @override
+  Future<List<ChatReminder>> reminders() async {
+    reminderLoads++;
+    if (reminderGate case final gate?) await gate.future;
+    if (reminderError case final e?) {
+      reminderError = null;
+      throw e;
+    }
+    return [...reminderList];
+  }
+
+  @override
+  Future<void> cancelReminder(String id) async {
+    if (reminderError case final e?) {
+      reminderError = null;
+      throw e;
+    }
+    cancelledReminders.add(id);
+    reminderList.removeWhere((r) => r.id == id);
   }
 }
+
+/// An open reminder for tests.
+ChatReminder testReminder(String id, String text, DateTime remindAt) =>
+    ChatReminder(
+      id: id,
+      remindAt: remindAt,
+      text: text,
+      state: ChatReminderState.open,
+    );
 
 /// No connection: what the service throws offline.
 const chatOffline = ChatException(

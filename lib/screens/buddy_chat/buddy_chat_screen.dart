@@ -374,6 +374,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     switch (action) {
       case ChatMenuAction.memory:
         unawaited(context.push(RoutePaths.buddyMemory));
+      case ChatMenuAction.reminders:
+        unawaited(context.push(RoutePaths.buddyReminders));
       case ChatMenuAction.deleteConversation:
         unawaited(_deleteConversation());
     }

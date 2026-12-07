@@ -8,6 +8,7 @@ import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart'
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/adapted_recipe.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
+import 'package:belly_buddy/models/chat/chat_reminder.dart';
 import 'package:belly_buddy/models/drink.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/models/drink_entry.dart';
@@ -1104,6 +1105,13 @@ class FakeNotificationScheduler implements NotificationScheduler {
     plans.add(plan);
   }
 
+  /// The chat reminders scheduled ([scheduleChatReminders]), in order.
+  final chatReminderSyncs = <List<ChatReminder>>[];
+
+  @override
+  Future<void> scheduleChatReminders(List<ChatReminder> reminders) async =>
+      chatReminderSyncs.add([...reminders]);
+
   @override
   Future<void> cancelAll() async => cancelAlls++;
 }
@@ -1130,8 +1138,18 @@ class FakeNotificationRepository implements NotificationRepository {
     plans.add(plan);
   }
 
+  /// The chat reminders [syncChatReminders] got, in order.
+  final chatReminderSyncs = <List<ChatReminder>>[];
+
   @override
-  Future<void> cancelAll() async {}
+  Future<void> syncChatReminders(List<ChatReminder> reminders) async =>
+      chatReminderSyncs.add([...reminders]);
+
+  /// How often [cancelAll] was called.
+  int cancelAlls = 0;
+
+  @override
+  Future<void> cancelAll() async => cancelAlls++;
   @override
   Stream<RemoteMessage> get onForegroundMessage => const Stream.empty();
   @override

@@ -53,6 +53,17 @@ const testResultId = 3002;
 const testStartId = 3003;
 const weeklyRecapId = 3200;
 
+/// The ids of the reminders the Belly Buddy set in the chat:
+/// `chatReminderIdBase` up to `chatReminderIdBase + chatReminderIdCount - 1`
+/// (4000–4019). Only `LocalNotificationService.scheduleChatReminders`
+/// touches them; no plan ever holds one ([isChatReminderId]).
+const chatReminderIdBase = 4000;
+const chatReminderIdCount = 20;
+
+/// Whether [id] lies in the chat reminders' range.
+bool isChatReminderId(int id) =>
+    id >= chatReminderIdBase && id < chatReminderIdBase + chatReminderIdCount;
+
 /// The test reminders' and the recap's time of day.
 const _morningHour = 9;
 
@@ -192,6 +203,10 @@ List<PlannedNotification> planNotifications({
     }
   }
 
+  assert(
+    !plan.any((n) => isChatReminderId(n.id)),
+    'the plan must not hold a chat reminder id',
+  );
   return plan.where((n) => n.at.isAfter(now)).toList()..sort((a, b) {
     final byTime = a.at.compareTo(b.at);
     return byTime != 0 ? byTime : a.id.compareTo(b.id);

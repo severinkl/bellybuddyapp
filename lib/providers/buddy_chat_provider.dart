@@ -17,6 +17,7 @@ import '../widgets/buddy/buddy_actions.dart';
 import '../widgets/buddy/buddy_pose.dart';
 import 'auth_provider.dart';
 import 'chat_card_results.dart';
+import 'chat_reminders_provider.dart';
 
 const _log = AppLogger('BuddyChat');
 
@@ -291,6 +292,8 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
       if (!_live(session) || turns != _turns) return;
       _opened = true;
       _set(_withState(_current ?? const BuddyChatState(), dto));
+      // The reminders are loaded and scheduled again with the chat.
+      if (dto.enabled) ref.read(chatOpensProvider.notifier).opened();
       _waitIfBusy(dto, session);
     } on ChatException catch (e, st) {
       if (!_live(session) || turns != _turns) return;

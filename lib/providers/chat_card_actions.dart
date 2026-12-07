@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/chat/chat_card.dart';
+import '../models/chat/chat_reminder.dart';
 import '../models/drink.dart';
 import '../models/drink_entry.dart';
 import '../models/gut_feeling_entry.dart';
@@ -11,6 +12,7 @@ import '../models/meal_entry.dart';
 import '../models/note_entry.dart';
 import '../models/toilet_entry.dart';
 import '../repositories/drink_repository.dart';
+import '../repositories/notification_repository.dart';
 import '../services/buddy/buddy_mood_logic.dart';
 import '../services/buddy_chat_service.dart';
 import '../utils/error_copy.dart';
@@ -18,11 +20,14 @@ import '../utils/gut_feeling_rating.dart';
 import '../utils/logger.dart';
 import 'auth_provider.dart';
 import 'buddy_chat_provider.dart';
+import 'buddy_provider.dart';
 import 'chat_card_entry_lookup.dart';
 import 'chat_card_results.dart';
+import 'chat_reminders_provider.dart';
 import 'entries_provider.dart';
 import 'entry_log_effects.dart';
 import 'ingredient_suggestion_provider.dart';
+import 'notification_provider.dart' show notificationPermissionProvider;
 import 'outbox_provider.dart' show WriteResult;
 
 const _log = AppLogger('ChatCardActions');
@@ -40,6 +45,29 @@ abstract final class ChatCardCopy {
   /// entry could not be loaded: offline and not on show).
   static final changeFailed = ErrorCopy.actionFailed('Das Übernehmen');
   static final deleteFailed = ErrorCopy.actionFailed('Das Löschen');
+
+  /// „Erinnern" could not reach core (offline, or it failed).
+  static final reminderFailed = ErrorCopy.actionFailed('Die Erinnerung');
+}
+
+/// What „Erinnern" on a reminder card came to ([ChatCardActions.saveReminder]).
+enum ReminderSaveResult {
+  /// Core set the reminder; it is scheduled.
+  saved,
+
+  /// Notifications are not allowed: the card stays proposed.
+  permissionDenied,
+
+  /// Its time had passed: the card is reported dismissed
+  /// ([ChatCardActions.isTooLate]).
+  tooLate,
+
+  /// Core could not be reached or refused: the card stays proposed.
+  failed,
+
+  /// Nothing happened: not a proposed reminder card, or an action of it
+  /// runs.
+  none,
 }
 
 /// An entry saved from a card in this session: what „Rückgängig" takes
@@ -69,6 +97,10 @@ class ChatCardActions {
 
   /// Cards whose action runs: a second tap is ignored.
   final _busy = <String>{};
+
+  /// Reminder cards dismissed in this session because their time had
+  /// passed.
+  final _tooLate = <String>{};
 
   /// Cards saved here in this session, by card id.
   final _savedHere = <String, _SavedHere>{};
@@ -111,6 +143,10 @@ class ChatCardActions {
   /// Whether [card] (change or delete) was dismissed in this session because
   /// its entry is gone ([checkEntry], [applyChange], [applyDelete]).
   bool isGone(ChatCard card) => _gone.contains(card.id);
+
+  /// Whether [card] (a reminder) was dismissed in this session because its
+  /// time had passed ([saveReminder]).
+  bool isTooLate(ChatCard card) => _tooLate.contains(card.id);
 
   /// Whether [card]'s entry was saved by [save] in this session: tells a
   /// [save] that saved from one that did nothing.
@@ -175,6 +211,64 @@ class ChatCardActions {
       refusals[card.id] = await save(card);
     }
     return [for (final card in cards) refusals[card.id]];
+  }
+
+  /// „Erinnern" on a proposed reminder [card]: asks for the notification
+  /// permission as the app's opt-in does
+  /// ([NotificationRepository.requestAllPermissions] while never asked);
+  /// allowed, reports the card `saved` and adds the reminder core set
+  /// ([ChatRemindersNotifier.add], which schedules it). Online only and
+  /// never queued ([chatCardResultsProvider]): the reminder is core's
+  /// answer, so a failure leaves the card proposed. A time already passed
+  /// is reported `dismissed` instead ([isTooLate]).
+  Future<ReminderSaveResult> saveReminder(ChatCard card) async {
+    final proposal = ChatProposal.tryParse(card.kind, card.payload);
+    if (proposal is! ReminderProposal ||
+        card.state != ChatCardState.proposed ||
+        !_busy.add(card.id)) {
+      return ReminderSaveResult.none;
+    }
+    try {
+      if (!proposal.remindAt.isAfter(ref.read(buddyClockProvider)())) {
+        _tooLate.add(card.id);
+        await _report(card, ChatCardState.dismissed, null);
+        return ReminderSaveResult.tooLate;
+      }
+      if (!await _notificationsAllowed()) {
+        return ReminderSaveResult.permissionDenied;
+      }
+      final chat = ref.read(buddyChatProvider.notifier);
+      final ({ChatCard card, ChatReminder? reminder}) answer;
+      try {
+        answer = await _service.resolveCard(card.id, ChatCardState.saved);
+      } on ChatException catch (e) {
+        _log.warn('reminder card failed (${e.code})');
+        return ReminderSaveResult.failed;
+      }
+      if (ref.mounted) chat.replaceCard(answer.card);
+      if (answer.reminder case final reminder? when ref.mounted) {
+        await ref.read(chatRemindersProvider.notifier).add(reminder);
+      }
+      return ReminderSaveResult.saved;
+    } finally {
+      _busy.remove(card.id);
+    }
+  }
+
+  /// Whether this device may show notifications; asks the OS while it
+  /// never did.
+  Future<bool> _notificationsAllowed() async {
+    final notifications = ref.read(notificationRepositoryProvider);
+    switch (await notifications.permissionStatus()) {
+      case NotificationPermission.granted:
+        return true;
+      case NotificationPermission.denied:
+        return false;
+      case NotificationPermission.notDetermined:
+        final granted = await notifications.requestAllPermissions();
+        if (ref.mounted) ref.invalidate(notificationPermissionProvider);
+        return granted;
+    }
   }
 
   /// The user does not want [card]'s entry.
