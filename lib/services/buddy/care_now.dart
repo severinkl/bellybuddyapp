@@ -26,7 +26,7 @@ class CareNow {
       log,
       at,
       hardDay: log.hardDayOn(at),
-      calm: log.lastGutFeelingLevel == GutFeelingRatingLevel.mittel,
+      calm: log.calmOn(at),
     ),
     action: nextCareAction(log, at),
     spoken: [

@@ -289,6 +289,11 @@ class InsightCopy {
   static String inNoticedLine(List<String> names) =>
       '${joinGerman(names)} – mehr dazu unter „$noticedTitle"';
 
+  /// Under a shown column whose staples were left out
+  /// ([DayColumn.staplesLeftOut]).
+  static const staplesLeftOut =
+      'Was an guten und schweren Tagen oft dabei war, lass ich hier weg.';
+
   /// A shown column without items.
   static const nothingOften = 'Noch nichts, das oft dabei war.';
 

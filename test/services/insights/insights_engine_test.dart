@@ -771,6 +771,7 @@ void main() {
       expect(hidden.hardDays.often, const [
         IngredientCount('Tomate', 3, of: 3),
       ]);
+      expect(hidden.hardDays.staplesLeftOut, isFalse);
       final rare = fromDays(
         hard: spread(3, {'Tomate': 3}),
         good: spread(5, {'Tomate': 2}),
@@ -783,8 +784,8 @@ void main() {
         hard: spread(3, {'Butter': 3}),
         good: spread(3, {'Butter': 3}),
       );
-      expect(insights.goodDays, const DayColumn(days: 3));
-      expect(insights.hardDays, const DayColumn(days: 3));
+      expect(insights.goodDays, const DayColumn(days: 3, staplesLeftOut: true));
+      expect(insights.hardDays, const DayColumn(days: 3, staplesLeftOut: true));
       expect(insights.noticed, isEmpty);
       expect(insights.pick, const NothingYetPick());
     });

@@ -27,7 +27,10 @@ import 'day_class.dart';
 ///   ingredient counts once per day.
 /// - A staple, „oft dabei" in both columns (both shown), is dropped from
 ///   both before the cut to [InsightRules.maxOften]; „Fällt mir auf" is
-///   unchanged, and Home's good-days pick reads the reduced column.
+///   unchanged, and Home's good-days pick reads the reduced column, as
+///   does the recipe ranking's good-days boost (`rankRecipes`): a staple
+///   says nothing about either kind of day. Both columns then say they
+///   left staples out ([DayColumn.staplesLeftOut]; app only).
 /// - The calm-day ingredients are those of every meal on a window day
 ///   without an entry that is „Schlecht" on its own (days without entries
 ///   count).
@@ -111,12 +114,14 @@ Insights computeInsights(
     hardAnchors.length,
     names,
     hardOften.difference(staples),
+    staplesLeftOut: staples.isNotEmpty,
   );
   final goodDays = _column(
     goodCounts,
     goodAnchors.length,
     names,
     goodOften.difference(staples),
+    staplesLeftOut: staples.isNotEmpty,
   );
   final noticed = _noticed(
     hardCounts,
@@ -248,8 +253,9 @@ DayColumn _column(
   Map<String, int> counts,
   int days,
   Map<String, String> names,
-  Set<String> often,
-) {
+  Set<String> often, {
+  required bool staplesLeftOut,
+}) {
   final ranked = [for (final key in often) MapEntry(key, counts[key]!)]
     ..sort((a, b) => _higherFirstThenName(a.value, b.value, a.key, b.key));
   return DayColumn(
@@ -258,6 +264,7 @@ DayColumn _column(
       for (final e in ranked.take(InsightRules.maxOften))
         IngredientCount(names[e.key]!, e.value, of: days),
     ]),
+    staplesLeftOut: staplesLeftOut,
   );
 }
 

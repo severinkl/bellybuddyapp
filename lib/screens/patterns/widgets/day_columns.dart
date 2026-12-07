@@ -78,7 +78,12 @@ class _ColumnCard extends StatelessWidget {
               style: AppTheme.bodyMutedStyle,
             )
           else if (column.often.isEmpty)
-            const Text(InsightCopy.nothingOften, style: AppTheme.bodyMutedStyle)
+            Text(
+              column.staplesLeftOut
+                  ? InsightCopy.staplesLeftOut
+                  : InsightCopy.nothingOften,
+              style: AppTheme.bodyMutedStyle,
+            )
           else ...[
             const Text(InsightCopy.oftenLabel, style: AppTheme.bodyMutedStyle),
             for (final item in listed.rows)
@@ -94,6 +99,14 @@ class _ColumnCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: AppConstants.spacingXs),
                 child: Text(
                   InsightCopy.inNoticedLine(listed.inNoticed),
+                  style: AppTheme.bodyMutedStyle,
+                ),
+              ),
+            if (column.staplesLeftOut)
+              const Padding(
+                padding: EdgeInsets.only(top: AppConstants.spacingXs),
+                child: Text(
+                  InsightCopy.staplesLeftOut,
                   style: AppTheme.bodyMutedStyle,
                 ),
               ),

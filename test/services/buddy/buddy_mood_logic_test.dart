@@ -241,6 +241,22 @@ void main() {
       );
     });
 
+    test('a „mittel" Bauchgefühl of yesterday, before the new day loads, '
+        'calms nothing after midnight', () {
+      CareLog log({required DateTime fedAt}) => CareLog(
+        lastMealAt: fedAt,
+        lastDrinkAt: fedAt,
+        lastGutFeelingAt: DateTime(2026, 11, 21, 23, 45),
+        lastGutFeelingLevel: GutFeelingRatingLevel.mittel,
+      );
+      final evening = DateTime(2026, 11, 21, 23, 50);
+      expect(CareNow.at(log(fedAt: evening), evening).mood, BuddyMood.zen);
+      expect(
+        CareNow.at(log(fedAt: at(0, 20)), at(0, 30)).mood,
+        BuddyMood.energetic,
+      );
+    });
+
     test('his calm lines never say all is well', () {
       for (final line in BuddyCopy.mood[BuddyMood.zen]!) {
         expect(

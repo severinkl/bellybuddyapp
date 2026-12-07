@@ -74,7 +74,11 @@ class IngredientCount {
 /// The good or the hard days of the window („Deine guten Tage" /
 /// „Deine schweren Tage") and what was often there before them.
 class DayColumn {
-  const DayColumn({required this.days, this.often = const []});
+  const DayColumn({
+    required this.days,
+    this.often = const [],
+    this.staplesLeftOut = false,
+  });
 
   /// Days of the column's class in the window.
   final int days;
@@ -92,17 +96,24 @@ class DayColumn {
   /// [shown].
   final List<IngredientCount> often;
 
+  /// Whether staples were left out of [often] (the page says so). App
+  /// only: not in core's vectors.
+  final bool staplesLeftOut;
+
   @override
   bool operator ==(Object other) =>
       other is DayColumn &&
       other.days == days &&
+      other.staplesLeftOut == staplesLeftOut &&
       _listEquals(other.often, often);
 
   @override
-  int get hashCode => Object.hash(days, Object.hashAll(often));
+  int get hashCode => Object.hash(days, staplesLeftOut, Object.hashAll(often));
 
   @override
-  String toString() => 'DayColumn(days: $days, often: $often)';
+  String toString() =>
+      'DayColumn(days: $days, often: $often, '
+      'staplesLeftOut: $staplesLeftOut)';
 }
 
 /// An ingredient that was there before hard days clearly more often than

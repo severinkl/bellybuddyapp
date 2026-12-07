@@ -389,6 +389,26 @@ void main() {
       expect(find.text('Noch nichts, das oft dabei war.'), findsNWidgets(2));
       expect(find.text('oft dabei:'), findsNothing);
     });
+
+    testWidgets('a column emptied by staples says it left them out', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _insights(
+          goodDays: const DayColumn(days: 4, staplesLeftOut: true),
+          hardDays: const DayColumn(
+            days: 4,
+            often: [IngredientCount('Zwiebel', 3, of: 4)],
+            staplesLeftOut: true,
+          ),
+        ),
+      );
+
+      expect(find.text(InsightCopy.nothingOften), findsNothing);
+      expect(find.text(InsightCopy.staplesLeftOut), findsNWidgets(2));
+      expect(find.text('Zwiebel · an 3 von 4 schweren Tagen'), findsOneWidget);
+    });
   });
 
   group('Fällt mir auf', () {
