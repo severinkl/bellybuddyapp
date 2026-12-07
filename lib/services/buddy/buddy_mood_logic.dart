@@ -28,15 +28,25 @@ enum LogSentiment { good, neutral, bad }
 /// [AppConstants.careMeterLow], else hungry from [DayParts.awakeFrom] until
 /// [DayParts.nightFrom] and sleepy otherwise. On a [hardDay] (a schlecht
 /// Bauchgefühl or a hard Klo today) he is empathetic all day: never
-/// energetic, never hungry.
-BuddyMood deriveBuddyMood(CareLog log, DateTime now, {required bool hardDay}) {
+/// energetic, never hungry. While [calm] (today's latest Bauchgefühl is
+/// „mittel") he never cheers: calm (zen) instead of energetic or happy.
+BuddyMood deriveBuddyMood(
+  CareLog log,
+  DateTime now, {
+  required bool hardDay,
+  bool calm = false,
+}) {
   if (hardDay) return BuddyMood.empathetic;
   final minute = DayParts.minuteOf(now);
   final awake = minute >= DayParts.awakeFrom;
   if (!log.anyOn(now) && !awake) return BuddyMood.sleepy;
   final lowest = CareMeters.at(log, now).lowestLevel;
-  if (lowest >= AppConstants.careMeterHigh) return BuddyMood.energetic;
-  if (lowest >= AppConstants.careMeterLow) return BuddyMood.happy;
+  if (lowest >= AppConstants.careMeterLow) {
+    if (calm) return BuddyMood.zen;
+    return lowest >= AppConstants.careMeterHigh
+        ? BuddyMood.energetic
+        : BuddyMood.happy;
+  }
   if (awake && minute < DayParts.nightFrom) return BuddyMood.hungry;
   return BuddyMood.sleepy;
 }

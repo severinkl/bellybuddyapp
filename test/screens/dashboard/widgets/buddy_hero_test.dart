@@ -3007,6 +3007,48 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
+    testWidgets('W8: after a „mittel" Bauchgefühl, fed and content, he is '
+        'calm: never „Mir geht\'s richtig gut"', (tester) async {
+      buddy = _FakeBuddy(() => _status(streak: 5, todayCounted: true));
+      entries = _FakeEntries(beforeLunch());
+      final container = await pumpHero(tester);
+
+      container
+          .read(buddyEventsProvider.notifier)
+          .emit(
+            BuddyLogEvent(
+              EntryKind.gutFeeling,
+              LogSentiment.neutral,
+              at: now,
+              trackedAt: now,
+            ),
+          );
+      await tester.pump();
+      entries.push(
+        EntriesState(
+          meals: [testMealEntry(trackedAt: now)],
+          drinks: [testDrinkEntry(trackedAt: DateTime(2026, 11, 22, 12))],
+          gutFeelings: [
+            testGutFeelingEntry(
+              trackedAt: now,
+              bloating: 3,
+              gas: 1,
+              cramps: 1,
+              fullness: 1,
+            ),
+          ],
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tick(tester);
+
+      final c = controller(tester);
+      expect(c.mood, BuddyMood.zen);
+      expect(careLines(CareAction.feed), isNot(contains(c.bubble)));
+      expect(BuddyCopy.mood[BuddyMood.zen], contains(c.bubble));
+      await tester.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('right after a drink, while he still wants more, he thanks '
         'for it instead of asking for a drink', (tester) async {
       buddy = _FakeBuddy(() => _status(streak: 5, todayCounted: true));

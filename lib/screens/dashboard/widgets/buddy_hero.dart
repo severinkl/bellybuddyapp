@@ -136,8 +136,8 @@ _Cue _cueFor(BuddyAnnouncement a) => switch (a) {
 /// The need meters, his mood and the next action follow [careNowProvider]
 /// (when each need was last logged, seen from the current minute); a new
 /// mood or next action gets his resting line, which names what he needs
-/// next ([BuddyCopy.care]), except while empathetic, in love, asleep or at
-/// night. Every write reloads [entriesProvider]; the hero moves it on to
+/// next ([BuddyCopy.care]), except while empathetic, in love, asleep, calm
+/// and fed (after a „mittel" Bauchgefühl) or at night. Every write reloads [entriesProvider]; the hero moves it on to
 /// the new day when the day changes ([todayProvider]), and the meters
 /// carry over (the new day's load brings the latest entries before it).
 /// Everything it says waits until it is visible (`TickerMode` on, i.e. the
@@ -471,8 +471,11 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     final now = _now();
     final byDay = DayParts.isDay(now);
     const moodOnly = {BuddyMood.empathetic, BuddyMood.inLove, BuddyMood.asleep};
-    if (byDay && !moodOnly.contains(mood)) {
-      final action = _care.action;
+    final action = _care.action;
+    // Calm after a „mittel" Bauchgefühl: fed, he says his calm line, never
+    // the cheering [CareAction.feed] one.
+    final calmFed = mood == BuddyMood.zen && action == CareAction.feed;
+    if (byDay && !moodOnly.contains(mood) && !calmFed) {
       final moreOfTheSame =
           (justLogged != null && justLogged == action.need) ||
           (action == CareAction.drink && _justDrank(now));
