@@ -12,6 +12,7 @@ import '../../config/constants.dart';
 import '../../models/chat/buddy_memory.dart';
 import '../../models/chat/chat_message.dart';
 import '../../models/chat/chat_photo.dart';
+import '../../providers/app_foreground_provider.dart';
 import '../../providers/buddy_chat_provider.dart';
 import '../../providers/dictation_provider.dart';
 import '../../providers/outbox_triggers_provider.dart';
@@ -40,6 +41,7 @@ import 'widgets/chat_mic_button.dart';
 import 'widgets/chat_memory_line.dart';
 import 'widgets/chat_notice.dart';
 import 'widgets/chat_photo_picking.dart';
+import 'widgets/chat_plus_card.dart';
 import 'widgets/chat_states.dart';
 import 'widgets/message_actions_sheet.dart';
 import 'widgets/report_sheet.dart';
@@ -156,6 +158,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     if (state == null ||
         !state.enabled ||
         state.needsConsent ||
+        state.quota.inputReplaced ||
         ref.read(deviceOfflineProvider)) {
       return;
     }
@@ -225,6 +228,11 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   }
 
   void _onChatChanged(BuddyChatState? before, BuddyChatState now) {
+    // The input goes (Plus card, day limit): listening stops; the typed
+    // text stays in the controller for when the input is back.
+    if (now.quota.inputReplaced && !(before?.quota.inputReplaced ?? false)) {
+      _dictation.stop();
+    }
     for (final c in [_buddy, _hero]) {
       c.mood = now.mood;
     }
@@ -439,6 +447,14 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     }
   }
 
+  /// „Plus ansehen": the paywall; back from it the state is loaded again, so
+  /// a new Plus user gets the input without leaving. A return without a
+  /// purchase changes nothing (a failed reload is silent after the first).
+  Future<void> _openPlus() async {
+    await context.openPlus();
+    if (mounted) await _chat.open();
+  }
+
   /// The consent screen: a fresh profile first, so the app's own consent
   /// gate sees the missing consent too.
   Future<void> _toConsent() async {
@@ -452,6 +468,12 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
       if (now.value case final value?) _onChatChanged(before?.value, value);
     });
     ref.listen(dictationProvider, _onDictationChanged);
+    // Back in the app the day may have turned: a used-up day is asked again.
+    ref.listen(appForegroundProvider, (_, _) {
+      if (ref.read(buddyChatProvider).value?.quota.dayLimitReached ?? false) {
+        unawaited(_chat.open());
+      }
+    });
     ref.listen(deviceOfflineProvider, (_, offline) {
       if (offline && _dictation.active) _dictation.stop(finalResult: true);
     });
@@ -510,17 +532,23 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           ChatNotice(text: notice)
         else if (failure != null)
           ChatNotice(text: failure, onRetry: () => _retry(state)),
-        ChatInputBar(
-          controller: _input,
-          enabled: !offline,
-          canSend: !state.sending,
-          onSend: _send,
-          onMic: _canDictate ? _toggleDictation : null,
-          dictating: ref.watch(dictationProvider) == DictationState.listening,
-          onPhoto: _pickPhoto,
-          photo: _photo?.bytes,
-          onRemovePhoto: _removePhoto,
-        ),
+        if (state.quota.tasterUsedUp)
+          ChatPlusCard(onOpenPlus: () => unawaited(_openPlus()))
+        else if (state.quota.dayLimitReached)
+          const ChatDayLimit()
+        else
+          ChatInputBar(
+            controller: _input,
+            enabled: !offline,
+            canSend: !state.sending,
+            tasterLeft: state.quota.tasterHint,
+            onSend: _send,
+            onMic: _canDictate ? _toggleDictation : null,
+            dictating: ref.watch(dictationProvider) == DictationState.listening,
+            onPhoto: _pickPhoto,
+            photo: _photo?.bytes,
+            onRemovePhoto: _removePhoto,
+          ),
       ],
     );
   }
@@ -570,7 +598,9 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
             onBuddy: _buddy.play,
           ),
       ],
+      // Not while the input is replaced: a tap would send.
       if (!state.sending &&
+          !state.quota.inputReplaced &&
           last?.role == ChatRole.opener &&
           state.chips.isNotEmpty)
         ChatChips(chips: state.chips, onTap: _send),

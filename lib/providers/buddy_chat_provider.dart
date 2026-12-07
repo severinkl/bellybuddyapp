@@ -97,7 +97,7 @@ class BuddyChatState {
     this.messages = const [],
     this.hasMore = false,
     this.chips = const [],
-    this.quota = const ChatQuota(plus: false, dayLeft: 0),
+    this.quota = ChatQuota.open,
     this.enabled = true,
     this.needsConsent = false,
     this.sending = false,

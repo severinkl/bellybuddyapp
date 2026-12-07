@@ -6,6 +6,7 @@ import '../../../config/constants.dart';
 import '../../../widgets/common/bb_tap_area.dart';
 import '../../../widgets/common/circle_icon_button.dart';
 import 'chat_mic_button.dart';
+import 'chat_plus_card.dart';
 import 'chat_photo_picking.dart';
 
 /// The chat's input: a growing text field in a pill and the send button.
@@ -23,6 +24,8 @@ import 'chat_photo_picking.dart';
 /// the picked [photo] shows as a thumbnail above the input with a remove control
 /// ([onRemovePhoto]), and a message may be that photo alone. The photo
 /// button is as disabled as sending is.
+///
+/// With [tasterLeft] a quiet countdown sits directly under the pill.
 class ChatInputBar extends StatefulWidget {
   const ChatInputBar({
     super.key,
@@ -34,6 +37,7 @@ class ChatInputBar extends StatefulWidget {
     this.onRemovePhoto,
     this.enabled = true,
     this.canSend = true,
+    this.tasterLeft,
     this.initialText,
     this.controller,
   });
@@ -56,6 +60,9 @@ class ChatInputBar extends StatefulWidget {
   final VoidCallback? onRemovePhoto;
   final bool enabled;
   final bool canSend;
+
+  /// Messages left of the free taster while they run low; null: no line.
+  final int? tasterLeft;
   final String? initialText;
   final TextEditingController? controller;
 
@@ -109,6 +116,14 @@ class _ChatInputBarState extends State<ChatInputBar> {
               ),
             ),
           _pill(),
+          if (widget.tasterLeft case final left?)
+            Padding(
+              padding: const EdgeInsets.only(
+                left: AppConstants.spacingMd,
+                top: AppConstants.spacingXs,
+              ),
+              child: ChatTasterLine(left: left),
+            ),
         ],
       ),
     );

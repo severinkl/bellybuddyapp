@@ -12,6 +12,7 @@ import 'package:belly_buddy/models/buddy_state.dart';
 import 'package:belly_buddy/models/chat/buddy_memory.dart';
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
+import 'package:belly_buddy/models/chat/chat_quota.dart';
 import 'package:belly_buddy/models/feedback.dart';
 import 'package:belly_buddy/models/insight_rules.dart';
 import 'package:belly_buddy/models/insights.dart';
@@ -659,6 +660,23 @@ List<Override> _chatDeniedSeed() => [
     FakeDictationService(isAvailable: false, isPermitted: false),
   ),
 ];
+
+/// The chat with the quota in [quota]: the taster line, the Plus card or
+/// the day-limit line.
+List<Override> _chatQuotaSeed(ChatQuota quota) => _chatSeed(
+  BuddyChatState(
+    quota: quota,
+    messages: [
+      testChatMessage('b1', text: 'Gut zu wissen. Das merke ich mir.'),
+    ],
+  ),
+);
+List<Override> _chatTasterSeed() =>
+    _chatQuotaSeed(const ChatQuota(plus: false, tasterLeft: 3, dayLeft: 60));
+List<Override> _chatPlusCardSeed() =>
+    _chatQuotaSeed(const ChatQuota(plus: false, tasterLeft: 0, dayLeft: 60));
+List<Override> _chatDayLimitSeed() =>
+    _chatQuotaSeed(const ChatQuota(plus: true, dayLeft: 0));
 List<Override> _chatConsentSeed() =>
     _chatSeed(const BuddyChatState(needsConsent: true));
 List<Override> _chatPhotoSeed() => _chatSeed(
@@ -1035,6 +1053,21 @@ const a11yScreens = <A11yScreen>[
 
   // The Buddy chat.
   A11yScreen('Buddy-Chat', RoutePaths.buddyChat, seed: _chatOpenerSeed),
+  A11yScreen(
+    'Buddy-Chat (Ausprobieren, noch 3)',
+    RoutePaths.buddyChat,
+    seed: _chatTasterSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Plus-Karte)',
+    RoutePaths.buddyChat,
+    seed: _chatPlusCardSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Tageslimit)',
+    RoutePaths.buddyChat,
+    seed: _chatDayLimitSeed,
+  ),
   A11yScreen(
     'Buddy-Chat (Gespräch, Gemerkt, Fehler)',
     RoutePaths.buddyChat,

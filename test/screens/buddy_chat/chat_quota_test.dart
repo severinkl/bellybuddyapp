@@ -1,0 +1,535 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:belly_buddy/models/chat/chat_card.dart';
+import 'package:belly_buddy/models/chat/chat_event.dart';
+import 'package:belly_buddy/models/chat/chat_message.dart';
+import 'package:belly_buddy/models/chat/chat_quota.dart';
+import 'package:belly_buddy/providers/app_foreground_provider.dart';
+import 'package:belly_buddy/providers/buddy_chat_provider.dart';
+import 'package:belly_buddy/providers/dictation_provider.dart';
+import 'package:belly_buddy/screens/buddy_chat/buddy_chat_screen.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/chat_chips.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/chat_input_bar.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/chat_mic_button.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/chat_notice.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/chat_plus_card.dart';
+import 'package:belly_buddy/services/buddy_chat_service.dart';
+import 'package:belly_buddy/services/plus/plus_copy.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/app_host.dart';
+import '../../helpers/buddy_chat_fakes.dart';
+import '../../helpers/dictation_fakes.dart';
+import '../../helpers/logs.dart';
+import '../../helpers/riverpod_helpers.dart';
+
+const _plusLine = 'Mit Belly Buddy Plus kannst du jeden Tag mit mir schreiben.';
+const _dayLine =
+    'Für heute haben wir genug geplaudert. Morgen bin ich wieder für dich da.';
+
+ChatQuota _taster(int left) =>
+    ChatQuota(plus: false, tasterLeft: left, dayLeft: 60);
+
+const _plusUser = ChatQuota(plus: true, dayLeft: 60);
+const _plusSpent = ChatQuota(plus: true, dayLeft: 0);
+
+BuddyChatState _state(ChatQuota quota, {List<ChatMessage>? messages}) =>
+    BuddyChatState(
+      quota: quota,
+      messages:
+          messages ??
+          [
+            testChatMessage('u1', role: ChatRole.user, text: 'Hallo'),
+            testChatMessage('b1', text: 'Hallo, wie geht es dir?'),
+          ],
+    );
+
+/// Counts the visits of `/plus`; the page closes on a tap.
+final _plusVisits = <int>[];
+
+Future<ProviderContainer> _pump(
+  WidgetTester tester,
+  BuddyChatNotifier chat, {
+  FakeDictationService? dictation,
+}) async {
+  final router = GoRouter(
+    routes: [
+      GoRoute(path: '/', builder: (_, _) => const BuddyChatScreen()),
+      GoRoute(
+        path: '/plus',
+        builder: (context, _) {
+          _plusVisits.add(1);
+          return Scaffold(
+            body: TextButton(
+              onPressed: context.pop,
+              child: const Text('paywall-close'),
+            ),
+          );
+        },
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  final container = ProviderContainer.test(
+    overrides: [
+      buddyChatProvider.overrideWith(() => chat),
+      if (dictation != null)
+        dictationServiceProvider.overrideWithValue(dictation),
+    ],
+  );
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: germanRouterApp(router),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
+
+String _fieldText(WidgetTester tester) => tester
+    .widget<TextField>(find.byKey(ChatInputBar.fieldKey))
+    .controller!
+    .text;
+
+/// A service for the real notifier: `state` answers [quota], `send` is
+/// refused with [refusal].
+class _RefusingService extends Fake implements BuddyChatService {
+  _RefusingService(this.refusal);
+
+  ChatQuota quota = _taster(2);
+  final ChatException refusal;
+
+  @override
+  Future<ChatStateDto> state({
+    String? before,
+    int limit = 50,
+    String? reminderId,
+  }) async => ChatStateDto(
+    enabled: true,
+    // A buddy reply: no large Buddy (its animation never settles).
+    messages: [testChatMessage('b1', text: 'Hallo, wie geht es dir?')],
+    hasMore: false,
+    chips: const [],
+    quota: quota,
+    busy: false,
+  );
+
+  @override
+  Stream<ChatEvent> send({
+    required String text,
+    Uint8List? image,
+    String? imageMime,
+  }) => Stream.error(refusal);
+}
+
+void main() {
+  setUp(_plusVisits.clear);
+
+  group('the taster line', () {
+    testWidgets('shows from 5 down to 1, under the input', (tester) async {
+      await _pump(tester, FakeBuddyChatNotifier(_state(_taster(5))));
+      expect(find.text('Noch 5 Nachrichten zum Ausprobieren'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Noch 5 Nachrichten zum Ausprobieren')).dy,
+        greaterThan(tester.getBottomLeft(find.byType(TextField)).dy),
+      );
+    });
+
+    testWidgets('one message left is singular', (tester) async {
+      await _pump(tester, FakeBuddyChatNotifier(_state(_taster(1))));
+      expect(find.text('Noch 1 Nachricht zum Ausprobieren'), findsOneWidget);
+      expect(find.byKey(ChatInputBar.fieldKey), findsOneWidget);
+    });
+
+    testWidgets('above 5 nothing shows', (tester) async {
+      await _pump(tester, FakeBuddyChatNotifier(_state(_taster(6))));
+      expect(find.textContaining('zum Ausprobieren'), findsNothing);
+      expect(find.byKey(ChatInputBar.fieldKey), findsOneWidget);
+    });
+
+    testWidgets('no taster (paywall off) and Plus show no line', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        FakeBuddyChatNotifier(_state(const ChatQuota(plus: false, dayLeft: 9))),
+      );
+      expect(find.textContaining('zum Ausprobieren'), findsNothing);
+      await _pump(tester, FakeBuddyChatNotifier(_state(_plusUser)));
+      expect(find.textContaining('zum Ausprobieren'), findsNothing);
+    });
+
+    testWidgets('appearing between turns keeps the field and its focus', (
+      tester,
+    ) async {
+      final chat = FakeBuddyChatNotifier(_state(_taster(8)));
+      await _pump(tester, chat);
+      await tester.tap(find.byKey(ChatInputBar.fieldKey));
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'Noch ein');
+      await tester.pump();
+
+      chat.emit(_state(_taster(5)));
+      await tester.pump();
+
+      expect(find.text('Noch 5 Nachrichten zum Ausprobieren'), findsOneWidget);
+      expect(_fieldText(tester), 'Noch ein');
+      final editable = tester.state<EditableTextState>(
+        find.byType(EditableText),
+      );
+      expect(editable.widget.focusNode.hasFocus, isTrue);
+    });
+
+    testWidgets('a Plus user never sees taster wording', (tester) async {
+      // Core sends no taster for Plus; a stale one must not show.
+      await _pump(
+        tester,
+        FakeBuddyChatNotifier(
+          _state(const ChatQuota(plus: true, tasterLeft: 3, dayLeft: 60)),
+        ),
+      );
+      expect(find.textContaining('zum Ausprobieren'), findsNothing);
+      expect(find.byKey(ChatInputBar.fieldKey), findsOneWidget);
+    });
+  });
+
+  group('the taster is used up', () {
+    testWidgets('a card replaces the whole input', (tester) async {
+      await _pump(tester, FakeBuddyChatNotifier(_state(_taster(0))));
+
+      expect(find.text(_plusLine), findsOneWidget);
+      expect(find.text('Plus ansehen'), findsOneWidget);
+      expect(find.byKey(ChatInputBar.fieldKey), findsNothing);
+      expect(find.byKey(ChatInputBar.photoKey), findsNothing);
+      expect(find.byKey(ChatInputBar.sendKey), findsNothing);
+      expect(find.byKey(ChatMicButtonKeys.button), findsNothing);
+      expect(find.textContaining('zum Ausprobieren'), findsNothing);
+      expect(find.textContaining('geplaudert'), findsNothing);
+    });
+
+    testWidgets('the card is announced as a live region', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester, FakeBuddyChatNotifier(_state(_taster(0))));
+      final node = tester.getSemantics(find.text(_plusLine));
+      expect(node.flagsCollection.isLiveRegion, isTrue);
+      expect(find.bySemanticsLabel('Plus ansehen'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('Plus ansehen opens the paywall; a return without a purchase '
+        'loads again and shows no error', (tester) async {
+      final chat = FakeBuddyChatNotifier(_state(_taster(0)));
+      await _pump(tester, chat);
+      expect(chat.opened, [null]);
+
+      await tester.tap(find.byKey(ChatPlusCard.openKey));
+      await tester.pumpAndSettle();
+      expect(_plusVisits, hasLength(1));
+      expect(find.text('paywall-close'), findsOneWidget);
+
+      await tester.tap(find.text('paywall-close'));
+      await tester.pumpAndSettle();
+
+      expect(chat.opened, [null, null]);
+      expect(find.text(_plusLine), findsOneWidget);
+      expect(find.byType(ChatNotice), findsNothing);
+      expect(chat.current.failure, isNull);
+    });
+
+    testWidgets('after a purchase the input is back, without leaving', (
+      tester,
+    ) async {
+      final chat = _OpeningChat(_state(_taster(0)), after: _state(_plusUser));
+      await _pump(tester, chat);
+
+      await tester.tap(find.byKey(ChatPlusCard.openKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('paywall-close'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(ChatInputBar.fieldKey), findsOneWidget);
+      expect(find.text(_plusLine), findsNothing);
+    });
+
+    testWidgets('older messages and cards stay usable; chips are gone', (
+      tester,
+    ) async {
+      final opener = testChatMessage(
+        'o1',
+        role: ChatRole.opener,
+        text: 'Hallo! Wie geht es dir?',
+      );
+      final reply = testChatMessage(
+        'b1',
+        text: 'Ich schlage das vor.',
+        cards: [
+          testChatCard('c1', ChatCardKind.reminder, {
+            'remind_at': DateTime.now()
+                .add(const Duration(hours: 3))
+                .toUtc()
+                .toIso8601String(),
+            'text': 'Tee trinken',
+          }),
+        ],
+      );
+      final chat = FakeBuddyChatNotifier(
+        _state(
+          _taster(0),
+          messages: [opener, reply],
+        ).copyWith(chips: const ['Tag erzählen']),
+      );
+      await _pump(tester, chat);
+
+      expect(find.text('Ich schlage das vor.'), findsOneWidget);
+      expect(find.text('Tee trinken'), findsOneWidget);
+      expect(find.byType(ChatChips), findsNothing);
+      expect(find.text('Tag erzählen'), findsNothing);
+      // The list still scrolls and long press still opens its actions.
+      await tester.longPress(find.text('Ich schlage das vor.'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kopieren'), findsOneWidget);
+    });
+
+    testWidgets('typed text is kept and back with the input', (tester) async {
+      final chat = FakeBuddyChatNotifier(_state(_taster(2)));
+      await _pump(tester, chat);
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'Mein Entwurf');
+      await tester.pump();
+
+      chat.emit(_state(_taster(0)));
+      await tester.pump();
+      expect(find.byKey(ChatInputBar.fieldKey), findsNothing);
+
+      chat.emit(_state(_plusUser));
+      await tester.pump();
+      expect(_fieldText(tester), 'Mein Entwurf');
+    });
+
+    testWidgets('running dictation stops when the input goes', (tester) async {
+      final dictation = FakeDictationService();
+      final chat = FakeBuddyChatNotifier(_state(_taster(2)));
+      final container = await _pump(tester, chat, dictation: dictation);
+      await tester.tap(find.byKey(ChatMicButtonKeys.button));
+      await tester.pumpAndSettle();
+      expect(dictation.listening, isTrue);
+
+      chat.emit(_state(_taster(0)));
+      await tester.pumpAndSettle();
+
+      expect(dictation.listening, isFalse);
+      expect(container.read(dictationProvider), DictationState.idle);
+    });
+  });
+
+  group('a refusal during send', () {
+    Future<void> sendHallo(WidgetTester tester) async {
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'Hallo Buddy');
+      await tester.pump();
+      await tester.tap(find.byKey(ChatInputBar.sendKey));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pumpReal(WidgetTester tester, BuddyChatService service) async {
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const BuddyChatScreen()),
+        ],
+      );
+      addTearDown(router.dispose);
+      captureLogs();
+      SharedPreferences.setMockInitialValues({});
+      final user = SwitchableUserId();
+      final container = createContainer(
+        overrides: [
+          buddyChatServiceProvider.overrideWithValue(service),
+          user.override,
+        ],
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: germanRouterApp(router),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('402 plus_required: the card, no failure line', (tester) async {
+      await pumpReal(
+        tester,
+        _RefusingService(
+          const ChatException(
+            status: 402,
+            code: 'plus_required',
+            message: 'Plus nötig',
+          ),
+        ),
+      );
+      await sendHallo(tester);
+
+      expect(find.text(_plusLine), findsOneWidget);
+      expect(find.byKey(ChatInputBar.fieldKey), findsNothing);
+      expect(find.text('Nochmal'), findsNothing);
+      expect(find.text('Plus nötig'), findsNothing);
+    });
+
+    testWidgets('429 daily_limit: the friendly line, no failure line', (
+      tester,
+    ) async {
+      final service = _RefusingService(
+        const ChatException(status: 429, code: 'daily_limit', message: 'Limit'),
+      )..quota = _plusUser;
+      await pumpReal(tester, service);
+      await sendHallo(tester);
+
+      expect(find.text(_dayLine), findsOneWidget);
+      expect(find.byKey(ChatInputBar.fieldKey), findsNothing);
+      expect(find.text('Nochmal'), findsNothing);
+    });
+
+    testWidgets('the refused text is back in the field with the input', (
+      tester,
+    ) async {
+      final chat = FakeBuddyChatNotifier(_state(_plusUser));
+      await _pump(tester, chat);
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'Hallo Buddy');
+      await tester.pump();
+
+      // What the notifier does with a 429: no day left, the text unsent.
+      chat.emit(_state(_plusSpent).copyWith(unsentText: 'Hallo Buddy'));
+      await tester.pump();
+      expect(find.text(_dayLine), findsOneWidget);
+
+      chat.emit(_state(_plusUser));
+      await tester.pump();
+      expect(_fieldText(tester), 'Hallo Buddy');
+    });
+  });
+
+  group('the daily limit', () {
+    testWidgets('a line replaces the input; the Plus card does not show', (
+      tester,
+    ) async {
+      await _pump(tester, FakeBuddyChatNotifier(_state(_plusSpent)));
+
+      expect(find.text(_dayLine), findsOneWidget);
+      expect(find.byKey(ChatInputBar.fieldKey), findsNothing);
+      expect(find.byKey(ChatInputBar.sendKey), findsNothing);
+      expect(find.byKey(ChatPlusCard.openKey), findsNothing);
+    });
+
+    testWidgets('the line is a live region', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester, FakeBuddyChatNotifier(_state(_plusSpent)));
+      expect(
+        tester.getSemantics(find.text(_dayLine)).flagsCollection.isLiveRegion,
+        isTrue,
+      );
+      handle.dispose();
+    });
+
+    testWidgets('a user without Plus and without taster is limited by the '
+        'day too (paywall off)', (tester) async {
+      await _pump(
+        tester,
+        FakeBuddyChatNotifier(_state(const ChatQuota(plus: false, dayLeft: 0))),
+      );
+      expect(find.text(_dayLine), findsOneWidget);
+    });
+
+    testWidgets('a taster user never sees the daily-limit line', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        FakeBuddyChatNotifier(
+          _state(const ChatQuota(plus: false, tasterLeft: 4, dayLeft: 0)),
+        ),
+      );
+      expect(find.textContaining('geplaudert'), findsNothing);
+      expect(find.byKey(ChatInputBar.fieldKey), findsOneWidget);
+    });
+
+    testWidgets('coming back to the app asks again; with room left the '
+        'input returns', (tester) async {
+      final chat = _OpeningChat(_state(_plusSpent), after: _state(_plusUser));
+      final container = await _pump(tester, chat);
+      expect(chat.opened, [null]);
+      expect(find.text(_dayLine), findsOneWidget);
+
+      container.read(appForegroundProvider.notifier).state++;
+      await tester.pumpAndSettle();
+
+      expect(chat.opened, [null, null]);
+      expect(find.byKey(ChatInputBar.fieldKey), findsOneWidget);
+    });
+
+    testWidgets('coming back asks nothing while the input is there', (
+      tester,
+    ) async {
+      final chat = FakeBuddyChatNotifier(_state(_plusUser));
+      final container = await _pump(tester, chat);
+
+      container.read(appForegroundProvider.notifier).state++;
+      await tester.pumpAndSettle();
+
+      expect(chat.opened, [null]);
+    });
+  });
+
+  test('the Plus benefit list has the chat line', () {
+    expect(PlusCopy.benefits, contains('Mit dem Belly Buddy schreiben'));
+    expect(PlusCopy.benefits.last, isNot('Mit dem Belly Buddy schreiben'));
+  });
+
+  group('ChatQuota', () {
+    test('the taster hint is for 1 to 5 without Plus', () {
+      expect(_taster(0).tasterHint, isNull);
+      expect(_taster(1).tasterHint, 1);
+      expect(_taster(5).tasterHint, 5);
+      expect(_taster(6).tasterHint, isNull);
+      expect(
+        const ChatQuota(plus: true, tasterLeft: 3, dayLeft: 5).tasterHint,
+        isNull,
+      );
+    });
+
+    test('the day limit counts with Plus or without a taster only', () {
+      expect(_plusSpent.dayLimitReached, isTrue);
+      expect(const ChatQuota(plus: false, dayLeft: 0).dayLimitReached, isTrue);
+      expect(
+        const ChatQuota(plus: false, tasterLeft: 0, dayLeft: 0).dayLimitReached,
+        isFalse,
+      );
+      expect(
+        const ChatQuota(plus: false, tasterLeft: 3, dayLeft: 0).dayLimitReached,
+        isFalse,
+      );
+      expect(_plusUser.dayLimitReached, isFalse);
+    });
+
+    test('the quota before the first answer refuses nothing', () {
+      expect(ChatQuota.open.inputReplaced, isFalse);
+      expect(const BuddyChatState().quota.inputReplaced, isFalse);
+    });
+  });
+}
+
+/// A chat that answers the first open with [initial] and every later one
+/// with [after].
+class _OpeningChat extends FakeBuddyChatNotifier {
+  _OpeningChat(super.initial, {required this.after});
+
+  final BuddyChatState after;
+
+  @override
+  Future<void> open({String? reminderId}) async {
+    await super.open(reminderId: reminderId);
+    if (opened.length > 1) emit(after);
+  }
+}

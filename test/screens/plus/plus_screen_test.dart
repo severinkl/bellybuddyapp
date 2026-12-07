@@ -451,7 +451,7 @@ void main() {
       expect(PlusCopy.terms, 'Nutzungsbedingungen');
       expect(PlusCopy.privacy, 'Datenschutz');
       expect(PlusCopy.manage, 'Abo verwalten');
-      expect(PlusCopy.benefits, hasLength(5));
+      expect(PlusCopy.benefits, hasLength(6));
     });
   });
 }
