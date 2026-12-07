@@ -7,6 +7,7 @@ import '../../../config/constants.dart';
 import '../../../utils/code_point_limit.dart';
 import '../../../widgets/common/bb_tap_area.dart';
 import '../../../widgets/common/circle_icon_button.dart';
+import 'chat_bubble.dart';
 import 'chat_mic_button.dart';
 import 'chat_photo_picking.dart';
 import 'chat_plus_card.dart';
@@ -264,6 +265,7 @@ class _PhotoPreview extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppConstants.radiusSm),
               child: Image.memory(
                 bytes,
+                cacheWidth: chatPhotoCacheWidth(context),
                 fit: BoxFit.cover,
                 excludeFromSemantics: true,
               ),

@@ -292,13 +292,31 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
         if (mounted) _chat.takeUnsent();
       });
     }
+    if (!_followEnd) return;
     if (before == null ||
         !identical(before.messages, now.messages) ||
-        before.streamingText != now.streamingText ||
         before.sending != now.sending ||
         !identical(before.remembered, now.remembered)) {
-      if (_followEnd) _scrollToEnd(animate: true);
+      _scrollToEnd(animate: true);
+    } else if (before.streamingText != now.streamingText) {
+      // Only the reply grows: kept at the end, once a frame.
+      _jumpToEndOnce();
     }
+  }
+
+  /// A jump to the end waits for the next frame ([_jumpToEndOnce]).
+  bool _jumpPending = false;
+
+  /// After the next layout, to the newest message, unless the user left it
+  /// meanwhile; one jump however often it is asked for before the frame.
+  void _jumpToEndOnce() {
+    if (_jumpPending) return;
+    _jumpPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _jumpPending = false;
+      if (!mounted || !_followEnd || !_scroll.hasClients) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
   }
 
   /// After the next layout, to the newest message, unless the user left it
@@ -529,7 +547,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
         unawaited(_open());
       }
     });
-    final chat = ref.watch(buddyChatProvider);
+    // Not the running reply's text: that is its bubble's ([_StreamingBubble]).
+    final chat = ref.watch(buddyChatProvider.select(_ChatFrame.new)).chat;
     return Scaffold(
       backgroundColor: AppTheme.screenBackground,
       resizeToAvoidBottomInset: true,
@@ -613,6 +632,9 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
 
   Widget _messages(BuddyChatState state, {required bool offline}) {
     final items = _items(state, offline: offline);
+    // A bubble or card keeps its element when messages come before it
+    // (older ones) or one before it goes.
+    final indexOf = {for (final (i, item) in items.indexed) ?item.key: i};
     return RefreshIndicator(
       onRefresh: _loadOlder,
       child: NotificationListener<ScrollNotification>(
@@ -626,6 +648,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           ),
           itemCount: items.length,
           itemBuilder: (_, i) => items[i],
+          findItemIndexCallback: (key) => indexOf[key],
           separatorBuilder: (_, _) => AppConstants.gap8,
         ),
       ),
@@ -664,11 +687,13 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           !state.quota.inputReplaced &&
           last?.role == ChatRole.opener &&
           state.chips.isNotEmpty)
-        ChatChips(chips: state.chips, onTap: offline ? null : _send),
+        ChatChips(
+          key: const ValueKey('chat-chips'),
+          chips: state.chips,
+          onTap: offline ? null : _send,
+        ),
       if (state.sending) ...[
-        state.streamingText.isEmpty
-            ? const ChatThinkingBubble()
-            : ChatBubble(text: state.streamingText, fromUser: false),
+        const _StreamingBubble(key: ValueKey('chat-streaming')),
         if (shownCards(ref, state.streamingCards).isNotEmpty)
           ChatReplyCards(
             key: const ValueKey('cards-streaming'),
@@ -693,10 +718,67 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   ];
 
   Widget _heroBuddy() => Center(
+    key: const ValueKey('chat-hero'),
     child: SizedBox(
       height: AppConstants.chatHeroBuddyHeight,
       width: AppConstants.chatHeroBuddyHeight * kBuddyStageAspect,
       child: AnimatedBuddy(controller: _hero, name: ChatHeader.name),
     ),
   );
+}
+
+/// The chat as the screen around the running reply's text shows it: equal
+/// while only that text grows, so a delta rebuilds [_StreamingBubble] and
+/// not the screen. Every other field the screen shows counts.
+@immutable
+class _ChatFrame {
+  const _ChatFrame(this.chat);
+
+  final AsyncValue<BuddyChatState> chat;
+
+  List<Object?> get _parts {
+    final s = chat.value;
+    return [
+      chat.isLoading,
+      chat.hasError,
+      chat.error,
+      s == null,
+      if (s != null) ...[
+        s.messages,
+        s.hasMore,
+        s.chips,
+        s.quota,
+        s.enabled,
+        s.needsConsent,
+        s.sending,
+        s.failure,
+        s.photoTurns,
+        s.remembered,
+        s.streamingCards,
+      ],
+    ];
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ChatFrame && listEquals(_parts, other._parts);
+
+  @override
+  int get hashCode => Object.hashAll(_parts);
+}
+
+/// The running reply: thinking dots until its first words, then its text
+/// as it grows.
+class _StreamingBubble extends ConsumerWidget {
+  const _StreamingBubble({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = ref.watch(
+      buddyChatProvider.select((chat) => chat.value?.streamingText ?? ''),
+    );
+    return text.isEmpty
+        ? const ChatThinkingBubble()
+        : ChatBubble(text: text, fromUser: false);
+  }
 }

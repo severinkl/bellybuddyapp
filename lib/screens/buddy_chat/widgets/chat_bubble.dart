@@ -6,6 +6,14 @@ import '../../../config/constants.dart';
 import '../../../widgets/common/circle_icon_button.dart';
 import 'chat_photo_picking.dart';
 
+/// The width a chat photo is decoded at: the bubble's photo width in
+/// device pixels. The input's square preview decodes at it too, so a
+/// landscape photo covers the square without being scaled up, and both
+/// share one decoded image.
+int chatPhotoCacheWidth(BuildContext context) =>
+    (AppConstants.chatPhotoBubbleWidth * MediaQuery.devicePixelRatioOf(context))
+        .round();
+
 /// One message of the chat: the user's on the right in the primary colour,
 /// the Belly Buddy's on the left on the card colour, its corner towards
 /// the sender squared. With [onLongPress] (a stored message) a long press
@@ -107,6 +115,7 @@ class ChatBubble extends StatelessWidget {
                           photo,
                           key: photoKey,
                           width: AppConstants.chatPhotoBubbleWidth,
+                          cacheWidth: chatPhotoCacheWidth(context),
                           fit: BoxFit.cover,
                           excludeFromSemantics: true,
                         ),

@@ -554,6 +554,34 @@ void main() {
         await _elapse(time, const Duration(seconds: 2));
         expect(error, chatException(0, ChatException.connectionLost));
       });
+
+      test('a response after the time-out has its stream cancelled', () async {
+        final late = Completer<FunctionResponse>();
+        var cancelled = false;
+        final server = StreamController<List<int>>(
+          onCancel: () => cancelled = true,
+        );
+        addTearDown(server.close);
+        service = _timedService(() => late.future);
+        final time = FakeAsync();
+        Object? error;
+        time.run((_) {
+          service
+              .send(text: 'Hallo')
+              .toList()
+              .then<void>((_) {}, onError: (Object e) => error = e);
+        });
+        await _elapse(time, const Duration(seconds: 31));
+        expect(error, chatException(0, ChatException.connectionLost));
+        expect(server.hasListener, isFalse);
+
+        time.run((_) {
+          late.complete(FunctionResponse(data: server.stream, status: 200));
+        });
+        await _elapse(time, Duration.zero);
+
+        expect(cancelled, isTrue);
+      });
     });
 
     test('a stream that breaks off is connection_lost', () async {

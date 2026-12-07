@@ -346,18 +346,19 @@ class BuddyChatService {
     Duration timeout = callTimeout,
     String timeoutCode = ChatException.network,
   }) async {
+    Future<FunctionResponse>? invoke;
     try {
-      final response = await _client.functions
-          .invoke(
-            path.isEmpty ? _route : '$_route/$path',
-            method: method,
-            body: body,
-            queryParameters: query,
-          )
-          .timeout(timeout);
+      invoke = _client.functions.invoke(
+        path.isEmpty ? _route : '$_route/$path',
+        method: method,
+        body: body,
+        queryParameters: query,
+      );
+      final response = await invoke.timeout(timeout);
       return response.data;
     } on TimeoutException {
       _log.warn('$op timed out');
+      if (invoke != null) unawaited(_dropLate(invoke));
       throw ChatException(
         status: 0,
         code: timeoutCode,
@@ -380,6 +381,17 @@ class BuddyChatService {
         code: ChatException.network,
         message: ErrorCopy.generic,
       );
+    }
+  }
+
+  /// The response of a call that timed out, when it comes after all: its
+  /// stream (a turn's events) is cancelled, so its connection closes.
+  static Future<void> _dropLate(Future<FunctionResponse> late) async {
+    try {
+      final data = (await late).data;
+      if (data is Stream) await data.listen(null).cancel();
+    } catch (_) {
+      // A late failure: nothing is open.
     }
   }
 

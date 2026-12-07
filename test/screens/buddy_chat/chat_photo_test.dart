@@ -823,7 +823,8 @@ void main() {
           matching: find.byType(Image),
         ),
       );
-      expect((shown.image as MemoryImage).bytes, newer);
+      final image = (shown.image as ResizeImage).imageProvider;
+      expect((image as MemoryImage).bytes, newer);
       expect(
         tester
             .widget<TextField>(find.byKey(ChatInputBar.fieldKey))
