@@ -7,6 +7,7 @@ import '../repositories/notification_repository.dart';
 import '../services/buddy_chat_service.dart';
 import '../utils/logger.dart';
 import '../utils/retry_helper.dart';
+import '../utils/serial_queue.dart';
 import 'auth_provider.dart';
 import 'buddy_chat_enabled_provider.dart';
 
@@ -51,8 +52,8 @@ class ChatRemindersNotifier extends AsyncNotifier<List<ChatReminder>> {
   /// The user this notifier was built for.
   String? _user;
 
-  /// The last scheduling, so they run one after the other.
-  Future<void> _scheduling = Future.value();
+  /// The schedulings, one after the other.
+  final _scheduling = SerialQueue();
 
   List<ChatReminder> get _visible => [
     for (final r in _server)
@@ -190,7 +191,7 @@ class ChatRemindersNotifier extends AsyncNotifier<List<ChatReminder>> {
     final session = _session;
     final user = _user;
     final notifications = ref.read(notificationRepositoryProvider);
-    return _scheduling = _scheduling.then((_) async {
+    return _scheduling.run(() async {
       if (!identical(session, _session) ||
           !ref.mounted ||
           ref.read(currentUserIdProvider) != user) {

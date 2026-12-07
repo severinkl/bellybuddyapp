@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../config/app_theme.dart';
@@ -49,7 +48,7 @@ abstract final class EntryCardCopy {
     final clock = formatTime(at);
     if (isSameDay(at, now)) return 'heute $clock';
     if (isSameDay(at, addDays(now, -1))) return 'gestern $clock';
-    return '${DateFormat('d. MMM', 'de_DE').format(at)} $clock';
+    return '${formatDayMonthShort(at)} $clock';
   }
 
   /// „Mahlzeit · heute 12:30".

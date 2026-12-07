@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +7,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../providers/buddy_chat_provider.dart';
 import '../../../services/buddy_chat_service.dart';
+import '../../../utils/code_point_limit.dart';
 import '../../../utils/error_copy.dart';
 import '../../../utils/logger.dart';
 import '../../../widgets/common/bb_bottom_sheet.dart';
@@ -49,25 +49,6 @@ class ReportSheet extends ConsumerStatefulWidget {
 
 class _ReportSheetState extends ConsumerState<ReportSheet> {
   static const _log = AppLogger('ReportSheet');
-
-  /// The counter's limit is characters a person sees; the server counts
-  /// code points: a text with more of those is cut at the limit too.
-  static final _codePointCap = TextInputFormatter.withFunction((
-    oldValue,
-    newValue,
-  ) {
-    final runes = newValue.text.runes;
-    if (runes.length <= AppConstants.chatReportCommentMaxLength) {
-      return newValue;
-    }
-    final cut = String.fromCharCodes(
-      runes.take(AppConstants.chatReportCommentMaxLength),
-    );
-    return TextEditingValue(
-      text: cut,
-      selection: TextSelection.collapsed(offset: cut.length),
-    );
-  });
 
   final _comment = TextEditingController();
   bool _sending = false;
@@ -159,7 +140,12 @@ class _ReportSheetState extends ConsumerState<ReportSheet> {
                   keyboardType: TextInputType.multiline,
                   textCapitalization: TextCapitalization.sentences,
                   maxLength: AppConstants.chatReportCommentMaxLength,
-                  inputFormatters: [_codePointCap],
+                  // The counter's limit is characters a person sees; the server
+                  // counts code points: a text with more of those is cut at
+                  // the limit too.
+                  inputFormatters: const [
+                    CodePointLimit(AppConstants.chatReportCommentMaxLength),
+                  ],
                   buildCounter:
                       (
                         context, {

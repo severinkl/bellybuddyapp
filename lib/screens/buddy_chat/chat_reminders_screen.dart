@@ -82,9 +82,7 @@ class _ChatRemindersScreenState extends ConsumerState<ChatRemindersScreen> {
     try {
       await _reminders.cancel(reminder.id);
     } catch (_) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(ErrorCopy.actionFailed('Das Löschen'))),
-      );
+      showErrorSnackOn(messenger, ErrorCopy.actionFailed('Das Löschen'));
     }
   }
 

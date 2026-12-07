@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +7,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/data_share.dart';
 import '../../../services/share_secrets_store.dart';
+import '../../../utils/code_point_limit.dart';
 import '../../../utils/logger.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/bb_chip_selector.dart';
@@ -80,7 +80,7 @@ class _ShareTermsFormState extends ConsumerState<ShareTermsForm> {
             label: 'Dein Name in der Ansicht',
             child: TextField(
               controller: c.name,
-              inputFormatters: const [_CodePointLimit(_maxNameLength)],
+              inputFormatters: const [CodePointLimit(_maxNameLength)],
               textCapitalization: TextCapitalization.words,
             ),
           ),
@@ -169,35 +169,6 @@ class ShareFormHeading extends StatelessWidget {
           color: AppTheme.foreground,
         ),
       ),
-    );
-  }
-}
-
-/// Keeps a text at [max] code points, as core counts its `char_length`
-/// (Flutter's maxLength counts graphemes: one emoji can be several code
-/// points). Cuts whole graphemes only.
-class _CodePointLimit extends TextInputFormatter {
-  const _CodePointLimit(this.max);
-
-  final int max;
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    if (newValue.text.runes.length <= max) return newValue;
-    final kept = StringBuffer();
-    var count = 0;
-    for (final grapheme in newValue.text.characters) {
-      count += grapheme.runes.length;
-      if (count > max) break;
-      kept.write(grapheme);
-    }
-    final text = kept.toString();
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
     );
   }
 }

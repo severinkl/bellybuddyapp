@@ -46,9 +46,7 @@ class BuddyMemoryScreen extends ConsumerWidget {
     try {
       await ref.read(buddyMemoryProvider.notifier).delete(memory.id);
     } catch (_) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(ErrorCopy.actionFailed('Löschen'))),
-      );
+      showErrorSnackOn(messenger, ErrorCopy.actionFailed('Löschen'));
     }
   }
 
@@ -67,9 +65,7 @@ class BuddyMemoryScreen extends ConsumerWidget {
     try {
       await notifier.deleteAll();
     } catch (_) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(ErrorCopy.actionFailed('Löschen'))),
-      );
+      showErrorSnackOn(messenger, ErrorCopy.actionFailed('Löschen'));
     }
   }
 

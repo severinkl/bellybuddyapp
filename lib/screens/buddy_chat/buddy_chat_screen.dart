@@ -22,6 +22,7 @@ import '../../router/navigation_extensions.dart';
 import '../../router/route_names.dart';
 import '../../services/buddy_chat_service.dart';
 import '../../services/photo_picker.dart';
+import '../../utils/code_point_limit.dart';
 import '../../utils/error_copy.dart';
 import '../../utils/reduced_motion.dart';
 import '../../utils/url_utils.dart';
@@ -210,7 +211,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   /// At the message's limit the rest is dropped and listening stops.
   void _showTranscript(String transcript) {
     final full = dictationText(_dictationBase, transcript);
-    final text = ChatInputBar.capped(full);
+    final text = capCodePoints(full, AppConstants.chatMessageMaxLength);
     _dictationShown = text;
     _applyingDictation = true;
     _input.value = TextEditingValue(

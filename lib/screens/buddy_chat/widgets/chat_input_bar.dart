@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
+import '../../../utils/code_point_limit.dart';
 import '../../../widgets/common/bb_tap_area.dart';
 import '../../../widgets/common/circle_icon_button.dart';
 import 'chat_mic_button.dart';
@@ -69,23 +70,6 @@ class ChatInputBar extends StatefulWidget {
   final int? tasterLeft;
   final String? initialText;
   final TextEditingController? controller;
-
-  /// [text] cut to [AppConstants.chatMessageMaxLength] code points.
-  static String capped(String text) {
-    final runes = text.runes;
-    return runes.length <= AppConstants.chatMessageMaxLength
-        ? text
-        : String.fromCharCodes(runes.take(AppConstants.chatMessageMaxLength));
-  }
-
-  static final _cap = TextInputFormatter.withFunction((oldValue, newValue) {
-    final cut = capped(newValue.text);
-    if (identical(cut, newValue.text)) return newValue;
-    return TextEditingValue(
-      text: cut,
-      selection: TextSelection.collapsed(offset: cut.length),
-    );
-  });
 
   @override
   State<ChatInputBar> createState() => _ChatInputBarState();
@@ -205,7 +189,9 @@ class _ChatInputBarState extends State<ChatInputBar> {
               maxLines: AppConstants.chatInputMaxLines,
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
-              inputFormatters: [ChatInputBar._cap],
+              inputFormatters: const [
+                CodePointLimit(AppConstants.chatMessageMaxLength),
+              ],
               style: const TextStyle(
                 fontSize: AppTheme.fontSizeBodyLG,
                 color: AppTheme.foreground,

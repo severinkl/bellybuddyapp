@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../models/chat/chat_card.dart';
@@ -38,7 +37,7 @@ abstract final class ReminderCardCopy {
     final clock = formatTime(local);
     if (isSameDay(local, now)) return 'heute $clock';
     if (isSameDay(local, addDays(now, 1))) return 'morgen $clock';
-    return '${DateFormat('d. MMM', 'de_DE').format(local)} $clock';
+    return '${formatDayMonthShort(local)} $clock';
   }
 
   /// „Erinnerung · morgen 08:00".
