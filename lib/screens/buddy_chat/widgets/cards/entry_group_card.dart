@@ -332,14 +332,7 @@ class _GroupLine extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ChatCardHeading(heading),
-        Text(
-          summary,
-          style: const TextStyle(
-            fontSize: AppTheme.fontSizeBody,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.foreground,
-          ),
-        ),
+        ChatCardTitle(summary),
         if (saved) const ChatCardDetail(EntryCardCopy.saved),
         if (withoutPhoto) const ChatCardDetail(ChatPhotoCopy.withoutPhoto),
       ],

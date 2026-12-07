@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
+import '../buddy_memory_screen.dart';
+import '../chat_reminders_screen.dart';
 
 /// What the header menu can do.
 enum ChatMenuAction { memory, reminders, deleteConversation }
@@ -23,8 +25,8 @@ class ChatMenu extends StatelessWidget {
 
   static const menuKey = Key('chat_menu');
   static const tooltip = 'Menü';
-  static const memory = 'Was Buddy über mich weiß';
-  static const reminders = 'Erinnerungen';
+  static const memory = BuddyMemoryScreen.title;
+  static const reminders = ChatRemindersScreen.title;
   static const deleteConversation = 'Gespräch löschen';
 
   final ValueChanged<ChatMenuAction> onSelected;

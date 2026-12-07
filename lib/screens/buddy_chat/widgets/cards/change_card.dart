@@ -10,10 +10,11 @@ import '../../../../providers/chat_card_actions.dart';
 import '../../../../providers/entries_provider.dart';
 import '../../../../utils/drink_helpers.dart';
 import '../../../../utils/error_copy.dart';
-import '../../../../widgets/common/bb_tap_area.dart';
 import '../../../diary/widgets/detail_sheets/detail_sheet_scaffold.dart'
     show deleteTooLateToUndo, offerDeleteUndo;
+import '../chat_link.dart';
 import 'card_frame.dart';
+import 'card_lines.dart';
 import 'entry_card.dart';
 
 /// The German texts of the change and delete cards.
@@ -216,14 +217,10 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
       return ChatCardFrame(
         child: Semantics(
           liveRegion: gone,
-          child: Text(
+          child: ChatCardDetail(
             gone
                 ? '$title · ${ChangeCardCopy.gone}'
                 : '$title · ${delete ? ChangeCardCopy.notDeleted : ChangeCardCopy.notApplied}',
-            style: const TextStyle(
-              fontSize: AppTheme.fontSizeCaption,
-              color: AppTheme.mutedForeground,
-            ),
           ),
         ),
       );
@@ -239,26 +236,14 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: ChatCardHeading(
-                  ChangeCardCopy.heading(kind, before, now, delete: delete),
-                ),
-              ),
-              if (proposed && actionable)
-                IconButton(
-                  onPressed: _busy ? null : _dismiss,
-                  tooltip: delete
-                      ? ChangeCardCopy.dismissDelete
-                      : ChangeCardCopy.dismissChange,
-                  icon: const Icon(
-                    Icons.close,
-                    size: AppConstants.iconSizeSm,
-                    color: AppTheme.mutedForeground,
-                  ),
-                ),
-            ],
+          ChatCardHeader(
+            ChangeCardCopy.heading(kind, before, now, delete: delete),
+            dismissTooltip: !proposed || !actionable
+                ? null
+                : delete
+                ? ChangeCardCopy.dismissDelete
+                : ChangeCardCopy.dismissChange,
+            onDismiss: _busy ? null : _dismiss,
           ),
           if (after == null)
             EntryCardContent(proposal: before)
@@ -266,20 +251,7 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
             for (final field in (proposal as ChangeProposal).changed)
               _ChangeRow(field: field, before: before, after: after, now: now),
           if (proposed && actionable) ...[
-            if (_refusal case final refusal?)
-              Padding(
-                padding: const EdgeInsets.only(top: AppConstants.spacingSm),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    refusal,
-                    style: const TextStyle(
-                      fontSize: AppTheme.fontSizeCaption,
-                      color: AppTheme.destructive,
-                    ),
-                  ),
-                ),
-              ),
+            if (_refusal case final refusal?) ChatCardNotice(refusal),
             ChatCardButtons(
               children: [
                 if (delete)
@@ -302,10 +274,15 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
               ],
             ),
           ] else if (!proposed)
-            _ResolvedLine(
+            ChatCardDoneLine(
               delete ? ChangeCardCopy.deleted : ChangeCardCopy.changed,
-              undoLabel: deletePending ? '${EntryCardCopy.undo}: $title' : null,
-              onUndo: _undoDelete,
+              trailing: deletePending
+                  ? ChatLink(
+                      EntryCardCopy.undo,
+                      semanticLabel: '${EntryCardCopy.undo}: $title',
+                      onTap: _undoDelete,
+                    )
+                  : null,
             ),
         ],
       ),
@@ -375,63 +352,6 @@ class _ChangeRow extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// „Geändert" / „Gelöscht" with a check; with [undoLabel] (what assistive
-/// tech reads) „Rückgängig" ([onUndo]).
-class _ResolvedLine extends StatelessWidget {
-  const _ResolvedLine(this.text, {this.undoLabel, required this.onUndo});
-
-  final String text;
-  final String? undoLabel;
-  final VoidCallback onUndo;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingSm),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.check_circle,
-            size: AppConstants.iconSizeXs,
-            color: AppTheme.primaryText,
-          ),
-          const SizedBox(width: AppConstants.spacing6),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(
-                fontSize: AppTheme.fontSizeCaptionLG,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.foreground,
-              ),
-            ),
-          ),
-          if (undoLabel case final label?)
-            BbTapArea(
-              label: label,
-              excludeChild: true,
-              onTap: onUndo,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppConstants.spacingSm,
-                ),
-                child: Text(
-                  EntryCardCopy.undo,
-                  style: TextStyle(
-                    fontSize: AppTheme.fontSizeCaptionLG,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryText,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }

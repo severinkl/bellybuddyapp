@@ -27,6 +27,7 @@ import '../../utils/share_origin.dart';
 import 'widgets/practice_card.dart';
 import '../../widgets/buddy/buddy.dart';
 import '../../widgets/common/bb_settings_item.dart';
+import '../buddy_chat/buddy_memory_screen.dart';
 import '../dashboard/widgets/reminders_ask_sheet.dart';
 import '../dashboard/widgets/reminders_turn_on_button.dart';
 import '../dashboard/widgets/streak_sheet.dart';
@@ -261,7 +262,7 @@ class _MeScreenState extends ConsumerState<MeScreen> {
         BbSettingsItem(
           key: MeScreen.memoryKey,
           icon: Icons.bookmark_outline,
-          title: 'Was Buddy über mich weiß',
+          title: BuddyMemoryScreen.title,
           subtitle: 'Das merkt sich der Belly Buddy, du kannst es löschen',
           onTap: () => context.push(RoutePaths.buddyMemory),
         ),

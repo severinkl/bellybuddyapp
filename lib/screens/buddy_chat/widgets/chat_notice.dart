@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../utils/error_copy.dart';
-import '../../../widgets/common/bb_tap_area.dart';
+import 'chat_link.dart';
 
 /// A quiet line above the input: why the last turn failed, with „Nochmal“
 /// ([onRetry]), or that the device is offline (no action). [onRetry] is
@@ -52,27 +52,7 @@ class ChatNotice extends StatelessWidget {
             ),
           ),
         ),
-        onRetry == null
-            ? null
-            : BbTapArea(
-                label: actionLabel,
-                excludeChild: true,
-                onTap: onRetry,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppConstants.spacingSm,
-                  ),
-                  child: Text(
-                    actionLabel,
-                    style: const TextStyle(
-                      fontSize: AppTheme.fontSizeCaptionLG,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.primaryText,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                ),
-              ),
+        onRetry == null ? null : ChatLink(actionLabel, onTap: onRetry),
       ),
     );
   }

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shimmer/shimmer.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
@@ -10,12 +9,12 @@ import '../../models/chat/chat_reminder.dart';
 import '../../providers/buddy_provider.dart';
 import '../../providers/chat_reminders_provider.dart';
 import '../../utils/error_copy.dart';
-import '../../utils/reduced_motion.dart';
 import '../../widgets/common/bb_async_state.dart';
 import '../../widgets/common/bb_card.dart';
 import '../../widgets/common/bb_icon_tap.dart';
 import '../../widgets/common/mascot_image.dart';
 import 'widgets/cards/reminder_card.dart';
+import 'widgets/chat_states.dart';
 
 /// „Erinnerungen“: the open reminders set through the Belly Buddy
 /// ([chatRemindersProvider], loaded again each time the page opens),
@@ -254,18 +253,6 @@ class _Skeleton extends StatelessWidget {
         ],
       ],
     );
-    return Semantics(
-      label: ChatRemindersScreen.loading,
-      liveRegion: true,
-      child: ExcludeSemantics(
-        child: ReducedMotion.of(context)
-            ? rows
-            : Shimmer.fromColors(
-                baseColor: AppTheme.muted,
-                highlightColor: AppTheme.card,
-                child: rows,
-              ),
-      ),
-    );
+    return ChatLoadingShimmer(label: ChatRemindersScreen.loading, child: rows);
   }
 }

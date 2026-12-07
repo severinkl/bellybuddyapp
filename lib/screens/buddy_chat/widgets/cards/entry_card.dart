@@ -16,9 +16,10 @@ import '../../../../utils/date_format_utils.dart';
 import '../../../../utils/drink_helpers.dart';
 import '../../../../utils/error_copy.dart';
 import '../../../../widgets/buddy/buddy_actions.dart';
-import '../../../../widgets/common/bb_tap_area.dart';
+import '../chat_link.dart';
 import '../chat_photo_picking.dart';
 import 'card_frame.dart';
+import 'card_lines.dart';
 
 /// The German texts of the entry cards.
 abstract final class EntryCardCopy {
@@ -238,13 +239,7 @@ class _EntryCardState extends ConsumerState<EntryCard> {
     final kind = EntryCardCopy.kind(_card.kind);
     if (_card.state == ChatCardState.dismissed) {
       return ChatCardFrame(
-        child: Text(
-          '$kind · ${EntryCardCopy.dismissed}',
-          style: const TextStyle(
-            fontSize: AppTheme.fontSizeCaption,
-            color: AppTheme.mutedForeground,
-          ),
-        ),
+        child: ChatCardDetail('$kind · ${EntryCardCopy.dismissed}'),
       );
     }
     final proposed = _card.state == ChatCardState.proposed;
@@ -253,52 +248,21 @@ class _EntryCardState extends ConsumerState<EntryCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: ChatCardHeading(
-                  EntryCardCopy.heading(_card.kind, proposal, DateTime.now()),
-                ),
-              ),
-              if (proposed && actionable)
-                IconButton(
-                  onPressed: _busy ? null : _dismiss,
-                  tooltip: EntryCardCopy.dismiss,
-                  icon: const Icon(
-                    Icons.close,
-                    size: AppConstants.iconSizeSm,
-                    color: AppTheme.mutedForeground,
-                  ),
-                ),
-            ],
+          ChatCardHeader(
+            EntryCardCopy.heading(_card.kind, proposal, DateTime.now()),
+            dismissTooltip: proposed && actionable
+                ? EntryCardCopy.dismiss
+                : null,
+            onDismiss: _busy ? null : _dismiss,
           ),
           EntryCardContent(proposal: proposal),
           if (proposed && actionable && lacksChatPhoto(ref, _card, proposal))
             const Padding(
               padding: EdgeInsets.only(top: AppConstants.spacingXs),
-              child: Text(
-                ChatPhotoCopy.withoutPhoto,
-                style: TextStyle(
-                  fontSize: AppTheme.fontSizeCaption,
-                  color: AppTheme.mutedForeground,
-                ),
-              ),
+              child: ChatCardDetail(ChatPhotoCopy.withoutPhoto),
             ),
           if (proposed && actionable) ...[
-            if (_refusal case final refusal?)
-              Padding(
-                padding: const EdgeInsets.only(top: AppConstants.spacingSm),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    refusal,
-                    style: const TextStyle(
-                      fontSize: AppTheme.fontSizeCaption,
-                      color: AppTheme.destructive,
-                    ),
-                  ),
-                ),
-              ),
+            if (_refusal case final refusal?) ChatCardNotice(refusal),
             ChatCardButtons(
               children: [
                 ChatCardButton(
@@ -349,48 +313,17 @@ class _SavedLine extends ConsumerWidget {
           ),
         );
     final canUndo = ref.watch(chatCardActionsProvider).canUndo(card);
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingSm),
-      child: Row(
-        children: [
-          Icon(
-            waits ? Icons.cloud_upload_outlined : Icons.check_circle,
-            size: AppConstants.iconSizeXs,
-            color: waits ? AppTheme.mutedForeground : AppTheme.primaryText,
-          ),
-          const SizedBox(width: AppConstants.spacing6),
-          Expanded(
-            child: Text(
-              waits ? EntryCardCopy.queued : EntryCardCopy.saved,
-              style: const TextStyle(
-                fontSize: AppTheme.fontSizeCaptionLG,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.foreground,
-              ),
-            ),
-          ),
-          if (canUndo)
-            BbTapArea(
-              label: '${EntryCardCopy.undo}: $kind',
-              excludeChild: true,
+    return ChatCardDoneLine(
+      waits ? EntryCardCopy.queued : EntryCardCopy.saved,
+      icon: waits ? Icons.cloud_upload_outlined : Icons.check_circle,
+      iconColor: waits ? AppTheme.mutedForeground : AppTheme.primaryText,
+      trailing: canUndo
+          ? ChatLink(
+              EntryCardCopy.undo,
+              semanticLabel: '${EntryCardCopy.undo}: $kind',
               onTap: busy ? null : onUndo,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppConstants.spacingSm,
-                ),
-                child: Text(
-                  EntryCardCopy.undo,
-                  style: TextStyle(
-                    fontSize: AppTheme.fontSizeCaptionLG,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryText,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+            )
+          : null,
     );
   }
 }

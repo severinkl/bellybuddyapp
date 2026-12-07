@@ -101,16 +101,35 @@ class ChatSkeleton extends StatelessWidget {
         bubble(false, 0.8),
       ],
     );
+    return ChatLoadingShimmer(label: label, child: bubbles);
+  }
+}
+
+/// A chat page's placeholder while it loads: [child] (outlines in
+/// [AppTheme.muted]) shimmering, plain under reduced motion, announced to
+/// assistive tech as [label].
+class ChatLoadingShimmer extends StatelessWidget {
+  const ChatLoadingShimmer({
+    super.key,
+    required this.label,
+    required this.child,
+  });
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
     return Semantics(
       label: label,
       liveRegion: true,
       child: ExcludeSemantics(
         child: ReducedMotion.of(context)
-            ? bubbles
+            ? child
             : Shimmer.fromColors(
                 baseColor: AppTheme.muted,
                 highlightColor: AppTheme.card,
-                child: bubbles,
+                child: child,
               ),
       ),
     );

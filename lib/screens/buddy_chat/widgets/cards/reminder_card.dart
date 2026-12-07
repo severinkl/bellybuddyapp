@@ -5,16 +5,15 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../config/app_theme.dart';
-import '../../../../config/constants.dart';
 import '../../../../models/chat/chat_card.dart';
 import '../../../../providers/buddy_provider.dart';
 import '../../../../providers/chat_card_actions.dart';
 import '../../../../repositories/notification_repository.dart';
 import '../../../../router/route_names.dart';
 import '../../../../utils/date_format_utils.dart';
-import '../../../../widgets/common/bb_tap_area.dart';
+import '../chat_link.dart';
 import 'card_frame.dart';
+import 'card_lines.dart';
 
 /// The German texts of the reminder card (and the reminders page's times).
 abstract final class ReminderCardCopy {
@@ -69,14 +68,9 @@ class _ReminderCardState extends ConsumerState<ReminderCard> {
   /// „Erinnern" runs.
   bool _busy = false;
 
-  /// The last „Erinnern" was refused: the permission is missing.
-  bool _denied = false;
-
-  /// Why the last „Erinnern" failed.
-  String? _failure;
-
-  /// The last „Erinnern" found 20 open reminders.
-  bool _limit = false;
+  /// How the last „Erinnern" ended (null before the first, and while one
+  /// runs).
+  ReminderSaveResult? _last;
 
   ChatCard get _card => widget.card;
   ChatCardActions get _actions => ref.read(chatCardActionsProvider);
@@ -85,19 +79,13 @@ class _ReminderCardState extends ConsumerState<ReminderCard> {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _denied = false;
-      _failure = null;
-      _limit = false;
+      _last = null;
     });
     final result = await _actions.saveReminder(_card);
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _denied = result == ReminderSaveResult.permissionDenied;
-      _limit = result == ReminderSaveResult.limit;
-      _failure = result == ReminderSaveResult.failed
-          ? ChatCardCopy.reminderFailed
-          : null;
+      _last = result;
     });
   }
 
@@ -133,12 +121,8 @@ class _ReminderCardState extends ConsumerState<ReminderCard> {
     }
     if (_card.state == ChatCardState.dismissed) {
       return const ChatCardFrame(
-        child: Text(
+        child: ChatCardDetail(
           '${ReminderCardCopy.heading} · ${ReminderCardCopy.dismissed}',
-          style: TextStyle(
-            fontSize: AppTheme.fontSizeCaption,
-            color: AppTheme.mutedForeground,
-          ),
         ),
       );
     }
@@ -153,25 +137,33 @@ class _ReminderCardState extends ConsumerState<ReminderCard> {
           ChatCardHeading(ReminderCardCopy.headingAt(proposal.remindAt, now)),
           ChatCardTitle(text),
           if (proposed && actionable) ...[
-            if (_denied) ...[
-              const _Notice(ReminderCardCopy.permissionNeeded, error: false),
-              ChatCardButtons(
-                children: [
-                  ChatCardButton(
-                    label: ReminderCardCopy.openSettings,
-                    onTap: _openSettings,
-                  ),
-                ],
-              ),
-            ],
-            if (_limit) ...[
-              const _Notice(ReminderCardCopy.limit, error: false),
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: _RemindersLink(),
-              ),
-            ],
-            if (_failure case final failure?) _Notice(failure, error: true),
+            ...switch (_last) {
+              ReminderSaveResult.permissionDenied => [
+                const ChatCardNotice(
+                  ReminderCardCopy.permissionNeeded,
+                  error: false,
+                ),
+                ChatCardButtons(
+                  children: [
+                    ChatCardButton(
+                      label: ReminderCardCopy.openSettings,
+                      onTap: _openSettings,
+                    ),
+                  ],
+                ),
+              ],
+              ReminderSaveResult.limit => [
+                const ChatCardNotice(ReminderCardCopy.limit, error: false),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: _RemindersLink(),
+                ),
+              ],
+              ReminderSaveResult.failed => [
+                ChatCardNotice(ChatCardCopy.reminderFailed),
+              ],
+              _ => const <Widget>[],
+            },
             ChatCardButtons(
               children: [
                 ChatCardButton(
@@ -189,65 +181,10 @@ class _ReminderCardState extends ConsumerState<ReminderCard> {
               ],
             ),
           ] else if (!proposed)
-            const _SavedLine(),
-        ],
-      ),
-    );
-  }
-}
-
-/// A line under the reminder: why „Erinnern" did not go through.
-class _Notice extends StatelessWidget {
-  const _Notice(this.text, {required this.error});
-
-  final String text;
-  final bool error;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingSm),
-      child: Semantics(
-        liveRegion: true,
-        child: Text(
-          text,
-          style: TextStyle(
-            fontSize: AppTheme.fontSizeCaption,
-            color: error ? AppTheme.destructive : AppTheme.foreground,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// „Erinnerung gesetzt" with a check, and „Erinnerungen ansehen".
-class _SavedLine extends StatelessWidget {
-  const _SavedLine();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(top: AppConstants.spacingSm),
-      child: Row(
-        children: [
-          Icon(
-            Icons.check_circle,
-            size: AppConstants.iconSizeXs,
-            color: AppTheme.primaryText,
-          ),
-          SizedBox(width: AppConstants.spacing6),
-          Expanded(
-            child: Text(
+            const ChatCardDoneLine(
               ReminderCardCopy.saved,
-              style: TextStyle(
-                fontSize: AppTheme.fontSizeCaptionLG,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.foreground,
-              ),
+              trailing: _RemindersLink(),
             ),
-          ),
-          _RemindersLink(),
         ],
       ),
     );
@@ -260,22 +197,9 @@ class _RemindersLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BbTapArea(
-      label: ReminderCardCopy.showAll,
-      excludeChild: true,
+    return ChatLink(
+      ReminderCardCopy.showAll,
       onTap: () => unawaited(context.push(RoutePaths.buddyReminders)),
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: AppConstants.spacingSm),
-        child: Text(
-          ReminderCardCopy.showAll,
-          style: TextStyle(
-            fontSize: AppTheme.fontSizeCaptionLG,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.primaryText,
-            decoration: TextDecoration.underline,
-          ),
-        ),
-      ),
     );
   }
 }
