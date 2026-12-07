@@ -625,13 +625,14 @@ void _cardsTests() {
   testWidgets('cards of other kinds or unreadable ones show nothing', (
     tester,
   ) async {
-    const relief = ChatCard(
+    // A kind this screen does not show yet.
+    const reminder = ChatCard(
       id: 'r1',
       messageId: 'b1',
       groupId: 'g9',
-      kind: ChatCardKind.relief,
+      kind: ChatCardKind.reminder,
       state: ChatCardState.proposed,
-      payload: {'exercise_id': 'bauchatmung'},
+      payload: {'remind_at': '2026-12-08T09:00:00+01:00', 'text': 'Tee'},
     );
     final broken = cards[4].copyWith(groupId: 'g8', payload: const {});
     await _pump(
@@ -639,7 +640,7 @@ void _cardsTests() {
       FakeBuddyChatNotifier(
         BuddyChatState(
           messages: [
-            testChatMessage('b1', cards: [relief, broken]),
+            testChatMessage('b1', cards: [reminder, broken]),
           ],
         ),
       ),

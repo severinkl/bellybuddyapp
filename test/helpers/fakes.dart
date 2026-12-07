@@ -9,6 +9,7 @@ import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/adapted_recipe.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
 import 'package:belly_buddy/models/drink.dart';
+import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/models/drink_entry.dart';
 import 'package:belly_buddy/models/first_tip.dart';
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
@@ -531,6 +532,45 @@ class FakeEntryRepository implements EntryRepository {
 
   /// When set, [fetchForDate] throws it (a day that fails to load).
   Object? fetchForDateError;
+
+  /// When set, [fetchEntry] throws it (offline).
+  Object? fetchEntryError;
+
+  /// The ids [fetchEntry] was asked for, in order.
+  final List<String> fetchedEntries = [];
+
+  /// The entry [id] of [type] among the seeded result ([seedResult]).
+  @override
+  Future<EntryQueryResult> fetchEntry({
+    required String userId,
+    required DiaryEntryType type,
+    required String id,
+  }) async {
+    fetchedEntries.add(id);
+    final error = fetchEntryError;
+    if (error != null) throw error;
+    final r = _result;
+    bool hit(String entryId) => entryId == id;
+    return EntryQueryResult(
+      meals: [
+        if (type == DiaryEntryType.meal) ...r.meals.where((e) => hit(e.id)),
+      ],
+      toiletEntries: [
+        if (type == DiaryEntryType.toilet)
+          ...r.toiletEntries.where((e) => hit(e.id)),
+      ],
+      gutFeelings: [
+        if (type == DiaryEntryType.gutFeeling)
+          ...r.gutFeelings.where((e) => hit(e.id)),
+      ],
+      drinks: [
+        if (type == DiaryEntryType.drink) ...r.drinks.where((e) => hit(e.id)),
+      ],
+      notes: [
+        if (type == DiaryEntryType.note) ...r.notes.where((e) => hit(e.id)),
+      ],
+    );
+  }
 
   @override
   Future<EntryQueryResult> fetchForDate({

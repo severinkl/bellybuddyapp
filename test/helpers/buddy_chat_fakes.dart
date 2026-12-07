@@ -100,6 +100,10 @@ class FakeBuddyChatService extends Fake implements BuddyChatService {
   /// report in flight).
   Completer<void>? hold;
 
+  /// Cards it knows besides the fixture's entry cards: answered with their
+  /// kind and payload.
+  final cards = <ChatCard>[];
+
   @override
   Future<({ChatCard card, ChatReminder? reminder})> resolveCard(
     String id,
@@ -109,7 +113,10 @@ class FakeBuddyChatService extends Fake implements BuddyChatService {
     resolved.add((id: id, state: state, entryId: entryId));
     if (resolveErrors.isNotEmpty) throw resolveErrors.removeAt(0);
     if (hold case final hold?) await hold.future;
-    final known = fixtureEntryCards().where((c) => c.id == id).firstOrNull;
+    final known = [
+      ...fixtureEntryCards(),
+      ...cards,
+    ].where((c) => c.id == id).firstOrNull;
     final card =
         (known ??
                 ChatCard(
@@ -136,10 +143,19 @@ const chatOffline = ChatException(
 );
 
 /// The entry writes the card actions make, recorded instead of sent: each
-/// add answers [result] (or throws [addError]); deletes are recorded.
+/// add answers [result] (or throws [addError]); updates (or throw
+/// [updateError]) and deletes are recorded. [loaded]: the entries on show.
 class RecordingEntriesNotifier extends EntriesNotifier {
+  RecordingEntriesNotifier({this.loaded = const EntriesState()});
+
+  final EntriesState loaded;
   WriteResult result = WriteResult.sent;
   Object? addError;
+  Object? updateError;
+
+  /// Every update as the Verlauf's edit would write it, in order:
+  /// `(kind, the entry after the edit or the fields passed)`.
+  final updated = <(String, Object)>[];
   final meals = <MealEntry>[];
   final mealPhotos = <(Uint8List?, String?)>[];
   final drinks = <DrinkEntry>[];
@@ -159,7 +175,7 @@ class RecordingEntriesNotifier extends EntriesNotifier {
       notes.length;
 
   @override
-  EntriesState build() => const EntriesState();
+  EntriesState build() => loaded;
 
   Future<WriteResult> _add<T>(List<T> into, T entry, String id) async {
     attempted.add(id);
@@ -168,6 +184,89 @@ class RecordingEntriesNotifier extends EntriesNotifier {
     into.add(entry);
     return result;
   }
+
+  Future<WriteResult> _update(String kind, Object entry) async {
+    await Future<void>.delayed(Duration.zero);
+    if (updateError case final e?) throw e;
+    updated.add((kind, entry));
+    return result;
+  }
+
+  @override
+  Future<WriteResult> updateMeal(
+    MealEntry meal, {
+    Uint8List? photo,
+    String? photoExt,
+    void Function(String url)? onUploaded,
+  }) => _update('meal', meal);
+
+  @override
+  Future<WriteResult> updateNote(NoteEntry note) => _update('note', note);
+
+  @override
+  Future<WriteResult> updateToiletById(
+    String id, {
+    required int stoolType,
+    String? notes,
+    DateTime? trackedAt,
+    ToiletEntry? current,
+  }) => _update('toilet', {
+    'id': id,
+    'stool_type': stoolType,
+    'notes': notes,
+    'tracked_at': trackedAt,
+    'current': current,
+  });
+
+  @override
+  Future<WriteResult> updateGutFeelingById(
+    String id, {
+    required int bloating,
+    required int gas,
+    required int cramps,
+    required int fullness,
+    int? stress,
+    int? happiness,
+    int? energy,
+    int? focus,
+    int? bodyFeel,
+    String? notes,
+    DateTime? trackedAt,
+    GutFeelingEntry? current,
+  }) => _update('gut_feeling', {
+    'id': id,
+    'bloating': bloating,
+    'gas': gas,
+    'cramps': cramps,
+    'fullness': fullness,
+    'stress': stress,
+    'happiness': happiness,
+    'energy': energy,
+    'focus': focus,
+    'body_feel': bodyFeel,
+    'notes': notes,
+    'tracked_at': trackedAt,
+    'current': current,
+  });
+
+  @override
+  Future<WriteResult> updateDrinkById(
+    String id, {
+    required int amountMl,
+    String? drinkId,
+    String? drinkName,
+    String? notes,
+    DateTime? trackedAt,
+    DrinkEntry? current,
+  }) => _update('drink', {
+    'id': id,
+    'amount_ml': amountMl,
+    'drink_id': drinkId,
+    'drink_name': drinkName,
+    'notes': notes,
+    'tracked_at': trackedAt,
+    'current': current,
+  });
 
   Future<WriteResult> _delete(String kind, String id) async {
     deleted.add((kind, id));
@@ -215,3 +314,19 @@ class RecordingEntriesNotifier extends EntriesNotifier {
   @override
   Future<WriteResult> deleteNote(String id) => _delete('note', id);
 }
+
+/// A card of [kind] with [payload] for card tests, proposed.
+ChatCard testChatCard(
+  String id,
+  ChatCardKind kind,
+  Map<String, dynamic> payload, {
+  String groupId = 'g0000000-0000-4000-8000-000000000090',
+  ChatCardState state = ChatCardState.proposed,
+}) => ChatCard(
+  id: id,
+  messageId: 'm0000000-0000-4000-8000-000000000090',
+  groupId: groupId,
+  kind: kind,
+  state: state,
+  payload: payload,
+);

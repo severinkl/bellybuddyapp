@@ -71,9 +71,10 @@ abstract final class EntryCardCopy {
     return lines.isEmpty ? const [allGood] : lines;
   }
 
-  /// The stool type's name (1 to 5, as the reader takes it).
+  /// The stool type's name (1 to 5); an older entry's step outside them
+  /// (a change card's `before`) as „Stufe 7".
   static String stoolType(int type) =>
-      AppConstants.stoolTypeDescriptions[type]!;
+      AppConstants.stoolTypeDescriptions[type] ?? 'Stufe $type';
 
   /// „250 ml Tee".
   static String drink(DrinkProposal p) =>
@@ -363,7 +364,7 @@ class EntryCardContent extends StatelessWidget {
       children: switch (p) {
         MealProposal() => [
           ChatCardTitle(p.title),
-          if (p.ingredients.isNotEmpty) _Ingredients(p.ingredients),
+          if (p.ingredients.isNotEmpty) ChatCardIngredients(p.ingredients),
         ],
         DrinkProposal() => [ChatCardTitle(EntryCardCopy.drink(p))],
         ToiletProposal() => [
@@ -383,10 +384,42 @@ class EntryCardContent extends StatelessWidget {
 
 /// A meal's ingredients in one line; a flagged one bold in the FODMAP
 /// colour with its warning mark, its groups said to assistive tech.
-class _Ingredients extends StatelessWidget {
-  const _Ingredients(this.ingredients);
+class ChatCardIngredients extends StatelessWidget {
+  const ChatCardIngredients(this.ingredients, {super.key});
 
   final List<MealProposalIngredient> ingredients;
+
+  /// [ingredients] as assistive tech says them: each with its groups.
+  static String spoken(List<MealProposalIngredient> ingredients) => [
+    for (final i in ingredients)
+      i.fodmaps.isEmpty ? i.name : '${i.name}, ${i.fodmaps.join(', ')}',
+  ].join('; ');
+
+  /// [ingredients] as text spans, the flagged ones marked.
+  static List<InlineSpan> spans(List<MealProposalIngredient> ingredients) => [
+    for (final (n, i) in ingredients.indexed) ...[
+      if (n > 0) const TextSpan(text: ', '),
+      if (i.fodmaps.isEmpty)
+        TextSpan(text: i.name)
+      else ...[
+        const WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Icon(
+            Icons.warning_amber_rounded,
+            size: AppConstants.iconSizeXs,
+            color: AppTheme.gutFeelingNeutralIcon,
+          ),
+        ),
+        TextSpan(
+          text: i.name,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            color: AppTheme.gutFeelingNeutralIcon,
+          ),
+        ),
+      ],
+    ],
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -394,43 +427,11 @@ class _Ingredients extends StatelessWidget {
       fontSize: AppTheme.fontSizeCaption,
       color: AppTheme.mutedForeground,
     );
-    final spoken = [
-      for (final i in ingredients)
-        i.fodmaps.isEmpty ? i.name : '${i.name}, ${i.fodmaps.join(', ')}',
-    ].join('; ');
     return Semantics(
       container: true,
-      label: 'Zutaten: $spoken',
+      label: 'Zutaten: ${spoken(ingredients)}',
       child: ExcludeSemantics(
-        child: Text.rich(
-          TextSpan(
-            style: base,
-            children: [
-              for (final (n, i) in ingredients.indexed) ...[
-                if (n > 0) const TextSpan(text: ', '),
-                if (i.fodmaps.isEmpty)
-                  TextSpan(text: i.name)
-                else ...[
-                  const WidgetSpan(
-                    alignment: PlaceholderAlignment.middle,
-                    child: Icon(
-                      Icons.warning_amber_rounded,
-                      size: AppConstants.iconSizeXs,
-                      color: AppTheme.gutFeelingNeutralIcon,
-                    ),
-                  ),
-                  TextSpan(
-                    text: i.name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.gutFeelingNeutralIcon,
-                    ),
-                  ),
-                ],
-              ],
-            ],
-          ),
-        ),
+        child: Text.rich(TextSpan(style: base, children: spans(ingredients))),
       ),
     );
   }

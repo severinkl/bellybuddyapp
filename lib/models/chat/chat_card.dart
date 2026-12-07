@@ -116,14 +116,23 @@ sealed class EntryProposal extends ChatProposal {
   final DateTime trackedAt;
 
   /// [payload] read in the shape of [kind]; null when it does not fit.
-  static EntryProposal? tryParse(ChatEntryKind kind, Object? payload) =>
-      switch (kind) {
-        ChatEntryKind.meal => MealProposal.tryParse(payload),
-        ChatEntryKind.drink => DrinkProposal.tryParse(payload),
-        ChatEntryKind.toilet => ToiletProposal.tryParse(payload),
-        ChatEntryKind.gutFeeling => GutFeelingProposal.tryParse(payload),
-        ChatEntryKind.note => NoteProposal.tryParse(payload),
-      };
+  /// [lenient]: an entry as stored, for display only: scales and a note's
+  /// text are taken as they are (older entries hold values outside
+  /// today's ranges, a stool type 6 or 7).
+  static EntryProposal? tryParse(
+    ChatEntryKind kind,
+    Object? payload, {
+    bool lenient = false,
+  }) => switch (kind) {
+    ChatEntryKind.meal => MealProposal.tryParse(payload),
+    ChatEntryKind.drink => DrinkProposal.tryParse(payload),
+    ChatEntryKind.toilet => ToiletProposal.tryParse(payload, lenient: lenient),
+    ChatEntryKind.gutFeeling => GutFeelingProposal.tryParse(
+      payload,
+      lenient: lenient,
+    ),
+    ChatEntryKind.note => NoteProposal.tryParse(payload, lenient: lenient),
+  };
 }
 
 class MealProposalIngredient {
@@ -204,14 +213,16 @@ class ToiletProposal extends EntryProposal {
   final int stoolType;
   final String? notes;
 
-  static ToiletProposal? tryParse(Object? payload) => _read(
-    payload,
-    (p) => ToiletProposal(
-      stoolType: p.scale('stool_type', max: 5),
-      notes: p.opt<String>('notes'),
-      trackedAt: p.wallClock('tracked_at'),
-    ),
-  );
+  static ToiletProposal? tryParse(Object? payload, {bool lenient = false}) =>
+      _read(
+        payload,
+        lenient: lenient,
+        (p) => ToiletProposal(
+          stoolType: p.scale('stool_type', max: 5),
+          notes: p.opt<String>('notes'),
+          trackedAt: p.wallClock('tracked_at'),
+        ),
+      );
 }
 
 class GutFeelingProposal extends EntryProposal {
@@ -246,8 +257,12 @@ class GutFeelingProposal extends EntryProposal {
   /// The top of every gut feeling scale.
   static const _gutMax = 5;
 
-  static GutFeelingProposal? tryParse(Object? payload) => _read(
+  static GutFeelingProposal? tryParse(
+    Object? payload, {
+    bool lenient = false,
+  }) => _read(
     payload,
+    lenient: lenient,
     (p) => GutFeelingProposal(
       bloating: p.scale('bloating', max: _gutMax),
       gas: p.scale('gas', max: _gutMax),
@@ -271,17 +286,42 @@ class NoteProposal extends EntryProposal {
   /// characters (the table's rule).
   final String text;
 
-  static NoteProposal? tryParse(Object? payload) => _read(payload, (p) {
-    final text = p.get<String>('text').trim();
-    if (text.isEmpty || text.runes.length > AppConstants.noteEntryMaxLength) {
-      throw const FormatException('bad text');
-    }
-    return NoteProposal(text: text, trackedAt: p.wallClock('tracked_at'));
-  });
+  static NoteProposal? tryParse(Object? payload, {bool lenient = false}) =>
+      _read(payload, lenient: lenient, (p) {
+        final text = p.get<String>('text').trim();
+        if (!p.lenient &&
+            (text.isEmpty ||
+                text.runes.length > AppConstants.noteEntryMaxLength)) {
+          throw const FormatException('bad text');
+        }
+        return NoteProposal(text: text, trackedAt: p.wallClock('tracked_at'));
+      });
+}
+
+/// A field of an entry a [ChangeProposal] can change.
+enum EntryField {
+  title,
+  ingredients,
+  drink,
+  amount,
+  stoolType,
+  bloating,
+  gas,
+  cramps,
+  fullness,
+  stress,
+  happiness,
+  energy,
+  focus,
+  bodyFeel,
+  notes,
+  text,
+  trackedAt,
 }
 
 /// A change to an existing entry: [before] and [after] in the shape of
-/// [entryKind].
+/// [entryKind]. [after] is read like a new proposal of its kind; [before]
+/// is for display only and read leniently (see [EntryProposal.tryParse]).
 class ChangeProposal extends ChatProposal {
   const ChangeProposal({
     required this.entryKind,
@@ -295,19 +335,80 @@ class ChangeProposal extends ChatProposal {
   final EntryProposal before;
   final EntryProposal after;
 
+  /// The fields in which [before] and [after] differ, in the order a card
+  /// shows them (the time last): what applying the change writes. A meal's
+  /// ingredients count by their names (the FODMAP labels are display), a
+  /// drink by its id; a note that is blank counts as none; a meal's
+  /// `has_photo` never.
+  List<EntryField> get changed {
+    final b = before;
+    final a = after;
+    return [
+      ...switch ((b, a)) {
+        (final MealProposal b, final MealProposal a) => [
+          if (a.title != b.title) EntryField.title,
+          if (!_sameNames(a.ingredients, b.ingredients)) EntryField.ingredients,
+        ],
+        (final DrinkProposal b, final DrinkProposal a) => [
+          if (a.drinkId != b.drinkId) EntryField.drink,
+          if (a.amountMl != b.amountMl) EntryField.amount,
+        ],
+        (final ToiletProposal b, final ToiletProposal a) => [
+          if (a.stoolType != b.stoolType) EntryField.stoolType,
+          if (_text(a.notes) != _text(b.notes)) EntryField.notes,
+        ],
+        (final GutFeelingProposal b, final GutFeelingProposal a) => [
+          if (a.bloating != b.bloating) EntryField.bloating,
+          if (a.gas != b.gas) EntryField.gas,
+          if (a.cramps != b.cramps) EntryField.cramps,
+          if (a.fullness != b.fullness) EntryField.fullness,
+          if (a.stress != b.stress) EntryField.stress,
+          if (a.happiness != b.happiness) EntryField.happiness,
+          if (a.energy != b.energy) EntryField.energy,
+          if (a.focus != b.focus) EntryField.focus,
+          if (a.bodyFeel != b.bodyFeel) EntryField.bodyFeel,
+          if (_text(a.notes) != _text(b.notes)) EntryField.notes,
+        ],
+        (final NoteProposal b, final NoteProposal a) => [
+          if (a.text != b.text) EntryField.text,
+        ],
+        // The reader gives both the shape of entry_kind.
+        _ => const <EntryField>[],
+      },
+      if (a.trackedAt != b.trackedAt) EntryField.trackedAt,
+    ];
+  }
+
+  static bool _sameNames(
+    List<MealProposalIngredient> a,
+    List<MealProposalIngredient> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].name != b[i].name) return false;
+    }
+    return true;
+  }
+
+  /// [text] trimmed; null when blank.
+  static String? _text(String? text) {
+    final t = text?.trim();
+    return t == null || t.isEmpty ? null : t;
+  }
+
   static ChangeProposal? tryParse(Object? payload) => _read(payload, (p) {
     final kind = p.entryKind('entry_kind');
     return ChangeProposal(
       entryKind: kind,
       entryId: p.get<String>('entry_id'),
-      before: p.entry(kind, 'before'),
+      before: p.entry(kind, 'before', lenient: true),
       after: p.entry(kind, 'after'),
     );
   });
 }
 
 /// Deleting an existing entry; [before] is the entry in the shape of
-/// [entryKind].
+/// [entryKind], for display only (read leniently).
 class DeleteProposal extends ChatProposal {
   const DeleteProposal({
     required this.entryKind,
@@ -324,7 +425,7 @@ class DeleteProposal extends ChatProposal {
     return DeleteProposal(
       entryKind: kind,
       entryId: p.get<String>('entry_id'),
-      before: p.entry(kind, 'before'),
+      before: p.entry(kind, 'before', lenient: true),
     );
   });
 }
@@ -362,10 +463,15 @@ class ReliefLink extends ChatProposal {
 }
 
 /// [read] applied to [payload]; null when [payload] is not a JSON object or
-/// [read] finds a field missing or wrongly typed.
-T? _read<T>(Object? payload, T Function(_Payload) read) {
+/// [read] finds a field missing or wrongly typed. [lenient]: see
+/// [_Payload.lenient].
+T? _read<T>(
+  Object? payload,
+  T Function(_Payload) read, {
+  bool lenient = false,
+}) {
   try {
-    return read(_Payload.of(payload));
+    return read(_Payload.of(payload, lenient: lenient));
   } on FormatException {
     return null;
   }
@@ -374,14 +480,17 @@ T? _read<T>(Object? payload, T Function(_Payload) read) {
 /// Strict field access on a payload map: every miss is a
 /// [FormatException].
 class _Payload {
-  const _Payload(this._json);
+  const _Payload(this._json, {this.lenient = false});
 
-  factory _Payload.of(Object? json) {
+  factory _Payload.of(Object? json, {bool lenient = false}) {
     if (json is! Map) throw const FormatException('not an object');
-    return _Payload(json);
+    return _Payload(json, lenient: lenient);
   }
 
   final Map<dynamic, dynamic> _json;
+
+  /// Ranges are not checked: a stored entry, read for display.
+  final bool lenient;
 
   /// The required field [key], of type [T].
   T get<T extends Object>(String key) {
@@ -400,7 +509,9 @@ class _Payload {
   /// A required scale from 1 to [max].
   int scale(String key, {required int max}) {
     final value = get<int>(key);
-    if (value < 1 || value > max) throw FormatException('bad $key');
+    if (!lenient && (value < 1 || value > max)) {
+      throw FormatException('bad $key');
+    }
     return value;
   }
 
@@ -420,7 +531,7 @@ class _Payload {
   ChatEntryKind entryKind(String key) =>
       ChatEntryKind.fromWire(_json[key]) ?? (throw FormatException('bad $key'));
 
-  EntryProposal entry(ChatEntryKind kind, String key) =>
-      EntryProposal.tryParse(kind, _json[key]) ??
+  EntryProposal entry(ChatEntryKind kind, String key, {bool lenient = false}) =>
+      EntryProposal.tryParse(kind, _json[key], lenient: lenient) ??
       (throw FormatException('bad $key'));
 }

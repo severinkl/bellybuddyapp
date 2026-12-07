@@ -20,6 +20,7 @@ import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
+import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/drink_tracker_provider.dart';
 import 'package:belly_buddy/providers/meal_draft_provider.dart';
@@ -504,6 +505,51 @@ List<Override> _chatConsentSeed() =>
     _chatSeed(const BuddyChatState(needsConsent: true));
 List<Override> _chatGroupSeed() => _chatSeed(_chatCards(group: true));
 List<Override> _chatCardsSeed() => _chatSeed(_chatCards(group: false));
+List<Override> _chatChangeSeed() => [
+  ..._chatSeed(_chatChanges()),
+  reliefEnabledProvider.overrideWithValue(true),
+  buddyChatServiceProvider.overrideWithValue(FakeBuddyChatService()),
+];
+
+/// A reply with a change, a delete (of the base fake's entries, so both
+/// keep their buttons), a change already applied and a relief link.
+BuddyChatState _chatChanges() {
+  Map<String, dynamic> toilet(int stoolType) => {
+    'stool_type': stoolType,
+    'notes': null,
+    'tracked_at': '2026-03-25T14:00:00+00:00',
+  };
+  return BuddyChatState(
+    messages: [
+      testChatMessage(
+        'b1',
+        text: 'Ich habe das für dich angepasst.',
+        cards: [
+          testChatCard('c1', ChatCardKind.change, {
+            'entry_kind': 'toilet',
+            'entry_id': 'toilet-1',
+            'before': toilet(3),
+            'after': toilet(4),
+          }),
+          testChatCard('c2', ChatCardKind.delete, {
+            'entry_kind': 'toilet',
+            'entry_id': 'toilet-1',
+            'before': toilet(3),
+          }),
+          testChatCard('c3', ChatCardKind.change, {
+            'entry_kind': 'toilet',
+            'entry_id': 'toilet-1',
+            'before': toilet(2),
+            'after': toilet(3),
+          }, state: ChatCardState.saved),
+          testChatCard('c4', ChatCardKind.relief, {
+            'exercise_id': 'bauchatmung',
+          }),
+        ],
+      ),
+    ],
+  );
+}
 
 /// A reply with the five entry cards of the contract fixture: as one group,
 /// or one by one (a proposed, a saved and a dismissed among them).
@@ -813,6 +859,11 @@ const a11yScreens = <A11yScreen>[
     'Buddy-Chat (Einträge als Liste)',
     RoutePaths.buddyChat,
     seed: _chatGroupSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Ändern, Löschen, Akuthilfe)',
+    RoutePaths.buddyChat,
+    seed: _chatChangeSeed,
   ),
   A11yScreen(
     'Buddy-Chat (Eintrag-Karten)',

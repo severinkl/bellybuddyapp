@@ -107,7 +107,8 @@ class ChatCardButtons extends StatelessWidget {
   }
 }
 
-/// A card's pill button: [primary] on the primary colour, else on the
+/// A card's pill button: [primary] on the primary colour, [destructive] in
+/// the app's destructive style (outlined, destructive colour), else on the
 /// secondary one. Disabled while [onTap] is null; [busy] shows a spinner.
 /// [semanticLabel] names it to assistive tech (default: [label]).
 class ChatCardButton extends StatelessWidget {
@@ -117,6 +118,7 @@ class ChatCardButton extends StatelessWidget {
     required this.onTap,
     this.semanticLabel,
     this.primary = false,
+    this.destructive = false,
     this.busy = false,
   });
 
@@ -124,10 +126,12 @@ class ChatCardButton extends StatelessWidget {
   final String? semanticLabel;
   final VoidCallback? onTap;
   final bool primary;
+  final bool destructive;
   final bool busy;
 
   @override
   Widget build(BuildContext context) {
+    final foreground = destructive ? AppTheme.destructive : AppTheme.foreground;
     return BbTapArea(
       label: semanticLabel ?? label,
       excludeChild: true,
@@ -139,24 +143,29 @@ class ChatCardButton extends StatelessWidget {
           vertical: AppConstants.spacingSm,
         ),
         decoration: BoxDecoration(
-          color: primary ? AppTheme.primary : AppTheme.secondary,
+          color: destructive
+              ? AppTheme.background
+              : primary
+              ? AppTheme.primary
+              : AppTheme.secondary,
           borderRadius: BorderRadius.circular(AppConstants.radiusFull),
+          border: destructive ? Border.all(color: AppTheme.destructive) : null,
         ),
         child: busy
-            ? const SizedBox.square(
+            ? SizedBox.square(
                 dimension: AppConstants.iconSizeXs,
                 child: CircularProgressIndicator(
                   strokeWidth: AppConstants.borderWidthLg,
-                  color: AppTheme.foreground,
+                  color: foreground,
                 ),
               )
             : Text(
                 label,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: AppTheme.fontSizeCaptionLG,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.foreground,
+                  color: foreground,
                 ),
               ),
       ),

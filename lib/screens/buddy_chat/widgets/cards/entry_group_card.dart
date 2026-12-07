@@ -8,7 +8,9 @@ import '../../../../providers/chat_card_actions.dart';
 import '../../../../utils/error_copy.dart';
 import '../../../../widgets/buddy/buddy_actions.dart';
 import 'card_frame.dart';
+import 'change_card.dart';
 import 'entry_card.dart';
+import 'relief_card.dart';
 
 /// The entry kinds a card can propose.
 const _entryKinds = {
@@ -28,13 +30,29 @@ List<ChatCard> shownEntryCards(List<ChatCard> cards) => [
       card,
 ];
 
-/// The entry cards under one reply of the Belly Buddy ([shownEntryCards]
-/// of [cards]): a group of two or more (one `group_id`), all still
-/// proposed, as one [EntryGroupCard]; the others, and a group the user
-/// chose to check one by one, as [EntryCard]s. [onBuddy] plays the header
-/// Buddy (celebrating when a group is saved). Not [actionable] (the cards
-/// of the reply still running: core stores them when it ends), they show
-/// their content only: no buttons, no ticks.
+/// The cards of [cards] that show under a reply: readable entry, change
+/// and delete cards, and relief links to an exercise the app shows
+/// ([linkedExercise]).
+List<ChatCard> shownCards(WidgetRef ref, List<ChatCard> cards) => [
+  for (final card in cards)
+    if (switch (card.kind) {
+      ChatCardKind.change || ChatCardKind.delete =>
+        ChatProposal.tryParse(card.kind, card.payload) != null,
+      ChatCardKind.relief => linkedExercise(ref, card) != null,
+      _ => shownEntryCards([card]).isNotEmpty,
+    })
+      card,
+];
+
+/// The cards under one reply of the Belly Buddy ([shownCards] of [cards]),
+/// in their order. Entry cards: a group of two or more (one `group_id`),
+/// all still proposed, as one [EntryGroupCard] where its first card is;
+/// the others, and a group the user chose to check one by one, as
+/// [EntryCard]s. A change or delete card is a [ChangeCard], never part of
+/// a group; a relief link a [ReliefCard]. [onBuddy] plays the header Buddy
+/// (celebrating when a group is saved). Not [actionable] (the cards of the
+/// reply still running: core stores them when it ends), they show their
+/// content only: no buttons, no ticks.
 class ChatEntryCards extends ConsumerStatefulWidget {
   const ChatEntryCards({
     super.key,
@@ -89,34 +107,28 @@ class _ChatEntryCardsState extends ConsumerState<ChatEntryCards> {
       (groups[card.groupId] ??= []).add(card);
     }
     final children = <Widget>[];
-    for (final MapEntry(key: groupId, value: cards) in groups.entries) {
-      final asGroup =
-          cards.length > 1 &&
-          (_saving.contains(groupId) ||
-              (!_expanded.contains(groupId) &&
-                  cards.every((c) => c.state == ChatCardState.proposed)));
-      if (asGroup) {
-        children.add(
-          EntryGroupCard(
-            key: ValueKey('group-$groupId'),
-            cards: cards,
-            saving: _saving.contains(groupId),
-            actionable: widget.actionable,
-            onSaveAll: (ticked) => _saveAll(groupId, ticked),
-            onExpand: () => setState(() => _expanded.add(groupId)),
-          ),
-        );
-      } else {
-        for (final card in cards) {
+    for (final card in shownCards(ref, widget.cards)) {
+      switch (card.kind) {
+        case ChatCardKind.change || ChatCardKind.delete:
           children.add(
-            EntryCard(
+            ChangeCard(
               key: ValueKey('card-${card.id}'),
               card: card,
-              onBuddy: widget.onBuddy,
               actionable: widget.actionable,
             ),
           );
-        }
+        case ChatCardKind.relief:
+          children.add(
+            ReliefCard(
+              key: ValueKey('card-${card.id}'),
+              card: card,
+              actionable: widget.actionable,
+            ),
+          );
+        default:
+          // An entry card: its group, where the group's first card is.
+          final cards = groups.remove(card.groupId);
+          if (cards != null) children.addAll(_entryCards(card.groupId, cards));
       }
     }
     return Column(
@@ -128,6 +140,37 @@ class _ChatEntryCardsState extends ConsumerState<ChatEntryCards> {
         ],
       ],
     );
+  }
+
+  /// The entry [cards] of group [groupId]: one [EntryGroupCard], or one
+  /// [EntryCard] each.
+  List<Widget> _entryCards(String groupId, List<ChatCard> cards) {
+    final asGroup =
+        cards.length > 1 &&
+        (_saving.contains(groupId) ||
+            (!_expanded.contains(groupId) &&
+                cards.every((c) => c.state == ChatCardState.proposed)));
+    if (!asGroup) {
+      return [
+        for (final card in cards)
+          EntryCard(
+            key: ValueKey('card-${card.id}'),
+            card: card,
+            onBuddy: widget.onBuddy,
+            actionable: widget.actionable,
+          ),
+      ];
+    }
+    return [
+      EntryGroupCard(
+        key: ValueKey('group-$groupId'),
+        cards: cards,
+        saving: _saving.contains(groupId),
+        actionable: widget.actionable,
+        onSaveAll: (ticked) => _saveAll(groupId, ticked),
+        onExpand: () => setState(() => _expanded.add(groupId)),
+      ),
+    ];
   }
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 
@@ -330,6 +331,41 @@ void main() {
         service.fetchEntriesForDateRange(userId: testUserId, date: testDate),
         throwsException,
       );
+    });
+  });
+
+  group('EntryQueryService.fetchEntry', () {
+    test('the user\'s row with that id, a drink with its name', () async {
+      final drink = mockSelectRows(
+        client,
+        table: 'drink_entries',
+        rows: [_drinkRow()],
+      );
+      when(() => drink.eq(any(), any())).thenAnswer((_) => drink);
+
+      final result = await service.fetchEntry(
+        userId: testUserId,
+        type: DiaryEntryType.drink,
+        id: 'drink-entry-1',
+      );
+
+      expect(result.drinks.single.drinkName, 'Wasser');
+      expect(result.meals, isEmpty);
+      verify(() => drink.eq('user_id', testUserId)).called(1);
+      verify(() => drink.eq('id', 'drink-entry-1')).called(1);
+    });
+
+    test('no such row: none', () async {
+      final note = mockSelectRows(client, table: 'note_entries', rows: []);
+      when(() => note.eq(any(), any())).thenAnswer((_) => note);
+
+      final result = await service.fetchEntry(
+        userId: testUserId,
+        type: DiaryEntryType.note,
+        id: 'note-9',
+      );
+
+      expect(result.notes, isEmpty);
     });
   });
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/chat/chat_card.dart';
+import '../models/diary_entry.dart';
 import '../models/drink.dart';
 import '../models/drink_entry.dart';
 import '../models/gut_feeling_entry.dart';
@@ -11,18 +12,24 @@ import '../models/meal_entry.dart';
 import '../models/note_entry.dart';
 import '../models/toilet_entry.dart';
 import '../repositories/drink_repository.dart';
+import '../repositories/entry_repository.dart';
 import '../services/buddy/buddy_mood_logic.dart';
 import '../services/buddy_chat_service.dart';
+import '../services/entry_query_service.dart';
+import '../services/outbox/outbox_item.dart';
+import '../services/outbox/pending_merge.dart';
+import '../utils/date_format_utils.dart';
 import '../utils/error_copy.dart';
 import '../utils/gut_feeling_rating.dart';
 import '../utils/logger.dart';
+import '../utils/wall_clock.dart';
 import 'auth_provider.dart';
 import 'buddy_chat_provider.dart';
 import 'chat_card_results.dart';
 import 'entries_provider.dart';
 import 'entry_log_effects.dart';
 import 'ingredient_suggestion_provider.dart';
-import 'outbox_provider.dart' show WriteResult;
+import 'outbox_provider.dart' show WriteResult, pendingOutboxProvider;
 
 const _log = AppLogger('ChatCardActions');
 
@@ -34,6 +41,23 @@ abstract final class ChatCardCopy {
       'Wähl über „Ändern“ ein anderes aus.';
   static final saveFailed = ErrorCopy.actionFailed('Das Eintragen');
   static final undoFailed = ErrorCopy.actionFailed('Das Rückgängigmachen');
+
+  /// „Übernehmen" or „Löschen" on a change or delete card failed (or the
+  /// entry could not be loaded: offline and not on show).
+  static final changeFailed = ErrorCopy.actionFailed('Das Übernehmen');
+  static final deleteFailed = ErrorCopy.actionFailed('Das Löschen');
+}
+
+/// The entry a change or delete card is about, as it is now: [entry] when
+/// found; [gone] when neither the loaded entries nor the server have it;
+/// neither when that cannot be told (offline and not loaded).
+class _Current {
+  const _Current.found(Object this.entry) : gone = false;
+  const _Current.gone() : entry = null, gone = true;
+  const _Current.unknown() : entry = null, gone = false;
+
+  final Object? entry;
+  final bool gone;
 }
 
 /// An entry saved from a card in this session: what „Rückgängig" takes
@@ -71,6 +95,10 @@ class ChatCardActions {
   /// an older one does not replace the card.
   final _reporting = <String, ChatCardState>{};
 
+  /// Change and delete cards dismissed in this session because their entry
+  /// is gone.
+  final _gone = <String>{};
+
   /// The namespace of the entry ids derived from card ids ([entryIdFor]).
   static const _entryIdNamespace = '3f0b9a52-7c1e-4d8a-9b6f-2e5c4a1d8f73';
 
@@ -92,6 +120,10 @@ class ChatCardActions {
 
   /// Whether an action of [card] runs.
   bool isBusy(ChatCard card) => _busy.contains(card.id);
+
+  /// Whether [card] (change or delete) was dismissed in this session because
+  /// its entry is gone ([checkEntry], [applyChange], [applyDelete]).
+  bool isGone(ChatCard card) => _gone.contains(card.id);
 
   /// Whether [card]'s entry was saved by [save] in this session: tells a
   /// [save] that saved from one that did nothing.
@@ -197,6 +229,315 @@ class ChatCardActions {
     }
   }
 
+  /// Looks up the entry of a proposed change or delete [card] as the card
+  /// shows: gone (in neither the loaded entries nor on the server), the
+  /// card is reported `dismissed` ([isGone]). Not loaded and offline is not
+  /// gone. Takes no lock: a tap meanwhile runs, and the card is left alone
+  /// when an action of it ran or runs.
+  Future<void> checkEntry(ChatCard card) async {
+    final target = _targetOf(card);
+    if (target == null || card.state != ChatCardState.proposed) return;
+    final current = await _current(target.kind, target.id);
+    if (!current.gone ||
+        !ref.mounted ||
+        _reporting.containsKey(card.id) ||
+        !_busy.add(card.id)) {
+      return;
+    }
+    try {
+      await _dismissGone(card);
+    } finally {
+      _busy.remove(card.id);
+    }
+  }
+
+  /// Applies a proposed change [card] to its entry: the entry as it is now
+  /// with the fields that differ between `before` and `after`
+  /// ([ChangeProposal.changed]) taken from `after`, written as the
+  /// Verlauf's edit of that kind writes it (outbox as usual). Reports the
+  /// card `saved` with the entry's id. Returns the German refusal, or null:
+  /// a changed time in the future, a drink no longer among the user's, the
+  /// entry not to be loaded or the write failed. The entry gone, the card
+  /// is reported `dismissed` ([isGone]). Applying it again writes the same.
+  ///
+  /// Null also when nothing happens (not a proposed change card, or an
+  /// action of it runs).
+  Future<String?> applyChange(ChatCard card) async {
+    final change = ChatProposal.tryParse(card.kind, card.payload);
+    if (change is! ChangeProposal ||
+        card.state != ChatCardState.proposed ||
+        !_busy.add(card.id)) {
+      return null;
+    }
+    try {
+      final fields = change.changed;
+      if (fields.contains(EntryField.trackedAt)) {
+        final refusal = _effects.refusal(change.after.trackedAt);
+        if (refusal != null) return refusal;
+      }
+      final current = await _current(change.entryKind, change.entryId);
+      if (current.gone) {
+        await _dismissGone(card);
+        return null;
+      }
+      final entry = current.entry;
+      if (entry == null) return ChatCardCopy.changeFailed;
+      try {
+        final written = await _applyTo(entry, change.after, fields.toSet());
+        if (!written) return ChatCardCopy.drinkNotFound;
+      } catch (e, st) {
+        _log.error('changing a ${change.entryKind.wire} failed', e, st);
+        return ChatCardCopy.changeFailed;
+      }
+      await _report(card, ChatCardState.saved, change.entryId);
+      return null;
+    } finally {
+      _busy.remove(card.id);
+    }
+  }
+
+  /// Deletes the entry of a proposed delete [card] as the Verlauf's delete
+  /// does (outbox as usual) and reports the card `saved` with the entry's
+  /// id. Returns the German refusal (the delete failed), or null. The entry
+  /// gone, the card is reported `dismissed` ([isGone]); not to be loaded
+  /// (offline), it is deleted all the same. Deleting it again changes
+  /// nothing.
+  ///
+  /// Null also when nothing happens (not a proposed delete card, or an
+  /// action of it runs).
+  Future<String?> applyDelete(ChatCard card) async {
+    final delete = ChatProposal.tryParse(card.kind, card.payload);
+    if (delete is! DeleteProposal ||
+        card.state != ChatCardState.proposed ||
+        !_busy.add(card.id)) {
+      return null;
+    }
+    try {
+      final current = await _current(delete.entryKind, delete.entryId);
+      if (current.gone) {
+        await _dismissGone(card);
+        return null;
+      }
+      try {
+        await _deleterOf(delete.entryKind, delete.entryId)();
+      } catch (e, st) {
+        _log.error('deleting a ${delete.entryKind.wire} failed', e, st);
+        return ChatCardCopy.deleteFailed;
+      }
+      await _report(card, ChatCardState.saved, delete.entryId);
+      return null;
+    } finally {
+      _busy.remove(card.id);
+    }
+  }
+
+  Future<void> _dismissGone(ChatCard card) async {
+    _gone.add(card.id);
+    await _report(card, ChatCardState.dismissed, null);
+  }
+
+  /// The entry a change or delete [card] is about.
+  static ({ChatEntryKind kind, String id})? _targetOf(ChatCard card) =>
+      switch (ChatProposal.tryParse(card.kind, card.payload)) {
+        ChangeProposal(:final entryKind, :final entryId) ||
+        DeleteProposal(
+          :final entryKind,
+          :final entryId,
+        ) => (kind: entryKind, id: entryId),
+        _ => null,
+      };
+
+  /// Entry [id] of [kind] as it is now: from the loaded entries, else from
+  /// the server with the outbox's writes for it applied. An entry deleted
+  /// from the Verlauf whose „Rückgängig" is still open is not known.
+  Future<_Current> _current(ChatEntryKind kind, String id) async {
+    if (ref.read(hiddenEntryIdsProvider).contains(id)) {
+      return const _Current.unknown();
+    }
+    final loaded = ref.read(entriesProvider);
+    final shown = _entryIn(
+      EntryQueryResult(
+        meals: loaded.meals,
+        toiletEntries: loaded.toiletEntries,
+        gutFeelings: loaded.gutFeelings,
+        drinks: loaded.drinks,
+        notes: loaded.notes,
+      ),
+      kind,
+      id,
+    );
+    if (shown != null) return _Current.found(shown.entry);
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) return const _Current.unknown();
+    final EntryQueryResult server;
+    try {
+      server = await ref
+          .read(entryRepositoryProvider)
+          .fetchEntry(
+            userId: userId,
+            type: DiaryEntryType.values.byName(kind.name),
+            id: id,
+          );
+    } catch (e) {
+      _log.warn('entry of a card not loaded (${e.runtimeType})');
+      return const _Current.unknown();
+    }
+    final found = _entryIn(_withPending(server, kind, id), kind, id);
+    return found == null ? const _Current.gone() : _Current.found(found.entry);
+  }
+
+  /// [server] (holding entry [id], or not) as the outbox's writes waiting
+  /// for [id] change it ([mergePending]), on the day the entry is dated on
+  /// after them.
+  EntryQueryResult _withPending(
+    EntryQueryResult server,
+    ChatEntryKind kind,
+    String id,
+  ) {
+    final items = [
+      for (final i in ref.read(pendingOutboxProvider))
+        if (i.id == id) i,
+    ];
+    if (items.isEmpty) return server;
+    var at = _entryIn(server, kind, id)?.trackedAt;
+    for (final item in items) {
+      if (item.op == OutboxOp.delete) continue;
+      final trackedAt = {...item.display, ...item.row}['tracked_at'];
+      if (trackedAt is! String) continue;
+      try {
+        at = wallClockFromWire(trackedAt);
+      } on FormatException {
+        // Unreadable: the merge leaves it out as well.
+      }
+    }
+    if (at == null) return server;
+    return mergePending(server, items, startOfDay(at));
+  }
+
+  /// Entry [id] of [kind] in [entries], with its time.
+  static ({Object entry, DateTime trackedAt})? _entryIn(
+    EntryQueryResult entries,
+    ChatEntryKind kind,
+    String id,
+  ) {
+    ({Object entry, DateTime trackedAt})? first<T extends Object>(
+      List<T> list,
+      String Function(T) idOf,
+      DateTime Function(T) at,
+    ) {
+      for (final e in list) {
+        if (idOf(e) == id) return (entry: e, trackedAt: at(e));
+      }
+      return null;
+    }
+
+    return switch (kind) {
+      ChatEntryKind.meal => first(
+        entries.meals,
+        (e) => e.id,
+        (e) => e.trackedAt,
+      ),
+      ChatEntryKind.drink => first(
+        entries.drinks,
+        (e) => e.id,
+        (e) => e.trackedAt,
+      ),
+      ChatEntryKind.toilet => first(
+        entries.toiletEntries,
+        (e) => e.id,
+        (e) => e.trackedAt,
+      ),
+      ChatEntryKind.gutFeeling => first(
+        entries.gutFeelings,
+        (e) => e.id,
+        (e) => e.trackedAt,
+      ),
+      ChatEntryKind.note => first(
+        entries.notes,
+        (e) => e.id,
+        (e) => e.trackedAt,
+      ),
+    };
+  }
+
+  /// Writes [after]'s [fields] onto [entry] through the Verlauf's edit of
+  /// its kind; the time only when it changed (moved, as the Verlauf passes
+  /// it). False when the new drink is no longer among the user's.
+  Future<bool> _applyTo(
+    Object entry,
+    EntryProposal after,
+    Set<EntryField> fields,
+  ) async {
+    bool has(EntryField f) => fields.contains(f);
+    final movedTo = has(EntryField.trackedAt) ? after.trackedAt : null;
+    switch ((entry, after)) {
+      case (final MealEntry e, final MealProposal a):
+        final result = await _entries.updateMeal(
+          e.copyWith(
+            title: has(EntryField.title) ? a.title : e.title,
+            ingredients: has(EntryField.ingredients)
+                ? [for (final i in a.ingredients) i.name]
+                : e.ingredients,
+            trackedAt: movedTo ?? e.trackedAt,
+          ),
+        );
+        if (result == WriteResult.sent) {
+          refreshIngredientSuggestionsAfterMeal(ref);
+        }
+      case (final DrinkEntry e, final DrinkProposal a):
+        Drink? drink;
+        if (has(EntryField.drink)) {
+          drink = await _drinkOf(a);
+          if (drink == null) return false;
+        }
+        await _entries.updateDrinkById(
+          e.id,
+          amountMl: has(EntryField.amount) ? a.amountMl : e.amountMl,
+          drinkId: drink?.id,
+          drinkName: drink?.name,
+          notes: e.notes,
+          trackedAt: movedTo,
+          current: e,
+        );
+      case (final ToiletEntry e, final ToiletProposal a):
+        await _entries.updateToiletById(
+          e.id,
+          stoolType: has(EntryField.stoolType) ? a.stoolType : e.stoolType,
+          notes: has(EntryField.notes) ? a.notes : e.notes,
+          trackedAt: movedTo,
+          current: e,
+        );
+      case (final GutFeelingEntry e, final GutFeelingProposal a):
+        int? pick(EntryField f, int? proposed, int? now) =>
+            has(f) ? proposed : now;
+        await _entries.updateGutFeelingById(
+          e.id,
+          bloating: pick(EntryField.bloating, a.bloating, e.bloating)!,
+          gas: pick(EntryField.gas, a.gas, e.gas)!,
+          cramps: pick(EntryField.cramps, a.cramps, e.cramps)!,
+          fullness: pick(EntryField.fullness, a.fullness, e.fullness)!,
+          stress: pick(EntryField.stress, a.stress, e.stress),
+          happiness: pick(EntryField.happiness, a.happiness, e.happiness),
+          energy: pick(EntryField.energy, a.energy, e.energy),
+          focus: pick(EntryField.focus, a.focus, e.focus),
+          bodyFeel: pick(EntryField.bodyFeel, a.bodyFeel, e.bodyFeel),
+          notes: has(EntryField.notes) ? a.notes : e.notes,
+          trackedAt: movedTo,
+          current: e,
+        );
+      case (final NoteEntry e, final NoteProposal a):
+        await _entries.updateNote(
+          e.copyWith(
+            text: has(EntryField.text) ? a.text : e.text,
+            trackedAt: movedTo ?? e.trackedAt,
+          ),
+        );
+      default:
+        throw StateError('the entry is not of the change\'s kind');
+    }
+    return true;
+  }
+
   /// Writes [proposal] as a new entry of [kind]; null when it is a drink
   /// no longer in the user's drinks.
   Future<_SavedHere?> _write(
@@ -280,14 +621,24 @@ class ChatCardActions {
   Future<void> Function() _deleter(_SavedHere saved) {
     final id = saved.entryId;
     return switch (saved.kind) {
-      ChatCardKind.meal => () => _entries.deleteMeal(id),
-      ChatCardKind.drink => () => _entries.deleteDrinkEntry(id),
-      ChatCardKind.toilet => () => _entries.deleteToiletEntry(id),
-      ChatCardKind.gutFeeling => () => _entries.deleteGutFeeling(id),
-      ChatCardKind.note => () => _entries.deleteNote(id),
+      ChatCardKind.meal => _deleterOf(ChatEntryKind.meal, id),
+      ChatCardKind.drink => _deleterOf(ChatEntryKind.drink, id),
+      ChatCardKind.toilet => _deleterOf(ChatEntryKind.toilet, id),
+      ChatCardKind.gutFeeling => _deleterOf(ChatEntryKind.gutFeeling, id),
+      ChatCardKind.note => _deleterOf(ChatEntryKind.note, id),
       _ => throw StateError('no entry card: ${saved.kind}'),
     };
   }
+
+  /// The delete of entry [id] of [kind], as the Verlauf's delete writes it.
+  Future<void> Function() _deleterOf(ChatEntryKind kind, String id) =>
+      switch (kind) {
+        ChatEntryKind.meal => () => _entries.deleteMeal(id),
+        ChatEntryKind.drink => () => _entries.deleteDrinkEntry(id),
+        ChatEntryKind.toilet => () => _entries.deleteToiletEntry(id),
+        ChatEntryKind.gutFeeling => () => _entries.deleteGutFeeling(id),
+        ChatEntryKind.note => () => _entries.deleteNote(id),
+      };
 
   /// Shows [card] as [state] at once and reports it to core; the card then
   /// shows as core answered. The result is kept in

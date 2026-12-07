@@ -256,6 +256,117 @@ void main() {
     });
   });
 
+  group('ChangeProposal: before is read leniently, after strictly', () {
+    Map<String, dynamic> change(
+      String kind,
+      Map<String, dynamic> before,
+      Map<String, dynamic> after,
+    ) => {
+      'entry_kind': kind,
+      'entry_id': 'e1',
+      'before': before,
+      'after': after,
+    };
+
+    test('an old stool type 7 or gut value 7 before is read', () {
+      final p = ChangeProposal.tryParse(
+        change('toilet', toilet()..['stool_type'] = 7, toilet()),
+      )!;
+      expect((p.before as ToiletProposal).stoolType, 7);
+      expect(
+        ChangeProposal.tryParse(
+          change('gut_feeling', gut()..['gas'] = 7, gut()),
+        ),
+        isNotNull,
+      );
+    });
+
+    test('an after out of today\'s ranges gives null', () {
+      expect(
+        ChangeProposal.tryParse(
+          change('toilet', toilet(), toilet()..['stool_type'] = 6),
+        ),
+        isNull,
+      );
+      expect(
+        ChangeProposal.tryParse(change('note', note(), note()..['text'] = ' ')),
+        isNull,
+      );
+    });
+
+    test('a delete\'s before is read leniently too', () {
+      expect(
+        DeleteProposal.tryParse({
+          'entry_kind': 'toilet',
+          'entry_id': 'e1',
+          'before': toilet()..['stool_type'] = 6,
+        }),
+        isNotNull,
+      );
+    });
+  });
+
+  group('ChangeProposal.changed', () {
+    ChangeProposal change(
+      String kind,
+      Map<String, dynamic> before,
+      Map<String, dynamic> after,
+    ) => ChangeProposal.tryParse({
+      'entry_kind': kind,
+      'entry_id': 'e1',
+      'before': before,
+      'after': after,
+    })!;
+
+    test('only the fields that differ, the time last', () {
+      expect(
+        change(
+          'gut_feeling',
+          gut(),
+          gut()
+            ..['tracked_at'] = '2026-12-05T12:30:00+00:00'
+            ..['gas'] = 1
+            ..['happiness'] = 2,
+        ).changed,
+        [EntryField.gas, EntryField.happiness, EntryField.trackedAt],
+      );
+      expect(change('note', note(), note()).changed, isEmpty);
+    });
+
+    test('ingredients by name; their FODMAP labels and has_photo not', () {
+      final relabelled = meal()
+        ..['ingredients'] = [
+          {'name': 'Haferflocken', 'fodmaps': <String>[]},
+          {'name': 'Apfel', 'fodmaps': <String>[]},
+        ]
+        ..['has_photo'] = true;
+      expect(change('meal', meal(), relabelled).changed, isEmpty);
+      final other = meal()
+        ..['ingredients'] = [
+          {'name': 'Haferflocken', 'fodmaps': <String>[]},
+        ];
+      expect(change('meal', meal(), other).changed, [EntryField.ingredients]);
+    });
+
+    test('a drink by its id, not its name; blank notes are none', () {
+      expect(
+        change(
+          'drink',
+          drink(),
+          drink()..['drink_name'] = 'Grüner Tee',
+        ).changed,
+        isEmpty,
+      );
+      expect(change('drink', drink(), drink()..['drink_id'] = 'd2').changed, [
+        EntryField.drink,
+      ]);
+      expect(
+        change('toilet', toilet(), toilet()..['notes'] = '  ').changed,
+        isEmpty,
+      );
+    });
+  });
+
   group('DeleteProposal', () {
     test('reads the entry before', () {
       final p = DeleteProposal.tryParse({

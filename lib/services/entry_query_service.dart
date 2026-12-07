@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/entry_tables.dart';
+import '../models/diary_entry.dart';
 import '../models/meal_entry.dart';
 import '../models/toilet_entry.dart';
 import '../models/gut_feeling_entry.dart';
@@ -127,6 +128,61 @@ class EntryQueryService {
       return data.map((e) => MealEntry.fromJson(e)).toList();
     } catch (e, st) {
       _log.error('fetchRecentMeals failed', e, st);
+      rethrow;
+    }
+  }
+
+  /// [userId]'s entry [id] of [type] as the server keeps it: a result
+  /// holding it, or none when there is no such row.
+  Future<EntryQueryResult> fetchEntry({
+    required String userId,
+    required DiaryEntryType type,
+    required String id,
+  }) async {
+    try {
+      final rows = await _client
+          .from(entryTableFor[type.name]!)
+          .select(type == DiaryEntryType.drink ? '*, drinks(name)' : '*')
+          .eq('user_id', userId)
+          .eq('id', id);
+      final row = rows.firstOrNull;
+      if (row == null) return EntryQueryResult.empty;
+      const none = EntryQueryResult.empty;
+      return switch (type) {
+        DiaryEntryType.meal => EntryQueryResult(
+          meals: [MealEntry.fromJson(row)],
+          toiletEntries: none.toiletEntries,
+          gutFeelings: none.gutFeelings,
+          drinks: none.drinks,
+        ),
+        DiaryEntryType.toilet => EntryQueryResult(
+          meals: none.meals,
+          toiletEntries: [ToiletEntry.fromJson(row)],
+          gutFeelings: none.gutFeelings,
+          drinks: none.drinks,
+        ),
+        DiaryEntryType.gutFeeling => EntryQueryResult(
+          meals: none.meals,
+          toiletEntries: none.toiletEntries,
+          gutFeelings: [GutFeelingEntry.fromJson(row)],
+          drinks: none.drinks,
+        ),
+        DiaryEntryType.drink => EntryQueryResult(
+          meals: none.meals,
+          toiletEntries: none.toiletEntries,
+          gutFeelings: none.gutFeelings,
+          drinks: [DrinkEntry.fromDbRow(row)],
+        ),
+        DiaryEntryType.note => EntryQueryResult(
+          meals: none.meals,
+          toiletEntries: none.toiletEntries,
+          gutFeelings: none.gutFeelings,
+          drinks: none.drinks,
+          notes: [NoteEntry.fromJson(row)],
+        ),
+      };
+    } catch (e, st) {
+      _log.error('fetchEntry failed for a ${type.name}', e, st);
       rethrow;
     }
   }
