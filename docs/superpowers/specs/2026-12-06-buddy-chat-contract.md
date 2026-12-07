@@ -105,7 +105,7 @@ Cards of one proposal share a `group_id` (the app shows a group of several entry
 
 ## `POST /cards/{id}`
 
-Body: `{"state": "saved" | "dismissed" | "changed", "entry_id": uuid | null}`. `saved`: the app stored the entry as proposed. `changed`: the user edited it in the tracker and saved. Both carry the entry's id (none for `reminder`). Answers `{"card": Card}`, and for a saved `reminder` also `"reminder": Reminder`. 404 `not_found` for a card that is not the user's; 409 `already_resolved` for a card that is no longer `proposed`. No quota, no model call.
+Body: `{"state": "saved" | "dismissed" | "changed", "entry_id": uuid | null}`. `saved`: the app stored the entry as proposed. `changed`: the user edited it in the tracker and saved. Both carry the entry's id (none for `reminder`). Answers `{"card": Card}`, and for a saved `reminder` also `"reminder": Reminder`. 404 `not_found` for a card that is not the user's; 409 `already_resolved` for a card that is no longer `proposed`. One exception: a `saved` or `changed` card may be set to `dismissed` (the user took the entry back with „Rückgängig“); core then clears its `entry_id`. No quota, no model call.
 
 ## Messages
 
