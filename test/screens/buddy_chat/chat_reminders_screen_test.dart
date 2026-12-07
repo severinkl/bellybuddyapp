@@ -21,6 +21,9 @@ import '../../helpers/logs.dart';
 /// The device's now: 7 December 2026, 10:00.
 final _now = DateTime(2026, 12, 7, 10);
 
+/// The page's clock; [_pump] sets it to [_now].
+DateTime _clock = _now;
+
 final _water = testReminder(
   'r1',
   'Trink ein Glas Wasser',
@@ -51,6 +54,7 @@ Future<_Harness> _pump(
   ChatException? loadError,
 }) async {
   captureLogs();
+  _clock = _now;
   final service = FakeBuddyChatService()
     ..reminderList.addAll(reminders)
     ..reminderError = loadError;
@@ -73,7 +77,7 @@ Future<_Harness> _pump(
     overrides: [
       currentUserIdProvider.overrideWithValue('u1'),
       buddyChatEnabledProvider.overrideWithValue(true),
-      buddyClockProvider.overrideWithValue(() => _now),
+      buddyClockProvider.overrideWithValue(() => _clock),
       buddyChatServiceProvider.overrideWithValue(service),
       notificationRepositoryProvider.overrideWithValue(notifications),
     ],
@@ -221,5 +225,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Keine offenen Erinnerungen.'), findsOneWidget);
     semantics.dispose();
+  });
+
+  testWidgets('a reminder whose time has come leaves the page', (tester) async {
+    final soon = testReminder(
+      'r0',
+      'Gleich',
+      _now.add(const Duration(minutes: 1)).toUtc(),
+    );
+    final past = testReminder(
+      'rp',
+      'Schon vorbei',
+      _now.subtract(const Duration(minutes: 1)).toUtc(),
+    );
+    await _pump(tester, reminders: [past, soon, _tea]);
+
+    expect(find.text('Schon vorbei'), findsNothing);
+    expect(find.text('Gleich'), findsOneWidget);
+
+    _clock = _now.add(const Duration(minutes: 1, seconds: 1));
+    await tester.pump(const Duration(minutes: 1));
+
+    expect(find.text('Gleich'), findsNothing);
+    expect(find.text('Fencheltee kochen'), findsOneWidget);
   });
 }

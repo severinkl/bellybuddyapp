@@ -50,7 +50,8 @@ abstract final class ReminderCardCopy {
 /// the notification permission first; denied, the card says so with a way
 /// to the system settings and can be tapped again). Saved, it says
 /// „Erinnerung gesetzt" with a link to the reminders page (cancelled
-/// there, no undo here); dismissed, one quiet line. Not [actionable] (the
+/// there, no undo here); dismissed, one quiet line; its time passed, „Die
+/// Zeit ist schon vorbei." under the heading. Not [actionable] (the
 /// reply still running), it shows its content only.
 class ReminderCard extends ConsumerStatefulWidget {
   const ReminderCard({super.key, required this.card, this.actionable = true});
@@ -106,18 +107,30 @@ class _ReminderCardState extends ConsumerState<ReminderCard> {
   Widget build(BuildContext context) {
     final proposal = ChatProposal.tryParse(_card.kind, _card.payload);
     if (proposal is! ReminderProposal) return const SizedBox.shrink();
-    if (_card.state == ChatCardState.dismissed) {
-      final tooLate = ref.watch(chatCardActionsProvider).isTooLate(_card);
+    final tooLate =
+        _card.state != ChatCardState.proposed &&
+        ref.watch(chatCardActionsProvider).isTooLate(_card);
+    if (tooLate) {
       return ChatCardFrame(
-        child: Semantics(
-          liveRegion: tooLate,
-          child: Text(
-            '${ReminderCardCopy.heading} · '
-            '${tooLate ? ReminderCardCopy.tooLate : ReminderCardCopy.dismissed}',
-            style: const TextStyle(
-              fontSize: AppTheme.fontSizeCaption,
-              color: AppTheme.mutedForeground,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const ChatCardHeading(ReminderCardCopy.heading),
+            Semantics(
+              liveRegion: true,
+              child: const ChatCardDetail(ReminderCardCopy.tooLate),
             ),
+          ],
+        ),
+      );
+    }
+    if (_card.state == ChatCardState.dismissed) {
+      return const ChatCardFrame(
+        child: Text(
+          '${ReminderCardCopy.heading} · ${ReminderCardCopy.dismissed}',
+          style: TextStyle(
+            fontSize: AppTheme.fontSizeCaption,
+            color: AppTheme.mutedForeground,
           ),
         ),
       );

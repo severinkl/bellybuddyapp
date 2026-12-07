@@ -48,6 +48,9 @@ class ChatRemindersNotifier extends AsyncNotifier<List<ChatReminder>> {
   /// nothing.
   Object _session = Object();
 
+  /// The user this notifier was built for.
+  String? _user;
+
   /// The last scheduling, so they run one after the other.
   Future<void> _scheduling = Future.value();
 
@@ -63,6 +66,7 @@ class ChatRemindersNotifier extends AsyncNotifier<List<ChatReminder>> {
   @override
   Future<List<ChatReminder>> build() {
     final userId = ref.watch(currentUserIdProvider);
+    _user = userId;
     _session = Object();
     _server = const [];
     _removing.clear();
@@ -79,8 +83,9 @@ class ChatRemindersNotifier extends AsyncNotifier<List<ChatReminder>> {
   /// Loads the list again and schedules it (app start, sign-in, the chat
   /// or the page opening, the error state's „Nochmal“). While a load runs,
   /// waits for that one. The list on show stays while it loads; never
-  /// throws (a failure is the state's error).
+  /// throws (a failure is the state's error). Nothing while signed out.
   Future<void> load() async {
+    if (_user == null) return;
     if (_inFlight case final running?) {
       try {
         await running;
@@ -125,7 +130,8 @@ class ChatRemindersNotifier extends AsyncNotifier<List<ChatReminder>> {
       for (final a in _added)
         if (a.seq > seq && !ids.contains(a.reminder.id)) a.reminder,
     ]);
-    await _schedule();
+    // The list shows now; the platform calls follow.
+    unawaited(_schedule());
     return _visible;
   }
 
@@ -175,11 +181,21 @@ class ChatRemindersNotifier extends AsyncNotifier<List<ChatReminder>> {
   /// Schedules what the server holds (a reminder being cancelled keeps
   /// its notification until the server took the cancel), after the
   /// scheduling before.
+  ///
+  /// Nothing is scheduled once the user changed (signed out): sign-out's
+  /// `cancelAll` runs after a run already handed over
+  /// ([NotificationRepository.cancelAll]), and a later run finds the user
+  /// gone here.
   Future<void> _schedule() {
     final session = _session;
+    final user = _user;
     final notifications = ref.read(notificationRepositoryProvider);
     return _scheduling = _scheduling.then((_) async {
-      if (!identical(session, _session)) return;
+      if (!identical(session, _session) ||
+          !ref.mounted ||
+          ref.read(currentUserIdProvider) != user) {
+        return;
+      }
       await notifications.syncChatReminders(_server);
     });
   }
@@ -210,6 +226,10 @@ final chatOpensProvider = NotifierProvider<ChatOpens, int>(ChatOpens.new);
 /// ([ChatRemindersNotifier.load]) on app start with a signed-in user and
 /// the chat switched on, after a sign-in, when the chat comes on, and each
 /// time the chat loads ([chatOpensProvider]). Watched by the app root.
+///
+/// Switching the chat off cancels nothing: the user asked for those
+/// reminders, and cancelling them here while the server still lists them
+/// as open would make the device and the server disagree.
 final chatReminderSyncProvider = Provider<void>((ref) {
   // The user loaded for while the chat is on; null while none.
   String? synced;

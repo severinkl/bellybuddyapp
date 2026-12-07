@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:belly_buddy/models/chat/chat_quota.dart';
+import 'package:belly_buddy/models/chat/chat_reminder.dart';
+import 'package:belly_buddy/services/notifications/reminder_planner.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
@@ -94,6 +96,29 @@ class _StateService extends FakeBuddyChatService {
   );
 }
 
+/// A device's chat notifications: what is pending, by reminder id. A
+/// scheduling run waits for [gate] while it is set, and then writes.
+class _Device implements NotificationScheduler {
+  final pendingChat = <String>{};
+  Completer<void>? gate;
+  int runs = 0;
+
+  @override
+  Future<void> scheduleChatReminders(List<ChatReminder> reminders) async {
+    runs++;
+    if (gate case final gate?) await gate.future;
+    pendingChat
+      ..clear()
+      ..addAll([for (final r in reminders) r.id]);
+  }
+
+  @override
+  Future<void> cancelAll() async => pendingChat.clear();
+
+  @override
+  Future<void> scheduleAll(List<PlannedNotification> plan) async {}
+}
+
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
@@ -122,6 +147,7 @@ void main() {
 
       // „Nochmal“ loads and schedules.
       await h.notifier.load();
+      await _settle();
       expect(h.shown, ['r1']);
       expect(h.syncs, [
         ['r1'],
@@ -224,6 +250,76 @@ void main() {
 
       expect(h.shown, isEmpty);
       expect(h.syncs.last, isEmpty);
+    });
+
+    test('the list shows before the scheduling has finished', () async {
+      captureLogs();
+      final device = _Device()..gate = Completer<void>();
+      final service = FakeBuddyChatService()..reminderList.add(_r1);
+      final container = ProviderContainer.test(
+        overrides: [
+          currentUserIdProvider.overrideWithValue('u1'),
+          buddyChatEnabledProvider.overrideWithValue(true),
+          buddyChatServiceProvider.overrideWithValue(service),
+          notificationRepositoryProvider.overrideWithValue(
+            NotificationRepository(
+              device,
+              authorizationStatus: () async =>
+                  throw UnimplementedError('not asked'),
+            ),
+          ),
+        ],
+      );
+
+      final shown = await container.read(chatRemindersProvider.future);
+
+      expect(shown.map((r) => r.id), ['r1']);
+      expect(device.pendingChat, isEmpty);
+      device.gate!.complete();
+      await _settle();
+      expect(device.pendingChat, {'r1'});
+    });
+
+    test('a scheduling run held open across the sign-out leaves none of '
+        'the last user\'s reminders pending', () async {
+      captureLogs();
+      final device = _Device()..gate = Completer<void>();
+      final repository = NotificationRepository(
+        device,
+        authorizationStatus: () async => throw UnimplementedError('not asked'),
+      );
+      final service = FakeBuddyChatService()..reminderList.addAll([_r1, _r2]);
+      final container = ProviderContainer.test(
+        overrides: [
+          _userProvider.overrideWith(() => _User('u1')),
+          currentUserIdProvider.overrideWith((ref) => ref.watch(_userProvider)),
+          buddyChatEnabledProvider.overrideWithValue(true),
+          buddyChatServiceProvider.overrideWithValue(service),
+          notificationRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      container.listen(chatRemindersProvider, (_, _) {});
+      await container.read(chatRemindersProvider.future);
+      await _settle();
+      expect(device.runs, 1);
+
+      // A load of the last user still asking the server.
+      final fetch = service.reminderGate = Completer<void>();
+      final late = container.read(chatRemindersProvider.notifier).load();
+
+      // Sign-out while the first run is still writing: the app cancels
+      // all (app.dart, not awaited).
+      container.read(_userProvider.notifier).set(null);
+      final cancelled = repository.cancelAll();
+      device.gate!.complete();
+      fetch.complete();
+      await cancelled;
+      await late;
+      await _settle();
+
+      expect(device.pendingChat, isEmpty);
+      // The late load scheduled nothing after the clean-up.
+      expect(device.runs, 1);
     });
 
     test('while the chat is off nothing is asked', () async {

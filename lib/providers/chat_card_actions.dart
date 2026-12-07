@@ -58,9 +58,13 @@ enum ReminderSaveResult {
   /// Notifications are not allowed: the card stays proposed.
   permissionDenied,
 
-  /// Its time had passed: the card is reported dismissed
-  /// ([ChatCardActions.isTooLate]).
+  /// Its time had passed: the card is reported dismissed, or, when core
+  /// saved it meanwhile, it can never fire ([ChatCardActions.isTooLate]).
   tooLate,
+
+  /// Core had settled the card already (saved here with a lost answer, or
+  /// on another device): the reminders and the chat are loaded again.
+  settled,
 
   /// Core could not be reached or refused: the card stays proposed.
   failed,
@@ -98,8 +102,7 @@ class ChatCardActions {
   /// Cards whose action runs: a second tap is ignored.
   final _busy = <String>{};
 
-  /// Reminder cards dismissed in this session because their time had
-  /// passed.
+  /// Reminder cards whose time had passed in this session.
   final _tooLate = <String>{};
 
   /// Cards saved here in this session, by card id.
@@ -144,8 +147,8 @@ class ChatCardActions {
   /// its entry is gone ([checkEntry], [applyChange], [applyDelete]).
   bool isGone(ChatCard card) => _gone.contains(card.id);
 
-  /// Whether [card] (a reminder) was dismissed in this session because its
-  /// time had passed ([saveReminder]).
+  /// Whether [card] (a reminder) found its time passed in this session
+  /// ([saveReminder]): dismissed, or saved too late to fire.
   bool isTooLate(ChatCard card) => _tooLate.contains(card.id);
 
   /// Whether [card]'s entry was saved by [save] in this session: tells a
@@ -219,8 +222,13 @@ class ChatCardActions {
   /// allowed, reports the card `saved` and adds the reminder core set
   /// ([ChatRemindersNotifier.add], which schedules it). Online only and
   /// never queued ([chatCardResultsProvider]): the reminder is core's
-  /// answer, so a failure leaves the card proposed. A time already passed
-  /// is reported `dismissed` instead ([isTooLate]).
+  /// answer, so a failure leaves the card proposed; saving it again after
+  /// a lost answer gets the same reminder. A time already passed (before
+  /// or after the OS dialog, core's `invalid_request`, or the reminder
+  /// core answers with) is [ReminderSaveResult.tooLate] ([isTooLate]); a
+  /// card core has settled otherwise ([ChatCardResults.isSettled]) is
+  /// [ReminderSaveResult.settled]: the reminders and the chat load again
+  /// and show the server's state.
   Future<ReminderSaveResult> saveReminder(ChatCard card) async {
     final proposal = ChatProposal.tryParse(card.kind, card.payload);
     if (proposal is! ReminderProposal ||
@@ -228,31 +236,51 @@ class ChatCardActions {
         !_busy.add(card.id)) {
       return ReminderSaveResult.none;
     }
+    bool passed(DateTime at) => !at.isAfter(ref.read(buddyClockProvider)());
     try {
-      if (!proposal.remindAt.isAfter(ref.read(buddyClockProvider)())) {
-        _tooLate.add(card.id);
-        await _report(card, ChatCardState.dismissed, null);
-        return ReminderSaveResult.tooLate;
-      }
+      if (passed(proposal.remindAt)) return await _tooLateFor(card);
       if (!await _notificationsAllowed()) {
         return ReminderSaveResult.permissionDenied;
       }
+      // The OS dialog may have stayed open past it.
+      if (passed(proposal.remindAt)) return await _tooLateFor(card);
       final chat = ref.read(buddyChatProvider.notifier);
       final ({ChatCard card, ChatReminder? reminder}) answer;
       try {
         answer = await _service.resolveCard(card.id, ChatCardState.saved);
       } on ChatException catch (e) {
         _log.warn('reminder card failed (${e.code})');
-        return ReminderSaveResult.failed;
+        if (e.code == 'invalid_request') return await _tooLateFor(card);
+        if (!ChatCardResults.isSettled(e)) return ReminderSaveResult.failed;
+        if (ref.mounted) {
+          await Future.wait([
+            ref.read(chatRemindersProvider.notifier).load(),
+            chat.refresh(),
+          ]);
+        }
+        return ReminderSaveResult.settled;
       }
       if (ref.mounted) chat.replaceCard(answer.card);
-      if (answer.reminder case final reminder? when ref.mounted) {
+      final reminder = answer.reminder;
+      // Its time passed during the call: it can never fire.
+      if (reminder != null && passed(reminder.remindAt)) {
+        _tooLate.add(card.id);
+        return ReminderSaveResult.tooLate;
+      }
+      if (reminder != null && ref.mounted) {
         await ref.read(chatRemindersProvider.notifier).add(reminder);
       }
       return ReminderSaveResult.saved;
     } finally {
       _busy.remove(card.id);
     }
+  }
+
+  /// [card]'s time has passed: reported `dismissed` ([isTooLate]).
+  Future<ReminderSaveResult> _tooLateFor(ChatCard card) async {
+    _tooLate.add(card.id);
+    await _report(card, ChatCardState.dismissed, null);
+    return ReminderSaveResult.tooLate;
   }
 
   /// Whether this device may show notifications; asks the OS while it

@@ -82,6 +82,8 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
+    // Gated by the chat's switch: it waits for app_config.
+    expect(find.byType(BuddyChatScreen), findsNothing);
 
     // app_config arrives after the first frames.
     config.complete(_config(chat: true));
@@ -152,5 +154,84 @@ void main() {
         ['r1'],
       ],
     );
+  });
+
+  group('a launch route', () {
+    /// The app launched from a notification with [route], app_config
+    /// still on its way ([config]).
+    Future<ProviderContainer> launch(
+      WidgetTester tester,
+      String route,
+      Completer<AppConfig> config, {
+      FakeBuddyChatNotifier? chat,
+    }) async {
+      captureLogs();
+      final container = ProviderContainer.test(
+        overrides: [
+          ...baseOverrides(),
+          splashConfigProvider.overrideWithValue(SplashConfig.test),
+          appConfigProvider.overrideWith((_) => config.future),
+          buddyChatServiceProvider.overrideWithValue(FakeBuddyChatService()),
+          buddyChatProvider.overrideWith(
+            () => chat ?? FakeBuddyChatNotifier(const BuddyChatState()),
+          ),
+        ],
+      );
+      container.read(pendingRouteProvider.notifier).set(route);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const BellyBuddyApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      return container;
+    }
+
+    String location(ProviderContainer c) => c
+        .read(routerProvider)
+        .routerDelegate
+        .currentConfiguration
+        .uri
+        .toString();
+
+    testWidgets('not gated by app_config: opens without waiting for it', (
+      tester,
+    ) async {
+      final config = Completer<AppConfig>();
+      final container = await launch(tester, RoutePaths.settings, config);
+
+      expect(location(container), RoutePaths.settings);
+      expect(config.isCompleted, isFalse);
+    });
+
+    testWidgets('gated: dropped when the user moved while it waited', (
+      tester,
+    ) async {
+      final config = Completer<AppConfig>();
+      final chat = FakeBuddyChatNotifier(const BuddyChatState());
+      final container = await launch(tester, _route, config, chat: chat);
+
+      // The user taps the Tagebuch tab meanwhile.
+      container.read(routerProvider).go(RoutePaths.diary);
+      await tester.pump();
+      config.complete(_config(chat: true));
+      await tester.pumpAndSettle();
+
+      expect(location(container), RoutePaths.diary);
+      expect(find.byType(BuddyChatScreen), findsNothing);
+      expect(chat.opened, isEmpty);
+    });
+
+    test('the router\'s own gating says which routes wait', () {
+      expect(isGatedByAppConfig(_route), isTrue);
+      expect(isGatedByAppConfig(RoutePaths.buddyReminders), isTrue);
+      expect(isGatedByAppConfig(RoutePaths.relief), isTrue);
+      expect(isGatedByAppConfig('${RoutePaths.relief}/bauchatmung'), isTrue);
+      expect(isGatedByAppConfig(RoutePaths.plus), isTrue);
+      expect(isGatedByAppConfig(RoutePaths.mealTracker), isFalse);
+      expect(isGatedByAppConfig(RoutePaths.dashboard), isFalse);
+    });
   });
 }

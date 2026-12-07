@@ -45,6 +45,29 @@ class _RouterRefreshNotifier extends ChangeNotifier {
 
 const _log = AppLogger('Router');
 
+// The paths the redirect gates by a switch from `app_config`: while it
+// has not loaded, each reads off.
+
+/// The paywall ([paywallEnabledProvider]).
+bool isPlusPath(String path) => path == RoutePaths.plus;
+
+/// Ruhe für den Bauch ([reliefEnabledProvider]).
+bool isReliefPath(String path) =>
+    path == RoutePaths.relief || path.startsWith('${RoutePaths.relief}/');
+
+/// The Buddy chat and its pages ([buddyChatEnabledProvider]).
+bool isBuddyChatPath(String path) =>
+    path == RoutePaths.buddyChat ||
+    path == RoutePaths.buddyMemory ||
+    path == RoutePaths.buddyReminders;
+
+/// Whether the redirect sends [location] away while `app_config` is
+/// missing ([isPlusPath], [isReliefPath], [isBuddyChatPath]).
+bool isGatedByAppConfig(String location) {
+  final path = Uri.tryParse(location)?.path ?? location;
+  return isPlusPath(path) || isReliefPath(path) || isBuddyChatPath(path);
+}
+
 final navigatorKeyProvider = Provider<GlobalKey<NavigatorState>>((ref) {
   return GlobalKey<NavigatorState>();
 });
@@ -163,23 +186,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (buddyRedirect != null) return buddyRedirect;
 
       // The paywall exists only while the Plus switch is on.
-      if (path == RoutePaths.plus && !ref.read(paywallEnabledProvider)) {
+      if (isPlusPath(path) && !ref.read(paywallEnabledProvider)) {
         return RoutePaths.dashboard;
       }
 
       // Ruhe für den Bauch is invisible while its gate is off; never behind
       // the paywall.
-      final isRelief =
-          path == RoutePaths.relief || path.startsWith('${RoutePaths.relief}/');
-      if (isRelief && !ref.read(reliefEnabledProvider)) {
+      if (isReliefPath(path) && !ref.read(reliefEnabledProvider)) {
         return RoutePaths.discover;
       }
 
       // The Buddy chat exists only while its switch is on.
-      if ((path == RoutePaths.buddyChat ||
-              path == RoutePaths.buddyMemory ||
-              path == RoutePaths.buddyReminders) &&
-          !ref.read(buddyChatEnabledProvider)) {
+      if (isBuddyChatPath(path) && !ref.read(buddyChatEnabledProvider)) {
         return RoutePaths.dashboard;
       }
 

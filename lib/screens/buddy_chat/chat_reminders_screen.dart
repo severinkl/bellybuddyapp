@@ -19,9 +19,9 @@ import 'widgets/cards/reminder_card.dart';
 
 /// „Erinnerungen“: the open reminders set through the Belly Buddy
 /// ([chatRemindersProvider], loaded again each time the page opens),
-/// soonest first, each with its time and text and a control to cancel it
-/// (optimistic: it leaves the list at once and comes back when the call
-/// fails).
+/// soonest first, those still ahead (one that fires leaves the page),
+/// each with its time and text and a control to cancel it (optimistic: it
+/// leaves the list at once and comes back when the call fails).
 class ChatRemindersScreen extends ConsumerStatefulWidget {
   const ChatRemindersScreen({super.key});
 
@@ -43,6 +43,9 @@ class _ChatRemindersScreenState extends ConsumerState<ChatRemindersScreen> {
   ChatRemindersNotifier get _reminders =>
       ref.read(chatRemindersProvider.notifier);
 
+  /// Rebuilds the page when the next reminder on show comes due.
+  Timer? _due;
+
   @override
   void initState() {
     super.initState();
@@ -50,6 +53,29 @@ class _ChatRemindersScreenState extends ConsumerState<ChatRemindersScreen> {
     scheduleMicrotask(() {
       if (mounted) unawaited(_reminders.load());
     });
+  }
+
+  @override
+  void dispose() {
+    _due?.cancel();
+    super.dispose();
+  }
+
+  /// The reminders of [all] still ahead of [now] (a reminder that fired
+  /// leaves the page at once); the page rebuilds when the first of them
+  /// comes due.
+  List<ChatReminder> _ahead(List<ChatReminder> all, DateTime now) {
+    final ahead = [
+      for (final r in all)
+        if (r.remindAt.isAfter(now)) r,
+    ];
+    _due?.cancel();
+    _due = ahead.isEmpty
+        ? null
+        : Timer(ahead.first.remindAt.difference(now), () {
+            if (mounted) setState(() {});
+          });
+    return ahead;
   }
 
   Future<void> _cancel(ChatReminder reminder) async {
@@ -80,21 +106,23 @@ class _ChatRemindersScreenState extends ConsumerState<ChatRemindersScreen> {
             message: ErrorCopy.loadFailed('Die Erinnerungen', plural: true),
             onRetry: () => unawaited(_reminders.load()),
           ),
-          AsyncValue(:final value?) when value.isEmpty => const _Empty(),
-          AsyncValue(:final value?) => ListView(
-            padding: AppConstants.paddingMd,
-            children: [
-              for (final reminder in value) ...[
-                _Row(
-                  key: ValueKey(reminder.id),
-                  reminder: reminder,
-                  now: now,
-                  onCancel: () => unawaited(_cancel(reminder)),
-                ),
-                AppConstants.gap8,
+          AsyncValue(:final value?) => switch (_ahead(value, now)) {
+            final ahead when ahead.isEmpty => const _Empty(),
+            final ahead => ListView(
+              padding: AppConstants.paddingMd,
+              children: [
+                for (final reminder in ahead) ...[
+                  _Row(
+                    key: ValueKey(reminder.id),
+                    reminder: reminder,
+                    now: now,
+                    onCancel: () => unawaited(_cancel(reminder)),
+                  ),
+                  AppConstants.gap8,
+                ],
               ],
-            ],
-          ),
+            ),
+          },
           _ => const _Skeleton(),
         },
       ),

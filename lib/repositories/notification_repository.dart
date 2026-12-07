@@ -81,20 +81,31 @@ class NotificationRepository {
     );
   }
 
+  /// [syncChatReminders] and [cancelAll], one after the other: a sign-out's
+  /// cancel waits for a scheduling run in progress, so none of the last
+  /// user's reminders is scheduled after it.
+  Future<void> _chatQueue = Future.value();
+
   /// Schedules the open chat [reminders] in place of the pending ones
-  /// (the user allowed notifications when they set them). Never throws: a
-  /// failure is logged, the pending ones stay.
-  Future<void> syncChatReminders(List<ChatReminder> reminders) async {
-    try {
-      await _scheduler.scheduleChatReminders(reminders);
-    } catch (e, st) {
-      _log.error('scheduling the chat reminders failed', e, st);
-    }
-  }
+  /// (the user allowed notifications when they set them), after the
+  /// [syncChatReminders] or [cancelAll] before. Never throws: a failure is
+  /// logged, the pending ones stay.
+  Future<void> syncChatReminders(List<ChatReminder> reminders) =>
+      _chatQueue = _chatQueue.then((_) async {
+        try {
+          await _scheduler.scheduleChatReminders(reminders);
+        } catch (e, st) {
+          _log.error('scheduling the chat reminders failed', e, st);
+        }
+      });
 
   /// Cancels every notification of this device, the chat reminders
-  /// included (sign-out).
-  Future<void> cancelAll() => _scheduler.cancelAll();
+  /// included (sign-out), once a chat scheduling run in progress is done.
+  Future<void> cancelAll() {
+    final run = _chatQueue.then((_) => _scheduler.cancelAll());
+    _chatQueue = run.then<void>((_) {}, onError: (_) {});
+    return run;
+  }
 
   Stream<RemoteMessage> get onForegroundMessage =>
       PushNotificationService.onForegroundMessage;

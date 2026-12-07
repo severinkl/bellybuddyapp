@@ -10,6 +10,7 @@ import 'config/app_theme.dart';
 import 'config/constants.dart';
 import 'providers/app_config_provider.dart';
 import 'providers/auth_provider.dart';
+import 'providers/buddy_onboarding_gate_provider.dart';
 import 'providers/chat_reminders_provider.dart';
 import 'providers/diary_provider.dart';
 import 'providers/discover_news_provider.dart';
@@ -54,17 +55,13 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
       _log.debug('no authenticated user on start');
     }
 
-    // Navigate to route from local notification that launched the app,
-    // once app_config is there: the router reads switches from it (a chat
-    // reminder's `/buddy-chat` would go Home while the chat reads off).
+    // Navigate to route from local notification that launched the app.
     final pendingRoute = ref.read(pendingRouteProvider);
     if (pendingRoute != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
         ref.read(pendingRouteProvider.notifier).consume();
-        await _appConfigSettled();
-        if (!mounted) return;
-        ref.read(routerProvider).go(pendingRoute);
+        await _openPendingRoute(pendingRoute);
       });
     }
 
@@ -124,6 +121,28 @@ class _BellyBuddyAppState extends ConsumerState<BellyBuddyApp> {
         }
       }
     });
+  }
+
+  /// Opens [route], the tap route of the notification that launched the
+  /// app. A route the router gates by `app_config` ([isGatedByAppConfig]:
+  /// a chat reminder's `/buddy-chat`, which would go Home while the chat
+  /// reads off) first waits for it ([_appConfigSettled]); when the user
+  /// moved meanwhile (the location at rest changed, [restingLocation]),
+  /// it is dropped rather than pulling them away.
+  Future<void> _openPendingRoute(String route) async {
+    final router = ref.read(routerProvider);
+    if (isGatedByAppConfig(route)) {
+      Uri here() =>
+          restingLocation(router.routerDelegate.currentConfiguration.uri);
+      final before = here();
+      await _appConfigSettled();
+      if (!mounted) return;
+      if (here() != before) {
+        _log.debug('pending route dropped: the user moved meanwhile');
+        return;
+      }
+    }
+    router.go(route);
   }
 
   /// Completes once `app_config` has loaded or failed, at the latest after

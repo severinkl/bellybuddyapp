@@ -135,6 +135,16 @@ const buddyOnboardingGatedPaths = {
 /// query) it holds.
 const _heldPathParam = 'to';
 
+/// Where the app is at rest for [location]: the location `/loading`
+/// holds while the gate is pending (the dashboard by default), else
+/// [location] itself. Tells the gate's own moves from the user's.
+Uri restingLocation(Uri location) {
+  if (location.path != RoutePaths.loading) return location;
+  final held = location.queryParameters[_heldPathParam];
+  final heldUri = held == null ? null : Uri.tryParse(held);
+  return heldUri ?? Uri.parse(RoutePaths.dashboard);
+}
+
 /// The redirect for [location], or null (stay). A gated path waits on
 /// `/loading` (remembering itself) while the gate [isPending], then goes
 /// to `/buddy-onboarding` while the onboarding [isRequired]. `/loading`

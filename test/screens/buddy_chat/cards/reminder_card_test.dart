@@ -11,6 +11,8 @@ import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/cards/entry_group_card.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/cards/reminder_card.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -28,6 +30,24 @@ const _text = 'Trink ein Glas Wasser';
 
 /// The device's now: 7 December 2026, 10:00.
 final _now = DateTime(2026, 12, 7, 10);
+
+/// The clock the card actions read; [_pump] sets it to [_now].
+DateTime _clock = _now;
+
+/// The OS dialog that stays open until [_clock] has moved to [after].
+class _SlowDialog extends FakeNotificationRepository {
+  _SlowDialog(this.after) {
+    permission = NotificationPermission.notDetermined;
+  }
+
+  final DateTime after;
+
+  @override
+  Future<bool> requestAllPermissions() async {
+    _clock = after;
+    return super.requestAllPermissions();
+  }
+}
 
 /// Tomorrow 08:00 on the device, as the real instant core sends.
 final _tomorrow8 = DateTime(2026, 12, 8, 8);
@@ -85,13 +105,17 @@ Future<_Harness> _pump(
   NotificationPermission permission = NotificationPermission.granted,
   bool grantOnRequest = true,
   bool actionable = true,
+  FakeNotificationRepository? repository,
 }) async {
   captureLogs();
   SharedPreferences.setMockInitialValues({});
+  _clock = _now;
   final service = FakeBuddyChatService()..cards.add(card);
-  final notifications = FakeNotificationRepository()
-    ..permission = permission
-    ..grantOnRequest = grantOnRequest;
+  final notifications =
+      repository ??
+      (FakeNotificationRepository()
+        ..permission = permission
+        ..grantOnRequest = grantOnRequest);
   final router = GoRouter(
     routes: [
       GoRoute(
@@ -109,7 +133,7 @@ Future<_Harness> _pump(
     overrides: [
       currentUserIdProvider.overrideWithValue(testUserId),
       buddyChatEnabledProvider.overrideWithValue(true),
-      buddyClockProvider.overrideWithValue(() => _now),
+      buddyClockProvider.overrideWithValue(() => _clock),
       buddyChatServiceProvider.overrideWithValue(service),
       notificationRepositoryProvider.overrideWithValue(notifications),
       buddyChatProvider.overrideWith(
@@ -295,11 +319,105 @@ void main() {
 
       expect(h.service.resolved.single.state, ChatCardState.dismissed);
       expect(h.notifications.requests, 0);
-      expect(
-        find.text('Erinnerung · Die Zeit ist schon vorbei.'),
-        findsOneWidget,
-      );
+      expect(find.text('Die Zeit ist schon vorbei.'), findsOneWidget);
+      expect(find.text('Erinnerung'), findsOneWidget);
       expect(h.notifications.chatReminderSyncs, isEmpty);
+    });
+
+    testWidgets('the OS dialog left open past the time: reported dismissed, '
+        'nothing saved', (tester) async {
+      final at = _now.add(const Duration(minutes: 5));
+      final h = await _pump(
+        tester,
+        _reminder(at: at),
+        repository: _SlowDialog(at.add(const Duration(minutes: 1))),
+      );
+
+      await _tap(tester, _button('Erinnern: $_text'));
+
+      expect(h.notifications.requests, 1);
+      expect(h.service.resolved.single.state, ChatCardState.dismissed);
+      expect(find.text('Die Zeit ist schon vorbei.'), findsOneWidget);
+    });
+
+    testWidgets('the time passes during the call: core saved it, the card '
+        'says it is too late, nothing is scheduled', (tester) async {
+      final at = _now.add(const Duration(minutes: 5));
+      final h = await _pump(tester, _reminder(at: at));
+      final hold = h.service.hold = Completer<void>();
+
+      await tester.tap(_button('Erinnern: $_text'));
+      await tester.pump();
+      _clock = at.add(const Duration(seconds: 1));
+      hold.complete();
+      await tester.pumpAndSettle();
+
+      expect(h.service.resolved.single.state, ChatCardState.saved);
+      expect(find.text('Die Zeit ist schon vorbei.'), findsOneWidget);
+      expect(find.text('Erinnerung gesetzt'), findsNothing);
+      expect(h.notifications.chatReminderSyncs, isEmpty);
+    });
+
+    testWidgets('core finds the time passed (invalid_request): the '
+        'too-late line, reported dismissed', (tester) async {
+      final h = await _pump(tester, _reminder());
+      h.service.resolveErrors.add(
+        const ChatException(
+          status: 400,
+          code: 'invalid_request',
+          message: 'vorbei',
+        ),
+      );
+
+      await _tap(tester, _button('Erinnern: $_text'));
+
+      expect(
+        [for (final r in h.service.resolved) r.state],
+        [ChatCardState.saved, ChatCardState.dismissed],
+      );
+      expect(find.text('Die Zeit ist schon vorbei.'), findsOneWidget);
+      expect(find.text(ChatCardCopy.reminderFailed), findsNothing);
+    });
+
+    testWidgets('a card core settled already (409): no failure line; the '
+        'reminders and the chat load again', (tester) async {
+      final h = await _pump(tester, _reminder());
+      await h.container.read(chatRemindersProvider.future);
+      final loads = h.service.reminderLoads;
+      h.service.resolveErrors.add(
+        const ChatException(
+          status: 409,
+          code: 'already_resolved',
+          message: 'schon erledigt',
+        ),
+      );
+
+      await _tap(tester, _button('Erinnern: $_text'));
+
+      expect(find.text(ChatCardCopy.reminderFailed), findsNothing);
+      expect(h.service.reminderLoads, loads + 1);
+      expect(
+        (h.container.read(buddyChatProvider.notifier) as FakeBuddyChatNotifier)
+            .refreshes,
+        1,
+      );
+    });
+
+    testWidgets('a lost answer: tapping again gets the same reminder', (
+      tester,
+    ) async {
+      final h = await _pump(tester, _reminder());
+      h.service.resolveErrors.add(chatOffline);
+
+      await _tap(tester, _button('Erinnern: $_text'));
+      expect(find.text(ChatCardCopy.reminderFailed), findsOneWidget);
+      await _tap(tester, _button('Erinnern: $_text'));
+
+      expect(find.text('Erinnerung gesetzt'), findsOneWidget);
+      expect(
+        h.container.read(chatRemindersProvider).requireValue.map((r) => r.id),
+        ['r-$_cardId'],
+      );
     });
 
     testWidgets('„Nicht nötig“ dismisses it', (tester) async {

@@ -907,9 +907,9 @@ class AppConstants {
   static const Duration profileGateMaxWait = Duration(seconds: 20);
 
   /// The longest a notification that launched the app waits for
-  /// `app_config` before its route opens: the switches the router reads
-  /// from it (the Buddy chat's, a reminder's target) are off until it is
-  /// there.
+  /// `app_config` before its route opens, when the router gates that route
+  /// by a switch from it (the Buddy chat's, a reminder's target): off
+  /// until it is there.
   static const Duration pendingRouteConfigMaxWait = Duration(seconds: 5);
 
   // Animation durations
