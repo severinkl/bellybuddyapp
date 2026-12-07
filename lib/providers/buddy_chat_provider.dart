@@ -16,6 +16,7 @@ import '../utils/logger.dart';
 import '../widgets/buddy/buddy_actions.dart';
 import '../widgets/buddy/buddy_pose.dart';
 import 'auth_provider.dart';
+import 'buddy_provider.dart';
 import 'chat_card_results.dart';
 import 'chat_reminders_provider.dart';
 
@@ -288,6 +289,12 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   bool _opened = false;
   bool _loadingOlder = false;
 
+  /// [refreshIfStale] asks again once the last load is this old.
+  static const staleAfter = Duration(minutes: 5);
+
+  /// When `GET /state` (the newest page) last answered.
+  DateTime? _loadedAt;
+
   /// Counts the turns begun (the app's own and server turns it waits for):
   /// a `GET /state` answer asked for before a turn began is outdated.
   int _turns = 0;
@@ -303,6 +310,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
   /// reported ([ChatCardResults.shownAs]).
   Future<ChatStateDto> _state({String? before, String? reminderId}) async {
     final dto = await _service.state(before: before, reminderId: reminderId);
+    if (before == null) _loadedAt = ref.read(buddyClockProvider)();
     if (!dto.enabled) return dto;
     return ChatStateDto(
       enabled: true,
@@ -323,6 +331,7 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
     _session = Object();
     _opened = false;
     _loadingOlder = false;
+    _loadedAt = null;
     _turnPhoto = null;
     ref.onDispose(() {
       // Ends every running call's session and the wait for a server turn;
@@ -803,6 +812,27 @@ class BuddyChatNotifier extends AsyncNotifier<BuddyChatState> {
       return;
     }
     _set(_withState(now, dto));
+    _waitIfBusy(dto, session);
+  }
+
+  /// Back in the app: reloads the conversation, as [refresh] does, when
+  /// the last load is [staleAfter] old or older. Silent: a failure shows
+  /// nothing, a failure line on show stays. Nothing while a turn runs or
+  /// before [open].
+  Future<void> refreshIfStale() async {
+    final now = _current;
+    if (!_opened || now == null || now.sending) return;
+    final at = _loadedAt;
+    if (at != null &&
+        ref.read(buddyClockProvider)().difference(at) < staleAfter) {
+      return;
+    }
+    final session = _session;
+    final turns = _turns;
+    final dto = await _fetch(session, turns: turns);
+    if (dto == null || !_live(session) || turns != _turns) return;
+    final shown = _current!;
+    _set(_withState(shown, dto).copyWith(failure: shown.failure));
     _waitIfBusy(dto, session);
   }
 

@@ -5,12 +5,13 @@ import '../../../config/constants.dart';
 import '../../../widgets/common/bb_pill_chip.dart';
 
 /// The reply chips under the Belly Buddy's opener (texts from the server);
-/// tapping one sends its text ([onTap]).
+/// tapping one sends its text ([onTap]; null: shown, not tappable, e.g.
+/// while offline).
 class ChatChips extends StatelessWidget {
   const ChatChips({super.key, required this.chips, required this.onTap});
 
   final List<String> chips;
-  final ValueChanged<String> onTap;
+  final ValueChanged<String>? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +24,10 @@ class ChatChips extends StatelessWidget {
             label: chip,
             bold: true,
             color: AppTheme.background,
-            onTap: () => onTap(chip),
+            onTap: switch (onTap) {
+              final onTap? => () => onTap(chip),
+              null => null,
+            },
           ),
       ],
     );

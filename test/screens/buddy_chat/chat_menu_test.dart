@@ -269,14 +269,15 @@ void main() {
       await _pump(tester, FakeBuddyChatNotifier(_talk()));
 
       final bubble = find.byType(ChatBubble).last;
-      final exposed = tester.widget<Semantics>(
-        find.descendant(of: bubble, matching: find.byType(Semantics)).first,
-      );
+      final node = find
+          .descendant(of: bubble, matching: find.byType(Semantics))
+          .first;
+      final exposed = tester.widget<Semantics>(node);
       expect(exposed.properties.onLongPress, isNotNull);
       expect(ChatBubble.longPressHint, 'Aktionen für diese Nachricht');
       expect(
         tester
-            .getSemantics(bubble)
+            .getSemantics(node)
             .getSemanticsData()
             .hasAction(SemanticsAction.longPress),
         isTrue,
@@ -287,6 +288,37 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(MessageActionsCopy.copyKey), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('a visible „more“ button on Buddy and opener messages opens '
+        'the same sheet; none on the user\'s or the streaming reply', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        FakeBuddyChatNotifier(
+          BuddyChatState(
+            messages: [_opener, _user, _buddy],
+            sending: true,
+            streamingText: 'Ich schaue',
+          ),
+        ),
+      );
+
+      expect(find.byKey(const ValueKey('more-o1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('more-b1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('more-u1')), findsNothing);
+      expect(find.bySemanticsLabel(ChatBubble.longPressHint), findsNWidgets(2));
+      expect(
+        tester.getSize(find.byKey(const ValueKey('more-b1'))),
+        const Size(48, 48),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('more-b1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(MessageActionsCopy.reportKey), findsOneWidget);
       semantics.dispose();
     });
 
@@ -331,10 +363,12 @@ void main() {
       expect(
         tester
             .widget<GestureDetector>(
-              find.descendant(
-                of: find.byType(ChatBubble).last,
-                matching: find.byType(GestureDetector),
-              ),
+              find
+                  .descendant(
+                    of: find.byType(ChatBubble).last,
+                    matching: find.byType(GestureDetector),
+                  )
+                  .first,
             )
             .onLongPress,
         isNotNull,

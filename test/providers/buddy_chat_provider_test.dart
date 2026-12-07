@@ -9,6 +9,7 @@ import 'package:belly_buddy/models/chat/chat_quota.dart';
 import 'package:belly_buddy/models/chat/chat_reminder.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
+import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/chat_card_results.dart';
 import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_actions.dart';
@@ -1068,6 +1069,74 @@ void main() {
       });
       expect(current().failure, isNull);
       expect(current().justRemembered.map((m) => m.id), ['k0', 'k1']);
+    });
+  });
+
+  group('refreshIfStale (back in the app)', () {
+    late DateTime now;
+
+    setUp(() {
+      now = DateTime(2026, 12, 7, 10);
+      container = createContainer(
+        overrides: [
+          buddyChatServiceProvider.overrideWithValue(service),
+          buddyChatPollingProvider.overrideWithValue(_polling),
+          user.override,
+          buddyClockProvider.overrideWithValue(() => now),
+        ],
+      );
+    });
+
+    test('a load younger than 5 minutes: nothing asked', () async {
+      await container.read(buddyChatProvider.future);
+      await notifier().open();
+      now = now.add(const Duration(minutes: 4, seconds: 59));
+
+      await notifier().refreshIfStale();
+
+      expect(service.stateCalls, hasLength(1));
+    });
+
+    test('older: asked again and shown', () async {
+      await container.read(buddyChatProvider.future);
+      await notifier().open();
+      service.states
+        ..clear()
+        ..add(_dto([opener, _message('b9')]));
+      now = now.add(BuddyChatNotifier.staleAfter);
+
+      await notifier().refreshIfStale();
+
+      expect(service.stateCalls, hasLength(2));
+      expect(current().messages.map((m) => m.id), ['o1', 'b9']);
+      // Fresh again.
+      await notifier().refreshIfStale();
+      expect(service.stateCalls, hasLength(2));
+    });
+
+    test('a failure is silent', () async {
+      await container.read(buddyChatProvider.future);
+      await notifier().open();
+      service.states
+        ..clear()
+        ..add(_error(0, ChatException.network));
+      now = now.add(const Duration(minutes: 6));
+
+      await notifier().refreshIfStale();
+
+      expect(current().failure, isNull);
+      expect(current().messages.map((m) => m.id), ['o1']);
+    });
+
+    test('not while a reply runs', () async {
+      final (sending,) = await startTurn();
+      now = now.add(const Duration(minutes: 6));
+
+      await notifier().refreshIfStale();
+
+      expect(service.stateCalls, hasLength(1));
+      await emit([ChatDone(_message('b1'), _quota)]);
+      await sending;
     });
   });
 

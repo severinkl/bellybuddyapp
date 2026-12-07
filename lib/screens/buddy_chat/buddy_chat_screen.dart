@@ -149,6 +149,16 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(BuddyChatScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Another reminder tapped while the chat shows: core hears of it.
+    if (widget.reminderId != oldWidget.reminderId &&
+        widget.reminderId != null) {
+      unawaited(_open());
+    }
+  }
+
   Future<void> _open() async {
     if (!mounted) return;
     if (!_opening) setState(() => _opening = true);
@@ -198,8 +208,10 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
 
   /// The session's transcript replaces what it produced before; the text
   /// from before it stays in front.
+  /// At the message's limit the rest is dropped and listening stops.
   void _showTranscript(String transcript) {
-    final text = dictationText(_dictationBase, transcript);
+    final full = dictationText(_dictationBase, transcript);
+    final text = ChatInputBar.capped(full);
     _dictationShown = text;
     _applyingDictation = true;
     _input.value = TextEditingValue(
@@ -207,6 +219,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
       selection: TextSelection.collapsed(offset: text.length),
     );
     _applyingDictation = false;
+    if (!identical(text, full)) _dictation.stop();
   }
 
   /// The user edits the field by hand while listening: listening stops and
@@ -381,10 +394,12 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   void _retry(BuddyChatState state) {
     if (state.failure == BuddyChatCopy.olderFailed) {
       unawaited(_loadOlder());
-    } else if (_retryText case final text?) {
+    } else if (_retryText case final kept?) {
+      // What the field holds wins (with the photo in the slot); empty, the
+      // failed turn's text goes again (its photo is in the slot again).
+      final typed = _input.text.trim();
       _input.clear();
-      // The photo of the failed turn is in the input again: it goes along.
-      _send(text);
+      _send(typed.isEmpty ? kept : typed);
     } else {
       unawaited(_chat.refresh());
     }
@@ -495,13 +510,24 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     });
     ref.listen(dictationProvider, _onDictationChanged);
     // Back in the app the day may have turned: a used-up day is asked again.
+    // Else, while the chat shows and no reply runs, a stale one is reloaded
+    // (silently; the input is left alone).
     ref.listen(appForegroundProvider, (_, _) {
-      if (ref.read(buddyChatProvider).value?.quota.dayLimitReached ?? false) {
+      final state = ref.read(buddyChatProvider).value;
+      if (state == null) return;
+      if (state.quota.dayLimitReached) {
         unawaited(_chat.open());
+      } else if (!state.sending &&
+          (ModalRoute.of(context)?.isCurrent ?? true)) {
+        unawaited(_chat.refreshIfStale());
       }
     });
     ref.listen(deviceOfflineProvider, (_, offline) {
       if (offline && _dictation.active) _dictation.stop(finalResult: true);
+      // Back online after a first open that failed: open again.
+      if (!offline && ref.read(buddyChatProvider).hasError) {
+        unawaited(_open());
+      }
     });
     final chat = ref.watch(buddyChatProvider);
     return Scaffold(
@@ -527,7 +553,14 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
   Widget _body(AsyncValue<BuddyChatState> chat) {
     final state = chat.value;
     if (chat.hasError && !chat.isLoading) {
-      return BbErrorState(message: BuddyChatCopy.reloadFailed, onRetry: _open);
+      final offline =
+          ref.watch(deviceOfflineProvider) ||
+          (chat.error is ChatException &&
+              (chat.error! as ChatException).code == ChatException.network);
+      return BbErrorState(
+        message: offline ? ChatNotice.offline : BuddyChatCopy.reloadFailed,
+        onRetry: _open,
+      );
     }
     if (state == null ||
         chat.isLoading ||
@@ -540,7 +573,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     final failure = state.failure;
     return Column(
       children: [
-        Expanded(child: _messages(state)),
+        Expanded(child: _messages(state, offline: offline)),
         if (offline)
           const ChatNotice(text: ChatNotice.offline)
         else if (_dictationNotice case final notice?)
@@ -579,8 +612,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     );
   }
 
-  Widget _messages(BuddyChatState state) {
-    final items = _items(state);
+  Widget _messages(BuddyChatState state, {required bool offline}) {
+    final items = _items(state, offline: offline);
     return RefreshIndicator(
       onRefresh: _loadOlder,
       child: NotificationListener<ScrollNotification>(
@@ -600,7 +633,8 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
     );
   }
 
-  List<Widget> _items(BuddyChatState state) {
+  /// [offline]: the input is disabled, and so are the chips.
+  List<Widget> _items(BuddyChatState state, {required bool offline}) {
     final messages = state.messages;
     final last = messages.lastOrNull;
     return [
@@ -616,6 +650,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           photo: state.photoTurns.photoOfMessage(m.id)?.bytes,
           hadPhoto: m.hadImage,
           onLongPress: () => unawaited(_onMessageActions(m)),
+          moreKey: ValueKey('more-${m.id}'),
         ),
         if (shownCards(ref, m.cards).isNotEmpty)
           ChatReplyCards(
@@ -630,7 +665,7 @@ class _BuddyChatScreenState extends ConsumerState<BuddyChatScreen> {
           !state.quota.inputReplaced &&
           last?.role == ChatRole.opener &&
           state.chips.isNotEmpty)
-        ChatChips(chips: state.chips, onTap: _send),
+        ChatChips(chips: state.chips, onTap: offline ? null : _send),
       if (state.sending) ...[
         state.streamingText.isEmpty
             ? const ChatThinkingBubble()

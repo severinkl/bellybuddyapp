@@ -4,6 +4,7 @@ import 'package:belly_buddy/models/chat/buddy_memory.dart';
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_message.dart';
 import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
+import 'package:belly_buddy/providers/app_foreground_provider.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/providers/outbox_triggers_provider.dart';
@@ -16,6 +17,7 @@ import 'package:belly_buddy/screens/buddy_chat/widgets/chat_header.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_input_bar.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_notice.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_states.dart';
+import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/utils/error_copy.dart';
 import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_actions.dart';
@@ -218,6 +220,47 @@ void main() {
     expect(_headerBuddy(tester).currentAction, BuddyAction.hug);
   });
 
+  testWidgets('another reminder while the chat shows: opened with it', (
+    tester,
+  ) async {
+    final fake = FakeBuddyChatNotifier(_openerState());
+    final router = GoRouter(
+      initialLocation: '/chat?reminder=r1',
+      routes: [
+        GoRoute(
+          path: '/chat',
+          builder: (_, state) => BuddyChatScreen(
+            reminderId: state.uri.queryParameters['reminder'],
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    final container = ProviderContainer.test(
+      overrides: [
+        buddyChatProvider.overrideWith(() => fake),
+        currentUserIdProvider.overrideWithValue(null),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: germanRouterApp(router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(fake.opened, ['r1']);
+
+    router.go('/chat?reminder=r2');
+    await tester.pumpAndSettle();
+    expect(fake.opened, ['r1', 'r2']);
+
+    // The same again: nothing.
+    router.go('/chat?reminder=r2');
+    await tester.pumpAndSettle();
+    expect(fake.opened, ['r1', 'r2']);
+  });
+
   testWidgets('a failure shows above the input; „Nochmal“ sends again', (
     tester,
   ) async {
@@ -263,6 +306,18 @@ void main() {
 
     expect(find.text(ChatNotice.offline), findsOneWidget);
     expect(_field(tester).enabled, isFalse);
+  });
+
+  testWidgets('offline: the chips show, but a tap sends nothing', (
+    tester,
+  ) async {
+    final fake = FakeBuddyChatNotifier(_openerState());
+    await _pump(tester, fake, offline: true);
+
+    expect(find.text('Tag erzählen'), findsOneWidget);
+    await tester.tap(find.text('Tag erzählen'));
+    await tester.pump();
+    expect(fake.sent, isEmpty);
   });
 
   testWidgets('online: the input is enabled, no hint', (tester) async {
@@ -347,6 +402,72 @@ void main() {
     expect(find.text(ChatClosed.needsConsent), findsOneWidget);
     expect(find.text(ChatClosed.consentButton), findsOneWidget);
     expect(find.byType(ChatInputBar), findsNothing);
+  });
+
+  testWidgets('a first open offline: the offline line with retry; back '
+      'online, it opens by itself', (tester) async {
+    final fake = _FailingChatNotifier(
+      error: const ChatException(
+        status: 0,
+        code: ChatException.network,
+        message: ErrorCopy.generic,
+      ),
+    );
+    final connectivity = StreamController<List<ConnectivityResult>>();
+    addTearDown(connectivity.close);
+    final router = GoRouter(
+      routes: [GoRoute(path: '/', builder: (_, _) => const BuddyChatScreen())],
+    );
+    addTearDown(router.dispose);
+    final container = ProviderContainer.test(
+      overrides: [
+        buddyChatProvider.overrideWith(() => fake),
+        currentUserIdProvider.overrideWithValue(null),
+        currentConnectivityProvider.overrideWithValue(
+          () async => const [ConnectivityResult.none],
+        ),
+        connectivityChangesProvider.overrideWithValue(connectivity.stream),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: germanRouterApp(router),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(ChatNotice.offline), findsOneWidget);
+    expect(find.text(BuddyChatCopy.reloadFailed), findsNothing);
+    await tester.tap(find.text(ErrorCopy.retry));
+    await tester.pumpAndSettle();
+    expect(fake.opened, hasLength(2));
+
+    fake.error = null;
+    connectivity.add(const [ConnectivityResult.wifi]);
+    await tester.pumpAndSettle();
+    expect(fake.opened, hasLength(3));
+  });
+
+  testWidgets('back in the app: a stale chat is asked for, only while it '
+      'shows and no reply runs; the input stays', (tester) async {
+    final fake = FakeBuddyChatNotifier(_openerState());
+    await _pump(tester, fake);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(BuddyChatScreen)),
+    );
+    await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'Halb getippt');
+
+    container.read(appForegroundProvider.notifier).state++;
+    await tester.pump();
+    expect(fake.staleChecks, 1);
+    expect(_field(tester).controller!.text, 'Halb getippt');
+
+    fake.emit(fake.current.copyWith(sending: true));
+    await tester.pump();
+    container.read(appForegroundProvider.notifier).state++;
+    await tester.pump();
+    expect(fake.staleChecks, 1);
   });
 
   testWidgets('a failed first load shows the error with retry', (tester) async {
@@ -593,13 +714,25 @@ void main() {
 
 /// A first load that fails: the provider's error state.
 class _FailingChatNotifier extends FakeBuddyChatNotifier {
-  _FailingChatNotifier() : super(const BuddyChatState());
+  _FailingChatNotifier({this.error = const _Opaque()})
+    : super(const BuddyChatState());
+
+  /// What the open fails with; null: it opens.
+  Object? error;
 
   @override
   Future<void> open({String? reminderId}) async {
     await super.open(reminderId: reminderId);
-    state = AsyncError(StateError('offline'), StackTrace.empty);
+    if (error case final e?) {
+      state = AsyncError(e, StackTrace.empty);
+    } else {
+      state = const AsyncData(BuddyChatState());
+    }
   }
+}
+
+class _Opaque implements Exception {
+  const _Opaque();
 }
 
 /// A first load that waits for [loaded].

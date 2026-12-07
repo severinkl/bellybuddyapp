@@ -140,4 +140,43 @@ void main() {
     await settle();
     expect(done, isTrue);
   });
+
+  test(
+    'tap-tap-tap: the stop of the old session does not stop the new one',
+    () async {
+      engine.listenGate = Completer();
+      service.listen().listen((_) {});
+      await settle();
+      await service.stop();
+      expect(engine.stops, 1);
+
+      // Started again before the old listen has finished starting.
+      service.listen().listen((_) {});
+      await settle();
+      engine.listenGate!.complete();
+      await settle();
+
+      expect(engine.stops, 1);
+    },
+  );
+
+  test('a session nobody listens to any more ends with its done, even '
+      'without listening', () async {
+    final heard = service.listen().listen((_) {});
+    await settle();
+    await heard.cancel();
+    expect(service.hasSession, isTrue);
+
+    engine.onStatus!('done');
+    await settle();
+    expect(service.hasSession, isFalse);
+  });
+
+  test('a session still listened to waits for its own listening', () async {
+    service.listen().listen((_) {});
+    await settle();
+    engine.onStatus!('done');
+    await settle();
+    expect(service.hasSession, isTrue);
+  });
 }

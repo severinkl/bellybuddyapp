@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
+import '../../../widgets/common/circle_icon_button.dart';
 import 'chat_photo_picking.dart';
 
 /// One message of the chat: the user's on the right in the primary colour,
@@ -10,7 +11,10 @@ import 'chat_photo_picking.dart';
 /// the sender squared. With [onLongPress] (a stored message) a long press
 /// opens the message's actions sheet, and the text is not selectable: the
 /// sheet offers „Kopieren“ instead, so the two never fight over the press.
-/// Without it (the reply that still streams) the text is selectable.
+/// Without it (the reply that still streams) the text is selectable. A
+/// Belly Buddy message with actions also has a quiet „more“ button at its
+/// lower edge that opens them ([moreKey]): the long press is not the only
+/// way to „Antwort melden“.
 ///
 /// A user message that came with a photo shows it above the text while
 /// the [photo] is in memory; else, with [hadPhoto], a small „Foto“ tag
@@ -23,6 +27,7 @@ class ChatBubble extends StatelessWidget {
     this.photo,
     this.hadPhoto = false,
     this.onLongPress,
+    this.moreKey,
   });
 
   /// What assistive tech reads for the long press.
@@ -38,6 +43,9 @@ class ChatBubble extends StatelessWidget {
 
   /// Opens the actions of this message; null: it has none.
   final VoidCallback? onLongPress;
+
+  /// The key of the „more“ button.
+  final Key? moreKey;
 
   /// Round corners, the one towards the sender squared.
   static BorderRadius shapeFor({required bool fromUser}) {
@@ -64,72 +72,96 @@ class ChatBubble extends StatelessWidget {
       color: AppTheme.foreground,
     );
     final onLongPress = this.onLongPress;
-    return ChatBubbleFrame(
-      fromUser: fromUser,
-      child: Semantics(
-        label: fromUser ? 'Du' : 'Belly Buddy',
+    final bubble = Semantics(
+      // Its own node, apart from the „more“ button beside it.
+      container: true,
+      label: fromUser ? 'Du' : 'Belly Buddy',
+      onLongPress: onLongPress,
+      onLongPressHint: onLongPress == null ? null : longPressHint,
+      child: GestureDetector(
         onLongPress: onLongPress,
-        onLongPressHint: onLongPress == null ? null : longPressHint,
-        child: GestureDetector(
-          onLongPress: onLongPress,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: fromUser ? AppTheme.primary : AppTheme.card,
-              borderRadius: shapeFor(fromUser: fromUser),
-            ),
-            child: Padding(
-              padding: padding,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (photo case final photo?)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        bottom: text.isEmpty ? 0 : AppConstants.spacingSm,
-                      ),
-                      child: Semantics(
-                        label: ChatPhotoCopy.attached,
-                        image: true,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            AppConstants.radiusSm,
-                          ),
-                          child: Image.memory(
-                            photo,
-                            key: photoKey,
-                            width: AppConstants.chatPhotoBubbleWidth,
-                            fit: BoxFit.cover,
-                            excludeFromSemantics: true,
-                          ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: fromUser ? AppTheme.primary : AppTheme.card,
+            borderRadius: shapeFor(fromUser: fromUser),
+          ),
+          child: Padding(
+            padding: padding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (photo case final photo?)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: text.isEmpty ? 0 : AppConstants.spacingSm,
+                    ),
+                    child: Semantics(
+                      label: ChatPhotoCopy.attached,
+                      image: true,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          AppConstants.radiusSm,
                         ),
-                      ),
-                    )
-                  else if (hadPhoto)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        bottom: text.isEmpty ? 0 : AppConstants.spacingXs,
-                      ),
-                      child: const Text(
-                        ChatPhotoCopy.tag,
-                        key: photoTagKey,
-                        style: TextStyle(
-                          fontSize: AppTheme.fontSizeCaption,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.mutedForeground,
+                        child: Image.memory(
+                          photo,
+                          key: photoKey,
+                          width: AppConstants.chatPhotoBubbleWidth,
+                          fit: BoxFit.cover,
+                          excludeFromSemantics: true,
                         ),
                       ),
                     ),
-                  if (text.isNotEmpty || (photo == null && !hadPhoto))
-                    onLongPress == null
-                        ? SelectableText(text, style: style)
-                        : Text(text, style: style),
-                ],
-              ),
+                  )
+                else if (hadPhoto)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: text.isEmpty ? 0 : AppConstants.spacingXs,
+                    ),
+                    child: const Text(
+                      ChatPhotoCopy.tag,
+                      key: photoTagKey,
+                      style: TextStyle(
+                        fontSize: AppTheme.fontSizeCaption,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.mutedForeground,
+                      ),
+                    ),
+                  ),
+                if (text.isNotEmpty || (photo == null && !hadPhoto))
+                  onLongPress == null
+                      ? SelectableText(text, style: style)
+                      : Text(text, style: style),
+              ],
             ),
           ),
         ),
       ),
+    );
+    return ChatBubbleFrame(
+      fromUser: fromUser,
+      child: fromUser || onLongPress == null
+          ? bubble
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Flexible(child: bubble),
+                Semantics(
+                  container: true,
+                  child: CircleIconButton(
+                    tapKey: moreKey,
+                    icon: Icons.more_horiz,
+                    semanticLabel: longPressHint,
+                    size: AppConstants.minTapTarget,
+                    iconSize: AppConstants.iconSizeSm,
+                    backgroundColor: Colors.transparent,
+                    iconColor: AppTheme.mutedForeground,
+                    onPressed: onLongPress,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

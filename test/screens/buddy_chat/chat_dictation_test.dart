@@ -104,6 +104,20 @@ void main() {
     expect(find.bySemanticsLabel('Diktat starten'), findsOneWidget);
   });
 
+  testWidgets('dictation stops filling at 4000 characters and stops', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.enterText(find.byKey(ChatInputBar.fieldKey), 'a' * 3990);
+    await tester.pump();
+    await tapMic(tester);
+    await say(tester, 'Heute gab es Reis mit Gemüse');
+
+    expect(field(tester).runes.length, 4000);
+    expect(field(tester), endsWith(' Heute gab'));
+    expect(service.stops, 1);
+  });
+
   testWidgets('editing by hand stops listening and keeps the field', (
     tester,
   ) async {

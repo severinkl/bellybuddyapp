@@ -582,6 +582,12 @@ class AppConstants {
   // counter doubles as a visible limit so the user isn't surprised.
   static const int dislikeCommentMaxLength = 1000;
 
+  /// Longest chat message, in code points (contract: 4000 after trimming).
+  static const int chatMessageMaxLength = 4000;
+
+  /// From this many code points on, the chat input shows its counter.
+  static const int chatMessageCounterFrom = 3600;
+
   /// Longest comment of a reported Buddy reply (contract: 2000).
   static const int chatReportCommentMaxLength = 2000;
 

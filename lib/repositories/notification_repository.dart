@@ -99,11 +99,29 @@ class NotificationRepository {
         }
       });
 
+  /// How long [cancelAll] waits for a chat scheduling run in progress.
+  static const cancelWaitLimit = Duration(seconds: 3);
+
   /// Cancels every notification of this device, the chat reminders
-  /// included (sign-out), once a chat scheduling run in progress is done.
+  /// included (sign-out), once a chat scheduling run in progress is done,
+  /// or after [cancelWaitLimit] (a hung platform call). A run that ends
+  /// after that may have scheduled after the cancel: the cancel is
+  /// repeated once it ends (later runs wait for that).
   Future<void> cancelAll() {
-    final run = _chatQueue.then((_) => _scheduler.cancelAll());
-    _chatQueue = run.then<void>((_) {}, onError: (_) {});
+    final before = _chatQueue;
+    var late = false;
+    final run = before
+        .timeout(cancelWaitLimit, onTimeout: () => late = true)
+        .then((_) => _scheduler.cancelAll());
+    _chatQueue = run.then<void>((_) async {
+      if (!late) return;
+      await before;
+      try {
+        await _scheduler.cancelAll();
+      } catch (e, st) {
+        _log.error('cancelling again after a late run failed', e, st);
+      }
+    }, onError: (_) {});
     return run;
   }
 

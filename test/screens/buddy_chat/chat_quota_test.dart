@@ -627,8 +627,8 @@ void main() {
       expect(find.byKey(ChatInputBar.photoPreviewKey), findsOneWidget);
     });
 
-    testWidgets('a failure while typing: „Nochmal“ sends the failed text '
-        'once, a later unrelated failure does not offer it', (tester) async {
+    testWidgets('a failure while typing: „Nochmal“ sends what the field '
+        'holds; a later unrelated failure does not send', (tester) async {
       final service = _RefusingService(_failed)
         ..quota = _plusUser
         ..hold = Completer<void>();
@@ -643,7 +643,7 @@ void main() {
       service.hold = null;
       await tester.tap(find.text('Nochmal'));
       await tester.pumpAndSettle();
-      expect(service.sent.map((s) => s.text), ['Alt', 'Alt']);
+      expect(service.sent.map((s) => s.text), ['Alt', 'Neu']);
 
       // The retry failed again, then an unrelated failure line shows.
       service.stateError = _failed;
@@ -652,8 +652,26 @@ void main() {
       final calls = service.stateCalls;
       await tester.tap(find.text('Nochmal'));
       await tester.pumpAndSettle();
-      expect(service.sent.map((s) => s.text), ['Alt', 'Alt']);
+      expect(service.sent.map((s) => s.text), ['Alt', 'Neu']);
       expect(service.stateCalls, greaterThan(calls));
+    });
+
+    testWidgets('„Nochmal“ with the field empty sends the failed text', (
+      tester,
+    ) async {
+      final service = _RefusingService(_failed)
+        ..quota = _plusUser
+        ..hold = Completer<void>();
+      await _pumpReal(tester, service);
+      await _tapSend(tester, text: 'Alt');
+      await tester.enterText(find.byKey(ChatInputBar.fieldKey), '  ');
+      service.hold!.complete();
+      await tester.pumpAndSettle();
+      service.hold = null;
+
+      await tester.tap(find.text('Nochmal'));
+      await tester.pumpAndSettle();
+      expect(service.sent.map((s) => s.text), ['Alt', 'Alt']);
     });
   });
 
@@ -808,6 +826,29 @@ void main() {
       expect(_fieldText(tester), isEmpty);
     });
 
+    testWidgets('at most 4000 characters (code points); the counter from '
+        '3600 on', (tester) async {
+      final container = _containerWith(
+        FakeBuddyChatNotifier(_state(_plusUser)),
+      );
+      await _mount(tester, container);
+      final field = find.byKey(ChatInputBar.fieldKey);
+
+      await tester.enterText(field, 'a' * 3599);
+      await tester.pump();
+      expect(find.textContaining('/ 4000'), findsNothing);
+
+      await tester.enterText(field, 'a' * 3600);
+      await tester.pump();
+      expect(find.text('3600 / 4000'), findsOneWidget);
+
+      // Emoji are one code point each, two UTF-16 units.
+      await tester.enterText(field, '😀' * 4100);
+      await tester.pump();
+      expect(_fieldText(tester).runes.length, 4000);
+      expect(find.text('4000 / 4000'), findsOneWidget);
+    });
+
     testWidgets('a failed turn arriving while the screen is open comes back '
         'once, and „Nochmal“ still sends it', (tester) async {
       final chat = FakeBuddyChatNotifier(_state(_plusUser));
@@ -829,9 +870,8 @@ void main() {
       expect(chat.sent, ['Hallo Buddy']);
     });
 
-    testWidgets('typing: the later unsent text is only what „Nochmal“ sends', (
-      tester,
-    ) async {
+    testWidgets('typing: the field is not overwritten, and „Nochmal“ sends '
+        'what it holds', (tester) async {
       final chat = FakeBuddyChatNotifier(_state(_plusUser));
       final container = _containerWith(chat);
       await _mount(tester, container);
@@ -847,10 +887,10 @@ void main() {
       // The field is not overwritten and the notifier keeps nothing ...
       expect(_fieldText(tester), 'Neu');
       expect(chat.current.unsentText, isNull);
-      // ... and „Nochmal“ still sends it.
+      // ... and „Nochmal“ sends the field's text.
       await tester.tap(find.text('Nochmal'));
       await tester.pumpAndSettle();
-      expect(chat.sent, ['Alt']);
+      expect(chat.sent, ['Neu']);
     });
 
     testWidgets('it waits behind the line until the input is back', (

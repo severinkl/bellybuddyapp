@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/app_theme.dart';
@@ -25,7 +26,10 @@ import 'chat_plus_card.dart';
 /// ([onRemovePhoto]), and a message may be that photo alone. The photo
 /// button is as disabled as sending is.
 ///
-/// With [tasterLeft] a quiet countdown sits directly under the pill.
+/// With [tasterLeft] a quiet countdown sits directly under the pill. A
+/// message is at most [AppConstants.chatMessageMaxLength] code points (what
+/// core counts): more is cut, and from
+/// [AppConstants.chatMessageCounterFrom] on a counter „n / 4000“ shows.
 class ChatInputBar extends StatefulWidget {
   const ChatInputBar({
     super.key,
@@ -65,6 +69,23 @@ class ChatInputBar extends StatefulWidget {
   final int? tasterLeft;
   final String? initialText;
   final TextEditingController? controller;
+
+  /// [text] cut to [AppConstants.chatMessageMaxLength] code points.
+  static String capped(String text) {
+    final runes = text.runes;
+    return runes.length <= AppConstants.chatMessageMaxLength
+        ? text
+        : String.fromCharCodes(runes.take(AppConstants.chatMessageMaxLength));
+  }
+
+  static final _cap = TextInputFormatter.withFunction((oldValue, newValue) {
+    final cut = capped(newValue.text);
+    if (identical(cut, newValue.text)) return newValue;
+    return TextEditingValue(
+      text: cut,
+      selection: TextSelection.collapsed(offset: cut.length),
+    );
+  });
 
   @override
   State<ChatInputBar> createState() => _ChatInputBarState();
@@ -116,14 +137,38 @@ class _ChatInputBarState extends State<ChatInputBar> {
               ),
             ),
           _pill(),
-          if (widget.tasterLeft case final left?)
-            Padding(
-              padding: const EdgeInsets.only(
-                left: AppConstants.spacingMd,
-                top: AppConstants.spacingXs,
-              ),
-              child: ChatTasterLine(left: left),
-            ),
+          ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) {
+              final length = _controller.text.runes.length;
+              final counter = length >= AppConstants.chatMessageCounterFrom;
+              if (widget.tasterLeft == null && !counter) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(
+                  left: AppConstants.spacingMd,
+                  right: AppConstants.spacingMd,
+                  top: AppConstants.spacingXs,
+                ),
+                child: Row(
+                  children: [
+                    if (widget.tasterLeft case final left?)
+                      ChatTasterLine(left: left),
+                    const Spacer(),
+                    if (counter)
+                      Text(
+                        '$length / ${AppConstants.chatMessageMaxLength}',
+                        style: const TextStyle(
+                          fontSize: AppTheme.fontSizeCaptionLG,
+                          color: AppTheme.mutedForeground,
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
         ],
       ),
     );
@@ -160,6 +205,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
               maxLines: AppConstants.chatInputMaxLines,
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
+              inputFormatters: [ChatInputBar._cap],
               style: const TextStyle(
                 fontSize: AppTheme.fontSizeBodyLG,
                 color: AppTheme.foreground,

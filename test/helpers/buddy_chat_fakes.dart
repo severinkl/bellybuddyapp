@@ -83,6 +83,11 @@ class FakeBuddyChatNotifier extends BuddyChatNotifier {
   @override
   Future<void> refresh() async => refreshes++;
 
+  int staleChecks = 0;
+
+  @override
+  Future<void> refreshIfStale() async => staleChecks++;
+
   @override
   Future<void> loadOlder() async => olderLoads++;
 

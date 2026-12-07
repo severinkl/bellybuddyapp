@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -108,7 +110,15 @@ class PackageSpeechEngine implements SpeechEngine {
 
 /// One listen session: its stream and how far it got.
 class _Session {
+  _Session() {
+    stream.onCancel = () => abandoned = true;
+  }
+
   final stream = StreamController<String>();
+
+  /// Nobody listens to [stream] any more: its `done` may end it even
+  /// without its `listening`.
+  bool abandoned = false;
 
   /// `speech.listen` was called (so `stop` has something to stop).
   bool listenCalled = false;
@@ -132,6 +142,10 @@ class SpeechDictationService implements DictationService {
 
   final SpeechEngine _engine;
   _Session? _session;
+
+  /// Whether a session is open (not ended yet).
+  @visibleForTesting
+  bool get hasSession => _session != null;
 
   @override
   Future<bool> available() async {
@@ -182,8 +196,11 @@ class SpeechDictationService implements DictationService {
           }
         },
       );
-      // Stopped while `listen` was starting: it runs now, so stop it.
-      if (session.stopRequested) await _engine.stop();
+      // Stopped while `listen` was starting: it runs now, so stop it;
+      // unless a newer session runs meanwhile (that one is not stopped).
+      if (session.stopRequested && identical(_session, session)) {
+        await _engine.stop();
+      }
     } catch (e) {
       _log.warn('Listening failed (${e.runtimeType})');
       if (identical(_session, session)) _end();
@@ -203,8 +220,11 @@ class SpeechDictationService implements DictationService {
     if (session == null) return;
     if (status == 'listening') session.sawListening = true;
     // `done` is the platform's last word: all results are delivered. One
-    // before this session's `listening` is an earlier session's.
-    if (status == 'done' && session.sawListening) _end();
+    // before this session's `listening` is an earlier session's, unless
+    // nobody listens to this one any more (nothing to lose by ending it).
+    if (status == 'done' && (session.sawListening || session.abandoned)) {
+      _end();
+    }
   }
 
   void _end() {
