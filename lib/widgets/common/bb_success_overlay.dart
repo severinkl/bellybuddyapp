@@ -442,6 +442,8 @@ class _PillActionButton extends StatelessWidget {
     );
     if (!whole) return pill;
     final button = Semantics(
+      // The action's key (what tests tap) names the whole pill.
+      key: action.key,
       button: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

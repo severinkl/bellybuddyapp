@@ -120,6 +120,9 @@ class _RecentMealRow extends StatelessWidget {
               ].where((s) => s.isNotEmpty).join(', '),
               hint: 'In die Mahlzeit übernehmen',
               excludeChild: true,
+              // At the start: centred, a short title and summary sat
+              // indented.
+              tapAlignment: AlignmentDirectional.centerStart,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   vertical: AppConstants.spacingSm,
@@ -162,14 +165,21 @@ class _RecentMealRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppConstants.spacingSm),
-          BbButton(
-            tapKey: repeatKey,
-            label: 'Nochmal',
-            semanticLabel: '${meal.title} nochmal eintragen',
-            compact: true,
-            isOutlined: true,
-            isLoading: saving,
-            onPressed: onRepeat,
+          // Room above and below: the pill's outline is as tall as a
+          // two-line row and sat on the card's own border.
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: AppConstants.spacingSm,
+            ),
+            child: BbButton(
+              tapKey: repeatKey,
+              label: 'Nochmal',
+              semanticLabel: '${meal.title} nochmal eintragen',
+              compact: true,
+              isOutlined: true,
+              isLoading: saving,
+              onPressed: onRepeat,
+            ),
           ),
         ],
       ),
