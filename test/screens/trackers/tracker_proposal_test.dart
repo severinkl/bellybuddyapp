@@ -6,6 +6,7 @@ import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/chat/chat_photo.dart';
 import 'package:belly_buddy/providers/chat_card_actions.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
+import 'package:belly_buddy/providers/drink_tracker_provider.dart';
 import 'package:belly_buddy/providers/meal_tracker_provider.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/drink_repository.dart';
@@ -13,6 +14,7 @@ import 'package:belly_buddy/repositories/entry_repository.dart';
 import 'package:belly_buddy/repositories/ingredient_repository.dart';
 import 'package:belly_buddy/repositories/meal_media_repository.dart';
 import 'package:belly_buddy/screens/trackers/drink/drink_tracker_screen.dart';
+import 'package:belly_buddy/screens/trackers/drink/widgets/drink_search.dart';
 import 'package:belly_buddy/screens/trackers/gut_feeling/gut_feeling_tracker_screen.dart';
 import 'package:belly_buddy/screens/trackers/meal/meal_tracker_screen.dart';
 import 'package:belly_buddy/screens/trackers/toilet/toilet_tracker_screen.dart';
@@ -187,6 +189,89 @@ void main() {
     expect(row['tracked_at'], wallClockToWire(_at));
     expect(row['id'], _entryId);
     expect(saved, [_entryId]);
+  });
+
+  testWidgets('drink: a new drink opens the search on its name; added there, '
+      'it is saved with the proposed amount', (tester) async {
+    final entries = FakeEntryRepository();
+    final drinks = FakeDrinkRepository()
+      ..seedDrinks([testDrink(id: 'kaffee', name: 'Kaffee')]);
+    final saved = <String>[];
+    await tester.pumpWithProviders(
+      DrinkTrackerScreen(
+        proposal: TrackerProposal(
+          DrinkProposal(
+            drinkId: null,
+            drinkName: 'Alkoholfreier Glühwein',
+            amountMl: 250,
+            trackedAt: _at,
+          ),
+          entryId: _entryId,
+          onSaved: saved.add,
+        ),
+      ),
+      overrides: _overrides(entries: entries, drinks: drinks),
+    );
+    await tester.pumpAndSettle();
+
+    // Nothing was added by opening the form.
+    expect(await drinks.fetchAll(), hasLength(1));
+    final field = tester.widget<TextField>(
+      find.byKey(DrinkSearch.searchFieldKey),
+    );
+    expect(field.controller!.text, 'Alkoholfreier Glühwein');
+    final add = find.text('„Alkoholfreier Glühwein“ hinzufügen');
+    expect(add, findsOneWidget);
+
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(await drinks.fetchAll(), hasLength(2));
+    // The „hinzugefügt" snackbar lies over the save button until it goes.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await _save(tester, find.byKey(DrinkTrackerScreen.saveKey));
+
+    final row = entries.inserted.single;
+    expect(row['drink_id'], 'new-drink');
+    expect(row['amount_ml'], 250);
+    expect(row['id'], _entryId);
+    expect(saved, [_entryId]);
+  });
+
+  testWidgets('drink: a new drink that is on the list by now is chosen', (
+    tester,
+  ) async {
+    final drinks = FakeDrinkRepository()
+      ..seedDrinks([testDrink(id: 'own', name: 'Chai Latte')]);
+    late ProviderContainer container;
+    await tester.pumpWithProviders(
+      Consumer(
+        builder: (context, ref, _) {
+          container = ProviderScope.containerOf(context);
+          return DrinkTrackerScreen(
+            proposal: TrackerProposal(
+              DrinkProposal(
+                drinkId: null,
+                drinkName: 'chai latte',
+                amountMl: 250,
+                trackedAt: _at,
+              ),
+              entryId: _entryId,
+              onSaved: (_) {},
+            ),
+          );
+        },
+      ),
+      overrides: _overrides(entries: FakeEntryRepository(), drinks: drinks),
+    );
+    await tester.pumpAndSettle();
+
+    final state = container.read(drinkTrackerProvider);
+    expect(state.selectedDrink?.id, 'own');
+    expect(state.selectedAmount, 250);
+    expect(state.isSearchOpen, isFalse);
   });
 
   for (final drink in [true, false]) {

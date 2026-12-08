@@ -829,7 +829,7 @@ class ChatCardActions {
       case DrinkProposal():
         final drink = await _drinkOf(proposal);
         if (drink == null) return null;
-        final entry = _drinkEntryOf(proposal, id: id, drinkName: drink.name);
+        final entry = _drinkEntryOf(proposal, id: id, drink: drink);
         return logged(EntryKind.drink, () => _entries.addDrinkEntry(entry));
       case ToiletProposal():
         final entry = _toiletEntryOf(proposal, id: id);
@@ -855,13 +855,30 @@ class ChatCardActions {
 
   /// The proposed drink in the user's drinks: null when it is not among
   /// them any more. Without the list (offline) the proposal's name stands.
+  ///
+  /// A new drink ([DrinkProposal.isNew]) is the drink of that name on the
+  /// list if there is one by now (the group's earlier card added it), else
+  /// it is added to the user's own drinks as the drink tracker adds one;
+  /// that needs the server, so offline it throws.
   Future<Drink?> _drinkOf(DrinkProposal proposal) async {
+    final repo = ref.read(drinkRepositoryProvider);
+    final id = proposal.drinkId;
+    if (id == null) {
+      final userId = ref.read(currentUserIdProvider);
+      if (userId == null) throw StateError('a new drink needs a user');
+      final wanted = proposal.drinkName.trim().toLowerCase();
+      final listed = (await repo.fetchAll())
+          .where((d) => d.name.trim().toLowerCase() == wanted)
+          .firstOrNull;
+      return listed ??
+          await repo.addOwnDrink(proposal.drinkName, userId: userId);
+    }
     try {
-      final drinks = await ref.read(drinkRepositoryProvider).fetchAll();
-      return drinks.where((d) => d.id == proposal.drinkId).firstOrNull;
+      final drinks = await repo.fetchAll();
+      return drinks.where((d) => d.id == id).firstOrNull;
     } catch (e) {
       _log.warn('drinks not loaded for a drink card (${e.runtimeType})');
-      return Drink(id: proposal.drinkId, name: proposal.drinkName);
+      return Drink(id: id, name: proposal.drinkName);
     }
   }
 
@@ -921,17 +938,17 @@ class ChatCardActions {
         ingredients: [for (final i in proposal.ingredients) i.name],
       );
 
-  /// The drink [proposal] proposes, as the new entry [id], named
-  /// [drinkName] (the user's drink's name).
+  /// What [proposal] proposes, as the new entry [id] of [drink] (the
+  /// user's drink: the proposed one, or the one just added for a new one).
   static DrinkEntry _drinkEntryOf(
     DrinkProposal proposal, {
     required String id,
-    required String drinkName,
+    required Drink drink,
   }) => DrinkEntry(
     id: id,
     trackedAt: proposal.trackedAt,
-    drinkId: proposal.drinkId,
-    drinkName: drinkName,
+    drinkId: drink.id,
+    drinkName: drink.name,
     amountMl: proposal.amountMl,
   );
 

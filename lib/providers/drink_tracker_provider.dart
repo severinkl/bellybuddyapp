@@ -38,6 +38,11 @@ class DrinkTrackerState {
 
   /// The drink search is open.
   final bool isSearchOpen;
+
+  /// What the search field starts with when it opens next (a chat
+  /// proposal's new drink); the field takes it
+  /// ([DrinkTrackerNotifier.takeSearchSeed]).
+  final String? searchSeed;
   final DateTime trackedAt;
 
   /// The note on the drink about to be saved; null for none.
@@ -57,6 +62,7 @@ class DrinkTrackerState {
     this.dayTotal = 0,
     this.lastDrink,
     this.isSearchOpen = false,
+    this.searchSeed,
     DateTime? trackedAt,
     this.notes,
   }) : trackedAt = trackedAt ?? DateTime.now();
@@ -77,6 +83,7 @@ class DrinkTrackerState {
     int? dayTotal,
     Object? lastDrink = _unset,
     bool? isSearchOpen,
+    Object? searchSeed = _unset,
     DateTime? trackedAt,
     Object? notes = _unset,
   }) {
@@ -100,6 +107,9 @@ class DrinkTrackerState {
           ? this.lastDrink
           : lastDrink as LastDrink?,
       isSearchOpen: isSearchOpen ?? this.isSearchOpen,
+      searchSeed: identical(searchSeed, _unset)
+          ? this.searchSeed
+          : searchSeed as String?,
       trackedAt: trackedAt ?? this.trackedAt,
       notes: identical(notes, _unset) ? this.notes : notes as String?,
     );
@@ -146,14 +156,32 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   /// Selects the drink [drinkId] of the loaded drinks with [amountMl] (a
   /// Belly Buddy chat proposal): chosen, as if by the user. A drink not
   /// among them selects nothing; an amount the form refuses selects none.
-  void choose(String drinkId, int amountMl) {
-    final drink = state.allDrinks.where((d) => d.id == drinkId).firstOrNull;
-    if (drink == null) return;
-    state = state.copyWith(
-      selectedDrink: drink,
-      suggestions: [],
-      isSearchOpen: false,
-    );
+  ///
+  /// A proposal's new drink (no [drinkId], named [newDrinkName]) is the
+  /// drink of that name if the list has one by now; else the search opens
+  /// on the name ([DrinkTrackerState.searchSeed]), where the user adds it,
+  /// and the amount stands.
+  void choose(String? drinkId, int amountMl, {String? newDrinkName}) {
+    final wanted = newDrinkName?.trim().toLowerCase();
+    final drink = state.allDrinks
+        .where(
+          (d) => drinkId != null
+              ? d.id == drinkId
+              : d.name.trim().toLowerCase() == wanted,
+        )
+        .firstOrNull;
+    if (drink == null && (drinkId != null || newDrinkName == null)) return;
+    state = drink != null
+        ? state.copyWith(
+            selectedDrink: drink,
+            suggestions: [],
+            isSearchOpen: false,
+          )
+        : state.copyWith(
+            suggestions: DrinkHelpers.search(newDrinkName!, state.allDrinks),
+            isSearchOpen: true,
+            searchSeed: newDrinkName.trim(),
+          );
     final valid = DrinkHelpers.isValidAmount(amountMl);
     // An amount no vessel holds shows in the „Andere Menge" field.
     final isVessel = DrinkVessel.values.any((v) => v.ml == amountMl);
@@ -362,6 +390,14 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
 
   void openSearch() => state = state.copyWith(isSearchOpen: true);
 
+  /// The search field's start text, once: [DrinkTrackerState.searchSeed],
+  /// which is gone afterwards.
+  String? takeSearchSeed() {
+    final seed = state.searchSeed;
+    if (seed != null) state = state.copyWith(searchSeed: null);
+    return seed;
+  }
+
   void closeSearch() =>
       state = state.copyWith(isSearchOpen: false, suggestions: []);
 
@@ -490,24 +526,9 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   Future<Drink?> createDrink(String name) async {
     final userId = ref.read(currentUserIdProvider);
     if (userId == null) return null;
-    final repo = ref.read(drinkRepositoryProvider);
-    final wanted = name.trim().toLowerCase();
-    Drink? archived;
-    try {
-      archived = (await repo.fetchArchivedOwn(
-        userId,
-      )).where((d) => d.name.trim().toLowerCase() == wanted).firstOrNull;
-    } catch (e, st) {
-      // Without the lookup, nothing counts as archived: the drink is added.
-      _log.error('archived drink lookup failed', e, st);
-    }
-    final Drink newDrink;
-    if (archived != null) {
-      await repo.restoreDrink(archived.id);
-      newDrink = archived.copyWith(archivedAt: null);
-    } else {
-      newDrink = await repo.insertDrink(name, userId: userId);
-    }
+    final newDrink = await ref
+        .read(drinkRepositoryProvider)
+        .addOwnDrink(name, userId: userId);
     final updatedAll = [...state.allDrinks, newDrink]
       ..sort((a, b) => a.name.compareTo(b.name));
     state = state.copyWith(

@@ -82,7 +82,8 @@ abstract final class ChangeCardCopy {
         p.ingredients.isEmpty
             ? none
             : p.ingredients.map((i) => i.name).join(', '),
-      (EntryField.drink, final DrinkProposal p) => p.drinkName,
+      (EntryField.drink, final DrinkProposal p) =>
+        p.isNew ? '${p.drinkName} (neu)' : p.drinkName,
       (EntryField.amount, final DrinkProposal p) => DrinkHelpers.formatAmount(
         p.amountMl,
       ),

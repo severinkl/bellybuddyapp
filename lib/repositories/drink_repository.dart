@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/drink.dart';
 import '../models/drink_entry.dart';
 import '../services/drink_service.dart';
+import '../utils/logger.dart';
+
+const _log = AppLogger('DrinkRepository');
 
 class DrinkRepository {
   final DrinkService _drinkService;
@@ -32,6 +35,30 @@ class DrinkRepository {
 
   Future<void> restoreDrink(String drinkId) =>
       _drinkService.restoreDrink(drinkId);
+}
+
+/// Adding an own drink, the same way wherever it happens (the drink
+/// tracker's search, a Belly Buddy chat card).
+extension OwnDrinks on DrinkRepository {
+  /// Adds [name] to [userId]'s own drinks and returns it. A name equal
+  /// (trimmed, ignoring case) to an own archived drink restores that drink
+  /// instead: the server allows one own drink per name. A failed write
+  /// throws; a failed lookup of the archived ones counts as none.
+  Future<Drink> addOwnDrink(String name, {required String userId}) async {
+    final wanted = name.trim().toLowerCase();
+    Drink? archived;
+    try {
+      archived = (await fetchArchivedOwn(
+        userId,
+      )).where((d) => d.name.trim().toLowerCase() == wanted).firstOrNull;
+    } catch (e, st) {
+      // Without the lookup, nothing counts as archived: the drink is added.
+      _log.error('archived drink lookup failed', e, st);
+    }
+    if (archived == null) return insertDrink(name, userId: userId);
+    await restoreDrink(archived.id);
+    return archived.copyWith(archivedAt: null);
+  }
 }
 
 final drinkRepositoryProvider = Provider<DrinkRepository>(

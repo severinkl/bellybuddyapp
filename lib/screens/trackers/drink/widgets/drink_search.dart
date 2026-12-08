@@ -44,6 +44,16 @@ class _DrinkSearchState extends ConsumerState<DrinkSearch> {
   void initState() {
     super.initState();
     _focusNode.addListener(_onFocusChange);
+    // A chat proposal's new drink: its name is typed already, so „… neu
+    // hinzufügen" is one tap away. Taken after the frame: no state change
+    // while the tree builds.
+    final seed = ref.read(drinkTrackerProvider).searchSeed;
+    if (seed != null) {
+      _controller.text = seed;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(drinkTrackerProvider.notifier).takeSearchSeed();
+      });
+    }
   }
 
   @override

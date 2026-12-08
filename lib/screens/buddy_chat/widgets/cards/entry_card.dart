@@ -82,6 +82,9 @@ abstract final class EntryCardCopy {
   static String stoolType(int type) =>
       AppConstants.stoolTypeDescriptions[type] ?? 'Stufe $type';
 
+  /// Under a drink the app does not have yet.
+  static const newDrink = 'Neues Getränk, kommt in deine Liste';
+
   /// „250 ml Tee".
   static String drink(DrinkProposal p) =>
       '${DrinkHelpers.formatAmount(p.amountMl)} ${p.drinkName}';
@@ -93,7 +96,7 @@ abstract final class EntryCardCopy {
       p.ingredients.isEmpty
           ? p.title
           : '${p.title}: ${p.ingredients.map((i) => i.name).join(', ')}',
-    DrinkProposal() => drink(p),
+    DrinkProposal() => p.isNew ? '${drink(p)} (neu)' : drink(p),
     ToiletProposal() => stoolType(p.stoolType),
     GutFeelingProposal() => gutFeelingLines(p).join(', '),
     NoteProposal() => p.text,
@@ -347,7 +350,10 @@ class EntryCardContent extends StatelessWidget {
           ChatCardTitle(p.title),
           if (p.ingredients.isNotEmpty) ChatCardIngredients(p.ingredients),
         ],
-        DrinkProposal() => [ChatCardTitle(EntryCardCopy.drink(p))],
+        DrinkProposal() => [
+          ChatCardTitle(EntryCardCopy.drink(p)),
+          if (p.isNew) const ChatCardDetail(EntryCardCopy.newDrink),
+        ],
         ToiletProposal() => [
           ChatCardTitle(EntryCardCopy.stoolType(p.stoolType)),
           if (p.notes case final notes?) ChatCardDetail(notes),
@@ -364,7 +370,8 @@ class EntryCardContent extends StatelessWidget {
 }
 
 /// A meal's ingredients in one line; a flagged one bold in the FODMAP
-/// colour with its warning mark, its groups said to assistive tech.
+/// colour (no warning mark: a flag is no alarm), its groups said to
+/// assistive tech.
 class ChatCardIngredients extends StatelessWidget {
   const ChatCardIngredients(this.ingredients, {super.key});
 
@@ -380,25 +387,15 @@ class ChatCardIngredients extends StatelessWidget {
   static List<InlineSpan> spans(List<MealProposalIngredient> ingredients) => [
     for (final (n, i) in ingredients.indexed) ...[
       if (n > 0) const TextSpan(text: ', '),
-      if (i.fodmaps.isEmpty)
-        TextSpan(text: i.name)
-      else ...[
-        const WidgetSpan(
-          alignment: PlaceholderAlignment.middle,
-          child: Icon(
-            Icons.warning_amber_rounded,
-            size: AppConstants.iconSizeXs,
-            color: AppTheme.gutFeelingNeutralIcon,
-          ),
-        ),
-        TextSpan(
-          text: i.name,
-          style: const TextStyle(
-            fontWeight: FontWeight.w700,
-            color: AppTheme.gutFeelingNeutralIcon,
-          ),
-        ),
-      ],
+      TextSpan(
+        text: i.name,
+        style: i.fodmaps.isEmpty
+            ? null
+            : const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppTheme.gutFeelingNeutralIcon,
+              ),
+      ),
     ],
   ];
 

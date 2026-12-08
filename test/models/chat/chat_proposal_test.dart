@@ -110,6 +110,20 @@ void main() {
       expect(DrinkProposal.tryParse(drink()..['amount_ml'] = '250'), isNull);
     });
 
+    test('a drink without an id is a new one; a wrong id type is refused', () {
+      final fresh = DrinkProposal.tryParse(drink()..['drink_id'] = null)!;
+      expect(
+        (fresh.drinkId, fresh.isNew, fresh.drinkName),
+        (null, true, 'Tee'),
+      );
+      expect(
+        DrinkProposal.tryParse(drink()..remove('drink_id'))!.isNew,
+        isTrue,
+      );
+      expect(DrinkProposal.tryParse(drink())!.isNew, isFalse);
+      expect(DrinkProposal.tryParse(drink()..['drink_id'] = 7), isNull);
+    });
+
     test('an amount the drink tracker would refuse gives null', () {
       for (final ml in [0, -250, 3001]) {
         expect(

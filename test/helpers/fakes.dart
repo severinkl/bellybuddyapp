@@ -676,8 +676,13 @@ class FakeDrinkRepository implements DrinkRepository {
     // None known: the amount is looked up ([fetchLastAmountFor]).
     lastAmounts: const <String, int?>{},
   );
+
+  /// Thrown by the next [insertDrink] calls while set.
+  Object? insertError;
+
   @override
   Future<Drink> insertDrink(String name, {required String userId}) async {
+    if (insertError case final error?) throw error;
     final drink = testDrink(id: 'new-drink', name: name, addedByUserId: userId);
     _drinks = [..._drinks, drink];
     return drink;
