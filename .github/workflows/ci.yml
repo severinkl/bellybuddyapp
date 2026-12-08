@@ -76,7 +76,9 @@ jobs:
     # instant look alike and timezone bugs pass unnoticed.
     env:
       TZ: Europe/Vienna
-    timeout-minutes: 10
+    # The widget tests alone take about 8 minutes; at 10 the job was cancelled
+    # in its clean-up steps after the tests had passed.
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
