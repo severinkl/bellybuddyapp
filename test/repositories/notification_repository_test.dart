@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:belly_buddy/models/chat/chat_reminder.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/services/notifications/reminder_planner.dart';
 
@@ -20,7 +24,10 @@ void main() {
   late AuthorizationStatus status;
   late NotificationRepository repo;
 
-  setUpAll(() => registerFallbackValue(<PlannedNotification>[]));
+  setUpAll(() {
+    registerFallbackValue(<PlannedNotification>[]);
+    registerFallbackValue(<ChatReminder>[]);
+  });
 
   setUp(() {
     scheduler = MockNotificationScheduler();
@@ -74,6 +81,64 @@ void main() {
       await repo.cancelAll();
 
       verify(() => scheduler.cancelAll()).called(1);
+    });
+
+    test('a hung scheduling run: cancelled after 3 s all the same; the chat '
+        'reminders of the run ending later are cancelled again', () {
+      fakeAsync((time) {
+        // Made in fake time: its queue's futures run there.
+        repo = NotificationRepository(
+          scheduler,
+          authorizationStatus: () async => status,
+        );
+        final hung = Completer<void>();
+        when(
+          () => scheduler.scheduleChatReminders(any()),
+        ).thenAnswer((_) => hung.future);
+        unawaited(repo.syncChatReminders(const []));
+        var cancelled = false;
+        unawaited(repo.cancelAll().then((_) => cancelled = true));
+
+        time.elapse(const Duration(milliseconds: 2900));
+        verifyNever(() => scheduler.cancelAll());
+        time.elapse(const Duration(milliseconds: 200));
+        verify(() => scheduler.cancelAll()).called(1);
+        expect(cancelled, isTrue);
+        verify(() => scheduler.scheduleChatReminders(any())).called(1);
+
+        hung.complete();
+        time.flushMicrotasks();
+        // Only the chat's range: none of the other notifications.
+        verifyNever(() => scheduler.cancelAll());
+        final again =
+            verify(
+                  () => scheduler.scheduleChatReminders(captureAny()),
+                ).captured.single
+                as List<ChatReminder>;
+        expect(again, isEmpty);
+      });
+    });
+
+    test('a run that ends in time: one cancel after it', () {
+      fakeAsync((time) {
+        // Made in fake time: its queue's futures run there.
+        repo = NotificationRepository(
+          scheduler,
+          authorizationStatus: () async => status,
+        );
+        final run = Completer<void>();
+        when(
+          () => scheduler.scheduleChatReminders(any()),
+        ).thenAnswer((_) => run.future);
+        unawaited(repo.syncChatReminders(const []));
+        unawaited(repo.cancelAll());
+
+        time.elapse(const Duration(seconds: 1));
+        verifyNever(() => scheduler.cancelAll());
+        run.complete();
+        time.elapse(const Duration(seconds: 5));
+        verify(() => scheduler.cancelAll()).called(1);
+      });
     });
   });
 

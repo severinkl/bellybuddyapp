@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../config/app_theme.dart';
+import '../../../models/chat/chat_card.dart';
 import '../../../config/constants.dart';
 import '../../../models/toilet_entry.dart';
 import '../../../providers/entries_provider.dart';
@@ -14,11 +15,16 @@ import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
+import '../tracker_proposal.dart';
 
 class ToiletTrackerScreen extends ConsumerStatefulWidget {
-  const ToiletTrackerScreen({super.key, this.initialDate});
+  const ToiletTrackerScreen({super.key, this.initialDate, this.proposal});
 
   final DateTime? initialDate;
+
+  /// A Belly Buddy chat proposal to start from (its time, stool type and
+  /// note); told the saved entry's id.
+  final TrackerProposal<ToiletProposal>? proposal;
 
   @override
   ConsumerState<ToiletTrackerScreen> createState() =>
@@ -28,19 +34,26 @@ class ToiletTrackerScreen extends ConsumerStatefulWidget {
 class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     with EntryLogger {
   static const _defaultStoolType = 3;
-  int _stoolType = _defaultStoolType;
-  late DateTime _trackedAt = buildTrackedAt(widget.initialDate);
+
+  /// What the form starts with: the proposal's, else the defaults.
+  late final int _startStoolType =
+      widget.proposal?.proposal.stoolType ?? _defaultStoolType;
+  late final String? _startNotes = widget.proposal?.proposal.notes;
+
+  late int _stoolType = _startStoolType;
+  late DateTime _trackedAt =
+      widget.proposal?.proposal.trackedAt ?? buildTrackedAt(widget.initialDate);
   late final DateTime _startedAt = _trackedAt;
   bool _isSaving = false;
 
   /// The note: optional, null for none.
-  String? _notes;
+  late String? _notes = _startNotes;
 
   bool get _dirty =>
       !_saved &&
-      (_stoolType != _defaultStoolType ||
+      (_stoolType != _startStoolType ||
           !isSameMinute(_trackedAt, _startedAt) ||
-          _notes != null);
+          _notes != _startNotes);
 
   /// Set once the entry is saved; shows the success screen.
   bool _saved = false;
@@ -49,7 +62,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     if (_isSaving) return;
     setState(() => _isSaving = true);
     final entry = ToiletEntry(
-      id: const Uuid().v4(),
+      id: widget.proposal?.entryId ?? const Uuid().v4(),
       trackedAt: _trackedAt,
       stoolType: _stoolType,
       notes: _notes,
@@ -64,6 +77,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
     if (!mounted) return;
     if (!logged) return setState(() => _isSaving = false);
     setState(() => _saved = true);
+    widget.proposal?.onSaved(entry.id);
   }
 
   /// Keeps the typed note; rebuilds only when it starts or stops being

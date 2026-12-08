@@ -9,12 +9,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:belly_buddy/repositories/notification_repository.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
+import 'package:belly_buddy/models/chat/buddy_memory.dart';
+import 'package:belly_buddy/models/chat/chat_card.dart';
+import 'package:belly_buddy/models/chat/chat_message.dart';
+import 'package:belly_buddy/models/chat/chat_quota.dart';
 import 'package:belly_buddy/models/feedback.dart';
 import 'package:belly_buddy/models/insight_rules.dart';
 import 'package:belly_buddy/models/insights.dart';
 import 'package:belly_buddy/models/pattern_stats.dart';
 import 'package:belly_buddy/models/tolerance_test.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
+import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/chat_menu.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/message_actions_sheet.dart';
+import 'package:belly_buddy/screens/buddy_chat/widgets/report_sheet.dart';
+import 'package:belly_buddy/providers/buddy_chat_provider.dart';
+import 'package:belly_buddy/providers/chat_card_actions.dart';
+import 'package:belly_buddy/providers/dictation_provider.dart';
+import 'package:belly_buddy/services/buddy_chat_service.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/drink_tracker_provider.dart';
 import 'package:belly_buddy/providers/meal_draft_provider.dart';
@@ -40,6 +52,8 @@ import 'package:belly_buddy/widgets/common/bb_bottom_nav.dart';
 import 'package:belly_buddy/widgets/log_sheet/log_sheet.dart';
 
 import '../helpers/app_host.dart';
+import '../helpers/buddy_chat_fakes.dart';
+import '../helpers/dictation_fakes.dart';
 import '../helpers/fakes.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/outbox_fakes.dart';
@@ -186,7 +200,7 @@ List<Override> _unregisteredBase() => baseOverrides(
   buddies: FakeBuddyRepository(),
 );
 
-/// One meal, drink, Bauchgefühl and Klo entry today.
+/// One meal, drink, Bauchgefühl, Klo entry and note today.
 List<Override> _diaryBase() => baseOverrides(
   entries: FakeEntryRepository()
     ..seedResult(
@@ -195,6 +209,7 @@ List<Override> _diaryBase() => baseOverrides(
         drinks: [testDrinkEntry(trackedAt: _today(9))],
         gutFeelings: [testGutFeelingEntry(trackedAt: _today(10))],
         toiletEntries: [testToiletEntry(trackedAt: _today(11))],
+        notes: [testNoteEntry(trackedAt: _today(12))],
       ),
     ),
 );
@@ -485,6 +500,328 @@ List<Override> _plusOn() => [
   purchasesGatewayProvider.overrideWithValue(FakePurchasesGateway()),
 ];
 
+/// The Buddy chat switched on, showing [state] (no service called).
+List<Override> _chatSeed(BuddyChatState state) => [
+  buddyChatEnabledProvider.overrideWithValue(true),
+  buddyChatProvider.overrideWith(() => FakeBuddyChatNotifier(state)),
+];
+
+/// Only the chat switch on (the entry points on Home and in „Eintragen").
+List<Override> _chatOn() => [buddyChatEnabledProvider.overrideWithValue(true)];
+
+/// The memory page with three facts, or none.
+List<Override> _memorySeed([bool empty = false]) => [
+  buddyChatEnabledProvider.overrideWithValue(true),
+  buddyChatServiceProvider.overrideWithValue(
+    FakeBuddyMemoryService(
+      empty
+          ? const []
+          : [
+              testMemory('m1', 'Mag keinen Knoblauch'),
+              testMemory('m2', 'Trinkt morgens Kaffee'),
+              testMemory('m3', 'Isst abends meist spät'),
+            ],
+    ),
+  ),
+  buddyChatProvider.overrideWith(
+    () => FakeBuddyChatNotifier(const BuddyChatState()),
+  ),
+];
+List<Override> _memoryEmptySeed() => _memorySeed(true);
+
+/// A reply with three reminder cards: proposed, saved and one whose time
+/// had passed (dismissed).
+List<Override> _chatReminderSeed() {
+  Map<String, dynamic> at(int hours, String text) => {
+    'remind_at': a11yNow.add(Duration(hours: hours)).toUtc().toIso8601String(),
+    'text': text,
+  };
+  return [
+    ..._chatSeed(
+      BuddyChatState(
+        messages: [
+          testChatMessage(
+            'b1',
+            text: 'Soll ich dich daran erinnern?',
+            cards: [
+              testChatCard(
+                'c1',
+                ChatCardKind.reminder,
+                at(20, 'Wasser trinken'),
+              ),
+              testChatCard(
+                'c2',
+                ChatCardKind.reminder,
+                at(3, 'Fencheltee kochen'),
+                state: ChatCardState.saved,
+              ),
+              testChatCard(
+                'c3',
+                ChatCardKind.reminder,
+                at(-1, 'Bauchgefühl eintragen'),
+                state: ChatCardState.dismissed,
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+    buddyChatServiceProvider.overrideWithValue(FakeBuddyChatService()),
+  ];
+}
+
+/// The reminders page with three open reminders, or none.
+List<Override> _remindersSeed([bool empty = false]) => [
+  buddyChatEnabledProvider.overrideWithValue(true),
+  buddyChatServiceProvider.overrideWithValue(
+    FakeBuddyChatService()
+      ..reminderList.addAll(
+        empty
+            ? const []
+            : [
+                testReminder(
+                  'r1',
+                  'Wasser trinken',
+                  a11yNow.add(const Duration(hours: 3)).toUtc(),
+                ),
+                testReminder(
+                  'r2',
+                  'Fencheltee kochen',
+                  a11yNow.add(const Duration(hours: 20)).toUtc(),
+                ),
+                testReminder(
+                  'r3',
+                  'Schau, ob das Ziehen im Bauch nach dem Frühstück besser '
+                      'geworden ist, und erzähl mir davon',
+                  a11yNow.add(const Duration(days: 3)).toUtc(),
+                ),
+              ],
+      ),
+  ),
+  buddyChatProvider.overrideWith(
+    () => FakeBuddyChatNotifier(const BuddyChatState()),
+  ),
+];
+List<Override> _remindersEmptySeed() => _remindersSeed(true);
+
+/// The chat with the memory and report routes behind it.
+List<Override> _chatMenuSeed() => [
+  ..._chatSeed(
+    BuddyChatState(
+      messages: [
+        testChatMessage(
+          'u1',
+          role: ChatRole.user,
+          text: 'Ich mag keinen Knoblauch.',
+        ),
+        testChatMessage('b1', text: 'Gut zu wissen. Das merke ich mir.'),
+      ],
+    ),
+  ),
+  buddyChatServiceProvider.overrideWithValue(FakeBuddyMemoryService()),
+];
+
+Future<void> _openChatMenu(WidgetTester tester, ProviderContainer _) async {
+  await tester.tap(find.byKey(ChatMenu.menuKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openMessageActions(
+  WidgetTester tester,
+  ProviderContainer _,
+) async {
+  await tester.longPress(find.text('Gut zu wissen. Das merke ich mir.'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openReportSheet(WidgetTester tester, ProviderContainer c) async {
+  await _openMessageActions(tester, c);
+  await tester.tap(find.byKey(MessageActionsCopy.reportKey));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(ReportSheet.commentKey), 'Das war falsch.');
+  await tester.pumpAndSettle();
+}
+
+List<Override> _meChatSeed() => [
+  buddyChatEnabledProvider.overrideWithValue(true),
+];
+
+List<Override> _chatOpenerSeed() => _chatSeed(_chatOpener());
+List<Override> _chatTalkSeed() => _chatSeed(_chatTalk());
+
+Object _dictationExtra() => const BuddyChatDictation();
+
+/// The chat opened for dictation (the pill's microphone): listening (a recogniser that is there) or
+/// the denied line (one whose permission is missing).
+List<Override> _chatListeningSeed() => [
+  ..._chatOpenerSeed(),
+  dictationServiceProvider.overrideWithValue(FakeDictationService()),
+];
+List<Override> _chatDeniedSeed() => [
+  ..._chatOpenerSeed(),
+  dictationServiceProvider.overrideWithValue(
+    FakeDictationService(isAvailable: false, isPermitted: false),
+  ),
+];
+
+/// The chat with the quota in [quota]: the taster line, the Plus card or
+/// the day-limit line.
+List<Override> _chatQuotaSeed(ChatQuota quota) => _chatSeed(
+  BuddyChatState(
+    quota: quota,
+    messages: [
+      testChatMessage('b1', text: 'Gut zu wissen. Das merke ich mir.'),
+    ],
+  ),
+);
+List<Override> _chatTasterSeed() =>
+    _chatQuotaSeed(const ChatQuota(plus: false, tasterLeft: 3, dayLeft: 60));
+List<Override> _chatPlusCardSeed() =>
+    _chatQuotaSeed(const ChatQuota(plus: false, tasterLeft: 0, dayLeft: 60));
+List<Override> _chatDayLimitSeed() =>
+    _chatQuotaSeed(const ChatQuota(plus: true, dayLeft: 0));
+List<Override> _chatConsentSeed() =>
+    _chatSeed(const BuddyChatState(needsConsent: true));
+List<Override> _chatPhotoSeed() => _chatSeed(
+  BuddyChatState(
+    messages: [
+      testChatMessage(
+        'u1',
+        role: ChatRole.user,
+        text: 'Mein Teller',
+      ).copyWith(hadImage: true),
+      testChatMessage(
+        'b1',
+        text: 'Das sieht nach Porridge aus.',
+        cards: [
+          testChatCard('c1', ChatCardKind.meal, {
+            'title': 'Porridge',
+            'ingredients': [
+              {'name': 'Haferflocken', 'fodmaps': <String>[]},
+            ],
+            'tracked_at': '2026-03-25T08:00:00+00:00',
+            'has_photo': true,
+          }),
+        ],
+      ),
+    ],
+  ),
+);
+List<Override> _chatGroupSeed() => _chatSeed(_chatCards(group: true));
+List<Override> _chatCardsSeed() => _chatSeed(_chatCards(group: false));
+List<Override> _chatChangeSeed() => [
+  ..._chatSeed(_chatChanges()),
+  reliefEnabledProvider.overrideWithValue(true),
+  buddyChatServiceProvider.overrideWithValue(FakeBuddyChatService()),
+];
+
+/// A reply with a change, a delete (of the base fake's entries, so both
+/// keep their buttons), a change already applied and a relief link.
+BuddyChatState _chatChanges() {
+  Map<String, dynamic> toilet(int stoolType) => {
+    'stool_type': stoolType,
+    'notes': null,
+    'tracked_at': '2026-03-25T14:00:00+00:00',
+  };
+  return BuddyChatState(
+    messages: [
+      testChatMessage(
+        'b1',
+        text: 'Ich habe das für dich angepasst.',
+        cards: [
+          testChatCard('c1', ChatCardKind.change, {
+            'entry_kind': 'toilet',
+            'entry_id': 'toilet-1',
+            'before': toilet(3),
+            'after': toilet(4),
+          }),
+          testChatCard('c2', ChatCardKind.delete, {
+            'entry_kind': 'toilet',
+            'entry_id': 'toilet-1',
+            'before': toilet(3),
+          }),
+          testChatCard('c3', ChatCardKind.change, {
+            'entry_kind': 'toilet',
+            'entry_id': 'toilet-1',
+            'before': toilet(2),
+            'after': toilet(3),
+          }, state: ChatCardState.saved),
+          testChatCard('c4', ChatCardKind.relief, {
+            'exercise_id': 'bauchatmung',
+          }),
+        ],
+      ),
+    ],
+  );
+}
+
+/// A reply with the five entry cards of the contract fixture: as one group,
+/// or one by one (a proposed, a saved and a dismissed among them).
+BuddyChatState _chatCards({required bool group}) {
+  final cards = fixtureEntryCards();
+  return BuddyChatState(
+    messages: [
+      testChatMessage(
+        'b1',
+        text: 'Danke! Daraus habe ich fünf Einträge gemacht.',
+        cards: group
+            ? cards
+            : [
+                for (final (i, c) in cards.indexed)
+                  c.copyWith(
+                    groupId: c.id,
+                    state: switch (i) {
+                      1 => ChatCardState.saved,
+                      2 => ChatCardState.dismissed,
+                      _ => ChatCardState.proposed,
+                    },
+                    entryId: i == 1 ? 'e1' : null,
+                  ),
+              ],
+      ),
+    ],
+  );
+}
+
+/// An empty chat: the opener with its chips.
+BuddyChatState _chatOpener() => BuddyChatState(
+  messages: [
+    testChatMessage(
+      'o1',
+      role: ChatRole.opener,
+      text:
+          'Hallo! Gestern Abend hat dein Bauch gezwickt. Geht es dir heute '
+          'besser?',
+    ),
+  ],
+  chips: const ['Tag erzählen', 'Mir geht es nicht gut', 'Kann ich das essen?'],
+);
+
+/// A conversation: a reply, a remembered fact and a failed turn.
+BuddyChatState _chatTalk() => BuddyChatState(
+  messages: [
+    testChatMessage(
+      'u1',
+      role: ChatRole.user,
+      text: 'Ich mag keinen Knoblauch.',
+    ),
+    testChatMessage('b1', text: 'Gut zu wissen. Das merke ich mir.'),
+  ],
+  hasMore: true,
+  remembered: [
+    (
+      memory: BuddyMemory(
+        id: 'm1',
+        fact: 'Mag keinen Knoblauch',
+        createdAt: DateTime.utc(2026, 11, 27),
+      ),
+      replyId: null,
+    ),
+  ],
+  failure: BuddyChatCopy.connectionLost,
+  unsentText: 'Und Zwiebeln?',
+);
+
 class _NoScreenAwake implements ScreenAwake {
   const _NoScreenAwake();
 
@@ -552,6 +889,20 @@ Future<void> _openIngredientField(
 }
 
 /// Opens the „Notiz (optional)" row and types a five-line note.
+/// The chat's delete card deleted, its „Rückgängig" open (the card's own
+/// link; the SnackBar is the Verlauf's, offered by the tap only).
+Future<void> _deleteFromChat(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  final card = [
+    for (final m in container.read(buddyChatProvider).requireValue.messages)
+      ...m.cards,
+  ].firstWhere((c) => c.id == 'c2');
+  await container.read(chatCardActionsProvider).applyDelete(card);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openNote(WidgetTester tester, ProviderContainer _) async {
   await tester.ensureVisible(find.text('Notiz (optional)'));
   await tester.tap(find.text('Notiz (optional)'));
@@ -658,6 +1009,13 @@ const a11yScreens = <A11yScreen>[
     RoutePaths.dashboard,
     open: _openLogSheet,
   ),
+  A11yScreen('Home (mit Buddy-Eingabe)', RoutePaths.dashboard, seed: _chatOn),
+  A11yScreen(
+    'Eintragen (mit „Buddy erzählen“)',
+    RoutePaths.dashboard,
+    seed: _chatOn,
+    open: _openLogSheet,
+  ),
   A11yScreen(
     'Home (offline: ein Eintrag wartet, ein Entwurf)',
     RoutePaths.dashboard,
@@ -710,6 +1068,113 @@ const a11yScreens = <A11yScreen>[
     'Bauchgefühl (bei Stimmung)',
     RoutePaths.gutFeelingTracker,
     afterOpen: _scrollToStimmung,
+  ),
+  A11yScreen('Notiz', RoutePaths.noteTracker),
+
+  // The Buddy chat.
+  A11yScreen('Buddy-Chat', RoutePaths.buddyChat, seed: _chatOpenerSeed),
+  A11yScreen(
+    'Buddy-Chat (Ausprobieren, noch 3)',
+    RoutePaths.buddyChat,
+    seed: _chatTasterSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Plus-Karte)',
+    RoutePaths.buddyChat,
+    seed: _chatPlusCardSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Tageslimit)',
+    RoutePaths.buddyChat,
+    seed: _chatDayLimitSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Gespräch, Gemerkt, Fehler)',
+    RoutePaths.buddyChat,
+    seed: _chatTalkSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Zustimmung fehlt)',
+    RoutePaths.buddyChat,
+    seed: _chatConsentSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Einträge als Liste)',
+    RoutePaths.buddyChat,
+    seed: _chatGroupSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Ändern, Löschen, Akuthilfe)',
+    RoutePaths.buddyChat,
+    seed: _chatChangeSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (gelöscht, Rückgängig offen)',
+    RoutePaths.buddyChat,
+    seed: _chatChangeSeed,
+    afterOpen: _deleteFromChat,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Diktat hört zu)',
+    RoutePaths.buddyChat,
+    extra: _dictationExtra,
+    seed: _chatListeningSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Diktat: Mikrofon verweigert)',
+    RoutePaths.buddyChat,
+    extra: _dictationExtra,
+    seed: _chatDeniedSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Foto, Ohne Foto)',
+    RoutePaths.buddyChat,
+    seed: _chatPhotoSeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Menü offen)',
+    RoutePaths.buddyChat,
+    seed: _chatMenuSeed,
+    afterOpen: _openChatMenu,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Nachrichtenaktionen)',
+    RoutePaths.buddyChat,
+    seed: _chatMenuSeed,
+    afterOpen: _openMessageActions,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Antwort melden)',
+    RoutePaths.buddyChat,
+    seed: _chatMenuSeed,
+    afterOpen: _openReportSheet,
+  ),
+  A11yScreen(
+    'Was Buddy über mich weiß',
+    RoutePaths.buddyMemory,
+    seed: _memorySeed,
+  ),
+  A11yScreen(
+    'Was Buddy über mich weiß (leer)',
+    RoutePaths.buddyMemory,
+    seed: _memoryEmptySeed,
+  ),
+  A11yScreen(
+    'Buddy-Chat (Erinnerungen)',
+    RoutePaths.buddyChat,
+    seed: _chatReminderSeed,
+  ),
+  A11yScreen('Erinnerungen', RoutePaths.buddyReminders, seed: _remindersSeed),
+  A11yScreen(
+    'Erinnerungen (leer)',
+    RoutePaths.buddyReminders,
+    seed: _remindersEmptySeed,
+  ),
+  A11yScreen('Ich (mit Buddy-Chat)', RoutePaths.me, seed: _meChatSeed),
+  A11yScreen(
+    'Buddy-Chat (Eintrag-Karten)',
+    RoutePaths.buddyChat,
+    seed: _chatCardsSeed,
   ),
   A11yScreen('Getränk', RoutePaths.drinkTracker),
   A11yScreen(

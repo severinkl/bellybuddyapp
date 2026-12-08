@@ -1,0 +1,79 @@
+[
+  {
+    "id": "c0000000-0000-4000-8000-000000000011",
+    "message_id": "m0000000-0000-4000-8000-000000000010",
+    "group_id": "g0000000-0000-4000-8000-000000000010",
+    "kind": "meal",
+    "state": "proposed",
+    "payload": {
+      "title": "Porridge mit Banane",
+      "ingredients": [
+        {"name": "Haferflocken", "fodmaps": []},
+        {"name": "Banane", "fodmaps": ["Fruktane"]}
+      ],
+      "tracked_at": "2026-12-06T07:30:00+00:00",
+      "has_photo": false
+    },
+    "entry_id": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000012",
+    "message_id": "m0000000-0000-4000-8000-000000000010",
+    "group_id": "g0000000-0000-4000-8000-000000000010",
+    "kind": "drink",
+    "state": "proposed",
+    "payload": {
+      "drink_id": "d0000000-0000-4000-8000-000000000001",
+      "drink_name": "Kaffee",
+      "amount_ml": 250,
+      "tracked_at": "2026-12-06T09:00:00+00:00"
+    },
+    "entry_id": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000013",
+    "message_id": "m0000000-0000-4000-8000-000000000010",
+    "group_id": "g0000000-0000-4000-8000-000000000010",
+    "kind": "toilet",
+    "state": "proposed",
+    "payload": {
+      "stool_type": 2,
+      "notes": "nach dem Kaffee",
+      "tracked_at": "2026-12-06T10:15:00+00:00"
+    },
+    "entry_id": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000014",
+    "message_id": "m0000000-0000-4000-8000-000000000010",
+    "group_id": "g0000000-0000-4000-8000-000000000010",
+    "kind": "gut_feeling",
+    "state": "proposed",
+    "payload": {
+      "bloating": 4,
+      "gas": 2,
+      "cramps": 5,
+      "fullness": 1,
+      "stress": 3,
+      "happiness": null,
+      "energy": 2,
+      "focus": null,
+      "body_feel": 4,
+      "notes": "Krämpfe am Nachmittag",
+      "tracked_at": "2026-12-06T15:00:00+00:00"
+    },
+    "entry_id": null
+  },
+  {
+    "id": "c0000000-0000-4000-8000-000000000015",
+    "message_id": "m0000000-0000-4000-8000-000000000010",
+    "group_id": "g0000000-0000-4000-8000-000000000010",
+    "kind": "note",
+    "state": "proposed",
+    "payload": {
+      "text": "Schlecht geschlafen",
+      "tracked_at": "2026-12-06T06:45:00+00:00"
+    },
+    "entry_id": null
+  }
+]

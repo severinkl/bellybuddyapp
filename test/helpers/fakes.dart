@@ -8,7 +8,9 @@ import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart'
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/adapted_recipe.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
+import 'package:belly_buddy/models/chat/chat_reminder.dart';
 import 'package:belly_buddy/models/drink.dart';
+import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/models/drink_entry.dart';
 import 'package:belly_buddy/models/first_tip.dart';
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
@@ -393,6 +395,9 @@ class FakeEntryRepository implements EntryRepository {
 
   /// The (type, id) of every [deleteByType] call, in order.
   final List<(String, String)> deleted = [];
+
+  /// The (table, id, data) of every [updateEntry] call, in order.
+  final List<(String, String, Map<String, dynamic>)> updates = [];
   EntryQueryResult _result = testEntryQueryResult();
 
   void seedResult(EntryQueryResult result) => _result = result;
@@ -529,6 +534,50 @@ class FakeEntryRepository implements EntryRepository {
   /// When set, [fetchForDate] throws it (a day that fails to load).
   Object? fetchForDateError;
 
+  /// When set, [fetchEntry] throws it (offline).
+  Object? fetchEntryError;
+
+  /// The ids [fetchEntry] was asked for, in order.
+  final List<String> fetchedEntries = [];
+
+  /// While set, [fetchEntry] answers only once the test completes it (the
+  /// answer as the result was when it was asked).
+  Completer<void>? fetchHold;
+
+  /// The entry [id] of [type] among the seeded result ([seedResult]).
+  @override
+  Future<EntryQueryResult> fetchEntry({
+    required String userId,
+    required DiaryEntryType type,
+    required String id,
+  }) async {
+    fetchedEntries.add(id);
+    final error = fetchEntryError;
+    if (error != null) throw error;
+    final r = _result;
+    if (fetchHold case final hold?) await hold.future;
+    bool hit(String entryId) => entryId == id;
+    return EntryQueryResult(
+      meals: [
+        if (type == DiaryEntryType.meal) ...r.meals.where((e) => hit(e.id)),
+      ],
+      toiletEntries: [
+        if (type == DiaryEntryType.toilet)
+          ...r.toiletEntries.where((e) => hit(e.id)),
+      ],
+      gutFeelings: [
+        if (type == DiaryEntryType.gutFeeling)
+          ...r.gutFeelings.where((e) => hit(e.id)),
+      ],
+      drinks: [
+        if (type == DiaryEntryType.drink) ...r.drinks.where((e) => hit(e.id)),
+      ],
+      notes: [
+        if (type == DiaryEntryType.note) ...r.notes.where((e) => hit(e.id)),
+      ],
+    );
+  }
+
   @override
   Future<EntryQueryResult> fetchForDate({
     required String userId,
@@ -540,6 +589,9 @@ class FakeEntryRepository implements EntryRepository {
     return _result;
   }
 
+  /// While set, every insert waits for it.
+  Completer<void>? insertHold;
+
   @override
   Future<void> insertEntry(
     String table,
@@ -547,6 +599,7 @@ class FakeEntryRepository implements EntryRepository {
     required String userId,
     bool overwrite = false,
   }) async {
+    await insertHold?.future;
     if (insertFailures > 0) {
       insertFailures--;
       throw Exception('fake insert failure');
@@ -568,6 +621,7 @@ class FakeEntryRepository implements EntryRepository {
     Map<String, dynamic> data,
   ) async {
     if (throwOnUpdate) throw Exception('fake update failure');
+    updates.add((table, id, data));
     if (table == 'meal_entries') {
       updatedMeals.add(MealEntry.fromJson({...data, 'id': id}));
     }
@@ -1055,6 +1109,13 @@ class FakeNotificationScheduler implements NotificationScheduler {
     plans.add(plan);
   }
 
+  /// The chat reminders scheduled ([scheduleChatReminders]), in order.
+  final chatReminderSyncs = <List<ChatReminder>>[];
+
+  @override
+  Future<void> scheduleChatReminders(List<ChatReminder> reminders) async =>
+      chatReminderSyncs.add([...reminders]);
+
   @override
   Future<void> cancelAll() async => cancelAlls++;
 }
@@ -1081,8 +1142,18 @@ class FakeNotificationRepository implements NotificationRepository {
     plans.add(plan);
   }
 
+  /// The chat reminders [syncChatReminders] got, in order.
+  final chatReminderSyncs = <List<ChatReminder>>[];
+
   @override
-  Future<void> cancelAll() async {}
+  Future<void> syncChatReminders(List<ChatReminder> reminders) async =>
+      chatReminderSyncs.add([...reminders]);
+
+  /// How often [cancelAll] was called.
+  int cancelAlls = 0;
+
+  @override
+  Future<void> cancelAll() async => cancelAlls++;
   @override
   Stream<RemoteMessage> get onForegroundMessage => const Stream.empty();
   @override

@@ -1,9 +1,12 @@
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter_timezone/flutter_timezone.dart';
 
+import '../models/chat/chat_reminder.dart';
+import '../router/route_names.dart';
 import '../utils/logger.dart';
 import 'notifications/reminder_planner.dart';
 
@@ -30,6 +33,15 @@ class LocalNotificationService {
     'tolerance_test',
     'Verträglichkeits-Test',
     description: 'Erinnert dich an die Phasen deines Verträglichkeits-Tests',
+    importance: Importance.high,
+  );
+
+  /// The reminders the user asked the Belly Buddy for in the chat.
+  static const _chatReminderChannel = AndroidNotificationChannel(
+    'buddy_chat_reminders',
+    'Erinnerungen vom Buddy',
+    description:
+        'Erinnert dich an das, worum du den Belly Buddy im Chat gebeten hast',
     importance: Importance.high,
   );
 
@@ -87,6 +99,7 @@ class LocalNotificationService {
       _mealReminderChannel,
       _dailyReviewChannel,
       _toleranceTestChannel,
+      _chatReminderChannel,
     ]) {
       await androidPlugin.createNotificationChannel(channel);
     }
@@ -150,7 +163,8 @@ class LocalNotificationService {
   /// ([_pendingPlanIds]) the plan doesn't schedule again. A cancel or a
   /// schedule that fails is logged and skipped (its old pending one
   /// cancelled); a time no longer ahead is skipped. An empty [plan] only
-  /// cancels.
+  /// cancels. The chat reminders ([chatReminderIds], outside [planIds])
+  /// are never touched.
   static Future<void> scheduleAll(List<PlannedNotification> plan) async {
     final now = tz.TZDateTime.now(tz.local);
     final ahead = [
@@ -245,6 +259,103 @@ class LocalNotificationService {
         PlannedKind.testReintro ||
         PlannedKind.testResult => _toleranceTestChannel,
       };
+
+  /// The chat reminders' ids ([chatReminderIdBase], [chatReminderIdCount]).
+  @visibleForTesting
+  static final chatReminderIds = [
+    for (var i = 0; i < chatReminderIdCount; i++) chatReminderIdBase + i,
+  ];
+
+  /// The longest body of a chat reminder, ellipsis included.
+  @visibleForTesting
+  static const chatReminderBodyMax = 180;
+
+  /// Replaces the pending chat reminders with [reminders]: the soonest
+  /// [chatReminderIdCount] open ones still ahead, each at its instant
+  /// (converted to the device zone) under the ids [chatReminderIds] in
+  /// time order; its tap opens the chat from it
+  /// ([RoutePaths.buddyChatWith]). Pending ids of the range not scheduled
+  /// again are cancelled (a delivered one stays in the tray, as with
+  /// [scheduleAll]); an id scheduled again is replaced. The only code that
+  /// touches the range. A cancel or schedule that fails is logged and
+  /// skipped.
+  static Future<void> scheduleChatReminders(
+    List<ChatReminder> reminders,
+  ) async {
+    final now = DateTime.now();
+    final ahead = [
+      for (final r in reminders)
+        if (r.state == ChatReminderState.open && r.remindAt.isAfter(now)) r,
+    ]..sort((a, b) => a.remindAt.compareTo(b.remindAt));
+    final chosen = ahead.take(chatReminderIdCount).toList();
+    Future<void> cancel(int id) async {
+      try {
+        await _plugin.cancel(id: id);
+      } catch (e, st) {
+        _log.error('chat reminder $id failed to cancel', e, st);
+      }
+    }
+
+    final pending = await _pendingChatReminderIds();
+    for (final id in pending) {
+      if (id - chatReminderIdBase >= chosen.length) await cancel(id);
+    }
+    var scheduled = 0;
+    for (final (i, r) in chosen.indexed) {
+      final id = chatReminderIdBase + i;
+      try {
+        await _plugin.zonedSchedule(
+          id: id,
+          title: 'Belly Buddy',
+          body: chatReminderBody(r.text),
+          scheduledDate: tz.TZDateTime.from(r.remindAt, tz.local),
+          notificationDetails: NotificationDetails(
+            android: AndroidNotificationDetails(
+              _chatReminderChannel.id,
+              _chatReminderChannel.name,
+              channelDescription: _chatReminderChannel.description,
+              importance: Importance.high,
+              priority: Priority.high,
+            ),
+            iOS: const DarwinNotificationDetails(),
+          ),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: RoutePaths.buddyChatWith(reminderId: r.id),
+        );
+        scheduled++;
+      } catch (e, st) {
+        _log.error('chat reminder $id failed to schedule', e, st);
+        if (pending.contains(id)) await cancel(id);
+      }
+    }
+    _log.debug('chat reminders scheduled: $scheduled of ${reminders.length}');
+  }
+
+  /// The [chatReminderIds] still pending; all of them when they can't be
+  /// read.
+  static Future<List<int>> _pendingChatReminderIds() async {
+    try {
+      final pending = {
+        for (final p in await _plugin.pendingNotificationRequests()) p.id,
+      };
+      return [
+        for (final id in chatReminderIds)
+          if (pending.contains(id)) id,
+      ];
+    } catch (e, st) {
+      _log.error('reading the pending notifications failed', e, st);
+      return chatReminderIds;
+    }
+  }
+
+  /// [text] as a notification shows it: at most [chatReminderBodyMax]
+  /// characters, cut with an ellipsis.
+  @visibleForTesting
+  static String chatReminderBody(String text) {
+    final chars = text.trim().characters;
+    if (chars.length <= chatReminderBodyMax) return chars.toString();
+    return '${chars.take(chatReminderBodyMax - 1).toString().trimRight()}…';
+  }
 
   /// Cancel all notifications.
   static Future<void> cancelAll() async {

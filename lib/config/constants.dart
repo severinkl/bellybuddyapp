@@ -270,7 +270,42 @@ class AppConstants {
   // empty-day Buddy
   static const double logSheetOptionHeight = 96.0;
   static const double logSheetIconSize = 40.0;
+
+  /// The Eintragen sheet's full-width „Notiz" row under the grid.
+  static const double logSheetRowHeight = 64.0;
   static const double diaryEmptyBuddySize = 96.0;
+
+  /// The Buddy chat: the small Buddy in the header, the large one above
+  /// the opener of an empty chat and the one of a closed chat (off, or
+  /// waiting for consent).
+  static const double chatHeaderBuddySize = 40.0;
+  static const double chatHeroBuddyHeight = 140.0;
+  static const double chatGateBuddyHeight = 120.0;
+
+  /// A chat bubble's widest share of the list's width.
+  static const double chatBubbleMaxWidthFactor = 0.84;
+
+  /// The input field's tallest growth, in lines.
+  static const int chatInputMaxLines = 5;
+
+  /// How close to the end (px) the list still counts as at the newest
+  /// message: new content scrolls into view only from there.
+  static const double chatFollowThreshold = 48.0;
+
+  /// The photo above the input (square) and in a user's bubble (width).
+  static const double chatPhotoPreviewSize = 64.0;
+  static const double chatPhotoBubbleWidth = 160.0;
+
+  /// The loading skeleton's bubble heights.
+  static const double chatSkeletonBubbleHeight = 56.0;
+
+  /// The reminders page's loading skeleton: the height of a row.
+  static const double reminderSkeletonRowHeight = 64.0;
+
+  /// The listening mic button's pulse: a ring grows to this many times the
+  /// button while it fades out, once per period.
+  static const double chatMicPulseScale = 1.5;
+  static const Duration chatMicPulse = Duration(milliseconds: 1400);
 
   // Reminder step: the notification preview's corner radius and app icon,
   // the example week's label column and dots
@@ -547,6 +582,15 @@ class AppConstants {
   // counter doubles as a visible limit so the user isn't surprised.
   static const int dislikeCommentMaxLength = 1000;
 
+  /// Longest chat message, in code points (contract: 4000 after trimming).
+  static const int chatMessageMaxLength = 4000;
+
+  /// From this many code points on, the chat input shows its counter.
+  static const int chatMessageCounterFrom = 3600;
+
+  /// Longest comment of a reported Buddy reply (contract: 2000).
+  static const int chatReportCommentMaxLength = 2000;
+
   /// Longest feedback message, in characters a person sees.
   static const int feedbackMaxLength = 2000;
 
@@ -616,7 +660,7 @@ class AppConstants {
   /// `profiles.privacy_policy_version` differs is sent through the consent
   /// gate again. It equals core's `PRIVACY_POLICY_VERSION` (the public page's
   /// „Stand") and moves with it.
-  static const String privacyPolicyVersion = '2027-01-01';
+  static const String privacyPolicyVersion = '2027-01-15';
 
   /// The avoid list („Meide ich gerade") is open to users whose accepted
   /// `privacy_policy_version` is newer than this (ISO dates compare
@@ -778,6 +822,11 @@ class AppConstants {
   /// device (`firmer_shown_<userId>`, JSON of subject to `yyyy-MM-dd`).
   static const String keyFirmerShownPrefix = 'firmer_shown_';
 
+  /// Prefix of the Buddy chat's card results not yet reported, per user and
+  /// device (`buddy_chat_card_results_<userId>`, JSON list of card id,
+  /// state and entry id).
+  static const String keyChatCardResultsPrefix = 'buddy_chat_card_results_';
+
   /// Maximum length of the Buddy's name, in characters as a person sees
   /// them (grapheme clusters: an emoji is one).
   static const int buddyNameMaxLength = 20;
@@ -858,10 +907,20 @@ class AppConstants {
   /// as if no onboarding were due (a hanging backend never blocks the app).
   static const Duration buddyGateMaxWait = Duration(seconds: 3);
 
+  /// The longest a backend request may take before it counts as failed
+  /// (PostgREST's request timeout, the Buddy chat's JSON calls).
+  static const Duration backendRequestTimeout = Duration(seconds: 20);
+
   /// The longest the loading screen waits for the signed-in user's profile
   /// read (in flight, or not started yet); then it goes on, and the
   /// registration gate still redirects once the profile arrives.
   static const Duration profileGateMaxWait = Duration(seconds: 20);
+
+  /// The longest a notification that launched the app waits for
+  /// `app_config` before its route opens, when the router gates that route
+  /// by a switch from it (the Buddy chat's, a reminder's target): off
+  /// until it is there.
+  static const Duration pendingRouteConfigMaxWait = Duration(seconds: 5);
 
   // Animation durations
   static const Duration animFast = Duration(milliseconds: 150);
@@ -950,6 +1009,20 @@ class AppConstants {
   /// counter shows from [entryNoteCounterFrom] on.
   static const int entryNoteMaxLength = 500;
   static const int entryNoteCounterFrom = 450;
+
+  /// The longest note entry („Notiz", an entry of its own; a 2001st
+  /// character is refused); the counter shows from [noteEntryCounterFrom]
+  /// on. Core refuses a longer one.
+  static const int noteEntryMaxLength = 2000;
+  static const int noteEntryCounterFrom = 1800;
+
+  /// The note entry's text field: lines shown at least and at most before
+  /// it scrolls.
+  static const int noteEntryMinLines = 5;
+  static const int noteEntryMaxLines = 12;
+
+  /// A note entry's icon (Verlauf card, Eintragen sheet).
+  static const IconData noteEntryIcon = Icons.sticky_note_2_outlined;
   static const int glassMeterMaxGlasses = 48;
   static const Size glassMeterGlassSize = Size(22, 28);
   static const int drinkTileCount = 5;

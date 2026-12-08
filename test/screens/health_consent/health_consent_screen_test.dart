@@ -15,7 +15,7 @@ import '../../helpers/riverpod_helpers.dart';
 
 /// The re-consent line for the policy of 01.01.2027.
 const _policyUpdated =
-    'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 01.01.2027).';
+    'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 15.01.2027).';
 
 void main() {
   late FakeProfileRepository profiles;
@@ -96,8 +96,10 @@ void main() {
         tester.getRect(find.text(_policyUpdated)).bottom,
         lessThanOrEqualTo(tester.getRect(heading).top),
       );
-      for (final line in HealthConsentScreen.policyNews['2027-01-01']!) {
-        expect(find.text(line), findsOneWidget, reason: line);
+      for (final v in ['2027-01-15', '2027-01-01']) {
+        for (final line in HealthConsentScreen.policyNews[v]!) {
+          expect(find.text(line), findsOneWidget, reason: line);
+        }
       }
       for (final line in HealthConsentScreen.policyNews['2026-12-15']!) {
         expect(find.text(line), findsNothing, reason: line);
@@ -111,6 +113,7 @@ void main() {
       await pumpScreen(tester);
 
       final lines = [
+        ...HealthConsentScreen.policyNews['2027-01-15']!,
         ...HealthConsentScreen.policyNews['2027-01-01']!,
         ...HealthConsentScreen.policyNews['2026-12-15']!,
       ];
@@ -121,6 +124,21 @@ void main() {
         tester.getRect(find.text(lines.first)).top,
         lessThan(tester.getRect(find.text(lines.last)).top),
       );
+    });
+
+    testWidgets('a user on 2027-01-01 sees only the Buddy chat entry', (
+      tester,
+    ) async {
+      profiles = FakeProfileRepository()
+        ..seedProfile(testUserProfile(privacyPolicyVersion: '2027-01-01'));
+      await pumpScreen(tester);
+
+      for (final line in HealthConsentScreen.policyNews['2027-01-15']!) {
+        expect(find.text(line), findsOneWidget, reason: line);
+      }
+      for (final line in HealthConsentScreen.policyNews['2027-01-01']!) {
+        expect(find.text(line), findsNothing, reason: line);
+      }
     });
 
     test('the current policy version has its news', () {

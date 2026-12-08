@@ -42,6 +42,23 @@ void main() {
     expect(items.first.op, OutboxOp.upsert);
   });
 
+  test('a note item survives serialisation', () async {
+    final row = {
+      'id': 'n',
+      'text': 'Viel Stress heute',
+      'tracked_at': '2026-03-25T23:30:00.000Z',
+    };
+    await Outbox(
+      root,
+      'u1',
+    ).add(item('n', OutboxOp.upsert, row: row, type: DiaryEntryType.note));
+
+    final restored = (await Outbox(root, 'u1').items()).single;
+    expect(restored.type, DiaryEntryType.note);
+    expect(restored.op, OutboxOp.upsert);
+    expect(restored.row, row);
+  });
+
   test('empty outbox has no items', () async {
     expect(await Outbox(root, 'u1').items(), isEmpty);
   });

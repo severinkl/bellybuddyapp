@@ -1,3 +1,4 @@
+import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +68,7 @@ Future<void> _pumpNav(WidgetTester tester, {DateTime? homeDay}) async {
     ProviderScope(
       overrides: [
         buddyClockProvider.overrideWithValue(() => _now),
+        buddyChatEnabledProvider.overrideWithValue(false),
         entriesProvider.overrideWith(
           () => _HomeLoaded(homeDay ?? startOfDay(_now)),
         ),
@@ -183,6 +185,7 @@ void main() {
         ProviderScope(
           overrides: [
             buddyClockProvider.overrideWithValue(() => _now),
+            buddyChatEnabledProvider.overrideWithValue(false),
             entriesProvider.overrideWith(() => _HomeLoaded(startOfDay(_now))),
           ],
           child: germanRouterApp(router),
@@ -209,6 +212,7 @@ void main() {
         ProviderScope(
           overrides: [
             buddyClockProvider.overrideWithValue(() => _now),
+            buddyChatEnabledProvider.overrideWithValue(false),
             entriesProvider.overrideWith(() => _HomeLoaded(startOfDay(_now))),
           ],
           child: germanRouterApp(router),
@@ -399,7 +403,10 @@ void main() {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [buddyClockProvider.overrideWithValue(() => _now)],
+          overrides: [
+            buddyClockProvider.overrideWithValue(() => _now),
+            buddyChatEnabledProvider.overrideWithValue(false),
+          ],
           child: germanRouterApp(_buildRouter()),
         ),
       );

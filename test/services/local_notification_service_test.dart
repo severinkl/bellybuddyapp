@@ -85,7 +85,7 @@ void main() {
     }
   });
 
-  test('Android channels: the three are created; the old Bauchgefühl '
+  test('Android channels: the four are created; the old Bauchgefühl '
       'channel (mood_reminders) is deleted on upgraded devices', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('dexterous.com/flutter/local_notifications');
@@ -115,7 +115,12 @@ void main() {
           if (c.method == 'createNotificationChannel')
             (c.arguments as Map)['id'],
       ],
-      ['meal_reminders', 'daily_review', 'tolerance_test'],
+      [
+        'meal_reminders',
+        'daily_review',
+        'tolerance_test',
+        'buddy_chat_reminders',
+      ],
     );
   });
 

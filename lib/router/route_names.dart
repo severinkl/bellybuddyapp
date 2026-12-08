@@ -11,6 +11,10 @@ class RouteNames {
   static const String toiletTracker = 'toilet-tracker';
   static const String gutFeelingTracker = 'gut-feeling-tracker';
   static const String drinkTracker = 'drink-tracker';
+  static const String noteTracker = 'note-tracker';
+  static const String buddyChat = 'buddy-chat';
+  static const String buddyMemory = 'buddy-memory';
+  static const String buddyReminders = 'buddy-reminders';
   static const String diary = 'diary';
   static const String discover = 'discover';
   static const String knowledge = 'knowledge';
@@ -67,6 +71,33 @@ class RoutePaths {
   static const String toiletTracker = '/toilet-tracker';
   static const String gutFeelingTracker = '/gut-feeling-tracker';
   static const String drinkTracker = '/drink-tracker';
+
+  /// A note; `extra` may carry the `DateTime` to write it at, the
+  /// `NoteEntry` to edit or the chat's `TrackerProposal<NoteProposal>` to
+  /// fill a new one with.
+  static const String noteTracker = '/note-tracker';
+
+  /// The chat with the Belly Buddy (Home while its switch is off); query
+  /// [buddyChatReminderParam]. Pushed in the app with a
+  /// [BuddyChatDictation] as `extra`, it starts dictation (never from a
+  /// link).
+  static const String buddyChat = '/buddy-chat';
+
+  /// What the Buddy remembers about the user (same gate as [buddyChat]).
+  static const String buddyMemory = '/buddy-chat/memory';
+
+  /// The open reminders set through the Buddy (same gate as [buddyChat]).
+  static const String buddyReminders = '/buddy-chat/reminders';
+
+  /// [buddyChat] from the reminder [reminderId].
+  static String buddyChatWith({String? reminderId}) {
+    final query = {buddyChatReminderParam: ?reminderId};
+    return Uri(
+      path: buddyChat,
+      queryParameters: query.isEmpty ? null : query,
+    ).toString();
+  }
+
   static const String diary = '/diary';
   static const String discover = '/discover';
   static const String knowledge = '/discover/knowledge';
@@ -155,6 +186,16 @@ class RoutePaths {
 const collectionWithoutParam = 'ohne';
 const collectionWithoutKindParam = 'ohne_art';
 const collectionWithoutKeyParam = 'ohne_key';
+
+/// The query parameter of [RoutePaths.buddyChat]: the reminder the user
+/// came from.
+const buddyChatReminderParam = 'reminder';
+
+/// The `extra` of [RoutePaths.buddyChat] that starts dictation as the chat
+/// opens (the Home pill's microphone). In-app only: a URL cannot carry it.
+class BuddyChatDictation {
+  const BuddyChatDictation();
+}
 
 /// The query parameter of [RoutePaths.ingredientSuggestions] that fills in
 /// its search.

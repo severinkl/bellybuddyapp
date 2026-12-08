@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
+import '../../../models/chat/chat_card.dart';
 import '../../../providers/drink_tracker_provider.dart';
 import '../../../providers/outbox_provider.dart' show WriteResult;
 import '../../../router/route_names.dart';
@@ -15,6 +16,7 @@ import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/note_field.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
+import '../tracker_proposal.dart';
 import 'widgets/drink_size_selector.dart';
 import 'widgets/drink_time_line.dart';
 import 'widgets/drink_today_card.dart';
@@ -22,9 +24,14 @@ import 'widgets/last_drink_row.dart';
 import 'widgets/quick_drink_grid.dart';
 
 class DrinkTrackerScreen extends ConsumerStatefulWidget {
-  const DrinkTrackerScreen({super.key, this.initialTrackedAt});
+  const DrinkTrackerScreen({super.key, this.initialTrackedAt, this.proposal});
 
   final DateTime? initialTrackedAt;
+
+  /// A Belly Buddy chat proposal to start from (its time, and its drink
+  /// and amount once the drinks are loaded, if the drink is among them);
+  /// told the saved entry's id.
+  final TrackerProposal<DrinkProposal>? proposal;
 
   static const trackerKey = Key('drink_tracker_screen');
   static const summaryKey = Key('drink_summary');
@@ -53,6 +60,11 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
     return started != null && isSameMinute(trackedAt, started);
   }
 
+  /// The drink and amount the form started with (a proposal's); another
+  /// choice is a change to lose.
+  String? _startDrinkId;
+  int? _startAmount;
+
   /// The „Andere Menge" field's focus ([DrinkSizeSelector.focusNode]).
   final _amountFocus = FocusNode();
 
@@ -64,12 +76,21 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
     // Deferred to avoid state change during widget tree construction.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      notifier.reset(trackedAt: widget.initialTrackedAt);
+      final proposal = widget.proposal?.proposal;
+      notifier.reset(trackedAt: proposal?.trackedAt ?? widget.initialTrackedAt);
       setState(() {
         _ready = true;
         _startedAt = ref.read(drinkTrackerProvider).trackedAt;
       });
-      notifier.loadDrinks();
+      notifier.loadDrinks().then((_) {
+        if (!mounted || proposal == null) return;
+        notifier.choose(proposal.drinkId, proposal.amountMl);
+        final chosen = ref.read(drinkTrackerProvider);
+        setState(() {
+          _startDrinkId = chosen.selectedDrink?.id;
+          _startAmount = chosen.selectedAmount;
+        });
+      });
       notifier.loadDayTotal();
     });
   }
@@ -117,8 +138,8 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
       dirty:
           _ready &&
           !showSuccess &&
-          (drink != null ||
-              amount != null ||
+          (drink?.id != _startDrinkId ||
+              amount != _startAmount ||
               hasNotes ||
               !_sameMinuteAsStart(trackedAt)),
       child: TrackerScreenScaffold(
@@ -148,7 +169,9 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                   const DrinkTodayCard(),
                   AppConstants.gap12,
                   if (hasLast && drink == null) ...[
-                    LastDrinkRow(onSave: () => _log(notifier.saveLast)),
+                    LastDrinkRow(
+                      onSave: () => _log(() => notifier.saveLast(id: _entryId)),
+                    ),
                     AppConstants.gap12,
                   ],
                   const QuickDrinkGrid(),
@@ -192,24 +215,35 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                   hintVisible: !_amountFocus.hasFocus,
                   tapKey: DrinkTrackerScreen.saveKey,
                   isLoading: isSaving,
-                  onPressed: amount == null ? null : () => _log(notifier.save),
+                  onPressed: amount == null
+                      ? null
+                      : () => _log(() => notifier.save(id: _entryId)),
                 ),
               ),
       ),
     );
   }
 
+  /// The id a chat proposal's drink is saved under (none: a new one).
+  String? get _entryId => widget.proposal?.entryId;
+
   /// Logs a drink through [save] (the chosen drink, or „Wie zuletzt") at
   /// the chosen time.
-  Future<void> _log(Future<WriteResult?> Function() save) => logEntry(
-    kind: EntryKind.drink,
-    trackedAt: ref.read(drinkTrackerProvider).trackedAt,
-    save: save,
-    // A save is a no-op without a drink and amount; only a stored entry
-    // (shown as success) is a log the Buddy reacts to.
-    stored: () => ref.read(drinkTrackerProvider).showSuccess,
-    onRetry: () => _log(save),
-  );
+  Future<void> _log(Future<WriteResult?> Function() save) async {
+    final logged = await logEntry(
+      kind: EntryKind.drink,
+      trackedAt: ref.read(drinkTrackerProvider).trackedAt,
+      save: save,
+      // A save is a no-op without a drink and amount; only a stored entry
+      // (shown as success) is a log the Buddy reacts to.
+      stored: () => ref.read(drinkTrackerProvider).showSuccess,
+      onRetry: () => _log(save),
+    );
+    // Closed meanwhile: a chat card's entry settles through its lookup.
+    if (!logged || !mounted) return;
+    final savedId = ref.read(drinkTrackerProvider.notifier).savedEntryId;
+    if (savedId != null) widget.proposal?.onSaved(savedId);
+  }
 }
 
 /// Shown when the drinks could not be loaded.

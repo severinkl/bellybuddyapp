@@ -49,6 +49,10 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Damit du dem Belly Buddy diktieren kannst.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Damit du dem Belly Buddy diktieren kannst.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Belly Buddy braucht die Kamera, um Mahlzeiten zu fotografieren und Barcodes von Produkten oder den QR-Code deiner Berater:in zu scannen.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

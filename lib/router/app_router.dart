@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
+import '../models/chat/chat_card.dart';
 import '../models/meal_entry.dart';
 import '../models/meal_prefill.dart';
+import '../models/note_entry.dart';
 import '../config/constants.dart';
 import '../providers/meal_tracker_provider.dart' show MealTrackerState;
 import '../providers/auth_provider.dart';
+import '../providers/buddy_chat_enabled_provider.dart';
 import '../providers/buddy_onboarding_gate_provider.dart';
 import '../providers/health_consent_provider.dart';
 import '../providers/home_cover_provider.dart';
@@ -16,6 +20,7 @@ import '../providers/relief_provider.dart';
 import '../providers/upgrade_gate_provider.dart';
 import '../utils/logger.dart';
 import '../screens/screens.dart';
+import '../screens/trackers/tracker_proposal.dart';
 import '../services/buddy/streak_celebration.dart';
 import '../services/relief/relief_content.dart';
 import '../widgets/common/bb_bottom_nav.dart';
@@ -33,12 +38,79 @@ class _RouterRefreshNotifier extends ChangeNotifier {
     ref.listen(healthConsentRequiredProvider, (_, _) => notifyListeners());
     ref.listen(buddyOnboardingRequiredProvider, (_, _) => notifyListeners());
     ref.listen(buddyOnboardingGatePendingProvider, (_, _) => notifyListeners());
-    ref.listen(paywallEnabledProvider, (_, _) => notifyListeners());
-    ref.listen(reliefEnabledProvider, (_, _) => notifyListeners());
+    for (final gate in _configGates) {
+      ref.listen(gate.enabled, (_, _) => notifyListeners());
+    }
   }
 }
 
 const _log = AppLogger('Router');
+
+// The paths the redirect gates by a switch from `app_config`: while it
+// has not loaded, each reads off.
+
+/// The paywall ([paywallEnabledProvider]).
+bool isPlusPath(String path) => path == RoutePaths.plus;
+
+/// Ruhe für den Bauch ([reliefEnabledProvider]).
+bool isReliefPath(String path) =>
+    path == RoutePaths.relief || path.startsWith('${RoutePaths.relief}/');
+
+/// The Buddy chat and its pages ([buddyChatEnabledProvider]).
+bool isBuddyChatPath(String path) =>
+    path == RoutePaths.buddyChat ||
+    path == RoutePaths.buddyMemory ||
+    path == RoutePaths.buddyReminders;
+
+/// Where the app is at rest while it starts, for [location]: its own
+/// start-up locations (none resolved yet, the initial `/welcome`, the
+/// Buddy gate's `/loading`) all count as the place it is heading for
+/// (Home, or what `/loading` holds: [restingLocation]). Tells the app's
+/// own moves from the user's.
+Uri restingAtLaunch(Uri location) {
+  if (location.path.isEmpty || location.path == RoutePaths.welcome) {
+    return Uri.parse(RoutePaths.dashboard);
+  }
+  return restingLocation(location);
+}
+
+/// A part of the app the redirect gates by a switch from `app_config`:
+/// its paths ([matches]), the switch ([enabled]) and where a path goes
+/// while it is off ([fallback]).
+typedef _ConfigGate = ({
+  bool Function(String path) matches,
+  ProviderListenable<bool> enabled,
+  String fallback,
+});
+
+final _configGates = <_ConfigGate>[
+  // The paywall exists only while the Plus switch is on.
+  (
+    matches: isPlusPath,
+    enabled: paywallEnabledProvider,
+    fallback: RoutePaths.dashboard,
+  ),
+  // Ruhe für den Bauch is invisible while its gate is off; never behind
+  // the paywall.
+  (
+    matches: isReliefPath,
+    enabled: reliefEnabledProvider,
+    fallback: RoutePaths.discover,
+  ),
+  // The Buddy chat exists only while its switch is on.
+  (
+    matches: isBuddyChatPath,
+    enabled: buddyChatEnabledProvider,
+    fallback: RoutePaths.dashboard,
+  ),
+];
+
+/// Whether the redirect sends [location] away while `app_config` is
+/// missing ([_configGates]).
+bool isGatedByAppConfig(String location) {
+  final path = Uri.tryParse(location)?.path ?? location;
+  return _configGates.any((gate) => gate.matches(path));
+}
 
 final navigatorKeyProvider = Provider<GlobalKey<NavigatorState>>((ref) {
   return GlobalKey<NavigatorState>();
@@ -157,17 +229,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       );
       if (buddyRedirect != null) return buddyRedirect;
 
-      // The paywall exists only while the Plus switch is on.
-      if (path == RoutePaths.plus && !ref.read(paywallEnabledProvider)) {
-        return RoutePaths.dashboard;
-      }
-
-      // Ruhe für den Bauch is invisible while its gate is off; never behind
-      // the paywall.
-      final isRelief =
-          path == RoutePaths.relief || path.startsWith('${RoutePaths.relief}/');
-      if (isRelief && !ref.read(reliefEnabledProvider)) {
-        return RoutePaths.discover;
+      // A part of the app whose `app_config` switch is off.
+      for (final gate in _configGates) {
+        if (gate.matches(path) && !ref.read(gate.enabled)) {
+          return gate.fallback;
+        }
       }
 
       // Authenticated on auth route → dashboard
@@ -284,6 +350,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           if (extra is MealTrackerState) {
             return MealTrackerScreen(draft: extra);
           }
+          // „Ändern" on a Buddy chat card.
+          if (extra is TrackerProposal<MealProposal>) {
+            return MealTrackerScreen(proposal: extra);
+          }
           return const MealTrackerScreen();
         },
       ),
@@ -324,6 +394,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra;
           return ToiletTrackerScreen(
             initialDate: extra is DateTime ? extra : null,
+            proposal: extra is TrackerProposal<ToiletProposal> ? extra : null,
           );
         },
       ),
@@ -334,6 +405,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra;
           return GutFeelingTrackerScreen(
             initialDate: extra is DateTime ? extra : null,
+            proposal: extra is TrackerProposal<GutFeelingProposal>
+                ? extra
+                : null,
           );
         },
       ),
@@ -344,8 +418,43 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra;
           return DrinkTrackerScreen(
             initialTrackedAt: extra is DateTime ? extra : null,
+            proposal: extra is TrackerProposal<DrinkProposal> ? extra : null,
           );
         },
+      ),
+      GoRoute(
+        path: RoutePaths.noteTracker,
+        name: RouteNames.noteTracker,
+        builder: (context, state) {
+          final extra = state.extra;
+          return NoteTrackerScreen(
+            at: extra is DateTime ? extra : null,
+            edit: extra is NoteEntry ? extra : null,
+            proposal: extra is TrackerProposal<NoteProposal> ? extra : null,
+          );
+        },
+      ),
+      GoRoute(
+        path: RoutePaths.buddyChat,
+        name: RouteNames.buddyChat,
+        builder: (context, state) {
+          final query = state.uri.queryParameters;
+          return BuddyChatScreen(
+            reminderId: query[buddyChatReminderParam],
+            startDictation: state.extra is BuddyChatDictation,
+          );
+        },
+      ),
+
+      GoRoute(
+        path: RoutePaths.buddyMemory,
+        name: RouteNames.buddyMemory,
+        builder: (context, state) => const BuddyMemoryScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.buddyReminders,
+        name: RouteNames.buddyReminders,
+        builder: (context, state) => const ChatRemindersScreen(),
       ),
 
       // Settings routes

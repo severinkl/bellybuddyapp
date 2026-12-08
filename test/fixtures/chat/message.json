@@ -1,0 +1,42 @@
+{
+  "id": "m0000000-0000-4000-8000-000000000002",
+  "role": "buddy",
+  "text": "Klingt nach einem guten Start in den Tag. Soll ich das eintragen?",
+  "mood": "happy",
+  "action": "nodYes",
+  "had_image": false,
+  "cards": [
+    {
+      "id": "c0000000-0000-4000-8000-000000000001",
+      "message_id": "m0000000-0000-4000-8000-000000000002",
+      "group_id": "g0000000-0000-4000-8000-000000000001",
+      "kind": "meal",
+      "state": "proposed",
+      "payload": {
+        "title": "Porridge mit Banane",
+        "ingredients": [
+          {"name": "Haferflocken", "fodmaps": []},
+          {"name": "Banane", "fodmaps": ["Fruktane"]}
+        ],
+        "tracked_at": "2026-12-06T08:30:00+00:00",
+        "has_photo": false
+      },
+      "entry_id": null
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000002",
+      "message_id": "m0000000-0000-4000-8000-000000000002",
+      "group_id": "g0000000-0000-4000-8000-000000000001",
+      "kind": "drink",
+      "state": "saved",
+      "payload": {
+        "drink_id": "d0000000-0000-4000-8000-000000000001",
+        "drink_name": "Pfefferminztee",
+        "amount_ml": 250,
+        "tracked_at": "2026-12-06T08:45:00+00:00"
+      },
+      "entry_id": "e0000000-0000-4000-8000-000000000001"
+    }
+  ],
+  "created_at": "2026-12-06T09:00:00+01:00"
+}

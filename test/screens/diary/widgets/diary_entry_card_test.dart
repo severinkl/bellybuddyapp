@@ -1,6 +1,9 @@
+import 'package:belly_buddy/config/app_theme.dart';
+import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/diary_provider.dart';
 import 'package:belly_buddy/screens/diary/widgets/diary_entry_card.dart';
 import 'package:belly_buddy/screens/diary/widgets/meal_thumbnail.dart';
+import 'package:belly_buddy/utils/diary_helpers.dart';
 import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -107,5 +110,24 @@ void main() {
 
     expect(find.byType(MealThumbnail), findsNothing);
     expect(find.byIcon(Icons.restaurant), findsOneWidget);
+  });
+
+  testWidgets('a note: „Notiz", its text on up to two lines, its own icon '
+      'and colour', (tester) async {
+    final entry = DiaryHelpers.buildEntries(
+      testEntryQueryResult(
+        meals: [],
+        toiletEntries: [],
+        gutFeelings: [],
+        drinks: [],
+        notes: [testNoteEntry(text: 'Schlecht geschlafen')],
+      ),
+    ).single;
+    await _pump(tester, entry);
+
+    expect(find.text('Notiz'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('Schlecht geschlafen')).maxLines, 2);
+    final icon = tester.widget<Icon>(find.byIcon(AppConstants.noteEntryIcon));
+    expect(icon.color, AppTheme.noteEntry);
   });
 }

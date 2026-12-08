@@ -139,6 +139,15 @@ void main() {
       expect(runner.flushes, 4);
     });
 
+    test('the offline flag\'s connectivity check flushes nothing', () async {
+      final c = makeContainer();
+      c.listen(deviceOfflineProvider, (_, _) {});
+      await pumpEventQueue();
+
+      expect(c.read(deviceOfflineProvider), isFalse);
+      expect(runner.flushes, 1);
+    });
+
     test('a return to the foreground flushes', () async {
       makeContainer();
       await pumpEventQueue();

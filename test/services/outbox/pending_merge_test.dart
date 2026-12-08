@@ -79,6 +79,38 @@ void main() {
     expect(shownDrink.drinkName, 'Tee');
   });
 
+  test('a queued note of the day shows; an edit applies over it', () {
+    final note = testNoteEntry(
+      id: 'n',
+      trackedAt: DateTime(2026, 3, 25, 23, 30),
+      text: 'Kopfweh',
+    );
+    final server = testEntryQueryResult(
+      notes: [testNoteEntry(id: 'old', text: 'Schon da')],
+    );
+
+    final merged = mergePending(server, [
+      item(DiaryEntryType.note, OutboxOp.upsert, 'n', note.toJson()),
+      item(DiaryEntryType.note, OutboxOp.update, 'old', {'text': 'Geändert'}),
+    ], day);
+
+    expect(merged.notes.map((n) => n.id), ['n', 'old']);
+    expect(merged.notes.first.text, 'Kopfweh');
+    expect(merged.notes.first.trackedAt, DateTime(2026, 3, 25, 23, 30));
+    expect(merged.notes.last.text, 'Geändert');
+    // The other kinds are untouched.
+    expect(merged.meals.single, server.meals.single);
+  });
+
+  test('a queued note delete hides it', () {
+    final merged = mergePending(
+      testEntryQueryResult(notes: [testNoteEntry(id: 'n')]),
+      [item(DiaryEntryType.note, OutboxOp.delete, 'n', const {})],
+      day,
+    );
+    expect(merged.notes, isEmpty);
+  });
+
   test('a queued drink of an unknown drink keeps the default name', () {
     final drink = testDrinkEntry(id: 'd', drinkId: 'x');
     final merged = mergePending(empty(), [

@@ -6,6 +6,7 @@ import 'detail_sheets/meal_detail_sheet.dart';
 import 'detail_sheets/toilet_detail_sheet.dart';
 import 'detail_sheets/gut_feeling_detail_sheet.dart';
 import 'detail_sheets/drink_detail_sheet.dart';
+import 'detail_sheets/note_detail_sheet.dart';
 import '../../../widgets/common/bb_bottom_sheet.dart';
 
 void showDiaryDetailSheet(
@@ -37,6 +38,12 @@ void showDiaryDetailSheet(
         DrinkDiaryData() => DrinkDetailSheet(
           entry: entry,
           data: entry.data as DrinkDiaryData,
+          parentRef: ref,
+          scrollController: scrollController,
+        ),
+        NoteDiaryData() => NoteDetailSheet(
+          entry: entry,
+          data: entry.data as NoteDiaryData,
           parentRef: ref,
           scrollController: scrollController,
         ),

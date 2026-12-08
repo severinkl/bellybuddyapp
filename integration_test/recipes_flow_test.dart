@@ -57,12 +57,14 @@ Future<void> _enterTitleAndIngredient(
   await tester.testTextInput.receiveAction(TextInputAction.done);
   await tester.pumpAndSettle();
 
-  await tester.tap(find.text('+ Hinzufügen'));
-  await tester.pumpAndSettle();
+  // „+ Hinzufügen" can sit under the pinned save bar on a small emulator
+  // screen: scroll it into view first, then wait for the field it opens.
+  await tester.tapVisible(find.text('+ Hinzufügen'));
   final ingredientField = find.descendant(
     of: find.byType(IngredientSearch),
     matching: find.byType(TextField),
   );
+  await pumpUntilFound(tester, ingredientField);
   await tester.enterText(ingredientField, ingredient);
   await tester.pump(const Duration(milliseconds: 350));
   await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -152,8 +154,7 @@ void main() {
       ingredient: 'Eier',
     );
 
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
+    await tester.tapVisible(find.text('Speichern'));
 
     // Back on Entdecken with the new recipe in Meine Rezepte.
     expect(find.byType(DiscoverScreen), findsOneWidget);
@@ -195,8 +196,7 @@ void main() {
     // Empty-state image card has the third "Rezept" picker button when
     // userRecipesProvider has resolved with at least one recipe.
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Rezept'));
-    await tester.pumpAndSettle();
+    await tester.tapVisible(find.text('Rezept'));
 
     // Recipe selector sheet — tap the seeded recipe row.
     await tester.tap(find.text('Curry mit Reis'));
@@ -206,8 +206,7 @@ void main() {
     expect(find.widgetWithText(Chip, 'Reis'), findsOneWidget);
     expect(find.widgetWithText(Chip, 'Curry'), findsOneWidget);
 
-    await tester.tap(find.text('Speichern'));
-    await tester.pumpAndSettle();
+    await tester.tapVisible(find.text('Speichern'));
 
     // Success overlay — closing it (a tap, or by itself) runs the dismiss
     // handler: initialRecipe != null, so context.go(/dashboard).
@@ -247,8 +246,7 @@ void main() {
     // return before the overlay is up: wait for it.
     await pumpUntilFound(tester, find.text('Als Rezept speichern'));
     expect(find.text('Als Rezept speichern'), findsOneWidget);
-    await tester.tap(find.text('Als Rezept speichern'));
-    await tester.pumpAndSettle();
+    await tester.tapVisible(find.text('Als Rezept speichern'));
 
     // Button label flips to "Als Rezept gespeichert" + check icon.
     expect(find.text('Als Rezept gespeichert'), findsOneWidget);

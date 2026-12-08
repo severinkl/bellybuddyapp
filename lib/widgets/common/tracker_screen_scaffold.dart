@@ -19,8 +19,9 @@ class TrackerScreenScaffold extends StatelessWidget {
   final bool showSuccess;
 
   /// A new entry's success page ([LogSuccess]: headline, sub-line,
-  /// illustration and auto-close from what it did).
-  final LogSuccess logSuccess;
+  /// illustration and auto-close from what it did); null for a tracker
+  /// that shows none (the note's), which never sets [showSuccess].
+  final LogSuccess? logSuccess;
 
   /// The page below the app bar, as is; null with [content].
   final Widget? body;
@@ -46,8 +47,8 @@ class TrackerScreenScaffold extends StatelessWidget {
     this.trackerKey,
     this.title = '',
     this.titleWidget,
-    required this.showSuccess,
-    required this.logSuccess,
+    this.showSuccess = false,
+    this.logSuccess,
     this.body,
     this.content,
     this.contentPadding = AppConstants.paddingLg,
@@ -60,11 +61,16 @@ class TrackerScreenScaffold extends StatelessWidget {
   }) : assert(
          (body == null) != (content == null),
          'Pass either body or content.',
+       ),
+       assert(
+         !showSuccess || logSuccess != null,
+         'showSuccess needs a logSuccess.',
        );
 
   @override
   Widget build(BuildContext context) {
-    if (showSuccess) {
+    final logSuccess = this.logSuccess;
+    if (showSuccess && logSuccess != null) {
       return logSuccess.overlay(
         onDismissed: onSuccessDismissed ?? context.popOrGoDashboard,
         actions: successActions,

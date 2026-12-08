@@ -49,6 +49,8 @@ int _order(DiaryEntryType t) => switch (t) {
   DiaryEntryType.drink => 1,
   DiaryEntryType.gutFeeling => 2,
   DiaryEntryType.toilet => 3,
+  // Not shared ([_line] leaves notes out).
+  DiaryEntryType.note => 4,
 };
 
 String? _note(String? notes) =>

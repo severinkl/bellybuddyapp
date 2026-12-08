@@ -46,6 +46,15 @@ abstract final class DiaryHelpers {
           subtitle: '${drink.amountMl} ml',
           data: DrinkDiaryData(drink),
         ),
+      for (final note in result.notes)
+        DiaryEntry(
+          id: note.id,
+          type: DiaryEntryType.note,
+          trackedAt: note.trackedAt,
+          title: 'Notiz',
+          subtitle: note.text,
+          data: NoteDiaryData(note),
+        ),
     ]..sort((a, b) => b.trackedAt.compareTo(a.trackedAt));
 
     return entries;

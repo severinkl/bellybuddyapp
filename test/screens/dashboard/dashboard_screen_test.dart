@@ -37,6 +37,8 @@ import 'package:belly_buddy/screens/dashboard/widgets/tutorial/spotlight_painter
 import 'package:belly_buddy/screens/dashboard/widgets/tutorial/tutorial_keys.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/tutorial/tutorial_step.dart';
 import 'package:belly_buddy/providers/auth_provider.dart';
+import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
+import 'package:belly_buddy/screens/dashboard/widgets/buddy_talk_pill.dart';
 import 'package:belly_buddy/providers/buddy_events_provider.dart';
 import 'package:belly_buddy/providers/buddy_offers_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
@@ -421,6 +423,35 @@ void main() {
 
       expect(find.byKey(TipsRow.rowKey), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Buddy talk pill', () {
+    testWidgets('sits under the Buddy above the next action; 375×667 at 1.3', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(375, 667);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _pumpHome(
+        tester,
+        extra: [buddyChatEnabledProvider.overrideWithValue(true)],
+      );
+
+      final buddy = tester.getRect(find.byType(AnimatedBuddy));
+      final pill = tester.getRect(find.byKey(BuddyTalkPill.pillKey));
+      final action = tester.getRect(find.byKey(BuddyHero.actionKey));
+      expect(pill.top, greaterThanOrEqualTo(buddy.bottom));
+      expect(pill.bottom, lessThanOrEqualTo(action.top));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('is not on Home while the chat switch is off', (tester) async {
+      await _pumpHome(tester);
+      expect(find.byKey(BuddyTalkPill.pillKey), findsNothing);
     });
   });
 
