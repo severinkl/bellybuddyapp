@@ -10,6 +10,27 @@ Widget _host(Widget child) => MaterialApp(
 void main() {
   const tapKey = Key('tap');
 
+  testWidgets('a child narrower than the area is centred, or sits at '
+      'tapAlignment', (tester) async {
+    Widget area(AlignmentGeometry? alignment) => SizedBox(
+      width: 200,
+      child: alignment == null
+          ? BbTapArea(onTap: () {}, child: const Text('x'))
+          : BbTapArea(
+              onTap: () {},
+              tapAlignment: alignment,
+              child: const Text('x'),
+            ),
+    );
+
+    await tester.pumpWidget(_host(area(null)));
+    final left = tester.getTopLeft(find.byType(BbTapArea)).dx;
+    expect(tester.getTopLeft(find.text('x')).dx, greaterThan(left + 50));
+
+    await tester.pumpWidget(_host(area(AlignmentDirectional.centerStart)));
+    expect(tester.getTopLeft(find.text('x')).dx, left);
+  });
+
   testWidgets('one named, selected button with a 48×48 hit area', (
     tester,
   ) async {

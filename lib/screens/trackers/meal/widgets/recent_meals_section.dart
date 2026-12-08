@@ -120,10 +120,10 @@ class _RecentMealRow extends StatelessWidget {
               ].where((s) => s.isNotEmpty).join(', '),
               hint: 'In die Mahlzeit übernehmen',
               excludeChild: true,
-              child: Container(
-                // The full width: the tap area centres a narrower child, so
-                // a short title and summary sat indented.
-                width: double.infinity,
+              // At the start: centred, a short title and summary sat
+              // indented.
+              tapAlignment: AlignmentDirectional.centerStart,
+              child: Padding(
                 padding: const EdgeInsets.symmetric(
                   vertical: AppConstants.spacingSm,
                 ),
