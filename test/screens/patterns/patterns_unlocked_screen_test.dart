@@ -94,6 +94,13 @@ void main() {
     expect(find.byType(AnimatedBuddy), findsOneWidget);
   });
 
+  testWidgets('„Muster ansehen" is the overlay\'s pill, with no button of '
+      'the page\'s green inside it', (tester) async {
+    await _pump(tester);
+    expect(find.byKey(PatternsUnlockedScreen.openKey), findsOneWidget);
+    expect(find.byType(ElevatedButton), findsNothing);
+  });
+
   testWidgets('Muster frei! reads its title, its line and its button', (
     tester,
   ) async {
@@ -109,11 +116,7 @@ void main() {
       matchesSemantics(
         label: 'Muster ansehen',
         isButton: true,
-        isEnabled: true,
-        hasEnabledState: true,
-        isFocusable: true,
         hasTapAction: true,
-        hasFocusAction: true,
       ),
     );
     handle.dispose();
