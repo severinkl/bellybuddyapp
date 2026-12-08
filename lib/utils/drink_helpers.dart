@@ -196,6 +196,16 @@ abstract final class DrinkHelpers {
 
   /// Multi-word search with prefix-weighted ranking.
   /// Returns at most [searchResultLimit] results.
+  /// The drink of [drinks] named [name], trimmed and ignoring case: the
+  /// rule by which a name is "the same drink" (the server allows one own
+  /// drink per name). Null when there is none.
+  static Drink? named(String name, Iterable<Drink> drinks) {
+    final wanted = name.trim().toLowerCase();
+    return drinks
+        .where((d) => d.name.trim().toLowerCase() == wanted)
+        .firstOrNull;
+  }
+
   static List<Drink> search(String query, List<Drink> allDrinks) {
     if (query.trim().isEmpty) return [];
     final words = query

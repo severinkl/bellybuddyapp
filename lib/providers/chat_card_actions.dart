@@ -17,6 +17,7 @@ import '../repositories/drink_repository.dart';
 import '../repositories/notification_repository.dart';
 import '../services/buddy/buddy_mood_logic.dart';
 import '../services/buddy_chat_service.dart';
+import '../utils/drink_helpers.dart';
 import '../utils/error_copy.dart';
 import '../utils/gut_feeling_rating.dart';
 import '../utils/logger.dart';
@@ -853,28 +854,33 @@ class ChatCardActions {
     }
   }
 
-  /// The proposed drink in the user's drinks: null when it is not among
-  /// them any more. Without the list (offline) the proposal's name stands.
-  ///
-  /// A new drink ([DrinkProposal.isNew]) is the drink of that name on the
-  /// list if there is one by now (the group's earlier card added it), else
-  /// it is added to the user's own drinks as the drink tracker adds one;
-  /// that needs the server, so offline it throws.
-  Future<Drink?> _drinkOf(DrinkProposal proposal) async {
-    final repo = ref.read(drinkRepositoryProvider);
+  /// The drink [proposal] is entered under: null when it is a drink of
+  /// the app that is not among the user's drinks any more.
+  Future<Drink?> _drinkOf(DrinkProposal proposal) {
     final id = proposal.drinkId;
-    if (id == null) {
-      final userId = ref.read(currentUserIdProvider);
-      if (userId == null) throw StateError('a new drink needs a user');
-      final wanted = proposal.drinkName.trim().toLowerCase();
-      final listed = (await repo.fetchAll())
-          .where((d) => d.name.trim().toLowerCase() == wanted)
-          .firstOrNull;
-      return listed ??
-          await repo.addOwnDrink(proposal.drinkName, userId: userId);
-    }
+    return id == null
+        ? _newDrink(proposal.drinkName)
+        : _listedDrink(id, proposal);
+  }
+
+  /// A new drink ([DrinkProposal.isNew]): the drink of that name on the
+  /// list if there is one by now (the group's earlier card added it; the
+  /// name as core matches it, ignoring case), else it is added to the
+  /// user's own drinks as the drink tracker adds one. That needs the
+  /// server, so offline it throws.
+  Future<Drink> _newDrink(String name) async {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) throw StateError('a new drink needs a user');
+    final repo = ref.read(drinkRepositoryProvider);
+    return DrinkHelpers.named(name, await repo.fetchAll()) ??
+        await repo.addOwnDrink(name, userId: userId);
+  }
+
+  /// The drink [id] in the user's drinks, null when it is not among them
+  /// any more. Without the list (offline) the proposal's name stands.
+  Future<Drink?> _listedDrink(String id, DrinkProposal proposal) async {
     try {
-      final drinks = await repo.fetchAll();
+      final drinks = await ref.read(drinkRepositoryProvider).fetchAll();
       return drinks.where((d) => d.id == id).firstOrNull;
     } catch (e) {
       _log.warn('drinks not loaded for a drink card (${e.runtimeType})');

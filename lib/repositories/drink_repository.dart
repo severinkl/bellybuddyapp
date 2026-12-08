@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/drink.dart';
 import '../models/drink_entry.dart';
 import '../services/drink_service.dart';
+import '../utils/drink_helpers.dart';
 import '../utils/logger.dart';
 
 const _log = AppLogger('DrinkRepository');
@@ -45,12 +46,9 @@ extension OwnDrinks on DrinkRepository {
   /// instead: the server allows one own drink per name. A failed write
   /// throws; a failed lookup of the archived ones counts as none.
   Future<Drink> addOwnDrink(String name, {required String userId}) async {
-    final wanted = name.trim().toLowerCase();
     Drink? archived;
     try {
-      archived = (await fetchArchivedOwn(
-        userId,
-      )).where((d) => d.name.trim().toLowerCase() == wanted).firstOrNull;
+      archived = DrinkHelpers.named(name, await fetchArchivedOwn(userId));
     } catch (e, st) {
       // Without the lookup, nothing counts as archived: the drink is added.
       _log.error('archived drink lookup failed', e, st);

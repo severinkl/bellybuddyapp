@@ -162,26 +162,27 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   /// on the name ([DrinkTrackerState.searchSeed]), where the user adds it,
   /// and the amount stands.
   void choose(String? drinkId, int amountMl, {String? newDrinkName}) {
-    final wanted = newDrinkName?.trim().toLowerCase();
-    final drink = state.allDrinks
-        .where(
-          (d) => drinkId != null
-              ? d.id == drinkId
-              : d.name.trim().toLowerCase() == wanted,
-        )
-        .firstOrNull;
-    if (drink == null && (drinkId != null || newDrinkName == null)) return;
-    state = drink != null
-        ? state.copyWith(
-            selectedDrink: drink,
-            suggestions: [],
-            isSearchOpen: false,
-          )
-        : state.copyWith(
-            suggestions: DrinkHelpers.search(newDrinkName!, state.allDrinks),
-            isSearchOpen: true,
-            searchSeed: newDrinkName.trim(),
-          );
+    final drinks = state.allDrinks;
+    final drink = drinkId != null
+        ? drinks.where((d) => d.id == drinkId).firstOrNull
+        : newDrinkName != null
+        ? DrinkHelpers.named(newDrinkName, drinks)
+        : null;
+    if (drink != null) {
+      state = state.copyWith(
+        selectedDrink: drink,
+        suggestions: [],
+        isSearchOpen: false,
+      );
+    } else if (drinkId == null && newDrinkName != null) {
+      state = state.copyWith(
+        suggestions: DrinkHelpers.search(newDrinkName, drinks),
+        isSearchOpen: true,
+        searchSeed: newDrinkName.trim(),
+      );
+    } else {
+      return;
+    }
     final valid = DrinkHelpers.isValidAmount(amountMl);
     // An amount no vessel holds shows in the „Andere Menge" field.
     final isVessel = DrinkVessel.values.any((v) => v.ml == amountMl);
