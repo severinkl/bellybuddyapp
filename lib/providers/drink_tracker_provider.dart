@@ -160,8 +160,10 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
   /// A proposal's new drink (no [drinkId], named [newDrinkName]) is the
   /// drink of that name if the list has one by now; else the search opens
   /// on the name ([DrinkTrackerState.searchSeed]), where the user adds it,
-  /// and the amount stands.
+  /// and the amount stands. Drinks that failed to load choose nothing:
+  /// no search shows the seed, which must not reach a later search.
   void choose(String? drinkId, int amountMl, {String? newDrinkName}) {
+    if (state.loadFailed) return;
     final drinks = state.allDrinks;
     final drink = drinkId != null
         ? drinks.where((d) => d.id == drinkId).firstOrNull
@@ -399,8 +401,12 @@ class DrinkTrackerNotifier extends Notifier<DrinkTrackerState> {
     return seed;
   }
 
-  void closeSearch() =>
-      state = state.copyWith(isSearchOpen: false, suggestions: []);
+  /// Also drops a [DrinkTrackerState.searchSeed] not taken yet.
+  void closeSearch() => state = state.copyWith(
+    isSearchOpen: false,
+    suggestions: [],
+    searchSeed: null,
+  );
 
   /// Selects [drink] (a second tap deselects it) and, when it is selected,
   /// preselects its amount: see [_preselectAmount]. Completes with it.

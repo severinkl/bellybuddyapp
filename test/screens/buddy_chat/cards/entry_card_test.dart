@@ -212,6 +212,16 @@ void main() {
       })!;
       expect(EntryCardCopy.gutFeelingLines(p), ['Alles gut']);
     });
+
+    test('a new drink is „(neu)" only while proposed', () {
+      final p = DrinkProposal.tryParse({
+        ...drink.payload,
+        'drink_id': null,
+        'drink_name': 'Mate',
+      })!;
+      expect(EntryCardCopy.summary(p, proposed: true), '250 ml Mate (neu)');
+      expect(EntryCardCopy.summary(p, proposed: false), '250 ml Mate');
+    });
   });
 
   group('content', () {
@@ -271,6 +281,22 @@ void main() {
 
       expect(find.text('250 ml Alkoholfreier Glühwein'), findsOneWidget);
       expect(find.text(EntryCardCopy.newDrink), findsOneWidget);
+    });
+
+    testWidgets('a new drink saved shows only its name', (tester) async {
+      final fresh = single(drink).copyWith(
+        state: ChatCardState.saved,
+        entryId: 'e1',
+        payload: {
+          ...drink.payload,
+          'drink_id': null,
+          'drink_name': 'Alkoholfreier Glühwein',
+        },
+      );
+      await _pump(tester, [fresh]);
+
+      expect(find.text('250 ml Alkoholfreier Glühwein'), findsOneWidget);
+      expect(find.text(EntryCardCopy.newDrink), findsNothing);
     });
 
     testWidgets('a drink of the app says nothing about new', (tester) async {

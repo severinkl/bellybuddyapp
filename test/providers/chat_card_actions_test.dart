@@ -429,6 +429,23 @@ void main() {
         expect(entries.drinks.single.drinkId, 'old');
       });
 
+      test(
+        'added at the same moment by another save: that one is taken',
+        () async {
+          final card = fresh('Punsch');
+          final actions = await build(shown: [card]);
+          drinks
+            ..seedDrinks([])
+            ..addedMeanwhile = testDrink(id: 'raced', name: 'punsch');
+
+          expect(await actions.save(card), EntrySaveResult.saved);
+
+          expect(await drinks.fetchAll(), hasLength(1));
+          expect(entries.drinks.single.drinkId, 'raced');
+          expect(shownCard(card.id).state, ChatCardState.saved);
+        },
+      );
+
       test('that cannot be added is refused and nothing is entered', () async {
         final card = fresh('Punsch');
         final actions = await build(shown: [card]);

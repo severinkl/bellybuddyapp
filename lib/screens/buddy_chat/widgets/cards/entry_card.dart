@@ -82,7 +82,8 @@ abstract final class EntryCardCopy {
   static String stoolType(int type) =>
       AppConstants.stoolTypeDescriptions[type] ?? 'Stufe $type';
 
-  /// Under a drink the app does not have yet.
+  /// Under a drink the app does not have yet, while the card is
+  /// [ChatCardState.proposed].
   static const newDrink = 'Neues Getränk, kommt in deine Liste';
 
   /// „250 ml Tee".
@@ -90,17 +91,18 @@ abstract final class EntryCardCopy {
       '${DrinkHelpers.formatAmount(p.amountMl)} ${p.drinkName}';
 
   /// One line about the proposal, for a group's list („Porridge,
-  /// Banane").
-  static String summary(EntryProposal p) => switch (p) {
-    MealProposal() =>
-      p.ingredients.isEmpty
-          ? p.title
-          : '${p.title}: ${p.ingredients.map((i) => i.name).join(', ')}',
-    DrinkProposal() => p.isNew ? '${drink(p)} (neu)' : drink(p),
-    ToiletProposal() => stoolType(p.stoolType),
-    GutFeelingProposal() => gutFeelingLines(p).join(', '),
-    NoteProposal() => p.text,
-  };
+  /// Banane"); a new drink marked „(neu)" only while [proposed].
+  static String summary(EntryProposal p, {required bool proposed}) =>
+      switch (p) {
+        MealProposal() =>
+          p.ingredients.isEmpty
+              ? p.title
+              : '${p.title}: ${p.ingredients.map((i) => i.name).join(', ')}',
+        DrinkProposal() => p.isNew && proposed ? '${drink(p)} (neu)' : drink(p),
+        ToiletProposal() => stoolType(p.stoolType),
+        GutFeelingProposal() => gutFeelingLines(p).join(', '),
+        NoteProposal() => p.text,
+      };
 }
 
 /// Whether [card] is a proposed meal that comes from the photo of its turn
@@ -259,7 +261,7 @@ class _EntryCardState extends ConsumerState<EntryCard> {
                 : null,
             onDismiss: _busy ? null : _dismiss,
           ),
-          EntryCardContent(proposal: proposal),
+          EntryCardContent(proposal: proposal, proposed: proposed),
           if (proposed && actionable && lacksChatPhoto(ref, _card, proposal))
             const Padding(
               padding: EdgeInsets.only(top: AppConstants.spacingXs),
@@ -335,10 +337,16 @@ class _SavedLine extends ConsumerWidget {
 /// What an entry card proposes: a meal's title and ingredients (the
 /// flagged ones in the app's FODMAP style), a drink's amount and name, the
 /// stool type's name, the gut feeling's values above 1, a note's text.
+/// A new drink says so only while [proposed]: saved, it is in the list.
 class EntryCardContent extends StatelessWidget {
-  const EntryCardContent({super.key, required this.proposal});
+  const EntryCardContent({
+    super.key,
+    required this.proposal,
+    required this.proposed,
+  });
 
   final EntryProposal proposal;
+  final bool proposed;
 
   @override
   Widget build(BuildContext context) {
@@ -352,7 +360,7 @@ class EntryCardContent extends StatelessWidget {
         ],
         DrinkProposal() => [
           ChatCardTitle(EntryCardCopy.drink(p)),
-          if (p.isNew) const ChatCardDetail(EntryCardCopy.newDrink),
+          if (p.isNew && proposed) const ChatCardDetail(EntryCardCopy.newDrink),
         ],
         ToiletProposal() => [
           ChatCardTitle(EntryCardCopy.stoolType(p.stoolType)),

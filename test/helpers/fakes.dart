@@ -680,9 +680,19 @@ class FakeDrinkRepository implements DrinkRepository {
   /// Thrown by the next [insertDrink] calls while set.
   Object? insertError;
 
+  /// Set: the next [insertDrink] finds this drink added meanwhile (by a
+  /// save at the same moment) and fails as the server's one-per-name rule
+  /// does.
+  Drink? addedMeanwhile;
+
   @override
   Future<Drink> insertDrink(String name, {required String userId}) async {
     if (insertError case final error?) throw error;
+    if (addedMeanwhile case final other?) {
+      addedMeanwhile = null;
+      _drinks = [..._drinks, other];
+      throw StateError('one own drink per name');
+    }
     final drink = testDrink(id: 'new-drink', name: name, addedByUserId: userId);
     _drinks = [..._drinks, drink];
     return drink;
