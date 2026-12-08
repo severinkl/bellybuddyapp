@@ -227,9 +227,14 @@ class DrinkProposal extends EntryProposal {
     required super.trackedAt,
   });
 
-  final String drinkId;
+  /// Null for a drink the app does not have yet: saving the card adds
+  /// [drinkName] to the user's own drinks ([isNew]).
+  final String? drinkId;
   final String drinkName;
   final int amountMl;
+
+  /// The drink is not in the app yet.
+  bool get isNew => drinkId == null;
 
   /// Null also for an amount the drink tracker refuses
   /// ([DrinkHelpers.isValidAmount]), unless [lenient] (an entry as stored).
@@ -240,7 +245,7 @@ class DrinkProposal extends EntryProposal {
           throw const FormatException('amount_ml');
         }
         return DrinkProposal(
-          drinkId: p.get<String>('drink_id'),
+          drinkId: p.opt<String>('drink_id'),
           drinkName: p.get<String>('drink_name'),
           amountMl: amountMl,
           trackedAt: p.wallClock('tracked_at'),

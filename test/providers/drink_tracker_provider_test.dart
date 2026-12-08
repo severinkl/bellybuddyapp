@@ -966,6 +966,46 @@ void main() {
       expect(container.read(drinkTrackerProvider).suggestions, isEmpty);
     });
 
+    test(
+      'a new drink\'s name seeds the search once the drinks loaded',
+      () async {
+        stubLoad([testDrink()]);
+        final container = makeContainer();
+        final notifier = container.read(drinkTrackerProvider.notifier);
+        await notifier.loadDrinks();
+
+        notifier.choose(null, 250, newDrinkName: ' Mate ');
+        expect(container.read(drinkTrackerProvider).searchSeed, 'Mate');
+        expect(container.read(drinkTrackerProvider).isSearchOpen, isTrue);
+      },
+    );
+
+    test('drinks that failed to load: a new drink seeds nothing', () async {
+      when(() => mockDrinkRepo.fetchAll()).thenThrow(Exception('db error'));
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+      await notifier.loadDrinks();
+      expect(container.read(drinkTrackerProvider).loadFailed, isTrue);
+
+      notifier.choose(null, 250, newDrinkName: 'Mate');
+
+      final state = container.read(drinkTrackerProvider);
+      expect(state.searchSeed, isNull);
+      expect(state.isSearchOpen, isFalse);
+    });
+
+    test('closing the search drops a seed not taken', () async {
+      stubLoad([testDrink()]);
+      final container = makeContainer();
+      final notifier = container.read(drinkTrackerProvider.notifier);
+      await notifier.loadDrinks();
+      notifier.choose(null, 250, newDrinkName: 'Mate');
+
+      notifier.closeSearch();
+
+      expect(container.read(drinkTrackerProvider).searchSeed, isNull);
+    });
+
     test('picking a drink closes the search', () {
       final container = makeContainer();
       final notifier = container.read(drinkTrackerProvider.notifier)

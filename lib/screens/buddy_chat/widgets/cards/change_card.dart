@@ -71,8 +71,14 @@ abstract final class ChangeCardCopy {
     EntryField.trackedAt => 'Zeit',
   };
 
-  /// [field] of [p] in words, as the Verlauf shows it („3 / 5", „250 ml").
-  static String value(EntryField field, EntryProposal p, DateTime now) {
+  /// [field] of [p] in words, as the Verlauf shows it („3 / 5", „250 ml");
+  /// a new drink marked „(neu)" only while [proposed].
+  static String value(
+    EntryField field,
+    EntryProposal p,
+    DateTime now, {
+    bool proposed = false,
+  }) {
     String scale(int? v) => v == null ? none : '$v / 5';
     String text(String? t) => t == null || t.trim().isEmpty ? none : t;
     return switch ((field, p)) {
@@ -82,7 +88,8 @@ abstract final class ChangeCardCopy {
         p.ingredients.isEmpty
             ? none
             : p.ingredients.map((i) => i.name).join(', '),
-      (EntryField.drink, final DrinkProposal p) => p.drinkName,
+      (EntryField.drink, final DrinkProposal p) =>
+        p.isNew && proposed ? '${p.drinkName} (neu)' : p.drinkName,
       (EntryField.amount, final DrinkProposal p) => DrinkHelpers.formatAmount(
         p.amountMl,
       ),
@@ -248,10 +255,16 @@ class _ChangeCardState extends ConsumerState<ChangeCard> {
             onDismiss: _busy ? null : _dismiss,
           ),
           if (after == null)
-            EntryCardContent(proposal: before)
+            EntryCardContent(proposal: before, proposed: proposed)
           else
             for (final field in (proposal as ChangeProposal).changed)
-              _ChangeRow(field: field, before: before, after: after, now: now),
+              _ChangeRow(
+                field: field,
+                before: before,
+                after: after,
+                now: now,
+                proposed: proposed,
+              ),
           if (proposed && actionable) ...[
             if (_refusal case final refusal?) ChatCardNotice(refusal),
             ChatCardButtons(
@@ -300,6 +313,7 @@ class _ChangeRow extends StatelessWidget {
     required this.before,
     required this.after,
     required this.now,
+    required this.proposed,
   });
 
   final EntryField field;
@@ -307,11 +321,14 @@ class _ChangeRow extends StatelessWidget {
   final EntryProposal after;
   final DateTime now;
 
+  /// The change still open: a new drink in [after] says so.
+  final bool proposed;
+
   @override
   Widget build(BuildContext context) {
     final label = ChangeCardCopy.label(field);
     final was = ChangeCardCopy.value(field, before, now);
-    final will = ChangeCardCopy.value(field, after, now);
+    final will = ChangeCardCopy.value(field, after, now, proposed: proposed);
     final a = after;
     final newIngredients =
         field == EntryField.ingredients &&
