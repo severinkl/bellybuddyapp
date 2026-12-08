@@ -1,3 +1,4 @@
+import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/models/chat/chat_card.dart';
 import 'package:belly_buddy/models/diary_entry.dart';
 import 'package:belly_buddy/models/insights.dart';
@@ -211,6 +212,16 @@ void main() {
       })!;
       expect(EntryCardCopy.gutFeelingLines(p), ['Alles gut']);
     });
+
+    test('a new drink is „(neu)" only while proposed', () {
+      final p = DrinkProposal.tryParse({
+        ...drink.payload,
+        'drink_id': null,
+        'drink_name': 'Mate',
+      })!;
+      expect(EntryCardCopy.summary(p, proposed: true), '250 ml Mate (neu)');
+      expect(EntryCardCopy.summary(p, proposed: false), '250 ml Mate');
+    });
   });
 
   group('content', () {
@@ -232,12 +243,66 @@ void main() {
       expect(find.text(EntryCardCopy.change), findsNWidgets(5));
     });
 
-    testWidgets('a flagged ingredient is marked in the FODMAP style', (
-      tester,
-    ) async {
+    testWidgets('a flagged ingredient is bold in the FODMAP colour, with no '
+        'warning mark', (tester) async {
       await _pump(tester, [meal]);
 
-      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+      final flagged = (meal.proposal as MealProposal).ingredients
+          .where((i) => i.fodmaps.isNotEmpty)
+          .toList();
+      expect(flagged, isNotEmpty);
+      final spans = ChatCardIngredients.spans(
+        (meal.proposal as MealProposal).ingredients,
+      ).whereType<TextSpan>();
+      for (final i in flagged) {
+        final span = spans.singleWhere((s) => s.text == i.name);
+        expect(span.style?.fontWeight, FontWeight.w700, reason: i.name);
+        expect(span.style?.color, AppTheme.gutFeelingNeutralIcon);
+      }
+      expect(
+        spans.where((s) => s.text != ', ' && s.style == null),
+        isNotEmpty,
+        reason: 'an unflagged ingredient keeps the line\'s style',
+      );
+    });
+
+    testWidgets('a drink the app does not have yet says it is new', (
+      tester,
+    ) async {
+      final fresh = single(drink).copyWith(
+        payload: {
+          ...drink.payload,
+          'drink_id': null,
+          'drink_name': 'Alkoholfreier Glühwein',
+        },
+      );
+      await _pump(tester, [fresh]);
+
+      expect(find.text('250 ml Alkoholfreier Glühwein'), findsOneWidget);
+      expect(find.text(EntryCardCopy.newDrink), findsOneWidget);
+    });
+
+    testWidgets('a new drink saved shows only its name', (tester) async {
+      final fresh = single(drink).copyWith(
+        state: ChatCardState.saved,
+        entryId: 'e1',
+        payload: {
+          ...drink.payload,
+          'drink_id': null,
+          'drink_name': 'Alkoholfreier Glühwein',
+        },
+      );
+      await _pump(tester, [fresh]);
+
+      expect(find.text('250 ml Alkoholfreier Glühwein'), findsOneWidget);
+      expect(find.text(EntryCardCopy.newDrink), findsNothing);
+    });
+
+    testWidgets('a drink of the app says nothing about new', (tester) async {
+      await _pump(tester, [single(drink)]);
+
+      expect(find.text(EntryCardCopy.newDrink), findsNothing);
     });
 
     testWidgets('a card whose payload cannot be read is not shown', (

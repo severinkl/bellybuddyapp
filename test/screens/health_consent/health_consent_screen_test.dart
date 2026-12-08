@@ -1,5 +1,4 @@
 // ignore_for_file: invalid_use_of_internal_member
-import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/repositories/auth_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
@@ -13,7 +12,7 @@ import '../../helpers/fakes.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/riverpod_helpers.dart';
 
-/// The re-consent line for the policy of 01.01.2027.
+/// The re-consent line for the policy of 15.01.2027.
 const _policyUpdated =
     'Wir haben unsere Datenschutzerklärung aktualisiert (Stand 15.01.2027).';
 
@@ -81,71 +80,53 @@ void main() {
 
       expect(find.text(HealthConsentContent.title), findsOneWidget);
       expect(find.textContaining('aktualisiert'), findsNothing);
-      expect(find.text(HealthConsentScreen.policyNewHeading), findsNothing);
     });
 
-    testWidgets('a re-consent lists what the new policy adds, under the '
-        'update line', (tester) async {
-      profiles = FakeProfileRepository()
-        ..seedProfile(testUserProfile(privacyPolicyVersion: '2026-12-15'));
-      await pumpScreen(tester);
+    testWidgets('a re-consent says only that the policy changed, not what '
+        'is new', (tester) async {
+      for (final consented in ['2026-11-22', '2026-12-15', '2027-01-01']) {
+        profiles = FakeProfileRepository()
+          ..seedProfile(testUserProfile(privacyPolicyVersion: consented));
+        await pumpScreen(tester);
 
-      final heading = find.text(HealthConsentScreen.policyNewHeading);
-      expect(heading, findsOneWidget);
-      expect(
-        tester.getRect(find.text(_policyUpdated)).bottom,
-        lessThanOrEqualTo(tester.getRect(heading).top),
-      );
-      for (final v in ['2027-01-15', '2027-01-01']) {
-        for (final line in HealthConsentScreen.policyNews[v]!) {
-          expect(find.text(line), findsOneWidget, reason: line);
-        }
-      }
-      for (final line in HealthConsentScreen.policyNews['2026-12-15']!) {
-        expect(find.text(line), findsNothing, reason: line);
+        expect(find.text(_policyUpdated), findsOneWidget, reason: consented);
+        expect(find.textContaining('Neu'), findsNothing, reason: consented);
+        // The update line is the only text between the title and the copy.
+        final texts = tester
+            .widgetList<Text>(find.byType(Text))
+            .map((t) => t.data)
+            .toList();
+        expect(
+          texts.sublist(
+            texts.indexOf(HealthConsentContent.title) + 1,
+            texts.indexWhere(
+              (t) => t!.contains('speichern wir deine Einträge'),
+            ),
+          ),
+          [_policyUpdated],
+          reason: consented,
+        );
+        await tester.pumpWidget(const SizedBox());
       }
     });
 
-    testWidgets('a re-consent from an older version lists every version '
-        'since, newest first', (tester) async {
-      profiles = FakeProfileRepository()
-        ..seedProfile(testUserProfile(privacyPolicyVersion: '2026-12-01'));
-      await pumpScreen(tester);
-
-      final lines = [
-        ...HealthConsentScreen.policyNews['2027-01-15']!,
-        ...HealthConsentScreen.policyNews['2027-01-01']!,
-        ...HealthConsentScreen.policyNews['2026-12-15']!,
-      ];
-      for (final line in lines) {
-        expect(find.text(line), findsOneWidget, reason: line);
-      }
-      expect(
-        tester.getRect(find.text(lines.first)).top,
-        lessThan(tester.getRect(find.text(lines.last)).top),
-      );
-    });
-
-    testWidgets('a user on 2027-01-01 sees only the Buddy chat entry', (
+    testWidgets('the screen names no provider and no provider country', (
       tester,
     ) async {
       profiles = FakeProfileRepository()
         ..seedProfile(testUserProfile(privacyPolicyVersion: '2027-01-01'));
       await pumpScreen(tester);
 
-      for (final line in HealthConsentScreen.policyNews['2027-01-15']!) {
-        expect(find.text(line), findsOneWidget, reason: line);
+      for (final word in [
+        'Anthropic',
+        'USA',
+        'Dienstleister',
+        'Apple',
+        'Google',
+      ]) {
+        expect(find.textContaining(word), findsNothing, reason: word);
       }
-      for (final line in HealthConsentScreen.policyNews['2027-01-01']!) {
-        expect(find.text(line), findsNothing, reason: line);
-      }
-    });
-
-    test('the current policy version has its news', () {
-      expect(
-        HealthConsentScreen.policyNews[AppConstants.privacyPolicyVersion],
-        isNotEmpty,
-      );
+      expect(find.text('Datenschutzerklärung lesen'), findsOneWidget);
     });
 
     testWidgets('the copy says patterns are not a finding', (tester) async {
@@ -195,7 +176,8 @@ void main() {
       expect(find.text('Getränke'), findsOneWidget);
       expect(find.text('Bauchgefühl und Symptome'), findsOneWidget);
       expect(find.text('Toiletten-Einträge'), findsOneWidget);
-      expect(find.textContaining('KI eines Dienstleisters'), findsOneWidget);
+      expect(find.textContaining('wertet eine KI für uns aus'), findsOneWidget);
+      expect(find.textContaining('Chat mit dem Belly Buddy'), findsOneWidget);
       expect(find.text('So passen wir darauf auf:'), findsOneWidget);
       expect(find.textContaining('jederzeit widerrufen'), findsOneWidget);
       expect(find.text('Datenschutzerklärung lesen'), findsOneWidget);

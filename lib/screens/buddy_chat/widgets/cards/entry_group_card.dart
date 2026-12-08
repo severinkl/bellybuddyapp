@@ -284,7 +284,10 @@ class _GroupLine extends ConsumerWidget {
     // Not for a reply still running: its cards are not linked to a photo yet.
     final withoutPhoto = showsTick && lacksChatPhoto(ref, card, proposal);
     final heading = EntryCardCopy.heading(card.kind, proposal, now);
-    final summary = EntryCardCopy.summary(proposal);
+    final summary = EntryCardCopy.summary(
+      proposal,
+      proposed: card.state == ChatCardState.proposed,
+    );
     final saved =
         card.state == ChatCardState.saved ||
         card.state == ChatCardState.changed;

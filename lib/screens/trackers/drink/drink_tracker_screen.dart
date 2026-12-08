@@ -84,7 +84,11 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
       });
       notifier.loadDrinks().then((_) {
         if (!mounted || proposal == null) return;
-        notifier.choose(proposal.drinkId, proposal.amountMl);
+        notifier.choose(
+          proposal.drinkId,
+          proposal.amountMl,
+          newDrinkName: proposal.isNew ? proposal.drinkName : null,
+        );
         final chosen = ref.read(drinkTrackerProvider);
         setState(() {
           _startDrinkId = chosen.selectedDrink?.id;

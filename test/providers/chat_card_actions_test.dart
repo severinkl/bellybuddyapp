@@ -382,6 +382,82 @@ void main() {
       },
     );
 
+    group('a new drink', () {
+      ChatCard fresh(String name) => drink.copyWith(
+        payload: {...drink.payload, 'drink_id': null, 'drink_name': name},
+      );
+
+      test('is added to the user\'s drinks, then entered under it', () async {
+        final card = fresh('Alkoholfreier Glühwein');
+        final actions = await build(shown: [card]);
+
+        expect(await actions.save(card), EntrySaveResult.saved);
+
+        final added = (await drinks.fetchAll()).singleWhere(
+          (d) => d.name == 'Alkoholfreier Glühwein',
+        );
+        expect(added.addedByUserId, testUserId);
+        final saved = entries.drinks.single;
+        expect((saved.drinkId, saved.drinkName), (added.id, added.name));
+        expect(saved.amountMl, (drink.proposal as DrinkProposal).amountMl);
+        expect(shownCard(card.id).state, ChatCardState.saved);
+      });
+
+      test('one on the list by now is taken, whatever its case', () async {
+        final card = fresh(' chai latte ');
+        final actions = await build(shown: [card]);
+        drinks.seedDrinks([testDrink(id: 'own', name: 'Chai Latte')]);
+
+        expect(await actions.save(card), EntrySaveResult.saved);
+
+        expect(await drinks.fetchAll(), hasLength(1));
+        expect(entries.drinks.single.drinkId, 'own');
+        expect(entries.drinks.single.drinkName, 'Chai Latte');
+      });
+
+      test('an own archived drink of the name comes back', () async {
+        final card = fresh('punsch');
+        final actions = await build(shown: [card]);
+        drinks
+          ..seedDrinks([])
+          ..archivedDrinks = [testDrink(id: 'old', name: 'Punsch')];
+
+        expect(await actions.save(card), EntrySaveResult.saved);
+
+        expect(drinks.restoreCalls, ['old']);
+        expect((await drinks.fetchAll()).single.id, 'old');
+        expect(entries.drinks.single.drinkId, 'old');
+      });
+
+      test(
+        'added at the same moment by another save: that one is taken',
+        () async {
+          final card = fresh('Punsch');
+          final actions = await build(shown: [card]);
+          drinks
+            ..seedDrinks([])
+            ..addedMeanwhile = testDrink(id: 'raced', name: 'punsch');
+
+          expect(await actions.save(card), EntrySaveResult.saved);
+
+          expect(await drinks.fetchAll(), hasLength(1));
+          expect(entries.drinks.single.drinkId, 'raced');
+          expect(shownCard(card.id).state, ChatCardState.saved);
+        },
+      );
+
+      test('that cannot be added is refused and nothing is entered', () async {
+        final card = fresh('Punsch');
+        final actions = await build(shown: [card]);
+        drinks.insertError = StateError('offline');
+
+        expect(await actions.save(card), EntryRefused(ChatCardCopy.saveFailed));
+
+        expect(entries.adds, 0);
+        expect(shownCard(card.id).state, ChatCardState.proposed);
+      });
+    });
+
     test('a drink no longer in the catalogue is refused', () async {
       final actions = await build();
       drinks.seedDrinks([testDrink(id: 'other', name: 'Tee')]);

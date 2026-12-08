@@ -222,6 +222,25 @@ Finder _button(String label) => find.bySemanticsLabel(label);
 void main() {
   setUpAll(() => initializeDateFormatting('de_DE'));
 
+  test('a new drink is „(neu)" only on an open change', () {
+    final p = DrinkProposal.tryParse({
+      'drink_id': null,
+      'drink_name': 'Mate',
+      'amount_ml': 250,
+      'tracked_at': '2026-12-06T09:00:00+00:00',
+    })!;
+    final now = DateTime(2026, 12, 6, 12);
+    expect(
+      ChangeCardCopy.value(EntryField.drink, p, now, proposed: true),
+      'Mate (neu)',
+    );
+    expect(
+      ChangeCardCopy.value(EntryField.drink, p, now, proposed: false),
+      'Mate',
+    );
+    expect(ChangeCardCopy.value(EntryField.drink, p, now), 'Mate');
+  });
+
   group('change card', () {
     testWidgets('shows only the fields that differ, vorher → nachher', (
       tester,

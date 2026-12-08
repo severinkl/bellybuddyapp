@@ -18,53 +18,13 @@ import 'widgets/health_consent_content.dart';
 /// processing of their health data. The router keeps the user here while
 /// `healthConsentRequiredProvider` is set; the only ways out are consenting,
 /// signing out, or deleting the account. A user who consented to an older
-/// policy version first reads that the policy changed.
+/// policy version first reads that the policy changed: only that it did, not
+/// what is new (the linked policy says that).
 class HealthConsentScreen extends ConsumerStatefulWidget {
   const HealthConsentScreen({super.key});
 
   static const consentCheckboxKey = HealthConsentContent.checkboxKey;
   static const acceptButtonKey = Key('health_consent_accept_button');
-
-  /// Under [policyUpdated]: what the policy versions after the user's
-  /// consented one add ([newsSince]). Keyed by version (ISO dates, so they
-  /// compare as strings); a bump adds its entry here.
-  static const policyNewHeading = 'Neu seit deiner letzten Zustimmung:';
-  static const policyNews = <String, List<String>>{
-    '2026-12-15': [
-      'Muster über 90 Tage und Verträglichkeits-Tests',
-      'Deine Tests und abgelehnten Alternativen fließen in die wöchentlichen '
-          'Tipps ein',
-      'Barcode-Scan und Produktsuche über Open Food Facts, ohne Bezug zu dir',
-      'Feedback direkt in der App',
-    ],
-    '2027-01-01': [
-      '„Meide ich gerade“: was du gerade meidest, fließt in die wöchentlichen '
-          'Tipps ein',
-      'Deine Altersgruppe und dein Geschlecht fließen in die wöchentlichen '
-          'Tipps ein',
-      'Einträge ohne Internetverbindung warten auf deinem Gerät, bis sie '
-          'gesendet sind',
-      'Abo „Belly Buddy Plus“ über RevenueCat',
-    ],
-    // DRAFT: Susi
-    '2027-01-15': [
-      'Neu: Du kannst mit dem Belly Buddy schreiben. Dafür gehen deine '
-          'Nachrichten, deine Einträge, deine Notizen und was der Buddy sich '
-          'über dich merkt an unseren KI-Dienst (Anthropic, USA). Wenn du '
-          'diktierst, wandelt die Spracherkennung von Apple oder Google deine '
-          'Sprache in Text um.',
-    ],
-  };
-
-  /// The [policyNews] of every version after [consented] up to the current
-  /// one, newest first.
-  static List<String> newsSince(String? consented) => [
-    for (final version
-        in policyNews.keys.toList()..sort((a, b) => b.compareTo(a)))
-      if (version.compareTo(AppConstants.privacyPolicyVersion) <= 0 &&
-          (consented == null || version.compareTo(consented) > 0))
-        ...policyNews[version]!,
-  ];
 
   /// Above the copy when the user consented to an older policy version.
   static String get policyUpdated =>
@@ -88,12 +48,6 @@ class _HealthConsentScreenState extends ConsumerState<HealthConsentScreen> {
   /// screen is still leaving, and the text must not jump then.
   late final bool _policyUpdated = consentedToOlderPolicy(
     ref.read(profileProvider).value,
-  );
-
-  /// What changed since the user's consented version, read once like
-  /// [_policyUpdated].
-  late final List<String> _news = HealthConsentScreen.newsSince(
-    ref.read(profileProvider).value?.privacyPolicyVersion,
   );
 
   Future<void> _accept() async {
@@ -161,7 +115,7 @@ class _HealthConsentScreenState extends ConsumerState<HealthConsentScreen> {
                   ),
                 ),
                 AppConstants.gap16,
-                if (_policyUpdated && _news.isNotEmpty) ...[
+                if (_policyUpdated) ...[
                   Text(
                     HealthConsentScreen.policyUpdated,
                     style: const TextStyle(
@@ -170,16 +124,6 @@ class _HealthConsentScreenState extends ConsumerState<HealthConsentScreen> {
                       color: AppTheme.foreground,
                     ),
                   ),
-                  AppConstants.gap8,
-                  const Text(
-                    HealthConsentScreen.policyNewHeading,
-                    style: TextStyle(
-                      fontSize: AppTheme.fontSizeBody,
-                      color: AppTheme.foreground,
-                    ),
-                  ),
-                  AppConstants.gap4,
-                  for (final line in _news) HealthConsentBullet(line),
                   AppConstants.gap12,
                 ],
                 HealthConsentContent(
