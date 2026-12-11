@@ -909,8 +909,9 @@ void main() {
   });
 
   test('the Plus benefit list has the chat line', () {
-    expect(PlusCopy.benefits, contains('Mit dem Belly Buddy schreiben'));
-    expect(PlusCopy.benefits.last, isNot('Mit dem Belly Buddy schreiben'));
+    const line = 'Unbegrenzt mit dem Belly Buddy schreiben';
+    expect(PlusCopy.benefits, contains(line));
+    expect(PlusCopy.benefits.last, isNot(line));
   });
 
   group('ChatQuota', () {

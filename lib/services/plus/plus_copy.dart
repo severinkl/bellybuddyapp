@@ -10,7 +10,7 @@ abstract final class PlusCopy {
   static const title = 'Belly Buddy Plus';
   static const intro = 'Damit holst du mehr aus deinen Einträgen:';
   static const benefits = [
-    'Mit dem Belly Buddy schreiben',
+    'Unbegrenzt mit dem Belly Buddy schreiben',
     'Muster: was an guten und schweren Tagen auffällig oft dabei war',
     'Jeden Montag neue Tipps zu deinen Einträgen',
     'Alternativen zu Zutaten, die bei dir auffällig sind',
@@ -19,7 +19,8 @@ abstract final class PlusCopy {
   ];
   static const free =
       'Immer gratis: Mahlzeiten, Getränke, Bauchgefühl und Klo eintragen, '
-      'dein Tagebuch, Belly Buddy, Streaks und die Reise.';
+      'dein Tagebuch, Streaks und ein paar Nachrichten am Tag an den Belly '
+      'Buddy.';
 
   /// „{n} Tage gratis, danach {price} pro Monat" while the user can get the
   /// trial, else „{price} pro Monat".
