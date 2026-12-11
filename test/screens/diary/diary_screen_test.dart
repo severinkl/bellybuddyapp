@@ -345,6 +345,25 @@ void main() {
       expect(find.byIcon(Icons.calendar_today), findsNothing);
     });
 
+    testWidgets('tapping the day label opens the calendar, on an older day '
+        'too', (tester) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byKey(DiaryScreen.previousDayKey));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(DatePickerDialog), findsNothing);
+
+      await tester.tap(find.byKey(DiaryScreen.dayLabelKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+    });
+
     testWidgets('on today the next button is visibly disabled', (tester) async {
       await tester.pumpWithProviders(
         const DiaryScreen(),

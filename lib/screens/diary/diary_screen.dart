@@ -124,22 +124,35 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
             ),
             Expanded(
               child: Semantics(
+                key: DiaryScreen.dayLabelKey,
                 header: true,
+                button: true,
+                onTap: () => _pickDay(context, ref, date, _today),
                 // A day of another year shows short (no weekday, so it fits
                 // at larger text); read out, it is the full date.
                 label: date.year == _today.year
-                    ? null
+                    ? formatDiaryDayLabel(date, _today)
                     : formatDateWeekdayLong(date),
-                excludeSemantics: date.year != _today.year,
-                child: Text(
-                  formatDiaryDayLabel(date, _today),
-                  key: DiaryScreen.dayLabelKey,
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeTitle,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.foreground,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _pickDay(context, ref, date, _today),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: AppConstants.minTapTarget,
+                    ),
+                    child: Center(
+                      child: Text(
+                        formatDiaryDayLabel(date, _today),
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: AppTheme.fontSizeTitle,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.foreground,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -176,6 +189,26 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
   }
 }
 
+/// Opens the calendar on [date]; a picked day becomes the diary's day.
+Future<void> _pickDay(
+  BuildContext context,
+  WidgetRef ref,
+  DateTime date,
+  DateTime today,
+) async {
+  final picked = await showDatePicker(
+    context: context,
+    initialDate: date,
+    firstDate: _DiaryScreenState._firstDate,
+    lastDate: today,
+    locale: const Locale('de', 'DE'),
+  );
+  if (picked != null) {
+    HapticService.light();
+    ref.read(diaryDateProvider.notifier).set(picked);
+  }
+}
+
 class _DiaryPage extends ConsumerWidget {
   const _DiaryPage({required this.date, required this.today});
 
@@ -197,19 +230,7 @@ class _DiaryPage extends ConsumerWidget {
               vertical: AppConstants.spacingSm,
             ),
             child: GestureDetector(
-              onTap: () async {
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: date,
-                  firstDate: _DiaryScreenState._firstDate,
-                  lastDate: today,
-                  locale: const Locale('de', 'DE'),
-                );
-                if (picked != null) {
-                  HapticService.light();
-                  ref.read(diaryDateProvider.notifier).set(picked);
-                }
-              },
+              onTap: () => _pickDay(context, ref, date, today),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
