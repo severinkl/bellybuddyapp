@@ -99,8 +99,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Date & Time chips
-            DateTimeChips(
+            DateTimePill(
               value: _trackedAt,
               onChanged: (dt) => setState(() => _trackedAt = dt),
             ),

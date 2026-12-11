@@ -204,23 +204,6 @@ class _GutFeelingTrackerScreenState
       dirty: _dirty,
       child: TrackerScreenScaffold(
         title: GutFeelingTrackerScreen.title,
-        appBarActions: [
-          // The time in the title bar. Its text grows only so far, so the
-          // title beside it keeps some room (it ellipsizes before the pill
-          // is squeezed).
-          Padding(
-            padding: const EdgeInsets.only(right: AppConstants.spacingSm),
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: AppConstants.appBarPillMaxTextScale,
-              child: DateTimePill(
-                value: _trackedAt,
-                onChanged: (dt) => setState(() => _trackedAt = dt),
-                // The time is being saved.
-                enabled: !_isSaving,
-              ),
-            ),
-          ),
-        ],
         showSuccess: _saved && logMoment != null,
         logSuccess: logSuccess(EntryKind.gutFeeling),
         successActions: _offerRelief
@@ -242,6 +225,13 @@ class _GutFeelingTrackerScreenState
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            DateTimePill(
+              value: _trackedAt,
+              onChanged: (dt) => setState(() => _trackedAt = dt),
+              // The time is being saved.
+              enabled: !_isSaving,
+            ),
+            AppConstants.gap16,
             const Text(
               GutFeelingTrackerScreen.hint,
               style: TextStyle(

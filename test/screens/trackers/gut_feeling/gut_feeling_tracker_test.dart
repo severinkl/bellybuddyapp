@@ -619,16 +619,17 @@ void main() {
       handle.dispose();
     });
 
-    group('the time in the title bar', () {
-      testWidgets('is the date-and-time pill, in the app bar; no chips in '
-          'the content', (tester) async {
+    group('the time pill under the title bar', () {
+      testWidgets('is the date-and-time pill in the body, not in the app '
+          'bar; no chips in the content', (tester) async {
         await pumpTracker(tester, FakeEntryRepository());
+        expect(find.byType(DateTimePill), findsOneWidget);
         expect(
           find.descendant(
             of: find.byType(AppBar),
             matching: find.byType(DateTimePill),
           ),
-          findsOneWidget,
+          findsNothing,
         );
         expect(find.byType(DateTimeChips), findsNothing);
         expect(find.byType(QuickTimeChips), findsNothing);
@@ -645,12 +646,13 @@ void main() {
 
         await tester.tap(find.byKey(DateTimePill.tapKey));
         await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+        await tester.pumpAndSettle();
         expect(find.byType(DatePickerDialog), findsOneWidget);
         await tester.tap(find.text('20'));
         await tester.tap(find.text('OK'));
         await tester.pumpAndSettle();
-        expect(find.byType(TimePickerDialog), findsOneWidget);
-        await tester.tap(find.text('OK'));
+        await tester.tap(find.byKey(DateTimePill.doneKey));
         await tester.pumpAndSettle();
 
         await saveUntouched(tester);
@@ -682,8 +684,8 @@ void main() {
       });
 
       for (final scale in [1.0, 2.0]) {
-        testWidgets('on a 360 px phone at text scale $scale the title gives '
-            'way; the pill stays whole and tappable', (tester) async {
+        testWidgets('on a 360 px phone at text scale $scale the pill sits '
+            'centred under the title bar, whole and tappable', (tester) async {
           tester.view.physicalSize = const Size(720, 1520);
           tester.view.devicePixelRatio = 2;
           tester.platformDispatcher.textScaleFactorTestValue = scale;
@@ -701,26 +703,19 @@ void main() {
 
           final pill = tester.getRect(find.byKey(DateTimePill.tapKey));
           expect(pill.height, greaterThanOrEqualTo(AppConstants.minTapTarget));
-          // Its text grows no further than the clamp: it still fits the
-          // title bar's height.
           expect(
-            pill.height,
-            lessThanOrEqualTo(tester.getRect(find.byType(AppBar)).height),
+            pill.top,
+            greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
           );
+          expect((pill.center.dx - 180).abs(), lessThan(1));
           if (scale == 1.0) {
-            // (At 2.0 the test font's square glyphs are far wider than the
-            // app's, so only the height is checked there.)
             expect(errors, isEmpty);
             expect(pill.right, lessThanOrEqualTo(360));
-            expect(
-              tester.getRect(find.text("Wie geht's dir?")).right,
-              lessThanOrEqualTo(pill.left),
-            );
           }
 
           await tester.tap(find.byKey(DateTimePill.tapKey));
           await tester.pumpAndSettle();
-          expect(find.byType(DatePickerDialog), findsOneWidget);
+          expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
         });
       }
     });

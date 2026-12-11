@@ -975,9 +975,8 @@ void _pillTests() {
       expect(find.text('Heute, ${formatTime(at)}'), findsOneWidget);
     });
 
-    testWidgets('a tap opens the date picker, then the time picker', (
-      tester,
-    ) async {
+    testWidgets('a tap opens the Wann sheet; its date and time pills pick '
+        'a day and a time, each applied at once', (tester) async {
       final container = await pump(tester);
       final notifier = container.read(mealTrackerProvider.notifier);
       final start = DateTime(2026, 11, 20, 12);
@@ -987,15 +986,30 @@ void _pillTests() {
 
       await tester.tap(find.byKey(DateTimePill.tapKey));
       await tester.pumpAndSettle();
+      expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
+      expect(find.byType(DatePickerDialog), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+      await tester.pumpAndSettle();
       expect(find.byType(DatePickerDialog), findsOneWidget);
       await tester.tap(find.text('18'));
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(find.byType(DatePickerDialog), findsNothing);
+      expect(
+        container.read(mealTrackerProvider).trackedAt,
+        DateTime(2026, 11, 18, 12),
+      );
+      expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.access_time_outlined).last);
+      await tester.pumpAndSettle();
       expect(find.byType(TimePickerDialog), findsOneWidget);
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(DateTimePill.doneKey));
+      await tester.pumpAndSettle();
       final picked = DateTime(2026, 11, 18, 12);
       expect(container.read(mealTrackerProvider).trackedAt, picked);
       expect(find.text(_pillLabel(picked)), findsOneWidget);
@@ -1006,6 +1020,8 @@ void _pillTests() {
       final container = await pump(tester);
       final before = container.read(mealTrackerProvider).trackedAt;
       await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
@@ -1027,7 +1043,11 @@ void _pillTests() {
 
       await tester.tap(find.byKey(DateTimePill.tapKey));
       await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.access_time_outlined).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();

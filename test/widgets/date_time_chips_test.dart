@@ -210,6 +210,92 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     });
   });
+
+  group('DateTimePill', () {
+    final now = DateTime(2026, 11, 29, 14, 30);
+
+    /// The pill at [now], its changes collected in [changes].
+    Future<void> pumpPill(WidgetTester tester, List<DateTime> changes) =>
+        tester.pumpWithProviders(
+          Scaffold(
+            body: DateTimePill(
+              value: now,
+              clock: () => now,
+              onChanged: changes.add,
+            ),
+          ),
+        );
+
+    testWidgets('pill opens Wann sheet with quick chips', (tester) async {
+      await pumpPill(tester, []);
+      expect(find.byKey(DateTimePill.sheetKey), findsNothing);
+      await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
+      expect(find.text('Wann?'), findsOneWidget);
+      expect(find.text('vor 1 Std'), findsOneWidget);
+      expect(find.byKey(DateTimePill.doneKey), findsOneWidget);
+    });
+
+    testWidgets('quick chip sets time and closes sheet', (tester) async {
+      final changes = <DateTime>[];
+      await pumpPill(tester, changes);
+      await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('vor 1 Std'));
+      await tester.pumpAndSettle();
+      expect(changes, [DateTime(2026, 11, 29, 13, 30)]);
+      expect(find.byKey(DateTimePill.sheetKey), findsNothing);
+    });
+
+    testWidgets('Fertig closes without change', (tester) async {
+      final changes = <DateTime>[];
+      await pumpPill(tester, changes);
+      await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(DateTimePill.doneKey));
+      await tester.pumpAndSettle();
+      expect(changes, isEmpty);
+      expect(find.byKey(DateTimePill.sheetKey), findsNothing);
+    });
+
+    testWidgets('the time pill applies at once and keeps the sheet open', (
+      tester,
+    ) async {
+      final changes = <DateTime>[];
+      await pumpPill(tester, changes);
+      await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('14:30'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TimePickerDialog), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      // Same minute: no change, sheet still open.
+      expect(changes, isEmpty);
+      expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
+    });
+
+    testWidgets('a picked day applies at once, the sheet stays open', (
+      tester,
+    ) async {
+      final changes = <DateTime>[];
+      await pumpPill(tester, changes);
+      await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('20'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(changes, [DateTime(2026, 11, 20, 14, 30)]);
+      expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
+      // Fertig keeps what was applied.
+      await tester.tap(find.byKey(DateTimePill.doneKey));
+      await tester.pumpAndSettle();
+      expect(changes, hasLength(1));
+    });
+  });
 }
 
 class _LiveChips extends StatefulWidget {

@@ -105,9 +105,7 @@ void main() {
       entries: entries,
     );
     await _type(tester, '  Schlecht geschlafen \n');
-    tester
-        .widget<DateTimeChips>(find.byType(DateTimeChips))
-        .onChanged(_earlier);
+    tester.widget<DateTimePill>(find.byType(DateTimePill)).onChanged(_earlier);
     await tester.pump();
 
     await _tapSave(tester);
@@ -161,7 +159,7 @@ void main() {
       NoteTrackerScreen(at: DateTime(2026, 11, 18)),
       entries: FakeEntryRepository(),
     );
-    final chips = tester.widget<DateTimeChips>(find.byType(DateTimeChips));
+    final chips = tester.widget<DateTimePill>(find.byType(DateTimePill));
     expect(chips.value, DateTime(2026, 11, 18, 12));
   });
 
@@ -180,7 +178,7 @@ void main() {
       expect(find.text('Notiz bearbeiten'), findsOneWidget);
       expect(find.text('Viel Stress heute'), findsOneWidget);
       expect(
-        tester.widget<DateTimeChips>(find.byType(DateTimeChips)).value,
+        tester.widget<DateTimePill>(find.byType(DateTimePill)).value,
         note.trackedAt,
       );
 
@@ -203,7 +201,7 @@ void main() {
       await _pump(tester, NoteTrackerScreen(edit: note), entries: entries);
       await _type(tester, 'Anders');
       tester
-          .widget<DateTimeChips>(find.byType(DateTimeChips))
+          .widget<DateTimePill>(find.byType(DateTimePill))
           .onChanged(_earlier);
       await tester.pump();
       await _tapSave(tester);

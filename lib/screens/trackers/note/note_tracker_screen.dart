@@ -140,7 +140,7 @@ class _NoteTrackerScreenState extends ConsumerState<NoteTrackerScreen> {
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DateTimeChips(
+            DateTimePill(
               value: _trackedAt,
               enabled: !_saving,
               onChanged: (dt) => setState(() => _trackedAt = dt),
