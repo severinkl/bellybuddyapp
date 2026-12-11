@@ -27,6 +27,11 @@ import 'widgets/share_terms_form.dart';
 class ShareCreateScreen extends ConsumerStatefulWidget {
   const ShareCreateScreen({super.key});
 
+  static const nameHintKey = Key('share_create_name_hint');
+
+  /// Over the disabled „Link erstellen" while the name is empty.
+  static const nameHint = 'Gib zuerst deinen Namen ein.';
+
   @override
   ConsumerState<ShareCreateScreen> createState() => _ShareCreateScreenState();
 }
@@ -132,7 +137,7 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
                     link: true,
                   ),
                   AppConstants.gap24,
-                  const ShareFormHeading('Link gültig für'),
+                  const ShareFormHeading('Link läuft ab nach'),
                   Wrap(
                     spacing: AppConstants.spacingSm,
                     children: [
@@ -157,15 +162,33 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(AppConstants.spacingMd),
-              child: SizedBox(
-                width: double.infinity,
-                child: ListenableBuilder(
-                  listenable: _terms,
-                  builder: (context, _) => BbButton(
-                    label: 'Link erstellen',
-                    isLoading: _submitting,
-                    onPressed: _canSubmit ? () => unawaited(_submit()) : null,
-                  ),
+              child: ListenableBuilder(
+                listenable: _terms,
+                builder: (context, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_terms.trimmedName.isEmpty) ...[
+                      const Text(
+                        ShareCreateScreen.nameHint,
+                        key: ShareCreateScreen.nameHintKey,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: AppTheme.fontSizeBody,
+                          color: AppTheme.mutedForeground,
+                        ),
+                      ),
+                      AppConstants.gap8,
+                    ],
+                    BbButton(
+                      label: 'Link erstellen',
+                      isLoading: _submitting,
+                      semanticHint: _terms.trimmedName.isEmpty
+                          ? ShareCreateScreen.nameHint
+                          : null,
+                      onPressed: _canSubmit ? () => unawaited(_submit()) : null,
+                    ),
+                  ],
                 ),
               ),
             ),

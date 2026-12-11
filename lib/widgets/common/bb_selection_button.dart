@@ -11,6 +11,9 @@ class BbSelectionButton extends StatelessWidget {
   final double? height;
   final Key? selectionKey;
 
+  /// A muted line under [label] (only beside a [leading] widget).
+  final String? subtitle;
+
   /// Whether this button is one of a group where only one can be picked
   /// (a radio-like group to assistive tech); false for multiple choice.
   final bool singleChoice;
@@ -23,6 +26,7 @@ class BbSelectionButton extends StatelessWidget {
     this.leading,
     this.height,
     this.selectionKey,
+    this.subtitle,
     this.singleChoice = true,
   });
 
@@ -65,15 +69,25 @@ class BbSelectionButton extends StatelessWidget {
                       leading!,
                       const SizedBox(width: AppConstants.spacing12),
                       Expanded(
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: AppTheme.fontSizeSubtitle,
-                            fontWeight: isSelected
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            color: AppTheme.foreground,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: AppTheme.fontSizeSubtitle,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: AppTheme.foreground,
+                              ),
+                            ),
+                            if (subtitle != null)
+                              Text(
+                                subtitle!,
+                                style: AppTheme.captionMutedStyle,
+                              ),
+                          ],
                         ),
                       ),
                     ],

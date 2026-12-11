@@ -33,6 +33,7 @@ class SymptomsStep extends StatelessWidget {
             final isSelected = selected.contains(option.value);
             return BbSelectionButton(
               label: option.label,
+              subtitle: option.hint,
               isSelected: isSelected,
               singleChoice: false,
               onPressed: () {

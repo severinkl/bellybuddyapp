@@ -25,12 +25,12 @@ import '../../../widgets/common/bottom_inset_padding.dart';
 
 /// The notification centre (spec §10a). The rows show the user's wishes
 /// (the profile), never rewritten for the OS permission; the master off
-/// greys them but keeps the „Am Abend" time editable (it also sets the
+/// greys them but keeps the „Abend-Check" time editable (it also sets the
 /// daily review). Quiet-hour times: new ones refused, saved ones marked.
 class SettingsNotificationsScreen extends ConsumerStatefulWidget {
   const SettingsNotificationsScreen({super.key});
 
-  /// The „Am Abend" time chip.
+  /// The „Abend-Check" time chip.
   static const eveningTimeKey = Key('settings_evening_time');
 
   /// The „Ruhezeiten" times chip (opens [QuietHoursSheet]).
@@ -98,7 +98,7 @@ class _SettingsNotificationsScreenState
     return SettingsNotificationsScreen.insideQuietHoursCopy(profile);
   }
 
-  /// „Am Abend": the time from the system picker, clamped to the review's
+  /// „Abend-Check": the time from the system picker, clamped to the review's
   /// range ([clampReviewMinutes]: it also rules when Home shows the
   /// review); refused inside the quiet hours. Editable also while the
   /// master is off.
@@ -230,6 +230,9 @@ class _SettingsNotificationsScreenState
                           'Mahlzeiten',
                           profile.remindersEnabled,
                           (p, v) => p.copyWith(remindersEnabled: v),
+                          subtitle:
+                              'Erinnert dich ans Eintragen, wenn du kurz '
+                              'davor noch nichts eingetragen hast',
                         ),
                         ReminderTimePicker(
                           selectedTimes: profile.mealReminderTimes,
@@ -254,9 +257,10 @@ class _SettingsNotificationsScreenState
                         AppConstants.gap8,
                         divider,
                         typeSwitch(
-                          'Am Abend',
+                          'Abend-Check',
                           profile.dailySummaryEnabled,
                           (p, v) => p.copyWith(dailySummaryEnabled: v),
+                          subtitle: 'Fragt nach deinem Bauchgefühl',
                         ),
                       ],
                     ),
@@ -292,6 +296,7 @@ class _SettingsNotificationsScreenState
                           'Neue Tipps',
                           profile.pushEnabled,
                           (p, v) => p.copyWith(pushEnabled: v),
+                          subtitle: 'Wenn deine Wochen-Tipps da sind',
                           onSwitched: _pushSwitched,
                         ),
                         if (hadDietitian) ...[
@@ -307,7 +312,7 @@ class _SettingsNotificationsScreenState
                           'Wochenrückblick',
                           profile.weeklyRecapReminder,
                           (p, v) => p.copyWith(weeklyRecapReminder: v),
-                          subtitle: 'Montag 09:00',
+                          subtitle: 'Montag 09:00 · deine Woche in Zahlen',
                         ),
                       ],
                     ),

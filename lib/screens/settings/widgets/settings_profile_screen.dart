@@ -321,6 +321,8 @@ class _SettingsProfileScreenState extends ConsumerState<SettingsProfileScreen> {
                     child: BbChipSelector(
                       options: [for (final s in kSymptomOptions) s.value],
                       labelOf: symptomLabel,
+                      hintOf: symptomHint,
+                      alignment: WrapAlignment.start,
                       selected: profile.symptoms,
                       onChanged: (v) =>
                           _saveImmediately(profile.copyWith(symptoms: v)),

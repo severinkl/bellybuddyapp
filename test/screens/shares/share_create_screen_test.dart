@@ -141,6 +141,17 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('the empty name says why „Link erstellen" is off', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.byKey(ShareCreateScreen.nameHintKey), findsOneWidget);
+    expect(find.text('Gib zuerst deinen Namen ein.'), findsOneWidget);
+
+    await typeName(tester, 'Anna');
+    expect(find.byKey(ShareCreateScreen.nameHintKey), findsNothing);
+  });
+
   testWidgets('defaults and the fixed texts', (tester) async {
     await pump(tester);
     for (final t in [
@@ -152,7 +163,7 @@ void main() {
       '14 Tage',
       'Alles',
       'Was wird geteilt?',
-      'Link gültig für',
+      'Link läuft ab nach',
       '7 Tage',
       '90 Tage',
       'Nutzt deine Berater:in Belly Buddy Connect? Dann verbinde dich '
