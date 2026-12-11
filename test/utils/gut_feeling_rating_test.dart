@@ -15,6 +15,7 @@ void main() {
     int? energy,
     int? focus,
     int? bodyFeel,
+    String? notes,
   }) {
     return GutFeelingEntry(
       id: 'test',
@@ -28,6 +29,7 @@ void main() {
       energy: energy,
       focus: focus,
       bodyFeel: bodyFeel,
+      notes: notes,
     );
   }
 
@@ -126,28 +128,30 @@ void main() {
 
   group('gutFeelingSubtitle', () {
     test('all 1s returns Alles gut', () {
-      final entry = makeEntry();
-      expect(gutFeelingSubtitle(entry), 'Alles gut');
+      expect(gutFeelingSubtitle(makeEntry()), 'Alles gut');
     });
 
-    test('single physical symptom > 1', () {
-      final entry = makeEntry(bloating: 3);
-      expect(gutFeelingSubtitle(entry), 'Blähbauch');
+    test('says the level and the worst symptom once', () {
+      expect(
+        gutFeelingSubtitle(makeEntry(bloating: 3)),
+        'Mittel · Blähbauch 3 von 5',
+      );
+      expect(
+        gutFeelingSubtitle(makeEntry(fullness: 2)),
+        'Gut · Völlegefühl 2 von 5',
+      );
     });
 
-    test('multiple symptoms', () {
-      final entry = makeEntry(bloating: 2, cramps: 4);
-      expect(gutFeelingSubtitle(entry), 'Blähbauch, Krämpfe');
+    test('moods do not count', () {
+      expect(gutFeelingSubtitle(makeEntry(stress: 3)), 'Alles gut');
     });
 
-    test('mood values > 1 included', () {
-      final entry = makeEntry(stress: 3, happiness: 4);
-      expect(gutFeelingSubtitle(entry), 'gestresst, traurig');
-    });
-
-    test('mood values null excluded', () {
-      final entry = makeEntry(stress: null, happiness: null);
-      expect(gutFeelingSubtitle(entry), 'Alles gut');
+    test('a note takes its place', () {
+      expect(
+        gutFeelingSubtitle(makeEntry(bloating: 3, notes: ' Nach dem Essen ')),
+        'Nach dem Essen',
+      );
+      expect(gutFeelingSubtitle(makeEntry(notes: '  ')), 'Alles gut');
     });
   });
 
