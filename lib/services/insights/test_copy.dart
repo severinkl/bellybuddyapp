@@ -315,9 +315,9 @@ class TestCopy {
   static const groupPickerHints = {
     'fructans': 'Weizen, Zwiebel, Knoblauch',
     'gos': 'Bohnen, Linsen, Kichererbsen',
-    'lactose': 'Milch, Joghurt, Frischkäse',
+    'lactose': 'Milch, Joghurt, Quark',
     'fructose': 'Apfel, Honig, Mango',
-    'sorbitol': 'Steinobst, Pilze, Kaugummi',
+    'sorbitol': 'Steinobst, Birnen, Kaugummi',
     'mannitol': 'Blumenkohl, Pilze, Süßkartoffel',
   };
 
