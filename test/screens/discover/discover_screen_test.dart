@@ -760,7 +760,7 @@ void main() {
       ],
     );
 
-    expect(find.text('Stattdessen: Schnittlauch, Lauchgrün'), findsOneWidget);
+    expect(find.text('Zwiebel → Schnittlauch, Lauchgrün'), findsOneWidget);
     // Nothing unseen: no badge.
     expect(
       inSection(
@@ -814,7 +814,7 @@ void main() {
       ],
     );
 
-    expect(find.text('Stattdessen: Lauchgrün'), findsOneWidget);
+    expect(find.text('Zwiebel → Lauchgrün'), findsOneWidget);
     expect(find.textContaining('Schnittlauch'), findsNothing);
     // Every one skipped: no line.
     expect(find.text('Knoblauch'), findsOneWidget);

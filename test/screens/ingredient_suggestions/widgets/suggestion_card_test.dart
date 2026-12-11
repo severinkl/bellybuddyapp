@@ -184,6 +184,39 @@ void main() {
     expect(find.text('Ingwer'), findsNothing);
   });
 
+  testWidgets('the card title shows the swap, or just the ingredient', (
+    tester,
+  ) async {
+    Future<void> pump(List<String> names) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SuggestionCard(
+            group: IngredientSuggestionGroup(
+              ingredientId: 'ing-zwiebel',
+              ingredientName: 'Zwiebel',
+              mealCount: 1,
+              isNew: false,
+              suggestionIds: const ['s1'],
+              replacements: RankedReplacement.inOrder([
+                for (final (i, n) in names.indexed)
+                  ReplacementIngredient(id: 'r$i', name: n),
+              ]),
+            ),
+            onTap: () {},
+            onDismiss: () {},
+          ),
+        ),
+      ),
+    );
+
+    await pump(['Schnittlauch', 'Lauchgrün']);
+    expect(find.text('Zwiebel → Schnittlauch, Lauchgrün'), findsOneWidget);
+
+    await pump([]);
+    expect(find.text('Zwiebel'), findsOneWidget);
+    expect(find.textContaining('→'), findsNothing);
+  });
+
   testWidgets('with every one skipped the card shows no row', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

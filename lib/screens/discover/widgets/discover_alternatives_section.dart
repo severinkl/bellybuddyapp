@@ -6,6 +6,7 @@ import '../../../config/constants.dart';
 import '../../../models/ingredient_suggestion_group.dart';
 import '../../../providers/plus_provider.dart';
 import '../../../services/plus/plus_copy.dart';
+import '../../../utils/suggestion_helpers.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/plus_locked_card.dart';
 import '../../ingredient_suggestions/widgets/alternatives_empty_note.dart';
@@ -80,8 +81,9 @@ class DiscoverAlternativesSection extends ConsumerWidget {
   }
 }
 
-/// A suggestion group's ingredient and what can replace it, without the
-/// ones that do not fit („Passt nicht für mich").
+/// A suggestion group's ingredient and what can replace it („Zwiebel →
+/// Schnittlauch, Lauchgrün"), without the ones that do not fit („Passt nicht
+/// für mich").
 class _AlternativeRow extends StatelessWidget {
   const _AlternativeRow({required this.group});
 
@@ -89,37 +91,17 @@ class _AlternativeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final replacements = group.visibleReplacements
-        .map((r) => r.name)
-        .join(', ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppConstants.spacing10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            group.ingredientName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: AppTheme.fontSizeBodyLG,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.foreground,
-            ),
-          ),
-          if (replacements.isNotEmpty) ...[
-            AppConstants.gap4,
-            Text(
-              'Stattdessen: $replacements',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: AppTheme.fontSizeCaptionLG,
-                color: AppTheme.mutedForeground,
-              ),
-            ),
-          ],
-        ],
+      child: Text(
+        SuggestionHelpers.swapLine(group),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: AppTheme.fontSizeBodyLG,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.foreground,
+        ),
       ),
     );
   }

@@ -135,7 +135,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.text('1 Alternative'), findsOneWidget);
+      expect(find.text('1 Zutat'), findsOneWidget);
     });
   });
 

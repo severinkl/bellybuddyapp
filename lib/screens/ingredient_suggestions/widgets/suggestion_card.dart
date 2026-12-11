@@ -6,6 +6,7 @@ import '../../../models/ingredient_suggestion_group.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../config/constants.dart';
 import '../../../utils/reduced_motion.dart';
+import '../../../utils/suggestion_helpers.dart';
 import '../../../utils/url_utils.dart';
 import 'ingredient_placeholder.dart';
 
@@ -65,7 +66,7 @@ class SuggestionCard extends StatelessWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                group.ingredientName,
+                                SuggestionHelpers.swapLine(group),
                                 style: const TextStyle(
                                   fontSize: AppTheme.fontSizeSubtitle,
                                   fontWeight: FontWeight.w600,
