@@ -259,21 +259,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   // T4's first-week card goes here, else the running test's
                   // card (its own gap below, nothing without a test day).
                   const TestDayCard(),
-                  // The daily review, while one is open; keyed by its day, so
-                  // a new review starts afresh.
+                  // The daily review, while one is open and has something to
+                  // do; keyed by its day, so a new review starts afresh.
                   Consumer(
                     builder: (_, ref, _) {
                       final day = ref.watch(
                         dailyReviewProvider.select((review) => review?.day),
                       );
                       if (day == null) return const SizedBox.shrink();
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          DailyReviewCard(key: ValueKey(day)),
-                          AppConstants.gap16,
-                        ],
-                      );
+                      return _DailyReviewSlot(key: ValueKey(day));
                     },
                   ),
                   // Only the card rebuilds with the insights. It shows only
@@ -325,6 +319,39 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The daily review card with its gap, only while the review is actionable
+/// ([DailyReview.actionable]) or „Probiere ich" was stored (kept for the
+/// life of this slot, which Home keys by the review day).
+class _DailyReviewSlot extends ConsumerStatefulWidget {
+  const _DailyReviewSlot({super.key});
+
+  @override
+  ConsumerState<_DailyReviewSlot> createState() => _DailyReviewSlotState();
+}
+
+class _DailyReviewSlotState extends ConsumerState<_DailyReviewSlot> {
+  bool _saved = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final actionable = ref.watch(
+      dailyReviewProvider.select((review) => review?.actionable ?? false),
+    );
+    if (!actionable && !_saved) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DailyReviewCard(
+          onSaved: () {
+            if (mounted && !_saved) setState(() => _saved = true);
+          },
+        ),
+        AppConstants.gap16,
+      ],
     );
   }
 }

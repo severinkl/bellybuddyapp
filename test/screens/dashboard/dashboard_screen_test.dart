@@ -12,6 +12,7 @@ import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
 import 'package:belly_buddy/models/replacement_ingredient.dart';
 import 'package:belly_buddy/services/alternative_choice_service.dart';
 import 'package:belly_buddy/services/daily_review/daily_review_copy.dart';
+import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
@@ -643,6 +644,52 @@ void main() {
         testCard.bottom,
       );
     });
+
+    for (final c in [
+      (
+        name: 'meals, a gut feeling and no suggestion: no card',
+        gut: GutFeelingRatingLevel.gut as GutFeelingRatingLevel?,
+        locked: false,
+        shown: false,
+      ),
+      (
+        name: 'meals and no gut feeling: the gut ask',
+        gut: null,
+        locked: false,
+        shown: true,
+      ),
+      (
+        name: 'locked alternative: the hint',
+        gut: GutFeelingRatingLevel.gut,
+        locked: true,
+        shown: true,
+      ),
+    ]) {
+      testWidgets('review with nothing to do: ${c.name}', (tester) async {
+        final review = DailyReview(
+          day: ReviewDay(DateTime(2026, 11, 27), yesterday: false),
+          meals: 2,
+          lastGut: c.gut,
+          alternative: null,
+          alternativeLocked: c.locked,
+          extras: const [],
+        );
+        await tester.pumpWithProviders(
+          const DashboardScreen(),
+          overrides: [
+            ..._overrides(),
+            dailyReviewProvider.overrideWithValue(review),
+            dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          ],
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(
+          find.byKey(DailyReviewCard.cardKey, skipOffstage: false),
+          c.shown ? findsOneWidget : findsNothing,
+        );
+      });
+    }
 
     testWidgets('no review: no card, the insight card right under the Buddy', (
       tester,

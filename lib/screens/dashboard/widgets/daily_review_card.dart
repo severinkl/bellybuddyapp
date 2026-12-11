@@ -31,7 +31,11 @@ import '../../../widgets/common/bb_card.dart';
 /// analysis is in. „Probiere ich" stored, the card says so for the rest of
 /// its life (Home keys it by the review day).
 class DailyReviewCard extends ConsumerStatefulWidget {
-  const DailyReviewCard({super.key});
+  const DailyReviewCard({super.key, this.onSaved});
+
+  /// Called once „Probiere ich" is stored, so Home keeps the card (and its
+  /// confirmation) although the review has nothing left to do.
+  final VoidCallback? onSaved;
 
   static const cardKey = Key('daily_review_card');
   static const closeKey = Key('daily_review_close');
@@ -111,6 +115,7 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
       _pending = null;
       if (ok && kind == AlternativeChoiceKind.tryIt) _saved = true;
     });
+    if (_saved) widget.onSaved?.call();
     final messenger = ScaffoldMessenger.of(context);
     if (!ok) {
       showErrorSnackOn(messenger, DailyReviewCopy.failed);
