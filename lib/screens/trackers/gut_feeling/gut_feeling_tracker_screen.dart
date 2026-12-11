@@ -18,6 +18,7 @@ import '../../../widgets/common/bb_success_overlay.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/note_field.dart';
+import '../../../widgets/common/optional_row.dart';
 import '../../../widgets/common/pinned_save_bar.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
@@ -37,6 +38,9 @@ class GutFeelingTrackerScreen extends ConsumerStatefulWidget {
 
   /// The title, also what the screen is found by.
   static const title = "Wie geht's dir?";
+
+  /// The „Stimmung (optional)" row's header, to open or close the moods.
+  static const moodToggleKey = Key('gutFeelingMoodToggle');
 
   /// The one hint at the top: every slider starts at the best value.
   static const hint =
@@ -253,19 +257,28 @@ class _GutFeelingTrackerScreenState
               onFullnessChanged: (v) => setState(() => _fullness = v),
             ),
             AppConstants.gap16,
-            const _SectionHeading('Stimmung'),
-            AppConstants.gap8,
-            StimmungTab(
-              stress: _stress,
-              happiness: _happiness,
-              energy: _energy,
-              focus: _focus,
-              bodyFeel: _bodyFeel,
-              onStressChanged: (v) => setState(() => _stress = v),
-              onHappinessChanged: (v) => setState(() => _happiness = v),
-              onEnergyChanged: (v) => setState(() => _energy = v),
-              onFocusChanged: (v) => setState(() => _focus = v),
-              onBodyFeelChanged: (v) => setState(() => _bodyFeel = v),
+            OptionalRow(
+              toggleKey: GutFeelingTrackerScreen.moodToggleKey,
+              label: 'Stimmung (optional)',
+              // Open when the proposal already moved a mood value.
+              initiallyOpen: _startValues
+                  .skip(4)
+                  .any((v) => v != _defaultLevel),
+              child: Padding(
+                padding: const EdgeInsets.only(top: AppConstants.spacingSm),
+                child: StimmungTab(
+                  stress: _stress,
+                  happiness: _happiness,
+                  energy: _energy,
+                  focus: _focus,
+                  bodyFeel: _bodyFeel,
+                  onStressChanged: (v) => setState(() => _stress = v),
+                  onHappinessChanged: (v) => setState(() => _happiness = v),
+                  onEnergyChanged: (v) => setState(() => _energy = v),
+                  onFocusChanged: (v) => setState(() => _focus = v),
+                  onBodyFeelChanged: (v) => setState(() => _bodyFeel = v),
+                ),
+              ),
             ),
             AppConstants.gap16,
             OpenNoteField(initial: _notes, onChanged: _setNotes),
@@ -277,7 +290,7 @@ class _GutFeelingTrackerScreenState
   }
 }
 
-/// A section's plain heading („Bauchgefühl", „Stimmung"): a header to
+/// The Bauchgefühl section's plain heading: a header to
 /// assistive tech, nothing to tap.
 class _SectionHeading extends StatelessWidget {
   const _SectionHeading(this.text);

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../services/haptic_service.dart';
 import '../../utils/reduced_motion.dart';
@@ -9,9 +10,16 @@ class MoodSliderRow extends StatelessWidget {
   /// The rating; null while unset (see [BbSlider.value]): neither mascot
   /// is highlighted then.
   final int? value;
+
+  /// A left-aligned name above the row (a symptom); none for a mood row,
+  /// whose pole labels say it.
+  final String? title;
   final ValueChanged<int> onChanged;
   final String? leftLabel;
   final String rightLabel;
+
+  /// What assistive tech calls the slider; [rightLabel] when null.
+  final String? semanticLabel;
   final String leftMascot;
   final String rightMascot;
   final BoxFit mascotFit;
@@ -22,6 +30,8 @@ class MoodSliderRow extends StatelessWidget {
     required this.onChanged,
     this.leftLabel,
     required this.rightLabel,
+    this.title,
+    this.semanticLabel,
     required this.leftMascot,
     required this.rightMascot,
     this.mascotFit = BoxFit.contain,
@@ -35,51 +45,61 @@ class MoodSliderRow extends StatelessWidget {
     final rightActive = value != null && value > 1;
     // The mascots are a shortcut for sighted users; to assistive tech the
     // slider is the one control of the row.
+    final title = this.title;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppConstants.spacing12),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ExcludeSemantics(
-            child: GestureDetector(
-              onTap: () {
-                HapticService.selection();
-                onChanged(1);
-              },
-              child: _AnimatedMascot(
-                assetPath: leftMascot,
-                size: mascotSize,
-                isActive: leftActive,
-                fit: mascotFit,
+          if (title != null) ...[
+            Text(title, style: AppTheme.cardTitleStyle),
+            AppConstants.gap8,
+          ],
+          Row(
+            children: [
+              ExcludeSemantics(
+                child: GestureDetector(
+                  onTap: () {
+                    HapticService.selection();
+                    onChanged(1);
+                  },
+                  child: _AnimatedMascot(
+                    assetPath: leftMascot,
+                    size: mascotSize,
+                    isActive: leftActive,
+                    fit: mascotFit,
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: AppConstants.spacing6),
-          Expanded(
-            child: BbSlider(
-              value: value,
-              variant: SliderVariant.danger,
-              onChanged: onChanged,
-              rightLabel: rightLabel,
-              leftLabel: leftLabel,
-              // The scale runs towards the symptom (or mood) on the right,
-              // as the Tagebuch names it.
-              semanticLabel: rightLabel,
-            ),
-          ),
-          const SizedBox(width: AppConstants.spacing6),
-          ExcludeSemantics(
-            child: GestureDetector(
-              onTap: () {
-                HapticService.selection();
-                onChanged(5);
-              },
-              child: _AnimatedMascot(
-                assetPath: rightMascot,
-                size: mascotSize,
-                isActive: rightActive,
-                fit: mascotFit,
+              const SizedBox(width: AppConstants.spacing6),
+              Expanded(
+                child: BbSlider(
+                  value: value,
+                  variant: SliderVariant.danger,
+                  onChanged: onChanged,
+                  rightLabel: rightLabel,
+                  leftLabel: leftLabel,
+                  // The scale runs towards the symptom (or mood) on the right,
+                  // as the Tagebuch names it.
+                  semanticLabel: semanticLabel ?? rightLabel,
+                ),
               ),
-            ),
+              const SizedBox(width: AppConstants.spacing6),
+              ExcludeSemantics(
+                child: GestureDetector(
+                  onTap: () {
+                    HapticService.selection();
+                    onChanged(5);
+                  },
+                  child: _AnimatedMascot(
+                    assetPath: rightMascot,
+                    size: mascotSize,
+                    isActive: rightActive,
+                    fit: mascotFit,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

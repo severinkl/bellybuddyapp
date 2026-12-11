@@ -20,7 +20,6 @@ import 'package:belly_buddy/services/relief/relief_content.dart';
 import 'package:belly_buddy/widgets/common/mood_slider_row.dart';
 import 'package:belly_buddy/widgets/common/note_field.dart';
 import 'package:belly_buddy/widgets/common/date_time_chips.dart';
-import 'package:belly_buddy/widgets/common/optional_row.dart';
 import 'package:belly_buddy/widgets/common/quick_time_chips.dart';
 import 'package:belly_buddy/services/buddy/care_meters.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
@@ -35,6 +34,8 @@ import 'package:belly_buddy/widgets/common/bb_button.dart';
 import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
 import 'package:belly_buddy/widgets/common/mascot_image.dart';
 import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/models/chat/chat_card.dart';
+import 'package:belly_buddy/screens/trackers/tracker_proposal.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 
 import '../../../helpers/app_host.dart';
@@ -50,6 +51,14 @@ List<Override> _overrides([FakeEntryRepository? entries]) => [
   buddyRepositoryProvider.overrideWithValue(FakeBuddyRepository()),
   currentUserIdProvider.overrideWithValue('test-user'),
 ];
+
+Future<void> openMood(WidgetTester tester) async {
+  final toggle = find.byKey(GutFeelingTrackerScreen.moodToggleKey);
+  await tester.ensureVisible(toggle);
+  await tester.pump();
+  await tester.tap(toggle);
+  await tester.pump(const Duration(seconds: 1));
+}
 
 void main() {
   group('GutFeelingTrackerScreen', () {
@@ -77,7 +86,8 @@ void main() {
       expect(find.text("Wie geht's dir?"), findsOneWidget);
       expect(find.text('Weiter'), findsNothing);
       expect(find.byType(PageView), findsNothing);
-      expect(find.byType(Slider), findsNWidgets(9));
+      expect(find.byType(Slider), findsNWidgets(4));
+      expect(find.byType(Slider, skipOffstage: false), findsNWidgets(9));
       expect(
         find.text(
           'Alles steht auf „gut“ – verschieb nur, was heute anders ist.',
@@ -85,17 +95,67 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Bauchgefühl'), findsOneWidget);
-      expect(find.text('Stimmung'), findsOneWidget);
-      expect(find.text('gestresst'), findsOneWidget);
+      expect(find.text('Stimmung (optional)'), findsOneWidget);
       expect(find.text('Notiz (optional)'), findsOneWidget);
       expect(find.byKey(NoteField.fieldKey), findsOneWidget);
-      expect(find.byType(OptionalRow), findsNothing);
       expect(find.text('Alles gut'), findsNothing);
-      expect(find.text('Stimmung (optional)'), findsNothing);
       expect(
         tester.getTopLeft(find.text('Bauchgefühl')).dy,
-        lessThan(tester.getTopLeft(find.text('Stimmung')).dy),
+        lessThan(tester.getTopLeft(find.text('Stimmung (optional)')).dy),
       );
+    });
+
+    testWidgets('each symptom row has its name as a left title above the '
+        'slider, ending „gar nicht" … „stark"', (tester) async {
+      await tester.pumpWithProviders(
+        const GutFeelingTrackerScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final sliders = find.byType(Slider);
+      for (var i = 0; i < 4; i++) {
+        final title = find.text(AppConstants.gutFeelingSymptoms[i]);
+        expect(title, findsOneWidget);
+        final slider = tester.getRect(sliders.at(i));
+        expect(tester.getTopLeft(title).dx, lessThan(slider.left));
+        expect(tester.getBottomLeft(title).dy, lessThanOrEqualTo(slider.top));
+      }
+      expect(find.text('stark'), findsNWidgets(4));
+    });
+
+    testWidgets('at text scale 2 the titled rows and the open Stimmung do not '
+        'overflow vertically', (tester) async {
+      tester.view.physicalSize = const Size(750, 1334);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final errors = await collectFlutterErrors(() async {
+        await tester.pumpWithProviders(
+          const GutFeelingTrackerScreen(),
+          overrides: _overrides(),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await openMood(tester);
+      });
+      expect(verticalOverflows(errors), isEmpty);
+      expect(find.text('Blähbauch'), findsOneWidget);
+    });
+
+    testWidgets('Stimmung starts collapsed on a new entry and opens on tap', (
+      tester,
+    ) async {
+      await tester.pumpWithProviders(
+        const GutFeelingTrackerScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('entspannt'), findsNothing);
+      await openMood(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('entspannt'), findsOneWidget);
     });
 
     testWidgets('the symptom sliders start at „gar nicht"', (tester) async {
@@ -123,8 +183,8 @@ void main() {
           .byFlag(SemanticsFlag.isSlider)
           .evaluate()
           .toList();
-      // The four symptoms first, then the five mood sliders.
-      expect(sliders, hasLength(9));
+      // The four symptoms (the mood sliders are collapsed away).
+      expect(sliders, hasLength(4));
       for (var i = 0; i < 4; i++) {
         final node = sliders[i];
         expect(node.label, AppConstants.gutFeelingSymptoms[i]);
@@ -325,6 +385,56 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
     }
 
+    testWidgets('a proposal with a mood value off the best opens Stimmung', (
+      tester,
+    ) async {
+      await tester.pumpWithProviders(
+        GutFeelingTrackerScreen(
+          proposal: TrackerProposal(
+            GutFeelingProposal(
+              bloating: 1,
+              gas: 1,
+              cramps: 1,
+              fullness: 1,
+              stress: 3,
+              happiness: null,
+              energy: null,
+              focus: null,
+              bodyFeel: null,
+              notes: null,
+              trackedAt: DateTime(2026, 12, 1, 12),
+            ),
+            onSaved: (_) {},
+          ),
+        ),
+        overrides: _overrides(),
+      );
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text('entspannt'), findsOneWidget);
+    });
+
+    testWidgets('saving without opening Stimmung keeps the default moods', (
+      tester,
+    ) async {
+      final entries = FakeEntryRepository();
+      await pumpTracker(tester, entries);
+      expect(find.text('entspannt'), findsNothing);
+
+      await saveUntouched(tester);
+
+      final saved = entries.inserted.single;
+      for (final key in [
+        'stress',
+        'happiness',
+        'energy',
+        'focus',
+        'body_feel',
+      ]) {
+        expect(saved[key], 1, reason: key);
+      }
+    });
+
     testWidgets('untouched, the mood is saved at the preset best value', (
       tester,
     ) async {
@@ -354,6 +464,8 @@ void main() {
         'preset best value', (tester) async {
       final entries = FakeEntryRepository();
       await pumpTracker(tester, entries);
+      await openMood(tester);
+      await tester.pump(const Duration(seconds: 1));
 
       await tapMascot(tester, AppConstants.mascotStressed);
       await tester.tap(find.text('Speichern'));
@@ -556,6 +668,8 @@ void main() {
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       await pumpTracker(tester, FakeEntryRepository());
+      await openMood(tester);
+      await tester.pump(const Duration(seconds: 1));
 
       final button = find.ancestor(
         of: find.text('Speichern'),
@@ -609,7 +723,7 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
 
-      for (final heading in ['Bauchgefühl', 'Stimmung']) {
+      for (final heading in ['Bauchgefühl']) {
         expect(
           tester.getSemantics(find.text(heading)),
           isSemantics(label: heading, isHeader: true, isButton: false),
