@@ -184,38 +184,42 @@ void main() {
     expect(find.text('Ingwer'), findsNothing);
   });
 
-  testWidgets('the card title shows the swap, or just the ingredient', (
-    tester,
-  ) async {
-    Future<void> pump(List<String> names) => tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SuggestionCard(
-            group: IngredientSuggestionGroup(
-              ingredientId: 'ing-zwiebel',
-              ingredientName: 'Zwiebel',
-              mealCount: 1,
-              isNew: false,
-              suggestionIds: const ['s1'],
-              replacements: RankedReplacement.inOrder([
-                for (final (i, n) in names.indexed)
-                  ReplacementIngredient(id: 'r$i', name: n),
-              ]),
+  testWidgets(
+    'the card title is the ingredient, the chips carry the alternatives',
+    (tester) async {
+      Future<void> pump(List<String> names) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SuggestionCard(
+              group: IngredientSuggestionGroup(
+                ingredientId: 'ing-zwiebel',
+                ingredientName: 'Zwiebel',
+                mealCount: 1,
+                isNew: false,
+                suggestionIds: const ['s1'],
+                replacements: RankedReplacement.inOrder([
+                  for (final (i, n) in names.indexed)
+                    ReplacementIngredient(id: 'r$i', name: n),
+                ]),
+              ),
+              onTap: () {},
+              onDismiss: () {},
             ),
-            onTap: () {},
-            onDismiss: () {},
           ),
         ),
-      ),
-    );
+      );
 
-    await pump(['Schnittlauch', 'Lauchgrün']);
-    expect(find.text('Zwiebel → Schnittlauch, Lauchgrün'), findsOneWidget);
+      await pump(['Schnittlauch', 'Lauchgrün']);
+      expect(find.text('Zwiebel'), findsOneWidget);
+      expect(find.text('Schnittlauch'), findsOneWidget);
+      expect(find.text('Lauchgrün'), findsOneWidget);
+      expect(find.textContaining('→'), findsNothing);
 
-    await pump([]);
-    expect(find.text('Zwiebel'), findsOneWidget);
-    expect(find.textContaining('→'), findsNothing);
-  });
+      await pump([]);
+      expect(find.text('Zwiebel'), findsOneWidget);
+      expect(find.byType(ListView), findsNothing);
+    },
+  );
 
   testWidgets('with every one skipped the card shows no row', (tester) async {
     await tester.pumpWidget(
