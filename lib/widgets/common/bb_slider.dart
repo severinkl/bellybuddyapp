@@ -3,7 +3,7 @@ import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../services/haptic_service.dart';
 
-enum SliderVariant { normal, danger, stool }
+enum SliderVariant { normal, danger }
 
 /// The thumb of an unset slider: as big as the real one, so the track keeps
 /// its length when a value is set, but it draws nothing.
@@ -85,8 +85,6 @@ class BbSlider extends StatelessWidget {
     switch (variant) {
       case SliderVariant.danger:
         return AppTheme.dangerSliderColor(value.toDouble(), maxValue: max);
-      case SliderVariant.stool:
-        return AppTheme.stoolColor(value);
       case SliderVariant.normal:
         return AppTheme.primary;
     }
