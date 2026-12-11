@@ -26,6 +26,7 @@ import '../../utils/logger.dart';
 import '../../utils/share_origin.dart';
 import 'widgets/practice_card.dart';
 import '../../widgets/buddy/buddy.dart';
+import '../registration/widgets/step_field_label.dart';
 import '../../widgets/common/bb_settings_item.dart';
 import '../buddy_chat/buddy_memory_screen.dart';
 import '../dashboard/widgets/reminders_ask_sheet.dart';
@@ -35,13 +36,16 @@ import '../../widgets/common/bottom_inset_padding.dart';
 
 /// The Ich tab, without an app bar (its body sits in a [SafeArea], as
 /// Home's does; the Buddy's name is the screen's heading): the Buddy with
-/// his name (renaming him is in Einstellungen), then „Erinnerungen sind aus"
-/// while notifications are off ([remindersOffProvider]; „Einschalten":
-/// the notification centre when switched off in the app, else the OS),
-/// Streak & Ziel („Dein Streak"), Dein Verlauf (always), Mit Berater:in
-/// teilen, Einstellungen, Tutorial wiederholen, „Belly Buddy bewerten" and
-/// Feedback geben (the in-app form), „Freund:innen einladen" (the system
-/// share sheet with a fixed text) as the last row, and the app version in small print.
+/// his name (renaming him is in Einstellungen), then the rows in four groups
+/// under small headers (none for a group with no row):
+/// „Dein Fortschritt" (Streak & Ziel („Dein Streak"), Dein Verlauf),
+/// „Dein Belly Buddy" (what he knows about me, „Erinnerungen sind aus" while
+/// notifications are off ([remindersOffProvider]; „Einschalten": the
+/// notification centre when switched off in the app, else the OS)),
+/// „Teilen" (Mit Berater:in teilen, „Freund:innen einladen": the system
+/// share sheet with a fixed text) and „App" (Einstellungen, Plus, Tutorial
+/// wiederholen, „Belly Buddy bewerten", Feedback geben, the in-app form),
+/// and the app version in small print.
 ///
 /// Without a Buddy status (loading, error) the Buddy shows as 'Buddy',
 /// without the Streak row.
@@ -229,100 +233,122 @@ class _MeScreenState extends ConsumerState<MeScreen> {
     final chatOn = ref.watch(buddyChatEnabledProvider);
     final showShareBadge = ref.watch(shareRowBadgeProvider).value ?? false;
 
-    final rows = [
-      if (remindersOff)
-        // Switched off in the app: the notification centre; else this
-        // device's OS permission, as the Buddy's ask.
-        RemindersTurnOnButton(
-          openCentreWhenOff: true,
-          builder: (context, onTurnOn) => BbSettingsItem(
-            key: MeScreen.remindersKey,
-            icon: Icons.notifications_off_outlined,
-            title: 'Erinnerungen sind aus',
-            subtitle: remindersTurnOnLabel,
-            onTap: onTurnOn,
+    // A group whose rows are all hidden shows no header.
+    final groups = <(String, List<Widget>)>[
+      (
+        'Dein Fortschritt',
+        [
+          if (status != null)
+            BbSettingsItem(
+              key: MeScreen.streakKey,
+              icon: Icons.local_fire_department_outlined,
+              title: 'Streak & Ziel',
+              subtitle: _streakSubtitle(status),
+              onTap: () => unawaited(_openStreak()),
+            ),
+          BbSettingsItem(
+            key: MeScreen.progressKey,
+            icon: Icons.calendar_view_week_outlined,
+            title: ProgressCopy.title,
+            subtitle: ProgressCopy.meSubtitle,
+            onTap: () => context.push(RoutePaths.progress),
           ),
-        ),
-      if (status != null)
-        BbSettingsItem(
-          key: MeScreen.streakKey,
-          icon: Icons.local_fire_department_outlined,
-          title: 'Streak & Ziel',
-          subtitle: _streakSubtitle(status),
-          onTap: () => unawaited(_openStreak()),
-        ),
-      BbSettingsItem(
-        key: MeScreen.progressKey,
-        icon: Icons.calendar_view_week_outlined,
-        title: ProgressCopy.title,
-        subtitle: ProgressCopy.meSubtitle,
-        onTap: () => context.push(RoutePaths.progress),
+        ],
       ),
-      if (chatOn)
-        BbSettingsItem(
-          key: MeScreen.memoryKey,
-          icon: Icons.bookmark_outline,
-          title: BuddyMemoryScreen.title,
-          subtitle: 'Das merkt sich der Belly Buddy, du kannst es löschen',
-          onTap: () => context.push(RoutePaths.buddyMemory),
-        ),
-      BbSettingsItem(
-        key: MeScreen.shareKey,
-        icon: Icons.person_add_alt_1_outlined,
-        title: 'Mit Berater:in teilen',
-        subtitle: 'Tagebuch freigeben, z. B. für Diätolog:in oder Ärzt:in',
-        badge: showShareBadge ? 'Neu' : null,
-        onTap: _openShare,
+      (
+        'Dein Belly Buddy',
+        [
+          if (chatOn)
+            BbSettingsItem(
+              key: MeScreen.memoryKey,
+              icon: Icons.bookmark_outline,
+              title: BuddyMemoryScreen.title,
+              subtitle: 'Das merkt sich der Belly Buddy, du kannst es löschen',
+              onTap: () => context.push(RoutePaths.buddyMemory),
+            ),
+          if (remindersOff)
+            // Switched off in the app: the notification centre; else this
+            // device's OS permission, as the Buddy's ask.
+            RemindersTurnOnButton(
+              openCentreWhenOff: true,
+              builder: (context, onTurnOn) => BbSettingsItem(
+                key: MeScreen.remindersKey,
+                icon: Icons.notifications_off_outlined,
+                title: 'Erinnerungen sind aus',
+                subtitle: remindersTurnOnLabel,
+                onTap: onTurnOn,
+              ),
+            ),
+        ],
       ),
-      if (paywallOn)
-        BbSettingsItem(
-          key: MeScreen.plusKey,
-          icon: Icons.workspace_premium_outlined,
-          title: PlusCopy.title,
-          subtitle: plusSubtitle == null
-              ? null
-              : PlusCopy.statusLine(plusSubtitle),
-          onTap: () => unawaited(context.openPlus()),
-        ),
-      BbSettingsItem(
-        key: MeScreen.settingsKey,
-        icon: Icons.settings_outlined,
-        title: 'Einstellungen',
-        subtitle: 'Profil, Benachrichtigungen, Konto',
-        onTap: () => context.push(RoutePaths.settings),
+      (
+        'Teilen',
+        [
+          BbSettingsItem(
+            key: MeScreen.shareKey,
+            icon: Icons.person_add_alt_1_outlined,
+            title: 'Mit Berater:in teilen',
+            subtitle: 'Tagebuch freigeben, z. B. für Diätolog:in oder Ärzt:in',
+            badge: showShareBadge ? 'Neu' : null,
+            onTap: _openShare,
+          ),
+          // The Builder's context is the row's: its box anchors the share popover.
+          Builder(
+            builder: (rowContext) => BbSettingsItem(
+              key: MeScreen.inviteKey,
+              icon: Icons.share_outlined,
+              title: 'Freund:innen einladen',
+              subtitle: 'Erzähl anderen von Belly Buddy',
+              onTap: () => unawaited(_invite(rowContext)),
+            ),
+          ),
+        ],
       ),
-      BbSettingsItem(
-        key: MeScreen.tutorialKey,
-        icon: Icons.replay,
-        title: 'Tutorial wiederholen',
-        subtitle: 'Die Tour durch Home nochmal ansehen',
-        onTap: () => ref.read(tutorialProvider.notifier).replayFrom(context),
+      (
+        'App',
+        [
+          BbSettingsItem(
+            key: MeScreen.settingsKey,
+            icon: Icons.settings_outlined,
+            title: 'Einstellungen',
+            subtitle: 'Profil, Benachrichtigungen, Konto',
+            onTap: () => context.push(RoutePaths.settings),
+          ),
+          if (paywallOn)
+            BbSettingsItem(
+              key: MeScreen.plusKey,
+              icon: Icons.workspace_premium_outlined,
+              title: PlusCopy.title,
+              subtitle: plusSubtitle == null
+                  ? null
+                  : PlusCopy.statusLine(plusSubtitle),
+              onTap: () => unawaited(context.openPlus()),
+            ),
+          BbSettingsItem(
+            key: MeScreen.tutorialKey,
+            icon: Icons.replay,
+            title: 'Tutorial wiederholen',
+            subtitle: 'Die Tour durch Home nochmal ansehen',
+            onTap: () =>
+                ref.read(tutorialProvider.notifier).replayFrom(context),
+          ),
+          BbSettingsItem(
+            key: MeScreen.rateKey,
+            icon: Icons.star_outline,
+            title: 'Belly Buddy bewerten',
+            subtitle: 'Sag anderen, wie dir die App gefällt',
+            onTap: () => unawaited(_rate()),
+          ),
+          BbSettingsItem(
+            key: MeScreen.feedbackKey,
+            icon: Icons.feedback_outlined,
+            title: 'Feedback geben',
+            subtitle: 'Teile uns deine Ideen und Wünsche mit',
+            onTap: _openFeedback,
+          ),
+        ],
       ),
-      BbSettingsItem(
-        key: MeScreen.rateKey,
-        icon: Icons.star_outline,
-        title: 'Belly Buddy bewerten',
-        subtitle: 'Sag anderen, wie dir die App gefällt',
-        onTap: () => unawaited(_rate()),
-      ),
-      BbSettingsItem(
-        key: MeScreen.feedbackKey,
-        icon: Icons.feedback_outlined,
-        title: 'Feedback geben',
-        subtitle: 'Teile uns deine Ideen und Wünsche mit',
-        onTap: _openFeedback,
-      ),
-      // The Builder's context is the row's: its box anchors the share popover.
-      Builder(
-        builder: (rowContext) => BbSettingsItem(
-          key: MeScreen.inviteKey,
-          icon: Icons.share_outlined,
-          title: 'Freund:innen einladen',
-          subtitle: 'Erzähl anderen von Belly Buddy',
-          onTap: () => unawaited(_invite(rowContext)),
-        ),
-      ),
-    ];
+    ].where((g) => g.$2.isNotEmpty).toList();
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -346,9 +372,14 @@ class _MeScreenState extends ConsumerState<MeScreen> {
                 ),
                 AppConstants.gap24,
                 const PracticeCardSlot(),
-                for (final (i, row) in rows.indexed) ...[
-                  if (i > 0) AppConstants.gap12,
-                  row,
+                for (final (title, rows) in groups) ...[
+                  AppConstants.gap24,
+                  StepFieldLabel(title),
+                  AppConstants.gap8,
+                  for (final (i, row) in rows.indexed) ...[
+                    if (i > 0) AppConstants.gap12,
+                    row,
+                  ],
                 ],
                 if (version != null) ...[
                   AppConstants.gap24,
