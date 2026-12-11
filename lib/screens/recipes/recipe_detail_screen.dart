@@ -51,9 +51,9 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
     // fetch resolves.
     if (!async.hasValue) {
       return Scaffold(
-        backgroundColor: AppTheme.screenBackground,
+        backgroundColor: AppTheme.background,
         appBar: AppBar(
-          backgroundColor: AppTheme.screenBackground,
+          backgroundColor: AppTheme.background,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
             tooltip: 'Zurück',
@@ -71,9 +71,9 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
 
     if (recipe == null) {
       return Scaffold(
-        backgroundColor: AppTheme.screenBackground,
+        backgroundColor: AppTheme.background,
         appBar: AppBar(
-          backgroundColor: AppTheme.screenBackground,
+          backgroundColor: AppTheme.background,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
             tooltip: 'Zurück',
@@ -98,9 +98,9 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
     ].any((a) => a != null);
 
     return Scaffold(
-      backgroundColor: AppTheme.screenBackground,
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: AppTheme.screenBackground,
+        backgroundColor: AppTheme.background,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: 'Zurück',
@@ -141,6 +141,7 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                     AppConstants.gap16,
                     if (recipe.ingredients.isNotEmpty) ...[
                       RecipeSectionCard(
+                        color: AppTheme.card,
                         title: 'Zutaten',
                         children: [
                           for (var i = 0; i < recipe.ingredients.length; i++)
@@ -154,6 +155,7 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                       AppConstants.gap16,
                     ],
                     RecipeSectionCard(
+                      color: AppTheme.card,
                       title: 'Zubereitung',
                       trailing: recipe.instructions.isEmpty
                           ? const Text(
