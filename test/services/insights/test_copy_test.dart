@@ -67,6 +67,7 @@ List<String> _allCopy() => [
   TestCopy.proposal(_zwiebel),
   TestCopy.pickerTitle,
   TestCopy.pickerLine,
+  ...TestCopy.groupPickerHints.values,
   TestCopy.legendNotKept,
   TestCopy.legendOpen,
   TestCopy.startFailed,
