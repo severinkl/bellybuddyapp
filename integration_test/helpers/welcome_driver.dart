@@ -30,11 +30,13 @@ Future<void> pumpUntilWelcome(WidgetTester tester) async {
   );
 }
 
-/// Wakes the Buddy and taps through his intro lines until „Los geht's"
-/// ([WelcomeScreen.registrationButtonKey]) shows.
+/// Makes sure „Los geht's" ([WelcomeScreen.registrationButtonKey]) can be
+/// tapped. The button is there from the first frame, so this returns at once;
+/// if it is ever hidden again, it wakes the Buddy and taps through his lines.
 Future<void> finishWelcomeStory(WidgetTester tester) async {
   final area = find.byKey(WelcomeScreen.buddyAreaKey);
   final button = find.byKey(WelcomeScreen.registrationButtonKey);
+  if (button.hitTestable().evaluate().isNotEmpty) return;
   await tester.tap(area);
   // Taps while he wakes up are ignored; after that each tap shows the next
   // line, and the last line brings the button.

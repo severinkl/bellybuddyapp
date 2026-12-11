@@ -14,6 +14,7 @@ const _line2 = 'Ich helfe dir herauszufinden, was deinem Bauch guttut.';
 const _line3 = 'Lass uns uns kennenlernen!';
 const _hint = 'Tippe, um ihn zu wecken';
 const _letsGo = "Los geht's";
+const _tagline = 'Finde heraus, was deinem Bauch guttut.';
 const _signIn = 'Ich habe schon ein Konto';
 
 /// Auto-advance step used by the story tests (the screen paces at 2.5 s).
@@ -82,15 +83,19 @@ void main() {
   tickBuddiesInTests();
 
   group('WelcomeScreen', () {
-    testWidgets('starts with a sleeping Buddy, the wake hint and the '
-        'sign-in link, but no „Los geht\'s"', (tester) async {
+    testWidgets('starts with a sleeping Buddy, the wake hint, the tagline, '
+        '„Los geht\'s" and the sign-in link', (tester) async {
       await _pump(tester);
 
       expect(find.byKey(WelcomeScreen.buddyAreaKey), findsOneWidget);
       expect(find.byKey(WelcomeScreen.hintKey), findsOneWidget);
       expect(find.text(_hint), findsOneWidget);
-      expect(find.byKey(WelcomeScreen.registrationButtonKey), findsNothing);
-      expect(find.text(_letsGo), findsNothing);
+      expect(find.text(_tagline), findsOneWidget);
+      expect(
+        find.byKey(WelcomeScreen.registrationButtonKey).hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text(_letsGo), findsOneWidget);
       expect(find.byKey(WelcomeScreen.signInButtonKey), findsOneWidget);
       expect(find.text(_signIn), findsOneWidget);
 
@@ -157,7 +162,7 @@ void main() {
     });
 
     testWidgets('after waking up he waves and tells the three lines in '
-        'order, then „Los geht\'s" appears', (tester) async {
+        'order while „Los geht\'s" stays put', (tester) async {
       await _pump(tester);
       await tester.tap(find.byKey(WelcomeScreen.buddyAreaKey));
 
@@ -165,14 +170,12 @@ void main() {
       expect(find.text(_line1), findsOneWidget);
       expect(_buddy(tester).currentAction, BuddyAction.wave);
       expect(find.text(_line2), findsNothing);
-      expect(find.byKey(WelcomeScreen.registrationButtonKey), findsNothing);
+      expect(find.byKey(WelcomeScreen.registrationButtonKey), findsOneWidget);
 
       await tester.pump(_step);
       expect(find.text(_line2), findsOneWidget);
       expect(find.text(_line3), findsNothing);
-      expect(find.byKey(WelcomeScreen.registrationButtonKey), findsNothing);
-
-      expect(find.byKey(WelcomeScreen.startHintKey), findsNothing);
+      expect(find.byKey(WelcomeScreen.registrationButtonKey), findsOneWidget);
 
       await tester.pump(_step);
       expect(find.text(_line3), findsOneWidget);
@@ -180,8 +183,7 @@ void main() {
       expect(find.byKey(WelcomeScreen.registrationButtonKey), findsOneWidget);
       expect(find.text(_letsGo), findsOneWidget);
       expect(find.byKey(WelcomeScreen.signInButtonKey), findsOneWidget);
-      // Awake, he tells the user that a tap on him starts too.
-      expect(find.text("Tipp mich an, dann geht's los"), findsOneWidget);
+      expect(find.text(_tagline), findsOneWidget);
 
       // The last line stays up next to the button.
       await tester.pump(const Duration(seconds: 10));
@@ -208,12 +210,9 @@ void main() {
       expect(find.byKey(WelcomeScreen.registrationButtonKey), findsOneWidget);
     });
 
-    testWidgets('„Los geht\'s" opens the registration', (tester) async {
+    testWidgets('„Los geht\'s" opens the registration right away, without '
+        'the story', (tester) async {
       final router = await _pump(tester);
-      await tester.tap(find.byKey(WelcomeScreen.buddyAreaKey));
-      for (var i = 0; i < 4; i++) {
-        await tester.pump(_step);
-      }
 
       await tester.tap(find.byKey(WelcomeScreen.registrationButtonKey));
       await _settleNavigation(tester);

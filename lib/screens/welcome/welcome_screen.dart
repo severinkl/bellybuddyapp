@@ -15,10 +15,10 @@ import '../../widgets/common/tap_target.dart';
 
 enum _Phase { asleep, waking, talking, ready }
 
-/// The first screen a new user sees: the Buddy sleeps until tapped, wakes
-/// up, waves and introduces himself in three lines, then offers
-/// „Los geht's" (registration). „Ich habe schon ein Konto" (sign-in) is
-/// always available.
+/// The first screen a new user sees. The tagline, „Los geht's"
+/// (registration) and „Ich habe schon ein Konto" (sign-in) are there from the
+/// first frame; the Buddy sleeps until tapped, then wakes up, waves and
+/// introduces himself in three lines as an optional bonus.
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -26,7 +26,6 @@ class WelcomeScreen extends ConsumerStatefulWidget {
   static const signInButtonKey = Key('welcome_sign_in_button');
   static const buddyAreaKey = Key('welcome_buddy_area');
   static const hintKey = Key('welcome_wake_hint');
-  static const startHintKey = Key('welcome_start_hint');
 
   @override
   ConsumerState<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -34,6 +33,8 @@ class WelcomeScreen extends ConsumerStatefulWidget {
 
 class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
     with SingleTickerProviderStateMixin {
+  static const _tagline = 'Finde heraus, was deinem Bauch guttut.';
+
   static const _lines = [
     'Hi! Ich bin dein Belly Buddy.',
     'Ich helfe dir herauszufinden, was deinem Bauch guttut.',
@@ -210,47 +211,33 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                 ),
               ),
               AppConstants.gap16,
+              const Text(
+                _tagline,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: AppTheme.fontSizeBody,
+                  color: AppTheme.foreground,
+                ),
+              ),
+              AppConstants.gap12,
+              // Keeps its height once the Buddy is awake, so the buttons
+              // below do not jump.
               ConstrainedBox(
                 constraints: const BoxConstraints(
                   minHeight: AppConstants.buttonHeight,
                 ),
                 child: AnimatedSwitcher(
                   duration: _calm ? Duration.zero : AppConstants.animMedium,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween(
-                        begin: const Offset(0, 0.3),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
-                    ),
-                  ),
-                  child: switch (_phase) {
-                    _Phase.asleep => _WakeHint(onTap: _wake, pulse: _pulse),
-                    _Phase.ready => Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          key: WelcomeScreen.startHintKey,
-                          "Tipp mich an, dann geht's los",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: AppTheme.fontSizeBodyLG,
-                            color: AppTheme.mutedForeground,
-                          ),
-                        ),
-                        AppConstants.gap16,
-                        BbButton(
-                          key: WelcomeScreen.registrationButtonKey,
-                          label: "Los geht's",
-                          onPressed: _start,
-                        ),
-                      ],
-                    ),
-                    _Phase.waking || _Phase.talking => const SizedBox.shrink(),
-                  },
+                  child: _phase == _Phase.asleep
+                      ? _WakeHint(onTap: _wake, pulse: _pulse)
+                      : const SizedBox.shrink(),
                 ),
+              ),
+              AppConstants.gap12,
+              BbButton(
+                key: WelcomeScreen.registrationButtonKey,
+                label: "Los geht's",
+                onPressed: _start,
               ),
               AppConstants.gap12,
               TextButton(
