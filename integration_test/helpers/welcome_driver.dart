@@ -30,8 +30,8 @@ Future<void> pumpUntilWelcome(WidgetTester tester) async {
   );
 }
 
-/// Waits until „Los geht's" ([WelcomeScreen.registrationButtonKey]) can be
-/// tapped. It is there from the first frame, so this returns at once.
+/// Checks that „Los geht's" ([WelcomeScreen.registrationButtonKey]) can be
+/// tapped; it is there from the first frame, so there is nothing to wait for.
 Future<void> finishWelcomeStory(WidgetTester tester) async {
   final button = find.byKey(WelcomeScreen.registrationButtonKey);
   if (button.hitTestable().evaluate().isNotEmpty) return;
