@@ -314,7 +314,7 @@ class _Journey extends StatelessWidget {
   }
 }
 
-/// The Home [pick], its counts and „kein Befund".
+/// The Home [pick] and its counts.
 class _Unlocked extends StatelessWidget {
   const _Unlocked(this.pick);
 
@@ -349,24 +349,10 @@ class _Unlocked extends StatelessWidget {
       title: title,
       line: line,
       below: [
-        AppConstants.gap8,
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (counts == null)
-              const Spacer()
-            else
-              Expanded(child: Text(counts, style: _metaStyle)),
-            const SizedBox(width: AppConstants.spacing10),
-            Text(
-              InsightCopy.noFinding,
-              style: _metaStyle.copyWith(
-                fontWeight: FontWeight.w600,
-                color: AppTheme.foreground,
-              ),
-            ),
-          ],
-        ),
+        if (counts != null) ...[
+          AppConstants.gap8,
+          Text(counts, style: _metaStyle),
+        ],
       ],
     );
   }

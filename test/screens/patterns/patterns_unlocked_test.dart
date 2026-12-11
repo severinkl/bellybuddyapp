@@ -390,6 +390,23 @@ void main() {
   });
 
   group('Fällt mir auf', () {
+    testWidgets('comes before the good and hard days', (tester) async {
+      await _pump(
+        tester,
+        _insights(
+          hardDays: const DayColumn(days: 5),
+          noticed: const [_zwiebel],
+        ),
+      );
+
+      final columns = find.text(InsightCopy.columnsTitle.toUpperCase());
+      expect(columns, findsOneWidget);
+      expect(
+        tester.getTopLeft(_noticedTitle).dy,
+        lessThan(tester.getTopLeft(columns).dy),
+      );
+    });
+
     testWidgets('rows and the uncertain badge', (tester) async {
       await _pump(
         tester,
