@@ -20,13 +20,24 @@ class MealDetailSheet extends StatelessWidget {
 
   static const repeatKey = Key('meal_detail_repeat');
 
+  Future<void> _edit(BuildContext context) async {
+    await context.push(
+      RoutePaths.mealTrackerEditFor(data.meal.id),
+      extra: data.meal,
+    );
+    // Dismiss the sheet on return so the user lands back on the
+    // refreshed diary instead of the now-stale preview on top.
+    if (context.mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     return DetailSheetScaffold(
       title: entry.title,
       trackedAt: entry.trackedAt,
       scrollController: scrollController,
-      canEdit: false,
+      canEdit: true,
+      onEditPressed: () => _edit(context),
       isEditing: false,
       saving: false,
       entry: entry,
@@ -35,23 +46,6 @@ class MealDetailSheet extends StatelessWidget {
         children: [
           MealDetail(meal: data.meal),
           AppConstants.gap16,
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Bearbeiten'),
-              onPressed: () async {
-                await context.push(
-                  RoutePaths.mealTrackerEditFor(data.meal.id),
-                  extra: data.meal,
-                );
-                // Dismiss the sheet on return so the user lands back on the
-                // refreshed diary instead of the now-stale preview on top.
-                if (context.mounted) Navigator.pop(context);
-              },
-            ),
-          ),
-          AppConstants.gap8,
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
