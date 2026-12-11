@@ -45,6 +45,7 @@ import 'package:belly_buddy/providers/buddy_offers_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/buddy_welcome_provider.dart';
 import 'package:belly_buddy/config/app_theme.dart';
+import 'package:belly_buddy/providers/alternative_choices_provider.dart';
 import 'package:belly_buddy/providers/daily_review_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
@@ -690,6 +691,90 @@ void main() {
         );
       });
     }
+
+    testWidgets('a pending alternative: the card is shown', (tester) async {
+      final review = DailyReview(
+        day: ReviewDay(DateTime(2026, 11, 27), yesterday: false),
+        meals: 2,
+        lastGut: GutFeelingRatingLevel.gut,
+        alternative: null,
+        alternativeLocked: false,
+        alternativePending: true,
+        extras: const [],
+      );
+      await tester.pumpWithProviders(
+        const DashboardScreen(),
+        overrides: [
+          ..._overrides(),
+          dailyReviewProvider.overrideWithValue(review),
+          dailyReviewUpsellRouteProvider.overrideWithValue(null),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byKey(DailyReviewCard.cardKey), findsOneWidget);
+    });
+
+    testWidgets('„Probiere ich" stored: the card stays although the review '
+        'has nothing left to do', (tester) async {
+      final day = ReviewDay(DateTime(2026, 11, 27), yesterday: false);
+      final withPick = DailyReview(
+        day: day,
+        meals: 2,
+        lastGut: GutFeelingRatingLevel.gut,
+        alternative: const AlternativePick(
+          group: IngredientSuggestionGroup(
+            ingredientId: 'i-zwiebel',
+            ingredientName: 'Zwiebel',
+            mealCount: 1,
+            isNew: false,
+            suggestionIds: ['s1'],
+            meals: [],
+            replacements: [],
+          ),
+          replacement: ReplacementIngredient(id: 'r-lauch', name: 'Lauchgrün'),
+          recentMeals: 1,
+        ),
+        alternativeLocked: false,
+        extras: const [],
+      );
+      final nothingToDo = DailyReview(
+        day: day,
+        meals: 2,
+        lastGut: GutFeelingRatingLevel.gut,
+        alternative: null,
+        alternativeLocked: false,
+        extras: const [],
+      );
+      expect(withPick.actionable, isTrue);
+      expect(nothingToDo.actionable, isFalse);
+
+      final current = _ReviewSwitch.provider(withPick);
+      await tester.pumpWithProviders(
+        const DashboardScreen(),
+        overrides: [
+          ..._overrides(),
+          dailyReviewProvider.overrideWith((ref) => ref.watch(current)),
+          dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          alternativeChoicesProvider.overrideWith(_SavingChoices.new),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.ensureVisible(find.byKey(DailyReviewCard.tryKey));
+      await tester.tap(find.byKey(DailyReviewCard.tryKey));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(DailyReviewCard.savedOpenKey), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DashboardScreen)),
+      );
+      container.read(current.notifier).state = nothingToDo;
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byKey(DailyReviewCard.cardKey), findsOneWidget);
+      expect(find.byKey(DailyReviewCard.savedOpenKey), findsOneWidget);
+    });
 
     testWidgets('no review: no card, the insight card right under the Buddy', (
       tester,
@@ -2148,4 +2233,34 @@ class _NoChoices implements AlternativeChoiceService {
 
   @override
   Future<void> delete(String id) => throw UnimplementedError();
+}
+
+/// Choices that store every verdict at once.
+class _SavingChoices extends AlternativeChoicesNotifier {
+  @override
+  Future<List<AlternativeChoice>> build() async => const [];
+
+  @override
+  Future<bool> choose({
+    required String ingredientId,
+    required String ingredientName,
+    required ReplacementIngredient replacement,
+    required AlternativeChoiceKind kind,
+  }) async => true;
+}
+
+/// The review Home sees, switchable by the test.
+abstract final class _ReviewSwitch {
+  static NotifierProvider<_ReviewHolder, DailyReview?> provider(
+    DailyReview first,
+  ) =>
+      NotifierProvider<_ReviewHolder, DailyReview?>(() => _ReviewHolder(first));
+}
+
+class _ReviewHolder extends Notifier<DailyReview?> {
+  _ReviewHolder(this._first);
+  final DailyReview _first;
+
+  @override
+  DailyReview? build() => _first;
 }

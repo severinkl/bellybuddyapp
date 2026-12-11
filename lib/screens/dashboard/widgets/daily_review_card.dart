@@ -115,7 +115,7 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
       _pending = null;
       if (ok && kind == AlternativeChoiceKind.tryIt) _saved = true;
     });
-    if (_saved) widget.onSaved?.call();
+    if (ok && kind == AlternativeChoiceKind.tryIt) widget.onSaved?.call();
     final messenger = ScaffoldMessenger.of(context);
     if (!ok) {
       showErrorSnackOn(messenger, DailyReviewCopy.failed);
