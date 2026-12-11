@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/ambient_animations.dart';
+import '../../helpers/layout_checks.dart';
 
 const _line1 = 'Hi! Ich bin dein Belly Buddy.';
 const _line2 = 'Ich helfe dir herauszufinden, was deinem Bauch guttut.';
@@ -23,8 +24,13 @@ const _step = Duration(milliseconds: 2600);
 /// Pumps the welcome screen on a phone-sized view inside a router with stub
 /// registration and auth pages. The animated Buddy ticks forever, so tests
 /// use `pump(Duration)` instead of `pumpAndSettle`.
-Future<GoRouter> _pump(WidgetTester tester, {bool calm = false}) async {
-  tester.view.physicalSize = const Size(1170, 2532);
+Future<GoRouter> _pump(
+  WidgetTester tester, {
+  bool calm = false,
+  Size size = const Size(390, 844),
+  double textScale = 1,
+}) async {
+  tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -54,7 +60,10 @@ Future<GoRouter> _pump(WidgetTester tester, {bool calm = false}) async {
         theme: AppTheme.theme,
         routerConfig: router,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: calm),
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations: calm,
+            textScaler: TextScaler.linear(textScale),
+          ),
           child: child!,
         ),
       ),
@@ -327,6 +336,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byKey(WelcomeScreen.registrationButtonKey), findsOneWidget);
     });
+
+    for (final scale in [1.0, 1.5]) {
+      testWidgets('fits a 320x568 screen at text scale $scale', (tester) async {
+        final errors = await collectFlutterErrors(() async {
+          await _pump(tester, size: const Size(320, 568), textScale: scale);
+        });
+
+        expect(verticalOverflows(errors), isEmpty);
+        expect(
+          find.byKey(WelcomeScreen.registrationButtonKey).hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(WelcomeScreen.signInButtonKey).hitTestable(),
+          findsOneWidget,
+        );
+      });
+    }
 
     group('the wake hint\'s pulse', () {
       /// The hint's opacity at each 50 ms over two whole pulses.

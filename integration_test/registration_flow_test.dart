@@ -27,7 +27,7 @@ void main() {
     await pumpUntilWelcome(tester);
 
     // New user (no profile) should be redirected to the welcome screen,
-    // whose Buddy offers the registration after his intro.
+    // which offers the registration right away.
     await finishWelcomeStory(tester);
     expect(find.byKey(WelcomeScreen.registrationButtonKey), findsOneWidget);
   });
