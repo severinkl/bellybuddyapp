@@ -276,6 +276,24 @@ void main() {
       expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
     });
 
+    testWidgets('a time pick that differs applies at once, the sheet stays '
+        'open', (tester) async {
+      final changes = <DateTime>[];
+      await pumpPill(tester, changes);
+      await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('14:30'));
+      await tester.pumpAndSettle();
+      // The test font's picker: type a new hour via the keyboard entry.
+      await tester.tap(find.byIcon(Icons.keyboard_outlined));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '09');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(changes, [DateTime(2026, 11, 29, 9, 30)]);
+      expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
+    });
+
     testWidgets('a picked day applies at once, the sheet stays open', (
       tester,
     ) async {

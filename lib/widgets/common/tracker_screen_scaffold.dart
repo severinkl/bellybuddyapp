@@ -37,7 +37,6 @@ class TrackerScreenScaffold extends StatelessWidget {
 
   /// Pinned below [content] (a [PinnedSaveBar]); none while null.
   final Widget? saveBar;
-  final List<Widget>? appBarActions;
   final List<Widget>? successActions;
   final Widget? successBottomCallout;
   final VoidCallback? onSuccessDismissed;
@@ -54,7 +53,6 @@ class TrackerScreenScaffold extends StatelessWidget {
     this.contentPadding = AppConstants.paddingLg,
     this.contentTransition,
     this.saveBar,
-    this.appBarActions,
     this.successActions,
     this.successBottomCallout,
     this.onSuccessDismissed,
@@ -96,7 +94,6 @@ class TrackerScreenScaffold extends StatelessWidget {
           },
         ),
         title: titleWidget ?? Text(title),
-        actions: appBarActions,
       ),
       body: SafeArea(top: false, child: body ?? _form()),
     );

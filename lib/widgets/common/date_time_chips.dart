@@ -248,7 +248,7 @@ class _WhenSheetState extends State<_WhenSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return SingleChildScrollView(
       key: DateTimePill.sheetKey,
       padding: AppConstants.paddingLg,
       child: Column(
