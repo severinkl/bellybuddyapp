@@ -134,6 +134,24 @@ void main() {
     );
   });
 
+  testWidgets('„1 Handvoll" fits the amount column on one line', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const IngredientLineView(amount: '1 Handvoll', name: 'Petersilie'),
+    );
+    final amount = find.text('1 Handvoll');
+    expect(
+      tester.getSize(amount).width,
+      lessThanOrEqualTo(AppConstants.recipeAmountWidth),
+    );
+    expect(
+      tester.getSize(amount).height,
+      lessThan(2 * AppTheme.fontSizeBody * 1.5),
+    );
+  });
+
   testWidgets('no mark: no mark icon', (tester) async {
     await pump(tester, const IngredientLineView(amount: '1 EL', name: 'Öl'));
     expect(find.byType(Icon), findsNothing);

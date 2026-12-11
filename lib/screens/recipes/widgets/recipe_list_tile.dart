@@ -83,7 +83,7 @@ class RecipeListTile extends StatelessWidget {
                     ],
                   ),
                 ],
-                if (badge != null) ...[
+                if (badge != null && badge.isException) ...[
                   AppConstants.gap6,
                   FitBadgeView(badge, small: true),
                 ],

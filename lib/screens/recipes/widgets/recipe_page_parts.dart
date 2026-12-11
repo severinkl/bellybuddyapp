@@ -78,7 +78,7 @@ class RecipePageHead extends StatelessWidget {
           ),
         ),
         if (meta.isNotEmpty) ...[AppConstants.gap8, RecipeMetaLine(meta)],
-        if (badge != null) ...[
+        if (badge != null && badge.isException) ...[
           AppConstants.gap8,
           Align(
             alignment: AlignmentDirectional.centerStart,

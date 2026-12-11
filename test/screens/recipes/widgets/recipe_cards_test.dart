@@ -33,7 +33,8 @@ void main() {
       );
       expect(find.text('Reispfanne mit Gemüse'), findsOneWidget);
       expect(find.text('35 Min · Mittag'), findsOneWidget);
-      expect(find.text('Passt zu dir'), findsOneWidget);
+      expect(find.byType(FitBadgeView), findsNothing);
+      expect(find.text('Passt zu dir'), findsNothing);
       expect(find.text('Gemerkt'), findsOneWidget);
       expect(find.byIcon(Icons.favorite), findsOneWidget);
       await tester.tap(find.byType(RecipeCollectionCard));
@@ -131,7 +132,8 @@ void main() {
       expect(find.text('Reispfanne mit Gemüse'), findsOneWidget);
       expect(find.text('35 Min · Mittag'), findsOneWidget);
       expect(find.byIcon(Icons.schedule), findsOneWidget);
-      expect(find.text('Passt zu dir'), findsOneWidget);
+      expect(find.byType(FitBadgeView), findsNothing);
+      expect(find.text('Passt zu dir'), findsNothing);
       await tester.tap(find.byType(RecipeListTile));
       expect(tapped, isTrue);
     });
@@ -195,7 +197,7 @@ void main() {
       expect(verticalOverflows(errors), isEmpty);
       expect(find.text('2 Zutaten, die du meidest'), findsOneWidget);
       expect(find.text('Histamin bitte selbst prüfen'), findsOneWidget);
-      expect(find.text('Passt zu dir'), findsOneWidget);
+      expect(find.text('Passt zu dir'), findsNothing);
     });
   });
 }

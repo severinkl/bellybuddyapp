@@ -239,7 +239,7 @@ void main() {
     ];
     await pump(tester);
 
-    expect(find.text('Passt zu dir'), findsOneWidget);
+    expect(find.text('Passt zu dir'), findsNothing);
     expect(inLine('Reis', find.byIcon(Icons.check)), findsOneWidget);
     expect(find.byKey(CollectionRecipeScreen.adaptKey), findsNothing);
     expect(find.text('Für mich anpassen'), findsNothing);
