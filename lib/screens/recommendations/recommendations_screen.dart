@@ -440,27 +440,13 @@ class _SwipeLayout extends ConsumerWidget {
 /// Above this many sets the dots are left out.
 const _maxDots = 8;
 
-/// Leading back button: icon-only inside a subtle tonal pill.
-/// The pill surface is what distinguishes this from the bare chevron
-/// `IconButton`s in the AppBar actions slot.
+/// The standard AppBar back arrow, leaving through [popOrGoDashboard].
 class _DashboardBackButton extends StatelessWidget {
   const _DashboardBackButton();
 
   @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: IconButton(
-        onPressed: () => context.popOrGoDashboard(),
-        icon: const Icon(Icons.arrow_back_ios_new),
-        iconSize: AppConstants.iconSizeSm,
-        tooltip: 'Zurück',
-        style: IconButton.styleFrom(
-          backgroundColor: AppTheme.muted,
-          foregroundColor: AppTheme.foreground,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      BackButton(onPressed: () => context.popOrGoDashboard());
 }
 
 class _RecommendationPage extends ConsumerWidget {
