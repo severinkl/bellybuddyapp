@@ -908,10 +908,20 @@ void main() {
     });
   });
 
-  test('the Plus benefit list has the chat line', () {
-    const line = 'Unbegrenzt mit dem Belly Buddy schreiben';
+  test('the Plus benefit list has the chat line: daily, not unlimited '
+      '(Plus has a day limit too)', () {
+    const line = 'Jeden Tag mit dem Belly Buddy schreiben';
     expect(PlusCopy.benefits, contains(line));
     expect(PlusCopy.benefits.last, isNot(line));
+  });
+
+  test('the free line offers a taster, not messages every day', () {
+    expect(
+      PlusCopy.free,
+      'Immer gratis: Mahlzeiten, Getränke, Bauchgefühl und Klo eintragen, '
+      'dein Tagebuch, Streaks und ein paar Nachrichten zum Ausprobieren an '
+      'den Belly Buddy.',
+    );
   });
 
   group('ChatQuota', () {
