@@ -22,8 +22,10 @@ import '../../../widgets/common/bb_card.dart';
 
 /// Home's slot for the open review (Home keys it by the review day): the
 /// [DailyReviewCard] with its gap, only while the review is actionable
-/// ([DailyReview.actionable]) or „Probiere ich" was stored (kept for the
-/// life of this slot).
+/// ([DailyReview.actionable]) or a choice was made on it: kept from the tap
+/// on, while the choice saves (it leaves the review at once) and while the
+/// card shows its result; after a failed write or an undo the review
+/// decides again.
 ///
 /// Mounted while there is a review, shown or not: each time it becomes
 /// visible (a Home visit: `TickerMode` on) it refreshes the suggestions, so
@@ -39,7 +41,16 @@ class _DailyReviewSlotState extends ConsumerState<DailyReviewSlot> {
   /// `TickerMode` as last seen (false until the first dependency update).
   bool _visible = false;
 
-  bool _saved = false;
+  /// A choice was made on the card: shown whatever the review says.
+  bool _held = false;
+
+  void _hold() {
+    if (mounted && !_held) setState(() => _held = true);
+  }
+
+  void _release() {
+    if (mounted && _held) setState(() => _held = false);
+  }
 
   @override
   void didChangeDependencies() {
@@ -65,15 +76,11 @@ class _DailyReviewSlotState extends ConsumerState<DailyReviewSlot> {
     final actionable = ref.watch(
       dailyReviewProvider.select((review) => review?.actionable ?? false),
     );
-    if (!actionable && !_saved) return const SizedBox.shrink();
+    if (!actionable && !_held) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DailyReviewCard(
-          onSaved: () {
-            if (mounted && !_saved) setState(() => _saved = true);
-          },
-        ),
+        DailyReviewCard(onChoosing: _hold, onReleased: _release),
         AppConstants.gap16,
       ],
     );
@@ -90,11 +97,17 @@ class _DailyReviewSlotState extends ConsumerState<DailyReviewSlot> {
 /// so for the rest of its life (Home keys it by the review day). The
 /// refresh on each Home visit is [DailyReviewSlot]'s.
 class DailyReviewCard extends ConsumerStatefulWidget {
-  const DailyReviewCard({super.key, this.onSaved});
+  const DailyReviewCard({super.key, this.onChoosing, this.onReleased});
 
-  /// Called once „Probiere ich" is stored, so Home keeps the card (and its
-  /// confirmation) although the review has nothing left to do.
-  final VoidCallback? onSaved;
+  /// Called when a choice starts, before it is written: the choice leaves
+  /// the review at once, so Home keeps the card (its progress, then its
+  /// confirmation or SnackBar) although the review may have nothing left
+  /// to do.
+  final VoidCallback? onChoosing;
+
+  /// Called after the write failed or the skip was undone: Home may hide
+  /// the card again.
+  final VoidCallback? onReleased;
 
   static const cardKey = Key('daily_review_card');
   static const closeKey = Key('daily_review_close');
@@ -139,6 +152,12 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
   Future<void> _choose(AlternativePick pick, AlternativeChoiceKind kind) async {
     if (_pending != null) return;
     setState(() => _pending = (pick: pick, kind: kind));
+    widget.onChoosing?.call();
+    // Captured now: the card may be gone after the write or when
+    // „Rückgängig" is tapped.
+    final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final onReleased = widget.onReleased;
     final ok = await ref
         .read(alternativeChoicesProvider.notifier)
         .choose(
@@ -147,25 +166,18 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
           replacement: pick.replacement,
           kind: kind,
         );
-    if (!mounted) return;
-    setState(() {
-      _pending = null;
-      if (ok && kind == AlternativeChoiceKind.tryIt) _saved = true;
-    });
-    if (ok && kind == AlternativeChoiceKind.tryIt) widget.onSaved?.call();
-    final messenger = ScaffoldMessenger.of(context);
+    if (mounted) {
+      setState(() {
+        _pending = null;
+        if (ok && kind == AlternativeChoiceKind.tryIt) _saved = true;
+      });
+    }
     if (!ok) {
+      onReleased?.call();
       showErrorSnackOn(messenger, DailyReviewCopy.failed);
     } else if (kind == AlternativeChoiceKind.skip) {
-      final stored = ref.read(
-        alternativeChoiceForPairProvider((
-          pick.group.ingredientId,
-          pick.replacement.id,
-        )),
-      );
-      // Captured now: the card may be gone when „Rückgängig" is tapped.
-      final container = ProviderScope.containerOf(context, listen: false);
       final pair = (pick.group.ingredientId, pick.replacement.id);
+      final stored = container.read(alternativeChoiceForPairProvider(pair));
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -197,7 +209,9 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
                 final removed = await container
                     .read(alternativeChoicesProvider.notifier)
                     .remove(stored.id);
-                if (!removed) {
+                if (removed) {
+                  onReleased?.call();
+                } else {
                   showErrorSnackOn(messenger, DailyReviewCopy.failed);
                 }
               },
