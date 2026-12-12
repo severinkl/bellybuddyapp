@@ -1,3 +1,4 @@
+import 'package:belly_buddy/config/app_theme.dart';
 // ignore_for_file: invalid_use_of_internal_member
 import 'dart:io';
 import 'dart:ui' show Tristate;
@@ -315,6 +316,79 @@ void main() {
       },
     );
 
+    testWidgets('on today the date shows once, without the weekday', (
+      tester,
+    ) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Heute'), findsOneWidget);
+      expect(find.text(formatDateShort(DateTime.now())), findsOneWidget);
+    });
+
+    testWidgets('on an older day the label is the date: no second row', (
+      tester,
+    ) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byKey(DiaryScreen.previousDayKey));
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.byIcon(Icons.calendar_today), findsNothing);
+    });
+
+    testWidgets('tapping the day label opens the calendar, on an older day '
+        'too', (tester) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byKey(DiaryScreen.previousDayKey));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(DatePickerDialog), findsNothing);
+
+      await tester.tap(find.byKey(DiaryScreen.dayLabelKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+    });
+
+    testWidgets('on today the next button is visibly disabled', (tester) async {
+      await tester.pumpWithProviders(
+        const DiaryScreen(),
+        overrides: _overrides(),
+      );
+      await tester.pumpAndSettle();
+
+      final next = find.byKey(DiaryScreen.nextDayKey);
+      final icon = tester.widget<Icon>(
+        find.descendant(of: next, matching: find.byType(Icon)),
+      );
+      expect(icon.color, AppTheme.foregroundInactive);
+      final circle = tester.widget<Container>(
+        find.descendant(of: next, matching: find.byType(Container)).first,
+      );
+      expect((circle.decoration as BoxDecoration).color, AppTheme.muted);
+
+      await tester.tap(find.byKey(DiaryScreen.previousDayKey));
+      await tester.pumpAndSettle();
+      final enabled = tester.widget<Icon>(
+        find.descendant(of: next, matching: find.byType(Icon)),
+      );
+      expect(enabled.color, AppTheme.foreground);
+    });
+
     testWidgets('on today both arrows show, the next one disabled, with '
         '„Heute" between them', (tester) async {
       final semantics = tester.ensureSemantics();
@@ -550,13 +624,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(formatDateWeekday(lateEvening)), findsOneWidget);
+      expect(find.text(formatDateShort(lateEvening)), findsOneWidget);
       expect(_arrowEnabled(tester, DiaryScreen.nextDayKey), isFalse);
       return container;
     }
 
     void expectShowsNewToday(WidgetTester tester) {
-      expect(find.text(formatDateWeekday(nextDay)), findsOneWidget);
+      expect(find.text(formatDateShort(nextDay)), findsOneWidget);
       expect(
         find.text('Heute noch nix? Ich lausch schon an deinem Bauch.'),
         findsOneWidget,

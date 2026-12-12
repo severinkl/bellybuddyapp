@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../config/app_theme.dart';
 import '../../../../config/constants.dart';
 import '../../../../models/toilet_entry.dart';
+import '../../../../widgets/common/consistency_scale.dart';
 import '../../../../widgets/common/note_field.dart';
 
 class ToiletDetail extends StatelessWidget {
@@ -29,52 +30,9 @@ class ToiletDetail extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Visual scale bar
-        Row(
-          children: List.generate(5, (i) {
-            final type = i + 1;
-            final isSelected = type == currentType;
-            final color = AppTheme.stoolColor(type);
-            return Expanded(
-              child: GestureDetector(
-                onTap: isEditing ? () => onStoolTypeChanged(type) : null,
-                child: Container(
-                  margin: EdgeInsets.only(right: i < 4 ? 6 : 0),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(
-                    color: isSelected ? color : color.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(AppConstants.radiusSm),
-                    border: isSelected
-                        ? Border.all(color: color, width: 2)
-                        : null,
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        '$type',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: AppTheme.fontSizeSubtitle,
-                          color: isSelected ? Colors.white : color,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        AppConstants.stoolTypeDescriptions[type]!,
-                        style: TextStyle(
-                          fontSize: AppTheme.fontSizeXS,
-                          color: isSelected
-                              ? Colors.white
-                              : AppTheme.mutedForeground,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }),
+        ConsistencyScale(
+          value: currentType,
+          onChanged: isEditing ? onStoolTypeChanged : null,
         ),
         if (!isEditing) ...[
           AppConstants.gap16,

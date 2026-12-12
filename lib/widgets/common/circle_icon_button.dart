@@ -12,6 +12,9 @@ class CircleIconButton extends StatelessWidget {
   /// The icon's colour when enabled (default: the foreground).
   final Color? iconColor;
 
+  /// The icon's colour when [onPressed] is null.
+  final Color disabledIconColor;
+
   /// A soft drop shadow, for a button floating over a photo.
   final bool raised;
   final VoidCallback? onPressed;
@@ -28,6 +31,7 @@ class CircleIconButton extends StatelessWidget {
     this.iconSize = AppConstants.iconSizeMd,
     this.backgroundColor,
     this.iconColor,
+    this.disabledIconColor = AppTheme.mutedForeground,
     this.raised = false,
     this.onPressed,
   });
@@ -65,7 +69,7 @@ class CircleIconButton extends StatelessWidget {
           icon,
           color: onPressed != null
               ? (iconColor ?? AppTheme.foreground)
-              : AppTheme.mutedForeground,
+              : disabledIconColor,
           size: iconSize,
         ),
       ),

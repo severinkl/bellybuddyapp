@@ -4,8 +4,8 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../services/recipes/recipe_fit.dart';
 
-/// The pill of a [FitBadge]: „Passt zu dir" in green, the others in the
-/// neutral tint with a warning mark.
+/// The pill of a warning [FitBadge] ([FitBadge.isException]; callers show
+/// no „Passt zu dir"): the neutral tint with a warning mark.
 class FitBadgeView extends StatelessWidget {
   const FitBadgeView(this.badge, {super.key, this.small = false});
 
@@ -14,15 +14,10 @@ class FitBadgeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fits = badge is FitsBadge;
-    final color = fits
-        ? AppTheme.gutFeelingGoodText
-        : AppTheme.gutFeelingNeutralText;
+    const color = AppTheme.gutFeelingNeutralText;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: fits
-            ? AppTheme.gutFeelingGoodSoft
-            : AppTheme.gutFeelingNeutralSoft,
+        color: AppTheme.gutFeelingNeutralSoft,
         borderRadius: BorderRadius.circular(AppConstants.radiusPill),
       ),
       child: Padding(
@@ -34,8 +29,8 @@ class FitBadgeView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              fits ? Icons.check_circle_outline : Icons.warning_amber_rounded,
+            const Icon(
+              Icons.warning_amber_rounded,
               size: AppConstants.iconSizeXs,
               color: color,
             ),

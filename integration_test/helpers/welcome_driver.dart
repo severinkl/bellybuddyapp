@@ -30,19 +30,10 @@ Future<void> pumpUntilWelcome(WidgetTester tester) async {
   );
 }
 
-/// Wakes the Buddy and taps through his intro lines until „Los geht's"
-/// ([WelcomeScreen.registrationButtonKey]) shows.
+/// Checks that „Los geht's" ([WelcomeScreen.registrationButtonKey]) can be
+/// tapped; it is there from the first frame, so there is nothing to wait for.
 Future<void> finishWelcomeStory(WidgetTester tester) async {
-  final area = find.byKey(WelcomeScreen.buddyAreaKey);
   final button = find.byKey(WelcomeScreen.registrationButtonKey);
-  await tester.tap(area);
-  // Taps while he wakes up are ignored; after that each tap shows the next
-  // line, and the last line brings the button.
-  for (var i = 0; i < 20 && button.evaluate().isEmpty; i++) {
-    await tester.pump(const Duration(milliseconds: 500));
-    if (button.evaluate().isEmpty) await tester.tap(area);
-  }
-  await pumpUntilFound(tester, button);
-  // Let the button finish sliding in before it is tapped.
-  await tester.pump(const Duration(milliseconds: 500));
+  if (button.hitTestable().evaluate().isNotEmpty) return;
+  fail('„Los geht\'s" is not tappable on the welcome screen');
 }

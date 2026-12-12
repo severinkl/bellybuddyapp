@@ -16,6 +16,9 @@ class TrackerScreenScaffold extends StatelessWidget {
   final Key? trackerKey;
   final String title;
   final Widget? titleWidget;
+
+  /// The app bar's height; null: the default toolbar height.
+  final double? toolbarHeight;
   final bool showSuccess;
 
   /// A new entry's success page ([LogSuccess]: headline, sub-line,
@@ -37,7 +40,6 @@ class TrackerScreenScaffold extends StatelessWidget {
 
   /// Pinned below [content] (a [PinnedSaveBar]); none while null.
   final Widget? saveBar;
-  final List<Widget>? appBarActions;
   final List<Widget>? successActions;
   final Widget? successBottomCallout;
   final VoidCallback? onSuccessDismissed;
@@ -47,6 +49,7 @@ class TrackerScreenScaffold extends StatelessWidget {
     this.trackerKey,
     this.title = '',
     this.titleWidget,
+    this.toolbarHeight,
     this.showSuccess = false,
     this.logSuccess,
     this.body,
@@ -54,7 +57,6 @@ class TrackerScreenScaffold extends StatelessWidget {
     this.contentPadding = AppConstants.paddingLg,
     this.contentTransition,
     this.saveBar,
-    this.appBarActions,
     this.successActions,
     this.successBottomCallout,
     this.onSuccessDismissed,
@@ -83,6 +85,7 @@ class TrackerScreenScaffold extends StatelessWidget {
       backgroundColor: AppTheme.screenBackground,
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
+        toolbarHeight: toolbarHeight,
         backgroundColor: AppTheme.screenBackground,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -96,7 +99,6 @@ class TrackerScreenScaffold extends StatelessWidget {
           },
         ),
         title: titleWidget ?? Text(title),
-        actions: appBarActions,
       ),
       body: SafeArea(top: false, child: body ?? _form()),
     );

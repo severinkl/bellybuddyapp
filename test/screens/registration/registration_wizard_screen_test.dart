@@ -959,6 +959,16 @@ void main() {
       expect(buddy.currentAction, BuddyAction.nodYes);
     });
 
+    testWidgets('symptoms: Blähungen and Blähbauch carry a short hint', (
+      tester,
+    ) async {
+      await _pumpWizard(tester);
+      await _walkTo(tester, SymptomsStep.symptomsTitleKey);
+
+      expect(find.text('Gase'), findsOneWidget);
+      expect(find.text('aufgeblähter Bauch'), findsOneWidget);
+    });
+
     testWidgets('symptoms: the newest pick gets a reaction, a deselect not', (
       tester,
     ) async {

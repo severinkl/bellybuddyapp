@@ -1,5 +1,4 @@
 // ignore_for_file: invalid_use_of_internal_member
-import 'dart:ui' show SemanticsFlag;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +18,7 @@ import 'package:belly_buddy/widgets/buddy/buddy_reaction_view.dart';
 import 'package:belly_buddy/widgets/buddy/log_success_hero.dart';
 import 'package:belly_buddy/widgets/buddy/need_meter.dart';
 import 'package:belly_buddy/widgets/common/bb_success_overlay.dart';
+import 'package:belly_buddy/widgets/common/consistency_scale.dart';
 import 'package:belly_buddy/widgets/common/mascot_image.dart';
 
 import '../../../helpers/fakes.dart';
@@ -53,34 +53,46 @@ void main() {
       expect(find.text('Konsistenz?'), findsOneWidget);
     });
 
-    testWidgets('VoiceOver reads the slider as the consistency, not in '
-        'percent', (tester) async {
-      final semantics = tester.ensureSemantics();
+    testWidgets('shows the five labelled steps, 3 „Normal" selected', (
+      tester,
+    ) async {
       await tester.pumpWithProviders(
         const ToiletTrackerScreen(),
         overrides: _overrides(),
       );
       await tester.pump();
 
-      final node = find.semantics
-          .byFlag(SemanticsFlag.isSlider)
-          .evaluate()
-          .single;
-      expect(node.label, 'Konsistenz');
-      expect(node.value, isNot(contains('%')));
-      expect(node.value, contains('von 5'));
-      semantics.dispose();
+      expect(find.byType(Slider), findsNothing);
+      for (final label in ['Sehr hart', 'Hart', 'Normal', 'Weich', 'Flüssig']) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(find.bySemanticsLabel('Normal, 3 von 5'), findsOneWidget);
     });
 
-    testWidgets('renders slider labels', (tester) async {
-      await tester.pumpWithProviders(
-        const ToiletTrackerScreen(),
-        overrides: _overrides(),
+    testWidgets('tapping 4 „Weich" stores consistency 4', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final entries = FakeEntryRepository();
+      final container = ProviderContainer.test(
+        overrides: _overrides(entries: entries),
       );
-      await tester.pump();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: ToiletTrackerScreen()),
+        ),
+      );
 
-      expect(find.text('sehr hart'), findsOneWidget);
-      expect(find.text('flüssig'), findsOneWidget);
+      await tester.tap(find.text('Weich'));
+      await tester.pump();
+      expect(
+        tester.widget<ConsistencyScale>(find.byType(ConsistencyScale)).value,
+        4,
+      );
+      await tester.tap(find.text('Speichern'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      expect(entries.inserted.single['stool_type'], 4);
     });
 
     testWidgets('renders speichern button', (tester) async {
@@ -268,10 +280,8 @@ void main() {
         ),
       );
 
-      // The slider's far left: 1, „sehr hart".
-      await tester.tapAt(
-        tester.getTopLeft(find.byType(Slider)) + const Offset(24, 24),
-      );
+      // The scale's first step: 1, „Sehr hart".
+      await tester.tap(find.text('Sehr hart'));
       await tester.pump();
       await tester.tap(find.text('Speichern'));
       await tester.pump();
@@ -309,9 +319,7 @@ void main() {
         ),
       );
 
-      await tester.tapAt(
-        tester.getTopLeft(find.byType(Slider)) + const Offset(24, 24),
-      );
+      await tester.tap(find.text('Sehr hart'));
       await tester.pump();
       await tester.tap(find.text('Speichern'));
       await tester.pump();

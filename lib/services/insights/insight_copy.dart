@@ -34,9 +34,6 @@ class InsightCopy {
       'Noch fällt mir nichts Eindeutiges auf – trag weiter ein, dann sehe ich '
       'mehr.';
 
-  /// Next to every observation: it is not a medical finding.
-  static const noFinding = 'kein Befund';
-
   /// The Bauchgefühl entries' name in the locked line.
   static const gutFeelingEntriesLabel = 'Bauchgefühl-Einträge';
 

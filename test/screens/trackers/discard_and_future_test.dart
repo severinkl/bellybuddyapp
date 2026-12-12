@@ -106,11 +106,9 @@ void main() {
       expect(find.text('home-sentinel'), findsOneWidget);
     });
 
-    testWidgets('back after moving the slider asks', (tester) async {
+    testWidgets('back after choosing a consistency asks', (tester) async {
       await _pump(tester, const ToiletTrackerScreen());
-      await tester.tapAt(
-        tester.getTopLeft(find.byType(Slider)) + const Offset(24, 24),
-      );
+      await tester.tap(find.text('Weich'));
       await tester.pump();
       await _back(tester);
       expect(find.text(_askTitle), findsOneWidget);

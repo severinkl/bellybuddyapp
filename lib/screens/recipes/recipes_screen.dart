@@ -13,9 +13,9 @@ class RecipesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.screenBackground,
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: AppTheme.screenBackground,
+        backgroundColor: AppTheme.background,
         // Named like its section on Entdecken; a back arrow like the
         // screens pushed from there.
         title: const Text('Meine Rezepte'),

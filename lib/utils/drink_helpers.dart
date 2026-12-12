@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import '../config/constants.dart';
 import '../models/drink.dart';
 import '../models/drink_icon.dart';
-import 'date_format_utils.dart';
 
 export '../models/drink_icon.dart';
 
@@ -184,12 +183,6 @@ abstract final class DrinkHelpers {
   /// while there is no valid amount).
   static String summaryLine(Drink drink, int? amountMl) =>
       amountMl == null ? drink.name : '${formatAmount(amountMl)} ${drink.name}';
-
-  /// „Heute, 14:30" / „Gestern, 14:30" / „19. Nov., 09:05".
-  static String timeLabel(DateTime at, DateTime now) {
-    final label = formatRecentDayTime(at, now);
-    return label[0].toUpperCase() + label.substring(1);
-  }
 
   /// Maximum number of suggestions returned by [search].
   static const searchResultLimit = 30;

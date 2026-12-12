@@ -9,7 +9,7 @@ import '../../../providers/entries_provider.dart';
 import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../widgets/common/pinned_save_bar.dart';
-import '../../../widgets/common/bb_slider.dart';
+import '../../../widgets/common/consistency_scale.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/note_field.dart';
@@ -99,12 +99,11 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Date & Time chips
-            DateTimeChips(
+            DateTimePill(
               value: _trackedAt,
               onChanged: (dt) => setState(() => _trackedAt = dt),
             ),
-            AppConstants.gap32,
+            AppConstants.gap16,
 
             // Konsistenz label
             const Text(
@@ -116,18 +115,9 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
               ),
             ),
             AppConstants.gap24,
-            BbSlider(
+            ConsistencyScale(
               value: _stoolType,
-              min: 1,
-              max: 5,
-              variant: SliderVariant.stool,
               onChanged: (v) => setState(() => _stoolType = v),
-              leftLabel: 'sehr hart',
-              centerLabel: 'normal',
-              rightLabel: 'flüssig',
-              semanticLabel: 'Konsistenz',
-              semanticValue: (v) =>
-                  '${AppConstants.stoolTypeDescriptions[v]}, $v von 5',
             ),
 
             AppConstants.gap16,

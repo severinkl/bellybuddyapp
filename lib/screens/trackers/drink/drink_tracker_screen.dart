@@ -11,6 +11,7 @@ import '../../../services/buddy/buddy_mood_logic.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/drink_helpers.dart';
 import '../../../utils/error_copy.dart';
+import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/pinned_save_bar.dart';
 import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/note_field.dart';
@@ -18,7 +19,6 @@ import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
 import '../tracker_proposal.dart';
 import 'widgets/drink_size_selector.dart';
-import 'widgets/drink_time_line.dart';
 import 'widgets/drink_today_card.dart';
 import 'widgets/last_drink_row.dart';
 import 'widgets/quick_drink_grid.dart';
@@ -168,8 +168,11 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const DrinkTimeLine(),
-                  AppConstants.gap12,
+                  DateTimePill(
+                    value: trackedAt,
+                    onChanged: notifier.setTrackedAt,
+                  ),
+                  AppConstants.gap16,
                   const DrinkTodayCard(),
                   AppConstants.gap12,
                   if (hasLast && drink == null) ...[

@@ -18,6 +18,7 @@ import '../../../widgets/common/bb_success_overlay.dart';
 import '../../../widgets/common/date_time_chips.dart';
 import '../../../widgets/common/discard_guard.dart';
 import '../../../widgets/common/note_field.dart';
+import '../../../widgets/common/optional_row.dart';
 import '../../../widgets/common/pinned_save_bar.dart';
 import '../../../widgets/common/tracker_screen_scaffold.dart';
 import '../entry_logger.dart';
@@ -37,6 +38,9 @@ class GutFeelingTrackerScreen extends ConsumerStatefulWidget {
 
   /// The title, also what the screen is found by.
   static const title = "Wie geht's dir?";
+
+  /// The „Stimmung (optional)" row's header, to open or close the moods.
+  static const moodToggleKey = Key('gutFeelingMoodToggle');
 
   /// The one hint at the top: every slider starts at the best value.
   static const hint =
@@ -106,6 +110,18 @@ class _GutFeelingTrackerScreenState
     _focus,
     _bodyFeel,
   ];
+
+  /// Whether the proposal moved a mood value off the default.
+  bool get _moodMovedFromDefault => switch (widget.proposal?.proposal) {
+    final p? => [
+      p.stress,
+      p.happiness,
+      p.energy,
+      p.focus,
+      p.bodyFeel,
+    ].any((mood) => mood != null && mood != _defaultLevel),
+    null => false,
+  };
 
   /// Whether anything differs from the start: a Bauchgefühl or mood value,
   /// the note, or the time (to the minute).
@@ -204,23 +220,6 @@ class _GutFeelingTrackerScreenState
       dirty: _dirty,
       child: TrackerScreenScaffold(
         title: GutFeelingTrackerScreen.title,
-        appBarActions: [
-          // The time in the title bar. Its text grows only so far, so the
-          // title beside it keeps some room (it ellipsizes before the pill
-          // is squeezed).
-          Padding(
-            padding: const EdgeInsets.only(right: AppConstants.spacingSm),
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: AppConstants.appBarPillMaxTextScale,
-              child: DateTimePill(
-                value: _trackedAt,
-                onChanged: (dt) => setState(() => _trackedAt = dt),
-                // The time is being saved.
-                enabled: !_isSaving,
-              ),
-            ),
-          ),
-        ],
         showSuccess: _saved && logMoment != null,
         logSuccess: logSuccess(EntryKind.gutFeeling),
         successActions: _offerRelief
@@ -242,6 +241,13 @@ class _GutFeelingTrackerScreenState
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            DateTimePill(
+              value: _trackedAt,
+              onChanged: (dt) => setState(() => _trackedAt = dt),
+              // The time is being saved.
+              enabled: !_isSaving,
+            ),
+            AppConstants.gap16,
             const Text(
               GutFeelingTrackerScreen.hint,
               style: TextStyle(
@@ -250,7 +256,17 @@ class _GutFeelingTrackerScreenState
               ),
             ),
             AppConstants.gap16,
-            const _SectionHeading('Bauchgefühl'),
+            Semantics(
+              header: true,
+              child: const Text(
+                'Bauchgefühl',
+                style: TextStyle(
+                  fontSize: AppTheme.fontSizeSubtitle,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.foreground,
+                ),
+              ),
+            ),
             AppConstants.gap8,
             BauchgefuehlTab(
               bloating: _bloating,
@@ -263,48 +279,32 @@ class _GutFeelingTrackerScreenState
               onFullnessChanged: (v) => setState(() => _fullness = v),
             ),
             AppConstants.gap16,
-            const _SectionHeading('Stimmung'),
-            AppConstants.gap8,
-            StimmungTab(
-              stress: _stress,
-              happiness: _happiness,
-              energy: _energy,
-              focus: _focus,
-              bodyFeel: _bodyFeel,
-              onStressChanged: (v) => setState(() => _stress = v),
-              onHappinessChanged: (v) => setState(() => _happiness = v),
-              onEnergyChanged: (v) => setState(() => _energy = v),
-              onFocusChanged: (v) => setState(() => _focus = v),
-              onBodyFeelChanged: (v) => setState(() => _bodyFeel = v),
+            OptionalRow(
+              toggleKey: GutFeelingTrackerScreen.moodToggleKey,
+              label: 'Stimmung (optional)',
+              // Open when the proposal already moved a mood value.
+              initiallyOpen: _moodMovedFromDefault,
+              child: Padding(
+                padding: const EdgeInsets.only(top: AppConstants.spacingSm),
+                child: StimmungTab(
+                  stress: _stress,
+                  happiness: _happiness,
+                  energy: _energy,
+                  focus: _focus,
+                  bodyFeel: _bodyFeel,
+                  onStressChanged: (v) => setState(() => _stress = v),
+                  onHappinessChanged: (v) => setState(() => _happiness = v),
+                  onEnergyChanged: (v) => setState(() => _energy = v),
+                  onFocusChanged: (v) => setState(() => _focus = v),
+                  onBodyFeelChanged: (v) => setState(() => _bodyFeel = v),
+                ),
+              ),
             ),
             AppConstants.gap16,
             OpenNoteField(initial: _notes, onChanged: _setNotes),
           ],
         ),
         saveBar: PinnedSaveBar(isLoading: _isSaving, onPressed: _save),
-      ),
-    );
-  }
-}
-
-/// A section's plain heading („Bauchgefühl", „Stimmung"): a header to
-/// assistive tech, nothing to tap.
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      header: true,
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: AppTheme.fontSizeSubtitle,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.foreground,
-        ),
       ),
     );
   }

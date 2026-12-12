@@ -367,7 +367,16 @@ class _ToleranceTestScreenState extends ConsumerState<ToleranceTestScreen> {
                   context.pushReplacement(RoutePaths.toleranceTest, extra: g),
               child: Row(
                 children: [
-                  Expanded(child: Text(g.name, style: _strongStyle)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(g.name, style: _strongStyle),
+                        if (TestCopy.groupPickerHints[g.key] case final hint?)
+                          Text(hint, style: AppTheme.captionMutedStyle),
+                      ],
+                    ),
+                  ),
                   const ExcludeSemantics(
                     child: Icon(
                       Icons.chevron_right,

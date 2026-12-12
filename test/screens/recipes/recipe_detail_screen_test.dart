@@ -7,6 +7,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/meal_prefill.dart';
 import 'package:belly_buddy/models/user_recipe.dart';
+import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/user_recipes_provider.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
@@ -66,6 +67,27 @@ void main() {
     );
     expect(find.text('Linsen'), findsOneWidget);
     expect(find.text('Jetzt als Essen eintragen'), findsOneWidget);
+  });
+
+  testWidgets('is a white reading page with card-coloured sections', (
+    tester,
+  ) async {
+    final recipe = testUserRecipe(
+      id: 'rec-1',
+      title: 'Linseneintopf',
+      ingredients: const ['Linsen'],
+    );
+    await pumpDetail(tester, recipes: [recipe], id: 'rec-1');
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+      AppTheme.background,
+    );
+    expect(
+      tester
+          .widget<RecipeSectionCard>(find.byType(RecipeSectionCard).first)
+          .color,
+      AppTheme.card,
+    );
   });
 
   testWidgets('"Jetzt als Essen eintragen" hands the tracker a MealPrefill', (

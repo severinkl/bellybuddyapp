@@ -308,8 +308,18 @@ class TestCopy {
 
   static const pickerTitle = 'Was magst du testen?';
   static const pickerLine =
-      'Such dir eine FODMAP-Gruppe aus. Für einzelne Zutaten tipp bei '
-      '„Genauer hingeschaut" auf „Testen".';
+      'Such dir eine FODMAP-Gruppe aus. Einzelne Zutaten testest du direkt '
+      'bei einem Muster über „Testen".';
+
+  /// The example foods under a group in the picker, by FODMAP key.
+  static const groupPickerHints = {
+    'fructans': 'Weizen, Zwiebel, Knoblauch',
+    'gos': 'Bohnen, Linsen, Kichererbsen',
+    'lactose': 'Milch, Joghurt, Quark',
+    'fructose': 'Apfel, Honig, Mango',
+    'sorbitol': 'Steinobst, Birnen, Kaugummi',
+    'mannitol': 'Blumenkohl, Pilze, Süßkartoffel',
+  };
 
   /// The legend: a day's marker, and a day still to come.
   static const legendNotKept = 'nicht eingehalten / nicht gegessen';

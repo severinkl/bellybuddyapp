@@ -28,6 +28,20 @@ class _GroupAccumulator {
 }
 
 abstract final class SuggestionHelpers {
+  /// How many alternatives [swapLine] names.
+  static const swapLineNames = 2;
+
+  /// „Zwiebel → Schnittlauch, Lauchgrün": the ingredient and its first
+  /// [swapLineNames] alternatives that fit (in order), with „ …" when there
+  /// are more; just the ingredient without any.
+  static String swapLine(IngredientSuggestionGroup group) {
+    final names = [for (final r in group.visibleReplacements) r.name];
+    if (names.isEmpty) return group.ingredientName;
+    final more = names.length > swapLineNames ? ' …' : '';
+    return '${group.ingredientName} → '
+        '${names.take(swapLineNames).join(', ')}$more';
+  }
+
   /// A group's name when nothing tells which ingredient it is.
   static const unknownIngredient = 'Unbekannte Zutat';
 

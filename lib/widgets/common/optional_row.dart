@@ -15,11 +15,15 @@ class OptionalRow extends StatefulWidget {
     required this.label,
     required this.child,
     this.initiallyOpen = false,
+    this.toggleKey,
   });
 
   final String label;
   final Widget child;
   final bool initiallyOpen;
+
+  /// Key of the tappable header row.
+  final Key? toggleKey;
 
   @override
   State<OptionalRow> createState() => _OptionalRowState();
@@ -42,6 +46,7 @@ class _OptionalRowState extends State<OptionalRow> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         BbTapArea(
+          key: widget.toggleKey,
           label: widget.label,
           expanded: _open,
           excludeChild: true,

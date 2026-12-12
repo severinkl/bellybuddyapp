@@ -52,9 +52,9 @@ class CollectionRecipeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(recipeFitProvider(recipeId));
     return Scaffold(
-      backgroundColor: AppTheme.screenBackground,
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        backgroundColor: AppTheme.screenBackground,
+        backgroundColor: AppTheme.background,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: 'Zurück',
@@ -124,6 +124,7 @@ class _RecipeBody extends StatelessWidget {
           if (recipe.instructions.isNotEmpty) ...[
             AppConstants.gap16,
             RecipeSectionCard(
+              color: AppTheme.card,
               title: 'Zubereitung',
               children: [RecipeSteps(steps: recipe.instructions)],
             ),
@@ -160,6 +161,7 @@ class _IngredientsCard extends ConsumerWidget {
     final recipe = fit.recipe;
     final kritisch = {for (final l in fit.kritisch) l.line.name}.toList();
     return RecipeSectionCard(
+      color: AppTheme.card,
       title: 'Zutaten',
       servings: recipe.servingsLabel,
       children: [
@@ -294,7 +296,7 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
               ),
               label: Text(saved ? 'Gemerkt' : 'Merken'),
               style: OutlinedButton.styleFrom(
-                backgroundColor: Colors.white,
+                backgroundColor: AppTheme.card,
                 minimumSize: const Size(0, AppConstants.buttonHeight),
               ),
             ),

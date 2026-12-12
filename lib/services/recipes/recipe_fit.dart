@@ -44,6 +44,11 @@ sealed class FitBadge {
   const FitBadge();
 
   String get label;
+
+  /// Whether the badge shows on cards and the recipe page: every warning
+  /// does, the positive „Passt zu dir" does not (most recipes fit, so it
+  /// says nothing).
+  bool get isException => this is! FitsBadge;
 }
 
 final class FitsBadge extends FitBadge {

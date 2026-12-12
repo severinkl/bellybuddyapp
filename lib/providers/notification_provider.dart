@@ -173,9 +173,14 @@ final notificationSyncProvider = Provider<void>((ref) {
     (g) => onWallClockDay(g.trackedAt, today),
   );
   final closedDay = closed.value;
-  // Done: closed today, or empty (a review needs a meal).
+  // Done: closed today, empty (a review needs a meal), or — asked only
+  // with a gut feeling in, the one case the review push is planned for —
+  // nothing to do on it: Home hides such a review, and a hidden one can
+  // never be closed.
   final reviewDoneToday =
-      meals.isEmpty || (closedDay != null && isSameDay(closedDay, today));
+      meals.isEmpty ||
+      (closedDay != null && isSameDay(closedDay, today)) ||
+      (gutFeelingToday && !ref.watch(reviewActionableOnProvider(today)));
   final clock = ref.read(buddyClockProvider);
   final random = ref.read(notificationRandomProvider);
   queue.request(

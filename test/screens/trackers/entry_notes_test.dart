@@ -96,7 +96,7 @@ void main() {
       expect(field, findsOneWidget);
       expect(
         tester.getTopLeft(field).dy,
-        greaterThan(tester.getTopLeft(find.text('Stimmung')).dy),
+        greaterThan(tester.getTopLeft(find.text('Stimmung (optional)')).dy),
       );
 
       await tester.ensureVisible(field);

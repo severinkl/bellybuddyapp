@@ -12,10 +12,9 @@ void main() {
     ),
   );
 
-  testWidgets('fits: check icon on the good tint', (tester) async {
-    await pump(tester, const FitsBadge());
-    expect(find.text('Passt zu dir'), findsOneWidget);
-    expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+  testWidgets('a warning: warning icon on the neutral tint', (tester) async {
+    await pump(tester, const KritischBadge(1));
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
     final box = tester.widget<DecoratedBox>(
       find.descendant(
         of: find.byType(FitBadgeView),
@@ -24,7 +23,7 @@ void main() {
     );
     expect(
       (box.decoration as BoxDecoration).color,
-      AppTheme.gutFeelingGoodSoft,
+      AppTheme.gutFeelingNeutralSoft,
     );
   });
 
@@ -43,13 +42,15 @@ void main() {
   });
 
   testWidgets('small uses the small font', (tester) async {
-    await pump(tester, const FitsBadge());
-    double size() =>
-        tester.widget<Text>(find.text('Passt zu dir')).style!.fontSize!;
+    await pump(tester, const KritischBadge(1));
+    double size() => tester
+        .widget<Text>(find.text('1 Zutat, die du meidest'))
+        .style!
+        .fontSize!;
     expect(size(), AppTheme.fontSizeCaption);
     await tester.pumpWidget(
       const MaterialApp(
-        home: Scaffold(body: FitBadgeView(FitsBadge(), small: true)),
+        home: Scaffold(body: FitBadgeView(KritischBadge(1), small: true)),
       ),
     );
     expect(size(), AppTheme.fontSizeSM);

@@ -35,6 +35,51 @@ void main() {
   });
 
   group('RecommendationFeedbackView', () {
+    testWidgets('a set with several tips asks in the plural', (tester) async {
+      final rec = testRecommendation(
+        id: 'r1',
+        recommendations: [
+          testRecommendationItem(),
+          testRecommendationItem(ingredient: 'Knoblauch'),
+        ],
+      );
+      await _pump(
+        tester,
+        rec: rec,
+        overrides: [
+          recommendationRepositoryProvider.overrideWithValue(
+            MockRecommendationRepository(),
+          ),
+          currentUserIdProvider.overrideWithValue('test-user'),
+        ],
+      );
+
+      expect(find.text('Waren diese Tipps hilfreich?'), findsOneWidget);
+      expect(find.text('War dieser Tipp hilfreich?'), findsNothing);
+    });
+
+    testWidgets('a set with exactly one tip keeps the singular', (
+      tester,
+    ) async {
+      final rec = testRecommendation(
+        id: 'r1',
+        recommendations: [testRecommendationItem()],
+      );
+      await _pump(
+        tester,
+        rec: rec,
+        overrides: [
+          recommendationRepositoryProvider.overrideWithValue(
+            MockRecommendationRepository(),
+          ),
+          currentUserIdProvider.overrideWithValue('test-user'),
+        ],
+      );
+
+      expect(find.text('War dieser Tipp hilfreich?'), findsOneWidget);
+      expect(find.text('Waren diese Tipps hilfreich?'), findsNothing);
+    });
+
     testWidgets('unrated: heading + two pills, no hint', (tester) async {
       final rec = testRecommendation(id: 'r1');
       await _pump(
