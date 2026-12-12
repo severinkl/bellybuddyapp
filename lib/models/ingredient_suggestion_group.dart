@@ -45,7 +45,7 @@ class IngredientSuggestionGroup {
   });
 
   /// [replacements] without the skipped ones („Passt nicht für mich"), for
-  /// the summaries (the card row, Discover's „Stattdessen:").
+  /// the summaries (the card row, Discover's „Zwiebel → Lauchgrün").
   List<RankedReplacement> get visibleReplacements => [
     for (final r in replacements)
       if (!r.skipped) r,

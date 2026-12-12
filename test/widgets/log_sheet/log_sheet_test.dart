@@ -107,6 +107,43 @@ void _expectSelected(WidgetTester tester, CareNeed need, bool selected) {
 void main() {
   setUpAll(() => initializeDateFormatting('de_DE'));
 
+  testWidgets('the four tiles are equally tall, with the chip inside', (
+    tester,
+  ) async {
+    await _pump(tester, day: DateTime(2026, 11, 23));
+    double h(CareNeed n) =>
+        tester.getSize(find.byKey(LogSheet.optionKey(n))).height;
+    expect(h(CareNeed.food), h(CareNeed.gutFeeling));
+    expect(h(CareNeed.drink), h(CareNeed.gutFeeling));
+    expect(h(CareNeed.toilet), h(CareNeed.gutFeeling));
+    final tile = tester.getRect(
+      find.byKey(LogSheet.optionKey(CareNeed.gutFeeling)),
+    );
+    final chip = tester.getRect(find.byKey(LogSheet.allGoodChipKey));
+    expect(
+      tile.contains(chip.topLeft) && tile.contains(chip.bottomRight),
+      true,
+    );
+  });
+
+  testWidgets('does not overflow at text scale 2 on 320 wide', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pump(tester, day: DateTime(2026, 11, 23));
+    expect(tester.takeException(), isNull);
+    double h(CareNeed n) =>
+        tester.getSize(find.byKey(LogSheet.optionKey(n))).height;
+    // „Bauchgefühl" wraps here and its tile holds the chip: without the
+    // shared intrinsic height the first row would be shorter.
+    expect(h(CareNeed.gutFeeling), greaterThan(96));
+    expect(h(CareNeed.food), h(CareNeed.gutFeeling));
+    expect(h(CareNeed.drink), h(CareNeed.gutFeeling));
+    expect(h(CareNeed.toilet), h(CareNeed.gutFeeling));
+  });
+
   testWidgets('shows four options headed by the day', (tester) async {
     await _pump(tester, day: _now);
     expect(find.text('Eintragen'), findsOneWidget);

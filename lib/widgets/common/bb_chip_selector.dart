@@ -13,6 +13,9 @@ class BbChipSelector extends StatelessWidget {
   /// The label shown for an option value (the value itself by default).
   final String Function(String value)? labelOf;
 
+  /// A few words on an option, as the chip's tooltip and its semantics.
+  final String? Function(String value)? hintOf;
+
   const BbChipSelector({
     super.key,
     required this.options,
@@ -20,6 +23,7 @@ class BbChipSelector extends StatelessWidget {
     required this.onChanged,
     this.alignment = WrapAlignment.center,
     this.labelOf,
+    this.hintOf,
   });
 
   @override
@@ -33,18 +37,25 @@ class BbChipSelector extends StatelessWidget {
       runSpacing: 8,
       children: [
         for (final option in shown)
-          BbFilterChip(
-            label: labelOf?.call(option) ?? option,
-            selected: selected.contains(option),
-            onSelected: (value) => onChanged(
-              value
-                  ? [...selected, option]
-                  : (List.of(selected)..remove(option)),
+          _withHint(
+            hintOf?.call(option),
+            BbFilterChip(
+              label: labelOf?.call(option) ?? option,
+              selected: selected.contains(option),
+              onSelected: (value) => onChanged(
+                value
+                    ? [...selected, option]
+                    : (List.of(selected)..remove(option)),
+              ),
             ),
           ),
       ],
     );
   }
+
+  /// [chip] with [hint] as tooltip (which assistive tech reads, too).
+  static Widget _withHint(String? hint, Widget chip) =>
+      hint == null ? chip : Tooltip(message: hint, child: chip);
 }
 
 /// The app's filter chip: filled while [selected]. A tap gives the

@@ -10,7 +10,9 @@ import 'package:belly_buddy/models/gut_feeling_entry.dart';
 import 'package:belly_buddy/screens/diary/widgets/detail_sheets/gut_feeling_detail.dart';
 import 'package:belly_buddy/screens/diary/widgets/detail_sheets/gut_feeling_edit_state.dart';
 import 'package:belly_buddy/screens/diary/widgets/diary_entry_card.dart';
-import 'package:belly_buddy/widgets/common/mascot_image.dart';
+import 'package:belly_buddy/widgets/buddy/need_icon.dart';
+import 'package:belly_buddy/services/buddy/daily_care.dart';
+import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 
 import '../../../../helpers/riverpod_helpers.dart';
 
@@ -206,7 +208,7 @@ void main() {
   });
 
   group('DiaryEntryCard', () {
-    testWidgets('a hard day shows the sad Buddy', (tester) async {
+    testWidgets('a hard day shows the sad belly icon', (tester) async {
       final gut = _gut(cramps: 5, fullness: 5);
       await tester.pumpWithProviders(
         Scaffold(
@@ -224,8 +226,9 @@ void main() {
         ),
       );
 
-      final mascot = tester.widget<MascotImage>(find.byType(MascotImage));
-      expect(mascot.assetPath, AppConstants.mascotSad);
+      final icon = tester.widget<NeedIcon>(find.byType(NeedIcon));
+      expect(icon.need, CareNeed.gutFeeling);
+      expect(icon.gutFeeling, GutFeelingRatingLevel.schlecht);
     });
   });
 }

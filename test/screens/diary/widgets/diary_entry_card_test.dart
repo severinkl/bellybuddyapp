@@ -4,6 +4,8 @@ import 'package:belly_buddy/providers/diary_provider.dart';
 import 'package:belly_buddy/screens/diary/widgets/diary_entry_card.dart';
 import 'package:belly_buddy/screens/diary/widgets/meal_thumbnail.dart';
 import 'package:belly_buddy/utils/diary_helpers.dart';
+import 'package:belly_buddy/widgets/buddy/need_icon.dart';
+import 'package:belly_buddy/widgets/common/mascot_image.dart';
 import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -59,16 +61,63 @@ DiaryEntry _gut({int bloating = 1, int gas = 1, int cramps = 1}) {
   );
 }
 
+DiaryEntry _drink() {
+  final drink = testDrinkEntry(id: 'd1');
+  return DiaryEntry(
+    id: 'd1',
+    type: DiaryEntryType.drink,
+    trackedAt: drink.trackedAt,
+    title: drink.drinkName,
+    subtitle: '${drink.amountMl} ml',
+    data: DrinkDiaryData(drink),
+  );
+}
+
+Color? _tileColor(WidgetTester tester) {
+  final tile = tester
+      .widgetList<Container>(find.byType(Container))
+      .firstWhere((c) => c.child is Center);
+  return (tile.decoration as BoxDecoration).color;
+}
+
 void main() {
-  testWidgets('a Bauchgefühl card names its worst symptom and level', (
+  testWidgets('a Bauchgefühl card says its level and worst symptom once', (
     tester,
   ) async {
     await _pump(tester, _gut(bloating: 2, gas: 4, cramps: 3));
 
     expect(find.text('Schlecht · Blähungen 4 von 5'), findsOneWidget);
-    final text = tester.widget<Text>(find.byKey(DiaryEntryCard.severityKey));
-    expect(text.maxLines, 1);
-    expect(text.overflow, TextOverflow.ellipsis);
+    expect(find.text('Blähungen'), findsNothing);
+  });
+
+  testWidgets('a Bauchgefühl with a Völlegefühl names it once in its card', (
+    tester,
+  ) async {
+    final gut = testGutFeelingEntry(
+      bloating: 1,
+      gas: 1,
+      cramps: 1,
+      fullness: 2,
+    );
+    await _pump(
+      tester,
+      DiaryEntry(
+        id: 'g2',
+        type: DiaryEntryType.gutFeeling,
+        trackedAt: gut.trackedAt,
+        title: 'Bauchgefühl',
+        subtitle: gutFeelingSubtitle(gut),
+        data: GutFeelingDiaryData(gut),
+      ),
+    );
+
+    expect(
+      find.descendant(
+        of: find.byType(DiaryEntryCard),
+        matching: find.textContaining('Völlegefühl'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a Bauchgefühl with all four at 1 says „Alles gut" once', (
@@ -77,13 +126,22 @@ void main() {
     await _pump(tester, _gut());
 
     expect(find.text('Alles gut'), findsOneWidget);
-    expect(find.byKey(DiaryEntryCard.severityKey), findsNothing);
   });
 
-  testWidgets('other cards show no severity line', (tester) async {
-    await _pump(tester, _toilet());
+  testWidgets('a Bauchgefühl tile is an icon tile in Home\'s gut colours', (
+    tester,
+  ) async {
+    await _pump(tester, _gut());
 
-    expect(find.byKey(DiaryEntryCard.severityKey), findsNothing);
+    expect(_tileColor(tester), AppTheme.careGutSoft);
+    expect(find.byType(NeedIcon), findsOneWidget);
+    expect(find.byType(MascotImage), findsNothing);
+  });
+
+  testWidgets('a drink tile is on the soft Trinken colour', (tester) async {
+    await _pump(tester, _drink());
+
+    expect(_tileColor(tester), AppTheme.careWaterSoft);
   });
 
   testWidgets('a pending entry shows the cloud and „noch nicht gesendet"', (
@@ -109,7 +167,7 @@ void main() {
     await _pump(tester, _mealWithPhoto(), pending: true);
 
     expect(find.byType(MealThumbnail), findsNothing);
-    expect(find.byIcon(Icons.restaurant), findsOneWidget);
+    expect(find.byType(NeedIcon), findsOneWidget);
   });
 
   testWidgets('a note: „Notiz", its text on up to two lines, its own icon '

@@ -56,24 +56,11 @@ bool hasMood(GutFeelingEntry entry) =>
     entry.focus != null ||
     entry.bodyFeel != null;
 
-/// Returns a comma-separated string of symptom/mood names where the value > 1.
-/// Uses the same labels as the tracker sliders (rightLabel).
-/// If everything is 1/5, returns 'Alles gut'.
+/// The diary row's second line for [entry]: its note when it has one, else
+/// [gutFeelingCardLine] (the level and the worst symptom, or „Alles gut").
 String gutFeelingSubtitle(GutFeelingEntry entry) {
-  final active = <String>[
-    for (final (i, value) in gutSymptomValues(entry).indexed)
-      if (value > 1) AppConstants.gutFeelingSymptoms[i],
-    if (entry.stress != null && entry.stress! > 1)
-      AppConstants.stimmungLabels[0],
-    if (entry.happiness != null && entry.happiness! > 1)
-      AppConstants.stimmungLabels[1],
-    if (entry.energy != null && entry.energy! > 1)
-      AppConstants.stimmungLabels[2],
-    if (entry.focus != null && entry.focus! > 1) AppConstants.stimmungLabels[3],
-    if (entry.bodyFeel != null && entry.bodyFeel! > 1)
-      AppConstants.stimmungLabels[4],
-  ];
-  return active.isEmpty ? 'Alles gut' : active.join(', ');
+  final note = entry.notes?.trim();
+  return note == null || note.isEmpty ? gutFeelingCardLine(entry) : note;
 }
 
 /// The gut score of [entry]: its worst gut symptom (Blähbauch, Blähungen,

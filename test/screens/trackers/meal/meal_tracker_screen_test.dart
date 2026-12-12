@@ -1,4 +1,6 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
 import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_controller.dart';
@@ -38,6 +40,7 @@ import 'package:belly_buddy/widgets/common/date_time_chips.dart';
 import 'package:belly_buddy/widgets/common/quick_time_chips.dart';
 import 'package:belly_buddy/models/user_recipe.dart';
 import '../../../helpers/layout_checks.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -316,6 +319,81 @@ void _titleTests() {
       expect(container.read(mealTrackerProvider).title, 'Pasta');
       expect(inAppBar(find.text('Pasta')), findsOneWidget);
     });
+
+    testWidgets('a long name wraps to two lines; tapping its text edits it', (
+      tester,
+    ) async {
+      final container = await pump(tester);
+      const long =
+          'Ein sehr langer Mahlzeitname mit Reis und Gemüse und noch viel mehr';
+      container.read(mealTrackerProvider.notifier).setTitle(long);
+      await tester.pumpAndSettle();
+      final text = inAppBar(find.text(long));
+      expect(tester.widget<Text>(text).maxLines, 2);
+      await tester.tap(text);
+      await tester.pumpAndSettle();
+      expect(inAppBar(find.byType(TextField)), findsOneWidget);
+    });
+
+    for (final scale in [1.0, 1.34, 2.0]) {
+      testWidgets('a two-line title stays inside the AppBar at text scale '
+          '$scale', (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final container = await pump(tester);
+        const long =
+            'Ein sehr langer Mahlzeitname mit Reis und Gemüse und noch viel '
+            'mehr Beilagen dazu';
+        container.read(mealTrackerProvider.notifier).setTitle(long);
+        await tester.pumpAndSettle();
+        final bar = tester.getRect(find.byType(AppBar));
+        // The painted lines, not the (clamped) layout box of the Text.
+        final finder = inAppBar(find.text(long));
+        final origin = tester.getTopLeft(finder);
+        final boxes = tester
+            .renderObject<RenderParagraph>(
+              find
+                  .descendant(of: finder, matching: find.byType(RichText))
+                  .first,
+            )
+            .getBoxesForSelection(
+              const TextSelection(baseOffset: 0, extentOffset: long.length),
+            );
+        final painted = boxes
+            .map((b) => b.toRect().shift(origin))
+            .reduce((a, b) => a.expandToInclude(b));
+        expect(painted.height, greaterThan(AppTheme.fontSizeTitle * 1.5));
+        expect(painted.top, greaterThanOrEqualTo(bar.top));
+        expect(painted.bottom, lessThanOrEqualTo(bar.bottom));
+        // Room to breathe: the toolbar grows with the two lines.
+        expect(
+          bar.height,
+          greaterThanOrEqualTo(
+            // (sub-pixel slack: the measured text scale rounds)
+            painted.height + 2 * AppConstants.appBarTitlePaddingV - 0.5,
+          ),
+        );
+      });
+    }
+
+    for (final scale in [1.0, 1.34]) {
+      testWidgets('a short title keeps the default toolbar height at text '
+          'scale $scale', (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final container = await pump(tester);
+        container.read(mealTrackerProvider.notifier).setTitle('Pasta');
+        await tester.pumpAndSettle();
+
+        expect(tester.getSize(find.byType(AppBar)).height, kToolbarHeight);
+      });
+    }
 
     testWidgets('clearing the name goes back to the question', (tester) async {
       final container = await pump(tester);
@@ -975,9 +1053,8 @@ void _pillTests() {
       expect(find.text('Heute, ${formatTime(at)}'), findsOneWidget);
     });
 
-    testWidgets('a tap opens the date picker, then the time picker', (
-      tester,
-    ) async {
+    testWidgets('a tap opens the Wann sheet; its date and time pills pick '
+        'a day and a time, each applied at once', (tester) async {
       final container = await pump(tester);
       final notifier = container.read(mealTrackerProvider.notifier);
       final start = DateTime(2026, 11, 20, 12);
@@ -987,15 +1064,30 @@ void _pillTests() {
 
       await tester.tap(find.byKey(DateTimePill.tapKey));
       await tester.pumpAndSettle();
+      expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
+      expect(find.byType(DatePickerDialog), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+      await tester.pumpAndSettle();
       expect(find.byType(DatePickerDialog), findsOneWidget);
       await tester.tap(find.text('18'));
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(find.byType(DatePickerDialog), findsNothing);
+      expect(
+        container.read(mealTrackerProvider).trackedAt,
+        DateTime(2026, 11, 18, 12),
+      );
+      expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.access_time_outlined).last);
+      await tester.pumpAndSettle();
       expect(find.byType(TimePickerDialog), findsOneWidget);
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(DateTimePill.doneKey));
+      await tester.pumpAndSettle();
       final picked = DateTime(2026, 11, 18, 12);
       expect(container.read(mealTrackerProvider).trackedAt, picked);
       expect(find.text(_pillLabel(picked)), findsOneWidget);
@@ -1006,6 +1098,8 @@ void _pillTests() {
       final container = await pump(tester);
       final before = container.read(mealTrackerProvider).trackedAt;
       await tester.tap(find.byKey(DateTimePill.tapKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
@@ -1027,7 +1121,11 @@ void _pillTests() {
 
       await tester.tap(find.byKey(DateTimePill.tapKey));
       await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.access_time_outlined).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();

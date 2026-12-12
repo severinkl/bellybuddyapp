@@ -20,6 +20,7 @@ import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/practice_provider.dart';
+import 'package:belly_buddy/screens/me/widgets/practice_card.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/providers/share_launcher_provider.dart';
@@ -33,6 +34,7 @@ import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/buddy/streak_goal_picker.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/streak_sheet.dart';
 import 'package:belly_buddy/screens/me/me_screen.dart';
+import 'package:belly_buddy/screens/registration/widgets/step_field_label.dart';
 import 'package:belly_buddy/services/app_version_service.dart';
 import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
 
@@ -184,6 +186,80 @@ void main() {
     );
   });
 
+  testWidgets('the rows sit in their groups under small headers; the empty '
+      '„Dein Belly Buddy" group shows none', (tester) async {
+    await pump(tester, size: const Size(393, 3000));
+
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    Finder header(String title) => find.text(StepFieldLabel.capitals(title));
+    final titles = ['Dein Fortschritt', 'Dein Belly Buddy', 'Teilen', 'App'];
+    // Without reminders off or the chat there is no row under „Dein Belly
+    // Buddy": no header either.
+    expect(header('Dein Belly Buddy'), findsNothing);
+    final shown = [
+      for (final t in titles)
+        if (t != 'Dein Belly Buddy') t,
+    ];
+    final tops = [for (final t in shown) top(header(t))];
+    expect(tops, orderedEquals([...tops]..sort()));
+    expect(
+      top(find.byKey(MeScreen.progressKey)),
+      inInclusiveRange(tops[0], tops[1]),
+    );
+    expect(
+      top(find.byKey(MeScreen.inviteKey)),
+      inInclusiveRange(tops[1], tops[2]),
+    );
+    expect(top(find.byKey(MeScreen.shareKey)), greaterThan(tops[1]));
+    expect(top(find.byKey(MeScreen.feedbackKey)), greaterThan(tops[2]));
+  });
+
+  testWidgets('without a practice: a single 24 between the Buddy and the '
+      'first group', (tester) async {
+    await pump(tester, size: const Size(393, 3000));
+
+    final slot = tester.getRect(find.byType(PracticeCardSlot));
+    expect(slot.height, 0);
+    expect(
+      tester
+          .getTopLeft(find.text(StepFieldLabel.capitals('Dein Fortschritt')))
+          .dy,
+      slot.bottom,
+    );
+  });
+
+  testWidgets('with the chat on, „Dein Belly Buddy" shows between the others', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(393, 3000),
+      extra: [buddyChatEnabledProvider.overrideWithValue(true)],
+    );
+    Finder header(String title) => find.text(StepFieldLabel.capitals(title));
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    expect(
+      [
+        top(header('Dein Fortschritt')),
+        top(header('Dein Belly Buddy')),
+        top(header('Teilen')),
+        top(header('App')),
+      ],
+      orderedEquals([
+        ...[
+          top(header('Dein Fortschritt')),
+          top(header('Dein Belly Buddy')),
+          top(header('Teilen')),
+          top(header('App')),
+        ]..sort(),
+      ]),
+    );
+    expect(
+      top(find.byKey(MeScreen.memoryKey)),
+      greaterThan(top(header('Dein Belly Buddy'))),
+    );
+  });
+
   testWidgets('rows', (tester) async {
     await pump(tester);
 
@@ -271,15 +347,17 @@ void main() {
       expect(find.byKey(MeScreen.shareKey), findsOneWidget);
     });
 
-    testWidgets('sits directly below „Mit Berater:in teilen"', (tester) async {
+    testWidgets('sits in „App", below „Einstellungen"', (tester) async {
       await pump(tester, paywall: true, extra: [_plus(PlusStatus.none)]);
       expect(find.byIcon(Icons.workspace_premium_outlined), findsOneWidget);
       expect(rowText('Belly Buddy Plus'), findsOneWidget);
       final share = tester.getTopLeft(find.byKey(MeScreen.shareKey)).dy;
       final plus = tester.getTopLeft(find.byKey(MeScreen.plusKey)).dy;
       final settings = tester.getTopLeft(find.byKey(MeScreen.settingsKey)).dy;
-      expect(share, lessThan(plus));
-      expect(plus, lessThan(settings));
+      final tutorial = tester.getTopLeft(find.byKey(MeScreen.tutorialKey)).dy;
+      expect(share, lessThan(settings));
+      expect(settings, lessThan(plus));
+      expect(plus, lessThan(tutorial));
     });
 
     testWidgets('none: „Alle Funktionen freischalten"', (tester) async {
@@ -689,29 +767,17 @@ void main() {
       expect(calls, 2);
     });
 
-    testWidgets('is the last row, after „Feedback geben"', (tester) async {
-      await pump(tester);
+    testWidgets('is the last row of „Teilen", below „Mit Berater:in teilen"', (
+      tester,
+    ) async {
+      await pump(tester, size: const Size(393, 3000));
 
       expect(find.text('Freund:innen einladen'), findsOneWidget);
       expect(find.text('Erzähl anderen von Belly Buddy'), findsOneWidget);
       final invite = tester.getRect(find.byKey(MeScreen.inviteKey));
-      final feedback = tester.getRect(find.byKey(MeScreen.feedbackKey));
-      expect(invite.top, greaterThan(feedback.bottom));
-      expect(invite.top - feedback.bottom, lessThan(AppConstants.spacingLg));
-      for (final key in [
-        MeScreen.streakKey,
-        MeScreen.progressKey,
-        MeScreen.shareKey,
-        MeScreen.settingsKey,
-        MeScreen.tutorialKey,
-        MeScreen.rateKey,
-      ]) {
-        expect(
-          tester.getRect(find.byKey(key)).bottom,
-          lessThan(invite.top),
-          reason: '$key',
-        );
-      }
+      final share = tester.getRect(find.byKey(MeScreen.shareKey));
+      expect(invite.top, greaterThan(share.bottom));
+      expect(invite.top - share.bottom, lessThan(AppConstants.spacingLg));
     });
 
     testWidgets('a tap shares the invite text once, anchored at the row', (

@@ -767,13 +767,14 @@ void main() {
       router.push('/recommendations');
       await tester.pumpAndSettle();
 
-      // The leading widget is a back-icon IconButton (no text).
+      // The leading widget is the standard back arrow, without a pill.
       final appBar = find.byType(AppBar);
       final backIcon = find.descendant(
         of: appBar,
-        matching: find.byIcon(Icons.arrow_back_ios_new),
+        matching: find.byType(BackButton),
       );
       expect(backIcon, findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
       // The old "Dashboard" label is gone.
       expect(find.text('Dashboard'), findsNothing);
 

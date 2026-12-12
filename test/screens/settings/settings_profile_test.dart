@@ -113,6 +113,19 @@ void main() {
       expect(find.text('Nervige Verstopfung'), findsNothing);
     });
 
+    testWidgets('symptom chips left-aligned, Blähungen and Blähbauch with a '
+        'tooltip hint', (tester) async {
+      await pump(tester, {});
+
+      final wrap = tester.widget<Wrap>(
+        find.ancestor(of: find.text('Durchfall'), matching: find.byType(Wrap)),
+      );
+      expect(wrap.alignment, WrapAlignment.start);
+      expect(find.byTooltip('Gase'), findsOneWidget);
+      expect(find.byTooltip('aufgeblähter Bauch'), findsOneWidget);
+      expect(find.byType(Tooltip), findsNWidgets(2));
+    });
+
     testWidgets('toggling a symptom writes canonical values only', (
       tester,
     ) async {

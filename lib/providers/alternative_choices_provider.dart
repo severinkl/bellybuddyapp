@@ -29,7 +29,7 @@ class AlternativeChoicesNotifier
   }
 
   /// After a failed first load (no list yet, not loading): loads again.
-  /// Otherwise nothing. The card asks on every Home visit.
+  /// Otherwise nothing. Home's review slot asks on every Home visit.
   void retryIfFailed() {
     if (state.hasError && !state.hasValue && !state.isLoading) {
       ref.invalidateSelf();

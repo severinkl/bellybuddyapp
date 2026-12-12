@@ -166,6 +166,10 @@ class AppTheme {
   /// A note entry's icon (Verlauf card, Eintragen sheet): a calm violet
   /// apart from the four care kinds, at least 3:1 on the card.
   static const Color noteEntry = Color(0xFF7E5BB5);
+
+  /// A note's soft tile ([noteEntry] at 15 % alpha), next to the care
+  /// kinds' `*Soft` colours.
+  static const Color noteEntrySoft = Color(0x267E5BB5);
   static const Color streakFlame = Color(0xFFFF7A2E);
   static const Color streakFlameRed = Color(0xFFE5391F);
   static const Color streakFlameCore = buddySparkle;

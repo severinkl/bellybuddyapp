@@ -15,7 +15,6 @@ import 'package:belly_buddy/models/drink.dart';
 import 'package:belly_buddy/screens/trackers/drink/drink_tracker_screen.dart';
 import 'package:belly_buddy/screens/trackers/drink/widgets/drink_search.dart';
 import 'package:belly_buddy/screens/trackers/drink/widgets/drink_size_selector.dart';
-import 'package:belly_buddy/screens/trackers/drink/widgets/drink_time_line.dart';
 import 'package:belly_buddy/screens/trackers/drink/widgets/drink_today_card.dart';
 import 'package:belly_buddy/screens/trackers/drink/widgets/glass_meter.dart';
 import 'package:belly_buddy/screens/trackers/drink/widgets/last_drink_row.dart';
@@ -425,8 +424,8 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('the time line reads „Heute, <HH:mm> · ändern", opens the '
-        'date and time chips and reads as expanded', (tester) async {
+    testWidgets('the time is the date-and-time pill; a tap opens the Wann '
+        'sheet, a quick chip sets the time', (tester) async {
       final handle = tester.ensureSemantics();
       final container = ProviderContainer.test(overrides: _overrides());
       addTearDown(container.dispose);
@@ -445,30 +444,32 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       final at = container.read(drinkTrackerProvider).trackedAt;
 
-      expect(find.text('Heute, ${formatTime(at)} · ändern'), findsOneWidget);
+      expect(find.text('Heute, ${formatTime(at)}'), findsOneWidget);
       expect(find.byType(DateTimeChips), findsNothing);
-      final line = find.byKey(DrinkTimeLine.toggleKey);
-      Matcher reads({required bool expanded}) => isSemantics(
-        label: 'Zeitpunkt',
-        value: '${formatDateWeekdayLong(at)}, ${formatTime(at)}',
-        isButton: true,
-        hasEnabledState: true,
-        isEnabled: true,
-        hasExpandedState: true,
-        isExpanded: expanded,
-        hasTapAction: true,
+      final pill = find.byKey(DateTimePill.tapKey);
+      expect(
+        tester.getSemantics(pill),
+        isSemantics(
+          label: 'Datum und Uhrzeit',
+          value: '${formatDateWeekdayLong(at)}, ${formatTime(at)} Uhr',
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          hasTapAction: true,
+        ),
       );
-      expect(tester.getSemantics(line), reads(expanded: false));
 
-      await tester.ensureVisible(line);
-      await tester.tap(line);
+      await tester.ensureVisible(pill);
+      await tester.tap(pill);
       await tester.pumpAndSettle();
-      expect(find.byType(DateTimeChips), findsOneWidget);
-      expect(tester.getSemantics(line), reads(expanded: true));
+      expect(find.byKey(DateTimePill.sheetKey), findsOneWidget);
 
-      await tester.tap(line);
+      await tester.tap(find.text('vor 1 Std'));
       await tester.pumpAndSettle();
-      expect(find.byType(DateTimeChips), findsNothing);
+      expect(find.byKey(DateTimePill.sheetKey), findsNothing);
+      final changed = container.read(drinkTrackerProvider).trackedAt;
+      expect(changed.isBefore(at), isTrue);
+      expect(at.difference(changed).inMinutes, inInclusiveRange(59, 61));
       handle.dispose();
     });
 

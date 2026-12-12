@@ -752,6 +752,13 @@ void main() {
       final row = find.byKey(ToleranceTestScreen.groupKey(g.key));
       expect(row, findsOneWidget);
       expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.text(TestCopy.groupPickerHints[g.key]!),
+        ),
+        findsOneWidget,
+      );
     }
     await tester.tap(find.byKey(ToleranceTestScreen.groupKey('lactose')));
     await tester.pumpAndSettle();

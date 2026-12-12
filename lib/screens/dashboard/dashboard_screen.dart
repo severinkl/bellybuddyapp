@@ -259,21 +259,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   // T4's first-week card goes here, else the running test's
                   // card (its own gap below, nothing without a test day).
                   const TestDayCard(),
-                  // The daily review, while one is open; keyed by its day, so
-                  // a new review starts afresh.
+                  // The daily review, while one is open and has something to
+                  // do; keyed by its day, so a new review starts afresh.
                   Consumer(
                     builder: (_, ref, _) {
                       final day = ref.watch(
                         dailyReviewProvider.select((review) => review?.day),
                       );
                       if (day == null) return const SizedBox.shrink();
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          DailyReviewCard(key: ValueKey(day)),
-                          AppConstants.gap16,
-                        ],
-                      );
+                      return DailyReviewSlot(key: ValueKey(day));
                     },
                   ),
                   // Only the card rebuilds with the insights. It shows only

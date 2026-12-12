@@ -12,6 +12,7 @@ import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
 import 'package:belly_buddy/models/replacement_ingredient.dart';
 import 'package:belly_buddy/services/alternative_choice_service.dart';
 import 'package:belly_buddy/services/daily_review/daily_review_copy.dart';
+import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 import 'package:belly_buddy/utils/wall_clock.dart';
 import 'package:belly_buddy/config/constants.dart';
 import 'package:belly_buddy/models/buddy_state.dart';
@@ -44,7 +45,9 @@ import 'package:belly_buddy/providers/buddy_offers_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/buddy_welcome_provider.dart';
 import 'package:belly_buddy/config/app_theme.dart';
+import 'package:belly_buddy/providers/alternative_choices_provider.dart';
 import 'package:belly_buddy/providers/daily_review_provider.dart';
+import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/tips_row.dart';
@@ -52,6 +55,7 @@ import 'package:belly_buddy/providers/insights_provider.dart';
 import 'package:belly_buddy/providers/journey_provider.dart';
 import 'package:belly_buddy/providers/journey_rewards_provider.dart';
 import 'package:belly_buddy/providers/tutorial_provider.dart';
+import 'package:belly_buddy/providers/tried_follow_up_provider.dart';
 import 'package:belly_buddy/repositories/buddy_repository.dart';
 import 'package:belly_buddy/repositories/profile_repository.dart';
 import 'package:belly_buddy/repositories/entry_repository.dart';
@@ -642,6 +646,290 @@ void main() {
         tester.getRect(find.byKey(DailyReviewCard.cardKey)).top,
         testCard.bottom,
       );
+    });
+
+    for (final c in [
+      (
+        name: 'meals, a gut feeling and no suggestion: no card',
+        gut: GutFeelingRatingLevel.gut as GutFeelingRatingLevel?,
+        locked: false,
+        yesterday: false,
+        shown: false,
+      ),
+      (
+        name: 'meals and no gut feeling: the gut ask',
+        gut: null,
+        locked: false,
+        yesterday: false,
+        shown: true,
+      ),
+      (
+        name: 'locked alternative: the hint',
+        gut: GutFeelingRatingLevel.gut,
+        locked: true,
+        yesterday: false,
+        shown: true,
+      ),
+      (
+        name:
+            'yesterday, no gut feeling and no suggestion: no card (no ask '
+            'for yesterday)',
+        gut: null,
+        locked: false,
+        yesterday: true,
+        shown: false,
+      ),
+      (
+        name: 'yesterday, no gut feeling, locked alternative: the hint',
+        gut: null,
+        locked: true,
+        yesterday: true,
+        shown: true,
+      ),
+    ]) {
+      testWidgets('review with nothing to do: ${c.name}', (tester) async {
+        final review = DailyReview(
+          day: ReviewDay(DateTime(2026, 11, 27), yesterday: c.yesterday),
+          meals: 2,
+          lastGut: c.gut,
+          alternative: null,
+          alternativeLocked: c.locked,
+          extras: const [],
+        );
+        await tester.pumpWithProviders(
+          const DashboardScreen(),
+          overrides: [
+            ..._overrides(),
+            dailyReviewProvider.overrideWithValue(review),
+            dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          ],
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(
+          find.byKey(DailyReviewCard.cardKey, skipOffstage: false),
+          c.shown ? findsOneWidget : findsNothing,
+        );
+      });
+    }
+
+    for (final c in [
+      (
+        name: 'a gut feeling logged: no card, nothing to flash',
+        gut: GutFeelingRatingLevel.gut as GutFeelingRatingLevel?,
+        locked: false,
+        shown: false,
+      ),
+      (
+        name: 'locked, a gut feeling logged: no card',
+        gut: GutFeelingRatingLevel.gut,
+        locked: true,
+        shown: false,
+      ),
+      (
+        name: 'no gut feeling yet: the card with the gut ask',
+        gut: null,
+        locked: false,
+        shown: true,
+      ),
+    ]) {
+      testWidgets('a pending alternative, ${c.name}', (tester) async {
+        final review = DailyReview(
+          day: ReviewDay(DateTime(2026, 11, 27), yesterday: false),
+          meals: 2,
+          lastGut: c.gut,
+          alternative: null,
+          alternativeLocked: c.locked,
+          alternativePending: true,
+          extras: const [],
+        );
+        await tester.pumpWithProviders(
+          const DashboardScreen(),
+          overrides: [
+            ..._overrides(),
+            dailyReviewProvider.overrideWithValue(review),
+            dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          ],
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(
+          find.byKey(DailyReviewCard.cardKey, skipOffstage: false),
+          c.shown ? findsOneWidget : findsNothing,
+        );
+      });
+    }
+
+    testWidgets('the review hidden: each Home visit still refreshes the '
+        'suggestions and retries the choices', (tester) async {
+      final suggestions = _CountingSuggestions();
+      final choices = _CountingChoices();
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      final review = DailyReview(
+        day: ReviewDay(DateTime(2026, 11, 27), yesterday: false),
+        meals: 2,
+        lastGut: GutFeelingRatingLevel.gut,
+        alternative: null,
+        alternativeLocked: false,
+        extras: const [],
+      );
+      await tester.pumpWithProviders(
+        ValueListenableBuilder<bool>(
+          valueListenable: visible,
+          builder: (_, on, child) => TickerMode(enabled: on, child: child!),
+          child: const DashboardScreen(),
+        ),
+        overrides: [
+          ..._overrides(),
+          dailyReviewProvider.overrideWithValue(review),
+          dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          ingredientSuggestionProvider.overrideWith(() => suggestions),
+          alternativeChoicesProvider.overrideWith(() => choices),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        find.byKey(DailyReviewCard.cardKey, skipOffstage: false),
+        findsNothing,
+      );
+      final fetches = suggestions.fetches;
+      final retries = choices.retries;
+
+      // Another tab, then Home again.
+      visible.value = false;
+      await tester.pump();
+      visible.value = true;
+      await tester.pump();
+      await tester.pump();
+
+      expect(suggestions.fetches, fetches + 1);
+      expect(choices.retries, retries + 1);
+      expect(
+        find.byKey(DailyReviewCard.cardKey, skipOffstage: false),
+        findsNothing,
+      );
+    });
+
+    // The review as the real provider builds it: one pair, gone from it
+    // (nothing left to do) as soon as a choice for it is in the list.
+    DailyReview lastPairReview(Ref ref) {
+      final day = ReviewDay(DateTime(2026, 11, 27), yesterday: false);
+      final chosen = ref.watch(alternativeChoicesProvider).value ?? const [];
+      return DailyReview(
+        day: day,
+        meals: 2,
+        lastGut: GutFeelingRatingLevel.gut,
+        alternative: chosen.isNotEmpty
+            ? null
+            : const AlternativePick(
+                group: IngredientSuggestionGroup(
+                  ingredientId: 'i-zwiebel',
+                  ingredientName: 'Zwiebel',
+                  mealCount: 1,
+                  isNew: false,
+                  suggestionIds: ['s1'],
+                  meals: [],
+                  replacements: [],
+                ),
+                replacement: ReplacementIngredient(
+                  id: 'r-lauch',
+                  name: 'Lauchgrün',
+                ),
+                recentMeals: 1,
+              ),
+        alternativeLocked: false,
+        extras: const [],
+      );
+    }
+
+    testWidgets('„Probiere ich" on the last pair: the card stays while it '
+        'saves and then shows the saved state', (tester) async {
+      await tester.pumpWithProviders(
+        const DashboardScreen(),
+        overrides: [
+          ..._overrides(),
+          dailyReviewProvider.overrideWith(lastPairReview),
+          dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          // Not under test (it would look for meals since the try).
+          triedFollowUpDueProvider.overrideWith((ref) async => null),
+          alternativeChoicesProvider.overrideWith(_SavingChoices.new),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.ensureVisible(find.byKey(DailyReviewCard.tryKey));
+      await tester.tap(find.byKey(DailyReviewCard.tryKey));
+      await tester.pump();
+      // Optimistically in the list: the review has nothing left to do, but
+      // the write is still running.
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DashboardScreen)),
+      );
+      expect(container.read(dailyReviewProvider)!.actionable, isFalse);
+      expect(find.byKey(DailyReviewCard.cardKey), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(DailyReviewCard.cardKey), findsOneWidget);
+      expect(find.byKey(DailyReviewCard.savedOpenKey), findsOneWidget);
+    });
+
+    testWidgets('„Passt nicht für mich" on the last pair: the card stays and '
+        'the undo SnackBar shows', (tester) async {
+      await tester.pumpWithProviders(
+        const DashboardScreen(),
+        overrides: [
+          ..._overrides(),
+          dailyReviewProvider.overrideWith(lastPairReview),
+          dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          // Not under test (it would look for meals since the try).
+          triedFollowUpDueProvider.overrideWith((ref) async => null),
+          alternativeChoicesProvider.overrideWith(_SavingChoices.new),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.ensureVisible(find.byKey(DailyReviewCard.skipKey));
+      await tester.tap(find.byKey(DailyReviewCard.skipKey));
+      await tester.pump();
+      expect(find.byKey(DailyReviewCard.cardKey), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byKey(DailyReviewCard.cardKey), findsOneWidget);
+      expect(
+        find.text(DailyReviewCopy.skipped('Lauchgrün', 'Zwiebel')),
+        findsOneWidget,
+      );
+      expect(find.text(DailyReviewCopy.undo), findsOneWidget);
+    });
+
+    testWidgets('a failed write on the last pair: the error shows and the '
+        'slot decides again', (tester) async {
+      await tester.pumpWithProviders(
+        const DashboardScreen(),
+        overrides: [
+          ..._overrides(),
+          dailyReviewProvider.overrideWith(lastPairReview),
+          dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          // Not under test (it would look for meals since the try).
+          triedFollowUpDueProvider.overrideWith((ref) async => null),
+          alternativeChoicesProvider.overrideWith(
+            () => _SavingChoices(fail: true),
+          ),
+        ],
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.ensureVisible(find.byKey(DailyReviewCard.tryKey));
+      await tester.tap(find.byKey(DailyReviewCard.tryKey));
+      await tester.pump();
+      expect(find.byKey(DailyReviewCard.cardKey), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text(DailyReviewCopy.failed), findsOneWidget);
+      // Rolled back: the pair is open again, so the card shows it.
+      expect(find.byKey(DailyReviewCard.tryKey), findsOneWidget);
+      expect(find.byKey(DailyReviewCard.savedOpenKey), findsNothing);
     });
 
     testWidgets('no review: no card, the insight card right under the Buddy', (
@@ -2101,4 +2389,69 @@ class _NoChoices implements AlternativeChoiceService {
 
   @override
   Future<void> delete(String id) => throw UnimplementedError();
+}
+
+/// Counts [fetchSuggestions]; holds no groups.
+class _CountingSuggestions extends IngredientSuggestionNotifier {
+  int fetches = 0;
+
+  @override
+  AsyncValue<List<IngredientSuggestionGroup>> build() =>
+      const AsyncValue.data([]);
+
+  @override
+  Future<void> fetchSuggestions() async => fetches++;
+}
+
+/// Counts [retryIfFailed]; no choices.
+class _CountingChoices extends AlternativeChoicesNotifier {
+  int retries = 0;
+
+  @override
+  Future<List<AlternativeChoice>> build() async => const [];
+
+  @override
+  void retryIfFailed() => retries++;
+}
+
+/// Choices that put every verdict in the list at once, like the real
+/// notifier, and store it 50 ms later ([fail]: the write fails and the list
+/// is as before).
+class _SavingChoices extends AlternativeChoicesNotifier {
+  _SavingChoices({this.fail = false});
+
+  final bool fail;
+
+  @override
+  Future<List<AlternativeChoice>> build() async => const [];
+
+  @override
+  Future<bool> choose({
+    required String ingredientId,
+    required String ingredientName,
+    required ReplacementIngredient replacement,
+    required AlternativeChoiceKind kind,
+  }) async {
+    final before = state.value ?? const <AlternativeChoice>[];
+    final now = DateTime.utc(2026, 11, 27, 12);
+    state = AsyncData([
+      AlternativeChoice(
+        id: 'c-${replacement.id}',
+        ingredientId: ingredientId,
+        ingredientName: ingredientName,
+        replacementId: replacement.id,
+        replacementName: replacement.name,
+        kind: kind,
+        createdAt: now,
+        chosenAt: now,
+      ),
+      ...before,
+    ]);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (fail) {
+      state = AsyncData(before);
+      return false;
+    }
+    return true;
+  }
 }

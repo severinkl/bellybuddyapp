@@ -72,9 +72,11 @@ class RecommendationFeedbackView extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'War dieser Tipp hilfreich?',
-            style: TextStyle(
+          Text(
+            recommendation.recommendations.length > 1
+                ? 'Waren diese Tipps hilfreich?'
+                : 'War dieser Tipp hilfreich?',
+            style: const TextStyle(
               fontSize: AppTheme.fontSizeBody,
               fontWeight: FontWeight.w600,
               color: AppTheme.mutedForeground,

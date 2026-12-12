@@ -436,7 +436,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('an guten Tagen: 1 von 6'), findsOneWidget);
-      expect(find.text('kein Befund'), findsOneWidget);
+      expect(find.text('kein Befund'), findsNothing);
       expect(find.text('MUSTER ›'), findsOneWidget);
       // Unlocked: no lock, no boxes.
       expect(find.byIcon(Icons.lock_outline), findsNothing);
@@ -472,7 +472,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('6 gute Tage in den letzten 30'), findsOneWidget);
-      expect(find.text('kein Befund'), findsOneWidget);
+      expect(find.text('kein Befund'), findsNothing);
       expect(find.byIcon(Icons.lock_outline), findsNothing);
 
       await _expectOpensPatterns(tester);
@@ -486,7 +486,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(_nothingYetLine), findsOneWidget);
-      expect(find.text('kein Befund'), findsOneWidget);
+      expect(find.text('kein Befund'), findsNothing);
       expect(find.byIcon(Icons.lock_outline), findsNothing);
       expect(find.text('Tage mit Einträgen'), findsNothing);
 
@@ -612,8 +612,7 @@ void main() {
                 'Muster ansehen\n'
                 'Fällt mir auf\n'
                 'Zwiebel war an 4 von 5 schweren Tagen dabei.\n'
-                'an guten Tagen: 1 von 6\n'
-                'kein Befund',
+                'an guten Tagen: 1 von 6',
             isButton: true,
             hasTapAction: true,
           ),

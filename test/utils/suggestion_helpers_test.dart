@@ -1,10 +1,59 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:belly_buddy/models/alternative_choice.dart';
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
+import 'package:belly_buddy/models/replacement_ingredient.dart';
 import 'package:belly_buddy/services/alternatives/alternative_ranking.dart';
 import 'package:belly_buddy/utils/suggestion_helpers.dart';
 
+IngredientSuggestionGroup _group(
+  List<String> names, {
+  Set<String> skip = const {},
+}) => IngredientSuggestionGroup(
+  ingredientId: 'i',
+  ingredientName: 'Zwiebel',
+  mealCount: 1,
+  isNew: false,
+  suggestionIds: const ['s'],
+  replacements: [
+    for (final (i, n) in names.indexed)
+      RankedReplacement(
+        replacement: ReplacementIngredient(id: 'r$i', name: n),
+        verdict: skip.contains(n) ? AlternativeChoiceKind.skip : null,
+        tier: 4,
+      ),
+  ],
+);
+
 void main() {
+  group('SuggestionHelpers.swapLine', () {
+    test('names up to two alternatives', () {
+      expect(
+        SuggestionHelpers.swapLine(_group(['Schnittlauch', 'Lauchgrün'])),
+        'Zwiebel → Schnittlauch, Lauchgrün',
+      );
+      expect(
+        SuggestionHelpers.swapLine(_group(['Schnittlauch'])),
+        'Zwiebel → Schnittlauch',
+      );
+    });
+
+    test('more than two: the first two and „ …"', () {
+      expect(
+        SuggestionHelpers.swapLine(_group(['A', 'B', 'C'])),
+        'Zwiebel → A, B …',
+      );
+    });
+
+    test('skipped ones are left out; none left: just the ingredient', () {
+      expect(
+        SuggestionHelpers.swapLine(_group(['A', 'B', 'C'], skip: {'A'})),
+        'Zwiebel → B, C',
+      );
+      expect(SuggestionHelpers.swapLine(_group(['A'], skip: {'A'})), 'Zwiebel');
+      expect(SuggestionHelpers.swapLine(_group([])), 'Zwiebel');
+    });
+  });
+
   group('SuggestionHelpers.buildGroups', () {
     test('empty input returns empty list', () {
       final groups = SuggestionHelpers.buildGroups(

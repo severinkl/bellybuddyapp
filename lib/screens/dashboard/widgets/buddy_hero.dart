@@ -345,7 +345,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       if (_isRatingDue(due)) _afterFrame(_queueRatingAsk);
     }, fireImmediately: true);
     ref.listenManual(dailyReviewProvider, (_, review) {
-      if (review != null) _afterFrame(_queueDailyReview);
+      if (review?.actionable ?? false) _afterFrame(_queueDailyReview);
     }, fireImmediately: true);
   }
 
@@ -520,10 +520,18 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     _sayMoodLine();
   });
 
+  /// The day of the open review while Home shows it
+  /// ([DailyReview.actionable]); his line points to the card, so none
+  /// without it.
+  DateTime? get _shownReviewDay {
+    final review = ref.read(dailyReviewProvider);
+    return review != null && review.actionable ? review.day.day : null;
+  }
+
   /// A review is open whose line is not decided yet this visit: being
   /// checked, or not taken up yet ([_queueDailyReview]).
   bool get _dailyReviewMayCome {
-    final day = ref.read(dailyReviewProvider)?.day.day;
+    final day = _shownReviewDay;
     if (day == null || ref.read(currentUserIdProvider) == null) return false;
     return _dailyReviewQueued || _dailyReviewVisitDay != day;
   }
@@ -607,7 +615,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   void _queueDailyReview() => _whenVisible(() {
     final status = ref.read(buddyProvider);
     if (status.isLoading && !status.hasValue) return; // first load running
-    final day = ref.read(dailyReviewProvider)?.day.day;
+    final day = _shownReviewDay;
     final userId = ref.read(currentUserIdProvider);
     if (day == null ||
         userId == null ||
@@ -1300,7 +1308,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// front, said once Home is free again ([_resume]).
   Future<void> _playDailyReview() async {
     final userId = ref.read(currentUserIdProvider);
-    final day = ref.read(dailyReviewProvider)?.day.day;
+    final day = _shownReviewDay;
     if (_sheetCuePlayed || userId == null || day == null) {
       return _endDailyReview();
     }
@@ -1308,7 +1316,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (!mounted) return;
     if (said ||
         ref.read(currentUserIdProvider) != userId ||
-        ref.read(dailyReviewProvider)?.day.day != day) {
+        _shownReviewDay != day) {
       return _endDailyReview();
     }
     if (!_homeFree) {

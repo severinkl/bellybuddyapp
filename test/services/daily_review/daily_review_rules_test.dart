@@ -209,6 +209,57 @@ void main() {
     });
   });
 
+  group('DailyReview.actionable', () {
+    DailyReview review({
+      GutFeelingRatingLevel? gut,
+      bool pick = false,
+      bool locked = false,
+      bool pending = false,
+      bool yesterday = false,
+    }) => DailyReview(
+      day: ReviewDay(DateTime(2026, 11, 26), yesterday: yesterday),
+      meals: 1,
+      lastGut: gut,
+      alternative: pick
+          ? AlternativePick(
+              group: _group('a', const []),
+              replacement: const ReplacementIngredient(id: 'r', name: 'R'),
+              recentMeals: 1,
+            )
+          : null,
+      alternativeLocked: locked,
+      alternativePending: pending,
+      extras: const [],
+    );
+
+    const gut = GutFeelingRatingLevel.gut;
+
+    test('no gut feeling yet: always (the ask), also while pending', () {
+      expect(review().actionable, isTrue);
+      expect(review(pending: true).actionable, isTrue);
+    });
+
+    test('a gut feeling logged: with a pick or locked', () {
+      expect(review(gut: gut, pick: true).actionable, isTrue);
+      expect(review(gut: gut, locked: true).actionable, isTrue);
+      expect(review(gut: gut).actionable, isFalse);
+    });
+
+    test('a gut feeling logged and the alternative still loading: not '
+        '(no flash)', () {
+      expect(review(gut: gut, pending: true).actionable, isFalse);
+      expect(review(gut: gut, locked: true, pending: true).actionable, isFalse);
+    });
+
+    test('yesterday without a gut feeling: no ask (the card shows none), '
+        'so only with a pick or locked', () {
+      expect(review(yesterday: true).actionable, isFalse);
+      expect(review(yesterday: true, pending: true).actionable, isFalse);
+      expect(review(yesterday: true, pick: true).actionable, isTrue);
+      expect(review(yesterday: true, locked: true).actionable, isTrue);
+    });
+  });
+
   group('pickAlternative', () {
     AlternativePick? pick(
       List<IngredientSuggestionGroup> groups, {

@@ -158,20 +158,25 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
             ),
             AppConstants.gap12,
           ],
-          Row(
-            children: [
-              _option(context, CareNeed.food, today),
-              const SizedBox(width: AppConstants.spacing12),
-              _option(context, CareNeed.drink, today),
-            ],
-          ),
-          AppConstants.gap12,
-          Row(
-            children: [
-              _option(context, CareNeed.gutFeeling, today),
-              const SizedBox(width: AppConstants.spacing12),
-              _option(context, CareNeed.toilet, today),
-            ],
+          // All four tiles equally tall, whatever the footer or text scale:
+          // the intrinsic height of equally flexed rows is the tallest row's.
+          IntrinsicHeight(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _optionRow(CareNeed.food, CareNeed.drink, today),
+                ),
+                AppConstants.gap12,
+                Expanded(
+                  child: _optionRow(
+                    CareNeed.gutFeeling,
+                    CareNeed.toilet,
+                    today,
+                  ),
+                ),
+              ],
+            ),
           ),
           AppConstants.gap12,
           _NoteOption(
@@ -187,6 +192,15 @@ class _LogSheetState extends ConsumerState<LogSheet> with EntryLogger {
   @override
   ScaffoldMessengerState pageMessenger() =>
       _pageMessenger ?? BbSheetMessenger.pageOf(context);
+
+  Widget _optionRow(CareNeed left, CareNeed right, bool today) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _option(context, left, today),
+      const SizedBox(width: AppConstants.spacing12),
+      _option(context, right, today),
+    ],
+  );
 
   Widget _option(BuildContext context, CareNeed need, bool today) {
     return Expanded(

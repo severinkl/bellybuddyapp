@@ -55,6 +55,12 @@ class AppConstants {
 
   /// The smallest tap target (Android's 48 dp; covers Apple's 44 pt).
   static const double minTapTarget = 48.0;
+
+  /// The text scale an AppBar title is clamped to by the AppBar itself.
+  static const double appBarTitleMaxTextScale = 1.34;
+
+  /// Vertical padding around a multi-line AppBar title.
+  static const double appBarTitlePaddingV = 8.0;
   static const Size minTapSize = Size(minTapTarget, minTapTarget);
 
   /// The product scanner's preview: width to height, and the frame's inset
@@ -432,7 +438,7 @@ class AppConstants {
   static const double recipeListThumbSize = 88.0;
   static const double recipeMarkSize = 24.0;
   static const double recipeNeutralDotSize = 6.0;
-  static const double recipeAmountWidth = 64.0;
+  static const double recipeAmountWidth = 96.0;
   static const int recipeStepsMax = 50;
   static const int recipeStepsMaxChars = 20000;
 
@@ -882,10 +888,6 @@ class AppConstants {
   /// stay this size (like iOS's own tab bars), so five slots keep fitting.
   static const double bottomNavMaxTextScale = 1.3;
 
-  /// The largest text scale a date-and-time pill in an app bar follows;
-  /// above it it stays this size, so the title beside it keeps some room.
-  static const double appBarPillMaxTextScale = 1.3;
-
   /// The diameter of the news dot on a bottom-bar icon.
   static const double navBadgeSize = 10.0;
 
@@ -971,7 +973,6 @@ class AppConstants {
   static const String fuerDichCard = '$imagesBasePath/fuer-dich-card.png';
   static const String logoSvg = '$imagesBasePath/logo.svg';
   static const String toiletPaperIcon = '$iconsBasePath/toilet-paper-icon.png';
-  static const String toiletPaperSvg = '$iconsBasePath/toilet-paper-3.svg';
 
   // Stool type descriptions
   static const Map<int, String> stoolTypeDescriptions = {

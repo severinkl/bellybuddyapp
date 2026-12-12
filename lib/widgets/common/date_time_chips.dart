@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../utils/date_format_utils.dart';
+import 'bb_bottom_sheet.dart';
+import 'bb_button.dart';
 import 'bb_tap_area.dart';
 import 'quick_time_chips.dart';
 import 'time_picker_24h.dart';
@@ -15,10 +17,15 @@ class DateTimeChips extends StatelessWidget {
     this.showQuickTimes = true,
     this.clock,
     this.enabled = true,
+    this.onQuickPicked,
   });
 
   /// False: the chips take no tap (a save is running that uses the time).
   final bool enabled;
+
+  /// Called after a quick time (Jetzt, vor 1 Std …) was applied; the
+  /// date and time pills do not call it.
+  final VoidCallback? onQuickPicked;
 
   final DateTime value;
   final ValueChanged<DateTime> onChanged;
@@ -61,7 +68,10 @@ class DateTimeChips extends StatelessWidget {
           QuickTimeChips(
             value: value,
             clock: clock,
-            onChanged: _change,
+            onChanged: (picked) {
+              _change(picked);
+              onQuickPicked?.call();
+            },
             chipColor: chipColor,
             enabled: enabled,
           ),
@@ -150,10 +160,10 @@ Future<DateTime?> _pickClockTime(BuildContext context, DateTime value) async {
 }
 
 /// Date and time as one pill („Heute, 23:26", the trackers' usual
-/// day-and-time label); a tap opens the date picker, then the time picker,
-/// with the rules of [DateTimeChips] (from 2020, stopped at now).
-/// Dismissing the date picker changes nothing; dismissing the time picker
-/// keeps the picked day.
+/// day-and-time label); a tap opens the „Wann?" sheet: the quick times and
+/// the date and time pills (from 2020, stopped at now).
+/// A quick time applies and closes the sheet; a picked day or time applies
+/// at once and keeps it open; „Fertig" or a dismiss keeps what was applied.
 class DateTimePill extends StatelessWidget {
   const DateTimePill({
     super.key,
@@ -175,19 +185,20 @@ class DateTimePill extends StatelessWidget {
   /// Key on the pill's tap area (what tests tap).
   static const tapKey = Key('date_time_pill');
 
+  /// Key on the „Wann?" sheet's content.
+  static const sheetKey = Key('date_time_pill_sheet');
+
+  /// Key on the sheet's „Fertig" button.
+  static const doneKey = Key('date_time_pill_done');
+
   DateTime get _now => (clock ?? DateTime.now)();
 
-  Future<void> _pick(BuildContext context) async {
-    final day = await _pickDay(context, value, _now);
-    if (day == null || !context.mounted) return;
-    final time = await _pickClockTime(context, day);
-    if (!context.mounted) return;
-    final picked = clampToNow(time ?? day, _now);
-    // The same minute picked again is no change (it would mark the form
-    // edited and drop the seconds).
-    if (isSameMinute(picked, value)) return;
-    onChanged(picked);
-  }
+  Future<void> _open(BuildContext context) => showBbModalSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) =>
+        _WhenSheet(value: value, clock: clock, onChanged: onChanged),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -196,13 +207,77 @@ class DateTimePill extends StatelessWidget {
         tapKey: tapKey,
         label: 'Datum und Uhrzeit',
         value: '${formatDateWeekdayLong(value)}, ${formatTime(value)} Uhr',
-        onTap: enabled ? () => _pick(context) : null,
+        onTap: enabled ? () => _open(context) : null,
         excludeChild: true,
         child: _PillFace(
           label: '${formatDiaryDayLabel(value, _now)}, ${formatTime(value)}',
           icon: Icons.access_time_outlined,
           iconFirst: true,
         ),
+      ),
+    );
+  }
+}
+
+/// The „Wann?" sheet: keeps its own value, so the pills show each pick; every
+/// change goes to [onChanged] at once (a same-minute pick is none).
+class _WhenSheet extends StatefulWidget {
+  const _WhenSheet({
+    required this.value,
+    required this.onChanged,
+    required this.clock,
+  });
+
+  final DateTime value;
+  final ValueChanged<DateTime> onChanged;
+  final DateTime Function()? clock;
+
+  @override
+  State<_WhenSheet> createState() => _WhenSheetState();
+}
+
+class _WhenSheetState extends State<_WhenSheet> {
+  late DateTime _value = widget.value;
+
+  void _apply(DateTime picked) {
+    // The same minute again would mark the form edited and drop the seconds.
+    if (isSameMinute(picked, _value)) return;
+    setState(() => _value = picked);
+    widget.onChanged(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      key: DateTimePill.sheetKey,
+      padding: AppConstants.paddingLg,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Wann?',
+            style: TextStyle(
+              fontSize: AppTheme.fontSizeHeading,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.foreground,
+            ),
+          ),
+          AppConstants.gap16,
+          DateTimeChips(
+            value: _value,
+            clock: widget.clock,
+            chipColor: AppTheme.secondary,
+            onChanged: _apply,
+            onQuickPicked: () => Navigator.of(context).pop(),
+          ),
+          AppConstants.gap24,
+          BbButton(
+            tapKey: DateTimePill.doneKey,
+            label: 'Fertig',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
       ),
     );
   }

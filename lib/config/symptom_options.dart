@@ -5,6 +5,7 @@ class SymptomOption {
     this.label, {
     this.legacy = const [],
     this.inRegistration = false,
+    this.hint,
   });
 
   /// What `profiles.symptoms` stores.
@@ -19,6 +20,9 @@ class SymptomOption {
 
   /// Offered in the registration too (Mein Profil offers every symptom).
   final bool inRegistration;
+
+  /// A few words that say what the symptom is, or null when the label does.
+  final String? hint;
 }
 
 /// The one symptom list. Registration and Mein Profil both pick from it, so
@@ -41,6 +45,7 @@ const List<SymptomOption> kSymptomOptions = [
     'Blähungen',
     legacy: ['Unangenehme Blähungen'],
     inRegistration: true,
+    hint: 'Gase',
   ),
   SymptomOption(
     'Völlegefühl',
@@ -53,6 +58,7 @@ const List<SymptomOption> kSymptomOptions = [
     'Blähbauch',
     legacy: ['Hartnäckiger Blähbauch ohne Pupsen'],
     inRegistration: true,
+    hint: 'aufgeblähter Bauch',
   ),
   SymptomOption('Bauchschmerzen', 'Bauchschmerzen'),
   SymptomOption('Krämpfe', 'Krämpfe'),
@@ -85,10 +91,15 @@ List<String> normalizeSymptoms(Iterable<String> stored) {
   return out;
 }
 
-/// The label for a stored symptom [value] (the value itself when unknown).
-String symptomLabel(String value) {
+SymptomOption? _optionOf(String value) {
   for (final s in kSymptomOptions) {
-    if (s.value == value) return s.label;
+    if (s.value == value) return s;
   }
-  return value;
+  return null;
 }
+
+/// The label for a stored symptom [value] (the value itself when unknown).
+String symptomLabel(String value) => _optionOf(value)?.label ?? value;
+
+/// The hint for a stored symptom [value] (null when it has none).
+String? symptomHint(String value) => _optionOf(value)?.hint;

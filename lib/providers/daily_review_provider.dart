@@ -250,10 +250,41 @@ final dailyReviewProvider = Provider<DailyReview?>((ref) {
   } else {
     return null;
   }
+  return _watchReview(ref, day, meals, gutFeelings);
+});
 
+/// Whether the review of [day] (today) would have something to do
+/// ([DailyReview.actionable]), built from [entriesProvider] as
+/// [dailyReviewProvider] builds it, open or not yet: the evening push is
+/// planned ahead. False while the entries hold another day, without a meal,
+/// signed out, during the Buddy onboarding, or while the alternative still
+/// loads (Home hides such a review, so nothing points to it).
+final reviewActionableOnProvider = Provider.family<bool, DateTime>((ref, day) {
+  if (ref.watch(currentUserIdProvider) == null) return false;
+  if (ref.watch(buddyOnboardingRequiredProvider)) return false;
+  final entries = ref.watch(entriesProvider);
+  final entriesDay = entries.day;
+  if (entriesDay == null || !isSameDay(entriesDay, day)) return false;
+  return _watchReview(
+        ref,
+        ReviewDay(startOfDay(day), yesterday: false),
+        entries.meals,
+        entries.gutFeelings,
+      )?.actionable ??
+      false;
+});
+
+/// The review of [day] from its entries, with the suggestion groups, the
+/// choices and the seams ([dailyReviewProvider]).
+DailyReview? _watchReview(
+  Ref ref,
+  ReviewDay day,
+  List<MealEntry> meals,
+  List<GutFeelingEntry> gutFeelings,
+) {
   final suggestions = ref.watch(ingredientSuggestionProvider);
   // A failed load counts as loading: without the choices a rejected pair
-  // could be shown. The card retries it on the next Home visit.
+  // could be shown. Home's review slot retries it on the next visit.
   final choicesPending = ref.watch(
     alternativeChoicesProvider.select((v) => !v.hasValue),
   );
@@ -277,7 +308,7 @@ final dailyReviewProvider = Provider<DailyReview?>((ref) {
     learned: ref.watch(learnedFoodsProvider),
     notToday: ref.watch(notTodayAlternativesProvider),
   );
-});
+}
 
 /// Whether the Buddy's review line was said for the review of [day]
 /// (`daily_review_said_<userId>`). Unreadable preferences: false (logged).

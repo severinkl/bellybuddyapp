@@ -75,6 +75,7 @@ import 'package:belly_buddy/services/buddy/buddy_mood_logic.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
 import 'package:belly_buddy/services/daily_review/daily_review_copy.dart';
 import 'package:belly_buddy/services/daily_review/daily_review_rules.dart';
+import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/services/insights/test_copy.dart';
 import 'package:belly_buddy/services/journey/journey_copy.dart';
@@ -238,14 +239,16 @@ const _logButton = Key('open_log_sheet');
 const _pickTitle = 'Neues Streak-Ziel';
 
 /// An open daily review of [day] with one meal.
-DailyReview _review(DateTime day) => DailyReview(
-  day: ReviewDay(day, yesterday: false),
-  meals: 1,
-  lastGut: null,
-  alternative: null,
-  alternativeLocked: false,
-  extras: const [],
-);
+/// A review of [day]; without [lastGut] it asks for one (actionable).
+DailyReview _review(DateTime day, {GutFeelingRatingLevel? lastGut}) =>
+    DailyReview(
+      day: ReviewDay(day, yesterday: false),
+      meals: 1,
+      lastGut: lastGut,
+      alternative: null,
+      alternativeLocked: false,
+      extras: const [],
+    );
 
 /// The first tip's failure line while the weekly tips are off (the hero's
 /// default here).
@@ -4357,6 +4360,42 @@ void main() {
       expect(controller(tester).bubble, _tipsArrivedLine);
 
       container.read(reviewSwitch.notifier).set(null);
+      await tester.pump();
+      final lines = await said(tester, const Duration(seconds: 8));
+      expect(lines, isNot(contains(DailyReviewCopy.cueLine)));
+      expect(await saidOn(), isNull);
+    });
+
+    testWidgets('a review with nothing to do (Home hides it): silent, '
+        'nothing recorded', (tester) async {
+      review = _review(
+        DateTime(2026, 11, 22),
+        lastGut: GutFeelingRatingLevel.gut,
+      );
+      expect(review!.actionable, isFalse);
+      await pumpHero(tester);
+      expect(
+        await said(tester, const Duration(seconds: 6)),
+        isNot(contains(DailyReviewCopy.cueLine)),
+      );
+      expect(await saidOn(), isNull);
+    });
+
+    testWidgets('the review has nothing left to do while the line waits: '
+        'nothing said, nothing recorded', (tester) async {
+      unseenTipSet = testRecommendation();
+      buddy = _FakeBuddy(
+        () => _status(announcements: const [BuddyAnnouncement.tipsArrived]),
+      );
+      final container = await pumpHero(tester);
+      await tick(tester);
+      expect(controller(tester).bubble, _tipsArrivedLine);
+
+      container
+          .read(reviewSwitch.notifier)
+          .set(
+            _review(DateTime(2026, 11, 22), lastGut: GutFeelingRatingLevel.gut),
+          );
       await tester.pump();
       final lines = await said(tester, const Duration(seconds: 8));
       expect(lines, isNot(contains(DailyReviewCopy.cueLine)));

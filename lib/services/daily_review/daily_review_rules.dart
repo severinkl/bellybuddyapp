@@ -185,6 +185,16 @@ class DailyReview {
   /// [alternative] yet, and the card shows no alternative block (neither a
   /// claim of none nor a pick it may have to take back).
   final bool alternativePending;
+
+  /// Whether the review has something to do: the ask to log a gut feeling
+  /// (today's only: yesterday's card has none), or — loaded — an alternative
+  /// (or the locked hint / Plus line standing in for one). Otherwise it
+  /// would only restate the meals and the last gut feeling, and Home hides
+  /// it; also while the alternative still loads, so the card does not flash
+  /// in and out again.
+  bool get actionable =>
+      (lastGut == null && !day.yesterday) ||
+      (!alternativePending && (alternative != null || alternativeLocked));
 }
 
 /// Null without a meal on that day. [DailyReview.lastGut] is the level of the
