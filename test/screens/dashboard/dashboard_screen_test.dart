@@ -653,24 +653,43 @@ void main() {
         name: 'meals, a gut feeling and no suggestion: no card',
         gut: GutFeelingRatingLevel.gut as GutFeelingRatingLevel?,
         locked: false,
+        yesterday: false,
         shown: false,
       ),
       (
         name: 'meals and no gut feeling: the gut ask',
         gut: null,
         locked: false,
+        yesterday: false,
         shown: true,
       ),
       (
         name: 'locked alternative: the hint',
         gut: GutFeelingRatingLevel.gut,
         locked: true,
+        yesterday: false,
+        shown: true,
+      ),
+      (
+        name:
+            'yesterday, no gut feeling and no suggestion: no card (no ask '
+            'for yesterday)',
+        gut: null,
+        locked: false,
+        yesterday: true,
+        shown: false,
+      ),
+      (
+        name: 'yesterday, no gut feeling, locked alternative: the hint',
+        gut: null,
+        locked: true,
+        yesterday: true,
         shown: true,
       ),
     ]) {
       testWidgets('review with nothing to do: ${c.name}', (tester) async {
         final review = DailyReview(
-          day: ReviewDay(DateTime(2026, 11, 27), yesterday: false),
+          day: ReviewDay(DateTime(2026, 11, 27), yesterday: c.yesterday),
           meals: 2,
           lastGut: c.gut,
           alternative: null,

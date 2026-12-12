@@ -215,8 +215,9 @@ void main() {
       bool pick = false,
       bool locked = false,
       bool pending = false,
+      bool yesterday = false,
     }) => DailyReview(
-      day: ReviewDay(DateTime(2026, 11, 26), yesterday: false),
+      day: ReviewDay(DateTime(2026, 11, 26), yesterday: yesterday),
       meals: 1,
       lastGut: gut,
       alternative: pick
@@ -248,6 +249,14 @@ void main() {
         '(no flash)', () {
       expect(review(gut: gut, pending: true).actionable, isFalse);
       expect(review(gut: gut, locked: true, pending: true).actionable, isFalse);
+    });
+
+    test('yesterday without a gut feeling: no ask (the card shows none), '
+        'so only with a pick or locked', () {
+      expect(review(yesterday: true).actionable, isFalse);
+      expect(review(yesterday: true, pending: true).actionable, isFalse);
+      expect(review(yesterday: true, pick: true).actionable, isTrue);
+      expect(review(yesterday: true, locked: true).actionable, isTrue);
     });
   });
 
