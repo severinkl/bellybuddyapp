@@ -11,7 +11,7 @@ import '../../helpers/ambient_animations.dart';
 import '../../helpers/layout_checks.dart';
 
 const _line1 = 'Hi! Ich bin dein Belly Buddy.';
-const _line2 = 'Ich helfe dir herauszufinden, was deinem Bauch guttut.';
+const _line2 = 'Gemeinsam schauen wir, was dir schmeckt und bekommt.';
 const _line3 = 'Lass uns uns kennenlernen!';
 const _hint = 'Tippe, um ihn zu wecken';
 const _letsGo = "Los geht's";
@@ -230,9 +230,8 @@ void main() {
       expect(find.text('registration-page'), findsOneWidget);
     });
 
-    testWidgets('once awake, tapping the Buddy starts like „Los geht\'s"', (
-      tester,
-    ) async {
+    testWidgets('once awake, tapping the Buddy does nothing; „Los geht\'s" '
+        'stays', (tester) async {
       final router = await _pump(tester);
       await tester.tap(find.byKey(WelcomeScreen.buddyAreaKey));
       for (var i = 0; i < 4; i++) {
@@ -243,14 +242,12 @@ void main() {
       await tester.tap(find.byKey(WelcomeScreen.buddyAreaKey));
       await _settleNavigation(tester);
 
-      expect(_path(router), RoutePaths.registration);
-      expect(find.text('registration-page'), findsOneWidget);
+      expect(_path(router), RoutePaths.welcome);
+      expect(find.byKey(WelcomeScreen.registrationButtonKey), findsOneWidget);
     });
 
-    testWidgets('tapping fast through the story does not start the flow '
-        'by accident; a tap once the last line has settled does', (
-      tester,
-    ) async {
+    testWidgets('tapping fast through the story and beyond never starts the '
+        'flow', (tester) async {
       final router = await _pump(tester);
       await tester.tap(find.byKey(WelcomeScreen.buddyAreaKey));
       await tester.pump(_step);
@@ -267,9 +264,10 @@ void main() {
       expect(_path(router), RoutePaths.welcome);
       expect(find.text(_line3), findsOneWidget);
 
+      // Also once the last line has settled.
       await tester.tap(find.byKey(WelcomeScreen.buddyAreaKey));
       await _settleNavigation(tester);
-      expect(_path(router), RoutePaths.registration);
+      expect(_path(router), RoutePaths.welcome);
     });
 
     testWidgets('tapping the Buddy mid-story does not start the flow', (

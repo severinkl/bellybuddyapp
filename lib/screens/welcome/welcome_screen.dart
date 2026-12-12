@@ -37,7 +37,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
 
   static const _lines = [
     'Hi! Ich bin dein Belly Buddy.',
-    'Ich helfe dir herauszufinden, was deinem Bauch guttut.',
+    'Gemeinsam schauen wir, was dir schmeckt und bekommt.',
     'Lass uns uns kennenlernen!',
   ];
 
@@ -67,10 +67,6 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
   /// white background there (about 5.0:1; 6.3:1 at full opacity).
   static const _hintMinOpacity = 0.9;
 
-  /// A tap on the area starts the sign-up only once the last line has been
-  /// up this long: a quick tap meant to skip a line must not start it.
-  static const _startGrace = Duration(milliseconds: 800);
-
   final _buddy = BuddyController(mood: BuddyMood.asleep);
   late final AnimationController _pulse = AnimationController(
     vsync: this,
@@ -82,10 +78,6 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
   int _line = -1;
   Timer? _timer;
   bool _calm = false;
-
-  /// A tap on the area starts the sign-up ([_startGrace] after the last
-  /// line).
-  bool _startArmed = false;
 
   @override
   void didChangeDependencies() {
@@ -143,9 +135,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
       _phase = last ? _Phase.ready : _Phase.talking;
     });
     _syncPulse();
-    _timer = last
-        ? Timer(_startGrace, () => _startArmed = true)
-        : Timer(_linePace, () => _showLine(i + 1));
+    _timer = last ? null : Timer(_linePace, () => _showLine(i + 1));
   }
 
   void _onAreaTap() {
@@ -154,14 +144,13 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
         _wake();
       case _Phase.talking:
         _showLine(_line + 1);
-      case _Phase.ready:
-        if (_startArmed) _start();
       case _Phase.waking:
+      case _Phase.ready:
         break;
     }
   }
 
-  /// Starts the registration, from „Los geht's" or a tap on the awake Buddy.
+  /// Starts the registration („Los geht's").
   void _start() => context.go(RoutePaths.registration);
 
   /// The Buddy as large as the area allows at its natural proportions, with
@@ -202,9 +191,8 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                   behavior: HitTestBehavior.opaque,
                   excludeFromSemantics: true,
                   onTap: _onAreaTap,
-                  // The area owns every tap: it wakes the Buddy, skips
-                  // through the story, and once he is awake (his last line
-                  // settled) starts like „Los geht's".
+                  // The area owns every tap: it wakes the Buddy and skips
+                  // through the story; once he is awake it does nothing.
                   child: IgnorePointer(
                     child: LayoutBuilder(builder: _buildStage),
                   ),
