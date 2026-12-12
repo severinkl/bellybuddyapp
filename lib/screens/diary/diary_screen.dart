@@ -50,6 +50,21 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
   DateTime _dateAt(int index) =>
       DateTime(_firstDate.year, _firstDate.month, _firstDate.day + index);
 
+  /// Opens the calendar on [date]; a picked day becomes the diary's day.
+  Future<void> _pickDay(DateTime date) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: _firstDate,
+      lastDate: _today,
+      locale: const Locale('de', 'DE'),
+    );
+    if (picked != null) {
+      HapticService.light();
+      ref.read(diaryDateProvider.notifier).set(picked);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -127,7 +142,7 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
                 key: DiaryScreen.dayLabelKey,
                 header: true,
                 button: true,
-                onTap: () => _pickDay(context, ref, date, _today),
+                onTap: () => _pickDay(date),
                 // A day of another year shows short (no weekday, so it fits
                 // at larger text); read out, it is the full date.
                 label: date.year == _today.year
@@ -136,7 +151,7 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
                 excludeSemantics: true,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => _pickDay(context, ref, date, _today),
+                  onTap: () => _pickDay(date),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       minHeight: AppConstants.minTapTarget,
@@ -182,38 +197,26 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
           HapticService.light();
           ref.read(diaryDateProvider.notifier).set(_dateAt(index));
         },
-        itemBuilder: (context, index) =>
-            _DiaryPage(date: _dateAt(index), today: _today),
+        itemBuilder: (context, index) => _DiaryPage(
+          date: _dateAt(index),
+          today: _today,
+          onPickDay: () => _pickDay(_dateAt(index)),
+        ),
       ),
     );
   }
 }
 
-/// Opens the calendar on [date]; a picked day becomes the diary's day.
-Future<void> _pickDay(
-  BuildContext context,
-  WidgetRef ref,
-  DateTime date,
-  DateTime today,
-) async {
-  final picked = await showDatePicker(
-    context: context,
-    initialDate: date,
-    firstDate: _DiaryScreenState._firstDate,
-    lastDate: today,
-    locale: const Locale('de', 'DE'),
-  );
-  if (picked != null) {
-    HapticService.light();
-    ref.read(diaryDateProvider.notifier).set(picked);
-  }
-}
-
 class _DiaryPage extends ConsumerWidget {
-  const _DiaryPage({required this.date, required this.today});
+  const _DiaryPage({
+    required this.date,
+    required this.today,
+    required this.onPickDay,
+  });
 
   final DateTime date;
   final DateTime today;
+  final VoidCallback onPickDay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -230,7 +233,7 @@ class _DiaryPage extends ConsumerWidget {
               vertical: AppConstants.spacingSm,
             ),
             child: GestureDetector(
-              onTap: () => _pickDay(context, ref, date, today),
+              onTap: onPickDay,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

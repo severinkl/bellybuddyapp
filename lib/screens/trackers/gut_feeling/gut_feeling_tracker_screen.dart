@@ -111,6 +111,18 @@ class _GutFeelingTrackerScreenState
     _bodyFeel,
   ];
 
+  /// Whether the proposal moved a mood value off the default.
+  bool get _moodMovedFromDefault => switch (widget.proposal?.proposal) {
+    final p? => [
+      p.stress,
+      p.happiness,
+      p.energy,
+      p.focus,
+      p.bodyFeel,
+    ].any((mood) => mood != null && mood != _defaultLevel),
+    null => false,
+  };
+
   /// Whether anything differs from the start: a Bauchgefühl or mood value,
   /// the note, or the time (to the minute).
   bool get _dirty =>
@@ -244,7 +256,17 @@ class _GutFeelingTrackerScreenState
               ),
             ),
             AppConstants.gap16,
-            const _SectionHeading('Bauchgefühl'),
+            Semantics(
+              header: true,
+              child: const Text(
+                'Bauchgefühl',
+                style: TextStyle(
+                  fontSize: AppTheme.fontSizeSubtitle,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.foreground,
+                ),
+              ),
+            ),
             AppConstants.gap8,
             BauchgefuehlTab(
               bloating: _bloating,
@@ -261,9 +283,7 @@ class _GutFeelingTrackerScreenState
               toggleKey: GutFeelingTrackerScreen.moodToggleKey,
               label: 'Stimmung (optional)',
               // Open when the proposal already moved a mood value.
-              initiallyOpen: _startValues
-                  .skip(4)
-                  .any((v) => v != _defaultLevel),
+              initiallyOpen: _moodMovedFromDefault,
               child: Padding(
                 padding: const EdgeInsets.only(top: AppConstants.spacingSm),
                 child: StimmungTab(
@@ -285,29 +305,6 @@ class _GutFeelingTrackerScreenState
           ],
         ),
         saveBar: PinnedSaveBar(isLoading: _isSaving, onPressed: _save),
-      ),
-    );
-  }
-}
-
-/// The Bauchgefühl section's plain heading: a header to
-/// assistive tech, nothing to tap.
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      header: true,
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: AppTheme.fontSizeSubtitle,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.foreground,
-        ),
       ),
     );
   }

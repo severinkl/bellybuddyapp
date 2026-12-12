@@ -172,7 +172,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const _DashboardBackButton(),
+        leading: BackButton(onPressed: () => context.popOrGoDashboard()),
         title: const _RecommendationsTitle(),
         actions: const [
           _ChevronAction(_ChevronDirection.previous),
@@ -439,15 +439,6 @@ class _SwipeLayout extends ConsumerWidget {
 
 /// Above this many sets the dots are left out.
 const _maxDots = 8;
-
-/// The standard AppBar back arrow, leaving through [popOrGoDashboard].
-class _DashboardBackButton extends StatelessWidget {
-  const _DashboardBackButton();
-
-  @override
-  Widget build(BuildContext context) =>
-      BackButton(onPressed: () => context.popOrGoDashboard());
-}
 
 class _RecommendationPage extends ConsumerWidget {
   const _RecommendationPage({required this.recommendation});

@@ -91,18 +91,15 @@ List<String> normalizeSymptoms(Iterable<String> stored) {
   return out;
 }
 
-/// The label for a stored symptom [value] (the value itself when unknown).
-String symptomLabel(String value) {
+SymptomOption? _optionOf(String value) {
   for (final s in kSymptomOptions) {
-    if (s.value == value) return s.label;
-  }
-  return value;
-}
-
-/// The hint for a stored symptom [value] (null when it has none).
-String? symptomHint(String value) {
-  for (final s in kSymptomOptions) {
-    if (s.value == value) return s.hint;
+    if (s.value == value) return s;
   }
   return null;
 }
+
+/// The label for a stored symptom [value] (the value itself when unknown).
+String symptomLabel(String value) => _optionOf(value)?.label ?? value;
+
+/// The hint for a stored symptom [value] (null when it has none).
+String? symptomHint(String value) => _optionOf(value)?.hint;

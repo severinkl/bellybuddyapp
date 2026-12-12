@@ -18,8 +18,6 @@ class MoodSliderRow extends StatelessWidget {
   final String? leftLabel;
   final String rightLabel;
 
-  /// What assistive tech calls the slider; [rightLabel] when null.
-  final String? semanticLabel;
   final String leftMascot;
   final String rightMascot;
   final BoxFit mascotFit;
@@ -31,7 +29,6 @@ class MoodSliderRow extends StatelessWidget {
     this.leftLabel,
     required this.rightLabel,
     this.title,
-    this.semanticLabel,
     required this.leftMascot,
     required this.rightMascot,
     this.mascotFit = BoxFit.contain,
@@ -79,9 +76,9 @@ class MoodSliderRow extends StatelessWidget {
                   onChanged: onChanged,
                   rightLabel: rightLabel,
                   leftLabel: leftLabel,
-                  // Named for the symptom ([semanticLabel]); a mood row by
+                  // Named for the symptom ([title]); a mood row by
                   // the pole on the right the scale runs towards.
-                  semanticLabel: semanticLabel ?? rightLabel,
+                  semanticLabel: title ?? rightLabel,
                 ),
               ),
               const SizedBox(width: AppConstants.spacing6),

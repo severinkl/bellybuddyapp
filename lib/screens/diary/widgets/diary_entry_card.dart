@@ -7,6 +7,7 @@ import '../../../utils/date_format_utils.dart';
 import '../../../utils/gut_feeling_rating.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/buddy/need_icon.dart';
+import '../../../widgets/buddy/need_meter.dart';
 import 'meal_thumbnail.dart';
 
 class DiaryEntryCard extends StatelessWidget {
@@ -25,15 +26,6 @@ class DiaryEntryCard extends StatelessWidget {
   });
 
   static const pendingLabel = 'noch nicht gesendet';
-
-  /// The tile's background: the kind's soft Home care colour.
-  Color get _tileColor => switch (entry.type) {
-    DiaryEntryType.meal => AppTheme.careFoodSoft,
-    DiaryEntryType.toilet => AppTheme.careLooSoft,
-    DiaryEntryType.gutFeeling => AppTheme.careGutSoft,
-    DiaryEntryType.drink => AppTheme.careWaterSoft,
-    DiaryEntryType.note => AppTheme.noteEntrySoft,
-  };
 
   /// The Home care need an entry kind belongs to; null for a note.
   CareNeed? get _need => switch (entry.type) {
@@ -55,7 +47,7 @@ class DiaryEntryCard extends StatelessWidget {
       width: AppConstants.iconBadgeSm,
       height: AppConstants.iconBadgeSm,
       decoration: BoxDecoration(
-        color: _tileColor,
+        color: need == null ? AppTheme.noteEntrySoft : careColorsOf(need).soft,
         borderRadius: BorderRadius.circular(AppConstants.radiusIcon),
       ),
       child: Center(
