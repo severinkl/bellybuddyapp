@@ -16,6 +16,7 @@ import 'tried_follow_up_provider.dart';
 
 /// The flag suffix of the announcements offered once per user, ever:
 /// [BuddyAnnouncement.weeklyTipsOffer], [BuddyAnnouncement.firstTipOffer],
+/// [BuddyAnnouncement.day3Recipe],
 /// [BuddyAnnouncement.patternsUnlocked] and
 /// [BuddyAnnouncement.firstTipFailed].
 const onceSuffix = 'once';
@@ -58,6 +59,8 @@ final firstTipOfferDueProvider = Provider<bool>((ref) {
 ///   „Muster frei!", so a journey user who reaches day 7 with the day-3
 ///   offer still open sees the celebration first and the offer once back
 ///   on Home;
+/// - `day3Recipe` while day 3's recipe is owed
+///   ([JourneyRewards.recipeOwed]);
 /// - `weeklyTipsOffer` while it is due ([weeklyTipsOfferDueProvider]);
 /// - `firstTipFailed` once the day-3 first tip failed;
 /// - `testOffer` while a subject is due ([toleranceTestOfferDueProvider]),
@@ -86,6 +89,8 @@ final buddyOffersProvider = Provider<Map<BuddyAnnouncement, String>>((ref) {
       BuddyAnnouncement.patternsUnlocked: onceSuffix,
     if (ref.watch(firstTipOfferDueProvider))
       BuddyAnnouncement.firstTipOffer: onceSuffix,
+    if (ref.watch(journeyRewardsProvider)?.recipeOwed ?? false)
+      BuddyAnnouncement.day3Recipe: onceSuffix,
     if (ref.watch(weeklyTipsOfferDueProvider))
       BuddyAnnouncement.weeklyTipsOffer: onceSuffix,
     if (ref.watch(firstTipFailedProvider))
@@ -113,7 +118,8 @@ final buddyOffersProvider = Provider<Map<BuddyAnnouncement, String>>((ref) {
 /// that is only before the first decision (signed out, a new user's
 /// insights still loading), so this drops at most a previous user's cue
 /// (its flag is that user's). A reached goal applies while it is still
-/// the goal: one picked meanwhile (in „Dein Streak") withdraws it. A day's
+/// the goal: one picked meanwhile (in „Dein Streak") withdraws it. Day 3's
+/// owed recipe applies while still owed ([_day3RecipeApplies]). A day's
 /// reward applies while there is a day to announce
 /// ([journeyRewardAnnouncementProvider]): superseded (day 3's offer stands
 /// for it, the rewards gone), it doesn't celebrate for nothing. A test
@@ -131,6 +137,7 @@ final offerStillAppliesProvider = Provider.family<bool, BuddyAnnouncement>(
       ref.watch(weeklyTipsEnabledProvider) != true &&
           ref.watch(journeyProvider) == false,
     BuddyAnnouncement.firstTipOffer => _firstTipOfferApplies(ref),
+    BuddyAnnouncement.day3Recipe => _day3RecipeApplies(ref),
     BuddyAnnouncement.goalReached => _goalStillApplies(ref),
     BuddyAnnouncement.journeyReward =>
       ref.watch(journeyRewardAnnouncementProvider) != null,
@@ -196,6 +203,14 @@ bool _goalStillApplies(Ref ref) {
   final status = ref.watch(buddyProvider).value;
   final reached = status?.reachedGoal;
   return reached == null || status!.state.streakGoal == reached;
+}
+
+/// [offerStillAppliesProvider] of day 3's owed recipe: on the journey,
+/// while still owed (not opened meanwhile, e.g. in „Deine Belohnungen");
+/// its rewards not read yet, never withdrawn meanwhile.
+bool _day3RecipeApplies(Ref ref) {
+  if (ref.watch(journeyProvider) != true) return false;
+  return ref.watch(journeyRewardsProvider)?.recipeOwed ?? true;
 }
 
 /// [offerStillAppliesProvider] of the first-tip offer: on the journey,

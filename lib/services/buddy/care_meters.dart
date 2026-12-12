@@ -164,6 +164,14 @@ class CareLog {
   /// Whether a hard entry falls on [day]'s date.
   bool hardDayOn(DateTime day) => hardAt != null && isSameDay(hardAt!, day);
 
+  /// Whether [day]'s latest Bauchgefühl is „mittel" (the Buddy is calm,
+  /// never cheering): one of an earlier day, before the new day loads,
+  /// calms nothing.
+  bool calmOn(DateTime day) =>
+      lastGutFeelingLevel == GutFeelingRatingLevel.mittel &&
+      lastGutFeelingAt != null &&
+      isSameDay(lastGutFeelingAt!, day);
+
   DateTime? lastAt(CareNeed need) => switch (need) {
     CareNeed.food => lastMealAt,
     CareNeed.drink => lastDrinkAt,

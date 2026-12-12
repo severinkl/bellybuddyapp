@@ -191,10 +191,18 @@ int? announcementDay(JourneyRewards r, {required bool? weeklyTips}) {
 }
 
 /// [r] with the day-3 offer answered: [TipOffer.offered] becomes accepted
-/// or declined; [r] itself while undecided or once answered.
-JourneyRewards answerOffer(JourneyRewards r, {required bool accepted}) =>
-    r.tipOffer == TipOffer.offered
-    ? r.copyWith(tipOffer: accepted ? TipOffer.accepted : TipOffer.declined)
+/// or declined, declined with [owesRecipe] also owing day 3's recipe
+/// ([JourneyRewards.recipeOwed]); [r] itself while undecided or once
+/// answered.
+JourneyRewards answerOffer(
+  JourneyRewards r, {
+  required bool accepted,
+  bool owesRecipe = false,
+}) => r.tipOffer == TipOffer.offered
+    ? r.copyWith(
+        tipOffer: accepted ? TipOffer.accepted : TipOffer.declined,
+        recipeOwed: !accepted && owesRecipe ? true : null,
+      )
     : r;
 
 /// Whether the day-3 offer of a first tip is waiting for an answer: open

@@ -19,6 +19,7 @@ void main() {
     tipOffer: TipOffer.declined,
     firstTip: FirstTipState.failed,
     earnedOn: DateTime(2026, 11, 20),
+    recipeOwed: true,
   );
 
   group('JourneyRewards JSON', () {
@@ -38,6 +39,7 @@ void main() {
         'tipOffer': 'declined',
         'firstTip': 'failed',
         'earnedOn': '2026-11-20',
+        'recipeOwed': true,
       });
       expect(JourneyRewards.fromJson(_stored(full.toJson())), full);
     });
@@ -51,6 +53,7 @@ void main() {
         'tipOffer': null,
         'firstTip': null,
         'earnedOn': null,
+        'recipeOwed': false,
       });
       expect(JourneyRewards.fromJson(_stored(fresh.toJson())), fresh);
     });
@@ -183,6 +186,7 @@ void main() {
       expect(full.copyWith(tipOffer: TipOffer.offered), isNot(full));
       expect(full.copyWith(firstTip: FirstTipState.done), isNot(full));
       expect(full.copyWith(earnedOn: DateTime(2026, 11, 21)), isNot(full));
+      expect(full.copyWith(recipeOwed: false), isNot(full));
       expect(
         const RecipePick(id: 'c', title: 'C', matched: ['Reis']),
         isNot(const RecipePick(id: 'c', title: 'C', matched: ['Karotte'])),

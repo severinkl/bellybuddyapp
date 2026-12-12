@@ -342,6 +342,21 @@ void main() {
       expect(await stored(), rewards);
     });
 
+    test('„Nein" on Home owes day 3\'s recipe, stored (it survives a '
+        'restart); settleOwedRecipe clears it, stored', () async {
+      entries.insightSource = activeDays(3);
+      final c = container();
+      await rewardsOf(c);
+      final notifier = c.read(journeyRewardsProvider.notifier);
+
+      await notifier.answerTipOffer(accepted: false, owesRecipe: true);
+      expect((await stored())!.recipeOwed, isTrue);
+      expect(c.read(journeyRewardsProvider)!.recipeOwed, isTrue);
+
+      await notifier.settleOwedRecipe();
+      expect((await stored())!.recipeOwed, isFalse);
+    });
+
     test('setFirstTip: both changes at once stored in order; failed stored, '
         'and firstTipFailedProvider true', () async {
       entries.insightSource = activeDays(3);

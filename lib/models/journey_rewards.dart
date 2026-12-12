@@ -81,6 +81,7 @@ class JourneyRewards {
     this.tipOffer,
     this.firstTip,
     this.earnedOn,
+    this.recipeOwed = false,
   });
 
   /// The days whose reward is a recipe, in the order they are picked.
@@ -102,6 +103,7 @@ class JourneyRewards {
       tipOffer: TipOffer.values.asNameMap()[json['tipOffer']],
       firstTip: FirstTipState.values.asNameMap()[json['firstTip']],
       earnedOn: _dateFrom(json['earnedOn']),
+      recipeOwed: json['recipeOwed'] == true,
     );
   }
 
@@ -125,6 +127,10 @@ class JourneyRewards {
   /// kept. Today's reward is the earned day's only on that day.
   final DateTime? earnedOn;
 
+  /// „Nein, danke" on Home: day 3's recipe is owed to a later Home visit
+  /// (one sheet per visit); cleared once it was shown or opened.
+  final bool recipeOwed;
+
   JourneyRewards copyWith({
     int? earnedDay,
     bool? patternsFreed,
@@ -132,6 +138,7 @@ class JourneyRewards {
     TipOffer? tipOffer,
     FirstTipState? firstTip,
     DateTime? earnedOn,
+    bool? recipeOwed,
   }) => JourneyRewards(
     earnedDay: earnedDay ?? this.earnedDay,
     patternsFreed: patternsFreed ?? this.patternsFreed,
@@ -139,6 +146,7 @@ class JourneyRewards {
     tipOffer: tipOffer ?? this.tipOffer,
     firstTip: firstTip ?? this.firstTip,
     earnedOn: earnedOn ?? this.earnedOn,
+    recipeOwed: recipeOwed ?? this.recipeOwed,
   );
 
   Map<String, Object?> toJson() => {
@@ -154,6 +162,7 @@ class JourneyRewards {
       final day? => formatIsoDate(day),
       null => null,
     },
+    'recipeOwed': recipeOwed,
   };
 
   @override
@@ -164,7 +173,8 @@ class JourneyRewards {
       mapEquals(other.picks, picks) &&
       other.tipOffer == tipOffer &&
       other.firstTip == firstTip &&
-      other.earnedOn == earnedOn;
+      other.earnedOn == earnedOn &&
+      other.recipeOwed == recipeOwed;
 
   @override
   int get hashCode => Object.hash(
@@ -176,6 +186,7 @@ class JourneyRewards {
     tipOffer,
     firstTip,
     earnedOn,
+    recipeOwed,
   );
 
   @override
@@ -183,7 +194,8 @@ class JourneyRewards {
       'JourneyRewards(earnedDay: $earnedDay, patternsFreed: $patternsFreed, '
       'picks: $picks, tipOffer: ${tipOffer?.name}, '
       'firstTip: ${firstTip?.name}, '
-      'earnedOn: ${earnedOn == null ? null : formatIsoDate(earnedOn!)})';
+      'earnedOn: ${earnedOn == null ? null : formatIsoDate(earnedOn!)}, '
+      'recipeOwed: $recipeOwed)';
 }
 
 /// A stored `yyyy-MM-dd` date as the local day, at midnight; null for any

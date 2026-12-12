@@ -15,7 +15,9 @@ import 'package:belly_buddy/screens/patterns/patterns_screen.dart';
 import 'package:belly_buddy/screens/patterns/widgets/first_overview_card.dart';
 import 'package:belly_buddy/screens/patterns/widgets/day_class_look.dart';
 import 'package:belly_buddy/screens/patterns/widgets/insight_calendar.dart';
+import 'package:belly_buddy/screens/patterns/widgets/stats_section.dart';
 import 'package:belly_buddy/services/insights/insight_copy.dart';
+import 'package:belly_buddy/services/insights/stats_copy.dart';
 
 import '../../helpers/app_host.dart';
 
@@ -387,6 +389,26 @@ void main() {
       expect(find.text('Noch nichts, das oft dabei war.'), findsNWidgets(2));
       expect(find.text('oft dabei:'), findsNothing);
     });
+
+    testWidgets('a column emptied by staples says it left them out', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _insights(
+          goodDays: const DayColumn(days: 4, staplesLeftOut: true),
+          hardDays: const DayColumn(
+            days: 4,
+            often: [IngredientCount('Zwiebel', 3, of: 4)],
+            staplesLeftOut: true,
+          ),
+        ),
+      );
+
+      expect(find.text(InsightCopy.nothingOften), findsNothing);
+      expect(find.text(InsightCopy.staplesLeftOut), findsNWidgets(2));
+      expect(find.text('Zwiebel · an 3 von 4 schweren Tagen'), findsOneWidget);
+    });
   });
 
   group('Fällt mir auf', () {
@@ -460,6 +482,121 @@ void main() {
       expect(_noticedTitle, findsNothing);
       expect(find.text(InsightCopy.noticedTitle), findsNothing);
       expect(find.text(InsightCopy.nothingYet), findsNothing);
+    });
+  });
+
+  group('W4b: one block per food', () {
+    // The walk's day 30: Zwiebel in „Fällt mir auf", the hard column and
+    // the 90-day comparison; Karotte in the good column and „Bei dir
+    // unauffällig".
+    const zwiebel = Noticed(
+      name: 'Zwiebel',
+      hard: 9,
+      hardDays: 12,
+      good: 3,
+      goodDays: 18,
+    );
+    final stats = PatternStats(
+      windowDays: 90,
+      ratedDays: 60,
+      hardDays: 20,
+      ready: true,
+      ingredients: [
+        _stat('ingredient', 'zwiebel', 'Zwiebel', StatLevel.strong),
+        _stat('ingredient', 'paprika', 'Paprika', StatLevel.unsure),
+      ],
+      calm: [
+        _stat('ingredient', 'karotte', 'Karotte', StatLevel.calm),
+        _stat('ingredient', 'petersilie', 'Petersilie', StatLevel.calm),
+        _stat('ingredient', 'zwiebel', 'Zwiebel', StatLevel.calm),
+      ],
+    );
+
+    testWidgets('„Fällt mir auf" holds the numbers; the others name it or '
+        'leave it out', (tester) async {
+      await _pump(
+        tester,
+        _insights(
+          goodDays: const DayColumn(
+            days: 18,
+            often: [IngredientCount('Karotte', 13, of: 18)],
+          ),
+          hardDays: const DayColumn(
+            days: 12,
+            often: [
+              IngredientCount('Zwiebel', 9, of: 12),
+              IngredientCount('Zucchini', 6, of: 12),
+            ],
+          ),
+          noticed: const [zwiebel],
+          pick: const NoticedPick(zwiebel),
+        ),
+        stats: stats,
+      );
+
+      expect(find.text(InsightCopy.noticedRow(zwiebel)), findsOneWidget);
+      // Hard column: Zucchini with its numbers, Zwiebel by name only.
+      expect(find.text('Zwiebel · an 9 von 12 schweren Tagen'), findsNothing);
+      expect(
+        find.text('Zucchini · an 6 von 12 schweren Tagen'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(InsightCopy.inNoticedLine(const ['Zwiebel'])),
+        findsOneWidget,
+      );
+      expect(find.text('Karotte · an 13 von 18 guten Tagen'), findsOneWidget);
+
+      // 90 days: Zwiebel's row stays (badge, actions) in short form, its
+      // own 90-day figure kept.
+      expect(
+        find.byKey(StatsSection.rowKey('ingredient', 'zwiebel')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(StatsCopy.rowLine(stats.ingredients.first)),
+        findsNothing,
+      );
+      expect(
+        find.text(StatsCopy.shortRowLine(stats.ingredients.first)),
+        findsOneWidget,
+      );
+      expect(
+        find.text('90 Tage: nach 18 von 40 Tagen damit ein schwerer Tag'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(StatsCopy.rowLine(stats.ingredients.last)),
+        findsOneWidget,
+      );
+
+      // „Bei dir unauffällig": Karotte is only in the good column, so it
+      // stays; a „Fällt mir auf" food would go.
+      expect(find.text(StatsCopy.calmLine(stats.calm[0])), findsOneWidget);
+      expect(find.text(StatsCopy.calmLine(stats.calm[1])), findsOneWidget);
+      expect(find.text(StatsCopy.calmLine(stats.calm[2])), findsNothing);
+    });
+
+    testWidgets('a column whose items all moved still says they were often '
+        'there', (tester) async {
+      await _pump(
+        tester,
+        _insights(
+          hardDays: const DayColumn(
+            days: 12,
+            often: [IngredientCount('Zwiebel', 9, of: 12)],
+          ),
+          noticed: const [zwiebel],
+          pick: const NoticedPick(zwiebel),
+        ),
+      );
+
+      expect(find.text('oft dabei:'), findsNWidgets(2));
+      expect(
+        find.text(InsightCopy.inNoticedLine(const ['Zwiebel'])),
+        findsOneWidget,
+      );
+      expect(find.text(InsightCopy.nothingOften), findsNothing);
     });
   });
 

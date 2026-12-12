@@ -31,7 +31,8 @@ abstract final class InsightRules {
   /// … and on at least this share of them …
   static const InsightShare minOftenShare = (numerator: 1, denominator: 2);
 
-  /// … at most this many per column.
+  /// … at most this many per column, after dropping the staples: a food
+  /// „oft dabei" in both shown columns is listed in neither.
   static const maxOften = 5;
 
   // „Fällt mir auf".

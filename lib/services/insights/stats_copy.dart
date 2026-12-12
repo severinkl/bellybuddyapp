@@ -72,6 +72,13 @@ class StatsCopy {
       'nach ${i.exposedHard} von ${i.exposed} Tagen mit ${_dative(i)} ein '
       'schwerer Tag · ohne: ${i.unexposedHard} von ${i.unexposed}';
 
+  /// The short counts line of an ingredient row whose food a 30-day block
+  /// above lists (one block per food): only its own 90-day figure,
+  /// „90 Tage: nach 4 von 6 Tagen damit ein schwerer Tag".
+  static String shortRowLine(StatItem i) =>
+      '90 Tage: nach ${i.exposedHard} von ${i.exposed} Tagen damit ein '
+      'schwerer Tag';
+
   /// „Reis · an 18 Tagen gegessen, nicht öfter schwere Tage" (calm needs
   /// E ≥ 8).
   static String calmLine(StatItem i) =>
