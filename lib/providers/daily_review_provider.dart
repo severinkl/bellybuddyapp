@@ -253,7 +253,7 @@ final dailyReviewProvider = Provider<DailyReview?>((ref) {
 
   final suggestions = ref.watch(ingredientSuggestionProvider);
   // A failed load counts as loading: without the choices a rejected pair
-  // could be shown. The card retries it on the next Home visit.
+  // could be shown. Home's review slot retries it on the next visit.
   final choicesPending = ref.watch(
     alternativeChoicesProvider.select((v) => !v.hasValue),
   );

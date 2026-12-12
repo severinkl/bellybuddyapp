@@ -20,16 +20,75 @@ import '../../../utils/gut_feeling_rating.dart';
 import '../../../widgets/common/bb_button.dart';
 import '../../../widgets/common/bb_card.dart';
 
+/// Home's slot for the open review (Home keys it by the review day): the
+/// [DailyReviewCard] with its gap, only while the review is actionable
+/// ([DailyReview.actionable]) or „Probiere ich" was stored (kept for the
+/// life of this slot).
+///
+/// Mounted while there is a review, shown or not: each time it becomes
+/// visible (a Home visit: `TickerMode` on) it refreshes the suggestions, so
+/// the last meal's analysis is in, and retries choices that failed to load.
+class DailyReviewSlot extends ConsumerStatefulWidget {
+  const DailyReviewSlot({super.key});
+
+  @override
+  ConsumerState<DailyReviewSlot> createState() => _DailyReviewSlotState();
+}
+
+class _DailyReviewSlotState extends ConsumerState<DailyReviewSlot> {
+  /// `TickerMode` as last seen (false until the first dependency update).
+  bool _visible = false;
+
+  bool _saved = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible == _visible) return;
+    _visible = visible;
+    if (visible) {
+      // Not during a build: the provider's state changes as it loads.
+      Future.microtask(() {
+        if (mounted) {
+          unawaited(
+            ref.read(ingredientSuggestionProvider.notifier).fetchSuggestions(),
+          );
+          ref.read(alternativeChoicesProvider.notifier).retryIfFailed();
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final actionable = ref.watch(
+      dailyReviewProvider.select((review) => review?.actionable ?? false),
+    );
+    if (!actionable && !_saved) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DailyReviewCard(
+          onSaved: () {
+            if (mounted && !_saved) setState(() => _saved = true);
+          },
+        ),
+        AppConstants.gap16,
+      ],
+    );
+  }
+}
+
 /// Home's daily review ([dailyReviewProvider]), spec §4.3: the title with
 /// „×", the day (meals, the last gut feeling or the ask to log one), the
 /// extras, then the alternative („Probiere ich" / „Passt nicht für mich"),
 /// the neutral line, or — locked — the hint without names (with a pick)
 /// or the Plus line (without one); nothing of it while it still loads.
 ///
-/// Nothing while there is no review. Each time it becomes visible (a Home
-/// visit: `TickerMode` on) it refreshes the suggestions, so the last meal's
-/// analysis is in. „Probiere ich" stored, the card says so for the rest of
-/// its life (Home keys it by the review day).
+/// Nothing while there is no review. „Probiere ich" stored, the card says
+/// so for the rest of its life (Home keys it by the review day). The
+/// refresh on each Home visit is [DailyReviewSlot]'s.
 class DailyReviewCard extends ConsumerStatefulWidget {
   const DailyReviewCard({super.key, this.onSaved});
 
@@ -51,9 +110,6 @@ class DailyReviewCard extends ConsumerStatefulWidget {
 }
 
 class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
-  /// `TickerMode` as last seen (false until the first dependency update).
-  bool _visible = false;
-
   /// The pick being stored: shown (buttons off) until the write is done,
   /// while the provider may already have moved on to the next.
   ({AlternativePick pick, AlternativeChoiceKind kind})? _pending;
@@ -79,25 +135,6 @@ class _DailyReviewCardState extends ConsumerState<DailyReviewCard> {
     height: AppTheme.lineHeightSnug,
     color: AppTheme.mutedForeground,
   );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final visible = TickerMode.valuesOf(context).enabled;
-    if (visible == _visible) return;
-    _visible = visible;
-    if (visible) {
-      // Not during a build: the provider's state changes as it loads.
-      Future.microtask(() {
-        if (mounted) {
-          unawaited(
-            ref.read(ingredientSuggestionProvider.notifier).fetchSuggestions(),
-          );
-          ref.read(alternativeChoicesProvider.notifier).retryIfFailed();
-        }
-      });
-    }
-  }
 
   Future<void> _choose(AlternativePick pick, AlternativeChoiceKind kind) async {
     if (_pending != null) return;

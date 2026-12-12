@@ -267,7 +267,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         dailyReviewProvider.select((review) => review?.day),
                       );
                       if (day == null) return const SizedBox.shrink();
-                      return _DailyReviewSlot(key: ValueKey(day));
+                      return DailyReviewSlot(key: ValueKey(day));
                     },
                   ),
                   // Only the card rebuilds with the insights. It shows only
@@ -319,39 +319,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// The daily review card with its gap, only while the review is actionable
-/// ([DailyReview.actionable]) or „Probiere ich" was stored (kept for the
-/// life of this slot, which Home keys by the review day).
-class _DailyReviewSlot extends ConsumerStatefulWidget {
-  const _DailyReviewSlot({super.key});
-
-  @override
-  ConsumerState<_DailyReviewSlot> createState() => _DailyReviewSlotState();
-}
-
-class _DailyReviewSlotState extends ConsumerState<_DailyReviewSlot> {
-  bool _saved = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final actionable = ref.watch(
-      dailyReviewProvider.select((review) => review?.actionable ?? false),
-    );
-    if (!actionable && !_saved) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DailyReviewCard(
-          onSaved: () {
-            if (mounted && !_saved) setState(() => _saved = true);
-          },
-        ),
-        AppConstants.gap16,
-      ],
     );
   }
 }

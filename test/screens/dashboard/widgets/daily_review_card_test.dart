@@ -156,6 +156,7 @@ class _Harness {
     this.extras = const [],
     this.pending = false,
     this.plus,
+    this.slot = false,
   }) : groupsProvider =
            NotifierProvider<
              Switchable<List<IngredientSuggestionGroup>>,
@@ -169,6 +170,10 @@ class _Harness {
   final String? upsellRoute;
   final List<DailyReviewLine> extras;
   final bool pending;
+
+  /// Pumps Home's [DailyReviewSlot] (which refreshes on each visit) instead
+  /// of the bare card.
+  final bool slot;
 
   /// With a Plus answer, the real seams decide (Plus switch on, store
   /// available): [locked] and [upsellRoute] are not used.
@@ -238,8 +243,11 @@ class _Harness {
                     TickerMode(enabled: on, child: child!),
                 child: ValueListenableBuilder<bool>(
                   valueListenable: showCard,
-                  builder: (_, show, _) =>
-                      show ? const DailyReviewCard() : const SizedBox(),
+                  builder: (_, show, _) => !show
+                      ? const SizedBox()
+                      : slot
+                      ? const DailyReviewSlot()
+                      : const DailyReviewCard(),
                 ),
               ),
             ),
@@ -862,10 +870,10 @@ void main() {
       expect(h.location, '/extra');
     });
 
-    testWidgets('the card asks fetchSuggestions once per Home visit', (
+    testWidgets('the slot asks fetchSuggestions once per Home visit', (
       tester,
     ) async {
-      final h = _Harness();
+      final h = _Harness(slot: true);
       await h.pump(tester);
       expect(h.suggestions.fetches, 1);
 
@@ -887,7 +895,7 @@ void main() {
 
     testWidgets('choices failed on the first visit: retried on the next '
         'visit, the pick then skips the chosen pair', (tester) async {
-      final h = _Harness();
+      final h = _Harness(slot: true);
       h.service.fetchFails = true;
       await h.pump(tester);
       expect(h.service.fetches, 1);

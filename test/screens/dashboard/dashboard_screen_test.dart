@@ -47,6 +47,7 @@ import 'package:belly_buddy/providers/buddy_welcome_provider.dart';
 import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/providers/alternative_choices_provider.dart';
 import 'package:belly_buddy/providers/daily_review_provider.dart';
+import 'package:belly_buddy/providers/ingredient_suggestion_provider.dart';
 import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/repositories/recommendation_repository.dart';
 import 'package:belly_buddy/screens/dashboard/widgets/tips_row.dart';
@@ -692,27 +693,102 @@ void main() {
       });
     }
 
-    testWidgets('a pending alternative: the card is shown', (tester) async {
+    for (final c in [
+      (
+        name: 'a gut feeling logged: no card, nothing to flash',
+        gut: GutFeelingRatingLevel.gut as GutFeelingRatingLevel?,
+        locked: false,
+        shown: false,
+      ),
+      (
+        name: 'locked, a gut feeling logged: no card',
+        gut: GutFeelingRatingLevel.gut,
+        locked: true,
+        shown: false,
+      ),
+      (
+        name: 'no gut feeling yet: the card with the gut ask',
+        gut: null,
+        locked: false,
+        shown: true,
+      ),
+    ]) {
+      testWidgets('a pending alternative, ${c.name}', (tester) async {
+        final review = DailyReview(
+          day: ReviewDay(DateTime(2026, 11, 27), yesterday: false),
+          meals: 2,
+          lastGut: c.gut,
+          alternative: null,
+          alternativeLocked: c.locked,
+          alternativePending: true,
+          extras: const [],
+        );
+        await tester.pumpWithProviders(
+          const DashboardScreen(),
+          overrides: [
+            ..._overrides(),
+            dailyReviewProvider.overrideWithValue(review),
+            dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          ],
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(
+          find.byKey(DailyReviewCard.cardKey, skipOffstage: false),
+          c.shown ? findsOneWidget : findsNothing,
+        );
+      });
+    }
+
+    testWidgets('the review hidden: each Home visit still refreshes the '
+        'suggestions and retries the choices', (tester) async {
+      final suggestions = _CountingSuggestions();
+      final choices = _CountingChoices();
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
       final review = DailyReview(
         day: ReviewDay(DateTime(2026, 11, 27), yesterday: false),
         meals: 2,
         lastGut: GutFeelingRatingLevel.gut,
         alternative: null,
         alternativeLocked: false,
-        alternativePending: true,
         extras: const [],
       );
       await tester.pumpWithProviders(
-        const DashboardScreen(),
+        ValueListenableBuilder<bool>(
+          valueListenable: visible,
+          builder: (_, on, child) => TickerMode(enabled: on, child: child!),
+          child: const DashboardScreen(),
+        ),
         overrides: [
           ..._overrides(),
           dailyReviewProvider.overrideWithValue(review),
           dailyReviewUpsellRouteProvider.overrideWithValue(null),
+          ingredientSuggestionProvider.overrideWith(() => suggestions),
+          alternativeChoicesProvider.overrideWith(() => choices),
         ],
       );
       await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        find.byKey(DailyReviewCard.cardKey, skipOffstage: false),
+        findsNothing,
+      );
+      final fetches = suggestions.fetches;
+      final retries = choices.retries;
 
-      expect(find.byKey(DailyReviewCard.cardKey), findsOneWidget);
+      // Another tab, then Home again.
+      visible.value = false;
+      await tester.pump();
+      visible.value = true;
+      await tester.pump();
+      await tester.pump();
+
+      expect(suggestions.fetches, fetches + 1);
+      expect(choices.retries, retries + 1);
+      expect(
+        find.byKey(DailyReviewCard.cardKey, skipOffstage: false),
+        findsNothing,
+      );
     });
 
     testWidgets('„Probiere ich" stored: the card stays although the review '
@@ -2236,6 +2312,29 @@ class _NoChoices implements AlternativeChoiceService {
 }
 
 /// Choices that store every verdict at once.
+/// Counts [fetchSuggestions]; holds no groups.
+class _CountingSuggestions extends IngredientSuggestionNotifier {
+  int fetches = 0;
+
+  @override
+  AsyncValue<List<IngredientSuggestionGroup>> build() =>
+      const AsyncValue.data([]);
+
+  @override
+  Future<void> fetchSuggestions() async => fetches++;
+}
+
+/// Counts [retryIfFailed]; no choices.
+class _CountingChoices extends AlternativeChoicesNotifier {
+  int retries = 0;
+
+  @override
+  Future<List<AlternativeChoice>> build() async => const [];
+
+  @override
+  void retryIfFailed() => retries++;
+}
+
 class _SavingChoices extends AlternativeChoicesNotifier {
   @override
   Future<List<AlternativeChoice>> build() async => const [];
