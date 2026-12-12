@@ -5,7 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../utils/url_utils.dart';
 
 /// The GDPR Art. 9 health-data consent text and (unless [showCheckbox] is
-/// false) the privacy policy link and the explicit-consent checkbox. Shared by
+/// false) the privacy policy link and the explicit-consent checkbox. The text
+/// names no provider and no provider's country: the linked policy does. Shared by
 /// the post-login [HealthConsentScreen] and the registration wizard's
 /// consent step so both ask for the same consent with the same wording; the
 /// wizard pins the [HealthConsentPrivacyLink] and the [HealthConsentCheckbox]
@@ -87,11 +88,12 @@ class HealthConsentContent extends StatelessWidget {
         ),
         AppConstants.gap12,
         const Text(
-          'Fotos und Beschreibungen deiner Mahlzeiten wertet die KI eines '
-          'Dienstleisters in den USA für uns aus – bei den wöchentlichen Tipps '
-          'und „Für mich anpassen“ auch die dafür nötigen Einträge, erst wenn '
-          'du das einschaltest bzw. antippst. Muster sind eine Beobachtung, '
-          'kein medizinischer Befund.',
+          'Fotos und Beschreibungen deiner Mahlzeiten wertet eine KI für uns '
+          'aus – bei den wöchentlichen Tipps, „Für mich anpassen“ und im Chat '
+          'mit dem Belly Buddy auch die dafür nötigen Einträge und deine '
+          'Nachrichten, erst wenn du das einschaltest, antippst oder dem '
+          'Buddy schreibst. Muster sind eine Beobachtung, kein medizinischer '
+          'Befund.',
           style: TextStyle(
             fontSize: AppTheme.fontSizeBody,
             color: AppTheme.mutedForeground,

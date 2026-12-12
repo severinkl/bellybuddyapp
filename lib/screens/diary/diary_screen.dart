@@ -50,6 +50,21 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
   DateTime _dateAt(int index) =>
       DateTime(_firstDate.year, _firstDate.month, _firstDate.day + index);
 
+  /// Opens the calendar on [date]; a picked day becomes the diary's day.
+  Future<void> _pickDay(DateTime date) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: _firstDate,
+      lastDate: _today,
+      locale: const Locale('de', 'DE'),
+    );
+    if (picked != null) {
+      HapticService.light();
+      ref.read(diaryDateProvider.notifier).set(picked);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -124,22 +139,35 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
             ),
             Expanded(
               child: Semantics(
+                key: DiaryScreen.dayLabelKey,
                 header: true,
+                button: true,
+                onTap: () => _pickDay(date),
                 // A day of another year shows short (no weekday, so it fits
                 // at larger text); read out, it is the full date.
                 label: date.year == _today.year
-                    ? null
+                    ? formatDiaryDayLabel(date, _today)
                     : formatDateWeekdayLong(date),
-                excludeSemantics: date.year != _today.year,
-                child: Text(
-                  formatDiaryDayLabel(date, _today),
-                  key: DiaryScreen.dayLabelKey,
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: AppTheme.fontSizeTitle,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.foreground,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _pickDay(date),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: AppConstants.minTapTarget,
+                    ),
+                    child: Center(
+                      child: Text(
+                        formatDiaryDayLabel(date, _today),
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: AppTheme.fontSizeTitle,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.foreground,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -148,6 +176,8 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
               tapKey: DiaryScreen.nextDayKey,
               icon: Icons.chevron_right,
               semanticLabel: 'Nächster Tag',
+              disabledIconColor: AppTheme.foregroundInactive,
+              backgroundColor: isToday ? AppTheme.muted : null,
               onPressed: isToday
                   ? null
                   : () {
@@ -167,66 +197,67 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
           HapticService.light();
           ref.read(diaryDateProvider.notifier).set(_dateAt(index));
         },
-        itemBuilder: (context, index) =>
-            _DiaryPage(date: _dateAt(index), today: _today),
+        itemBuilder: (context, index) => _DiaryPage(
+          date: _dateAt(index),
+          today: _today,
+          onPickDay: () => _pickDay(_dateAt(index)),
+        ),
       ),
     );
   }
 }
 
 class _DiaryPage extends ConsumerWidget {
-  const _DiaryPage({required this.date, required this.today});
+  const _DiaryPage({
+    required this.date,
+    required this.today,
+    required this.onPickDay,
+  });
 
   final DateTime date;
   final DateTime today;
+  final VoidCallback onPickDay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // „Heute" / „Gestern" in the bar say the day: the row adds its date. Any
+    // other day's label already is the date.
+    final showDate =
+        isSameDay(date, today) || isSameDay(date, addDays(today, -1));
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppConstants.spacingMd,
-            vertical: AppConstants.spacingSm,
-          ),
-          child: GestureDetector(
-            onTap: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: date,
-                firstDate: _DiaryScreenState._firstDate,
-                lastDate: today,
-                locale: const Locale('de', 'DE'),
-              );
-              if (picked != null) {
-                HapticService.light();
-                ref.read(diaryDateProvider.notifier).set(picked);
-              }
-            },
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.calendar_today,
-                  size: 18,
-                  color: AppTheme.mutedForeground,
-                ),
-                const SizedBox(width: AppConstants.spacingSm),
-                Flexible(
-                  child: Text(
-                    formatDateWeekday(date),
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: AppTheme.fontSizeSubtitle,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.foreground,
+        if (showDate)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingMd,
+              vertical: AppConstants.spacingSm,
+            ),
+            child: GestureDetector(
+              onTap: onPickDay,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.calendar_today,
+                    size: 18,
+                    color: AppTheme.mutedForeground,
+                  ),
+                  const SizedBox(width: AppConstants.spacingSm),
+                  Flexible(
+                    child: Text(
+                      formatDateShort(date),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: AppTheme.fontSizeSubtitle,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.foreground,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
         Expanded(
           child: _DiaryBody(date: date, isToday: isSameDay(date, today)),
         ),

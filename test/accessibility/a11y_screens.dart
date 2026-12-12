@@ -23,6 +23,7 @@ import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/chat_menu.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/message_actions_sheet.dart';
 import 'package:belly_buddy/screens/buddy_chat/widgets/report_sheet.dart';
+import 'package:belly_buddy/screens/trackers/gut_feeling/gut_feeling_tracker_screen.dart';
 import 'package:belly_buddy/providers/buddy_chat_provider.dart';
 import 'package:belly_buddy/providers/chat_card_actions.dart';
 import 'package:belly_buddy/providers/dictation_provider.dart';
@@ -920,16 +921,18 @@ Future<void> _typeGutFeelingNote(
   await tester.enterText(find.byKey(NoteField.fieldKey), 'a\nb\nc\nd\ne');
 }
 
-/// Scrolls „Wie geht's dir?" down to its „Stimmung" section: the five mood
-/// sliders at their preset best value.
+/// Opens „Wie geht's dir?"'s „Stimmung (optional)" section and scrolls down
+/// to it: the five mood sliders at their preset best value.
 Future<void> _scrollToStimmung(WidgetTester tester, ProviderContainer _) async {
-  // The heading just below the top of the viewport: what is above it is
+  final toggle = find.byKey(GutFeelingTrackerScreen.moodToggleKey);
+  await tester.ensureVisible(toggle);
+  await tester.pumpAndSettle();
+  await tester.tap(toggle);
+  await tester.pumpAndSettle();
+  // The row just below the top of the viewport: what is above it is
   // scrolled out whole, not left as a clipped sliver the tap-size checks
   // would read.
-  await Scrollable.ensureVisible(
-    tester.element(find.text('Stimmung')),
-    alignment: 0.1,
-  );
+  await Scrollable.ensureVisible(tester.element(toggle), alignment: 0.1);
   await tester.pumpAndSettle();
 }
 

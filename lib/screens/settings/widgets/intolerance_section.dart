@@ -26,6 +26,7 @@ class IntoleranceSection extends StatelessWidget {
       children: [
         BbChipSelector(
           options: AppConstants.intoleranceOptions,
+          alignment: WrapAlignment.start,
           selected: profile.intolerances,
           onChanged: (v) {
             final added = v.where((s) => !profile.intolerances.contains(s));

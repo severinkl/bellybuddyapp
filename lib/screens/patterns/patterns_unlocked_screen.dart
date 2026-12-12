@@ -14,7 +14,6 @@ import '../../widgets/buddy/buddy_actions.dart';
 import '../../widgets/buddy/buddy_controller.dart';
 import '../../widgets/buddy/buddy_pose.dart';
 import '../../widgets/buddy/buddy_stage.dart';
-import '../../widgets/common/bb_button.dart';
 import '../../widgets/common/bb_success_overlay.dart';
 
 /// „Muster frei!": the full-screen celebration of day 7, pushed by the Buddy
@@ -99,12 +98,17 @@ class _PatternsUnlockedScreenState
           child: BuddyStage(controller: _buddy, bubbleHeight: 0),
         ),
         actions: [
-          BbButton(
-            tapKey: PatternsUnlockedScreen.openKey,
-            label: overview
-                ? PatternsUnlockedScreen.overviewOpen
-                : InsightCopy.openPatterns,
-            onPressed: () => context.pushReplacement(RoutePaths.patterns),
+          // The overlay's own pill, like the other celebrations: a button of
+          // the page's green inside it read as a thick pale ring.
+          BbPillAction(
+            key: PatternsUnlockedScreen.openKey,
+            onTap: () => context.pushReplacement(RoutePaths.patterns),
+            child: Text(
+              overview
+                  ? PatternsUnlockedScreen.overviewOpen
+                  : InsightCopy.openPatterns,
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
         // Back, or Home when nothing is below (a deep link, restored

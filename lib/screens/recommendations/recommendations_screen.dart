@@ -172,7 +172,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const _DashboardBackButton(),
+        leading: BackButton(onPressed: () => context.popOrGoDashboard()),
         title: const _RecommendationsTitle(),
         actions: const [
           _ChevronAction(_ChevronDirection.previous),
@@ -439,29 +439,6 @@ class _SwipeLayout extends ConsumerWidget {
 
 /// Above this many sets the dots are left out.
 const _maxDots = 8;
-
-/// Leading back button: icon-only inside a subtle tonal pill.
-/// The pill surface is what distinguishes this from the bare chevron
-/// `IconButton`s in the AppBar actions slot.
-class _DashboardBackButton extends StatelessWidget {
-  const _DashboardBackButton();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: IconButton(
-        onPressed: () => context.popOrGoDashboard(),
-        icon: const Icon(Icons.arrow_back_ios_new),
-        iconSize: AppConstants.iconSizeSm,
-        tooltip: 'Zurück',
-        style: IconButton.styleFrom(
-          backgroundColor: AppTheme.muted,
-          foregroundColor: AppTheme.foreground,
-        ),
-      ),
-    );
-  }
-}
 
 class _RecommendationPage extends ConsumerWidget {
   const _RecommendationPage({required this.recommendation});

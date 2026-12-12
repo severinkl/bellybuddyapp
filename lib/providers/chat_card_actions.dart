@@ -17,6 +17,7 @@ import '../repositories/drink_repository.dart';
 import '../repositories/notification_repository.dart';
 import '../services/buddy/buddy_mood_logic.dart';
 import '../services/buddy_chat_service.dart';
+import '../utils/drink_helpers.dart';
 import '../utils/error_copy.dart';
 import '../utils/gut_feeling_rating.dart';
 import '../utils/logger.dart';
@@ -829,7 +830,7 @@ class ChatCardActions {
       case DrinkProposal():
         final drink = await _drinkOf(proposal);
         if (drink == null) return null;
-        final entry = _drinkEntryOf(proposal, id: id, drinkName: drink.name);
+        final entry = _drinkEntryOf(proposal, id: id, drink: drink);
         return logged(EntryKind.drink, () => _entries.addDrinkEntry(entry));
       case ToiletProposal():
         final entry = _toiletEntryOf(proposal, id: id);
@@ -853,15 +854,47 @@ class ChatCardActions {
     }
   }
 
-  /// The proposed drink in the user's drinks: null when it is not among
-  /// them any more. Without the list (offline) the proposal's name stands.
-  Future<Drink?> _drinkOf(DrinkProposal proposal) async {
+  /// The drink [proposal] is entered under: null when it is a drink of
+  /// the app that is not among the user's drinks any more.
+  Future<Drink?> _drinkOf(DrinkProposal proposal) {
+    final id = proposal.drinkId;
+    return id == null
+        ? _newDrink(proposal.drinkName)
+        : _listedDrink(id, proposal);
+  }
+
+  /// A new drink ([DrinkProposal.isNew]): the drink of that name on the
+  /// list if there is one by now (the group's earlier card added it; the
+  /// name as core matches it, ignoring case), else it is added to the
+  /// user's own drinks as the drink tracker adds one. An add that fails
+  /// looks again: another card's save of the same name at the same moment
+  /// may have added it (one own drink per name), and that one is taken.
+  /// That needs the server, so offline it throws.
+  Future<Drink> _newDrink(String name) async {
+    final userId = ref.read(currentUserIdProvider);
+    if (userId == null) throw StateError('a new drink needs a user');
+    final repo = ref.read(drinkRepositoryProvider);
+    if (DrinkHelpers.named(name, await repo.fetchAll()) case final listed?) {
+      return listed;
+    }
+    try {
+      return await repo.addOwnDrink(name, userId: userId);
+    } catch (_) {
+      final added = DrinkHelpers.named(name, await repo.fetchAll());
+      if (added == null) rethrow;
+      return added;
+    }
+  }
+
+  /// The drink [id] in the user's drinks, null when it is not among them
+  /// any more. Without the list (offline) the proposal's name stands.
+  Future<Drink?> _listedDrink(String id, DrinkProposal proposal) async {
     try {
       final drinks = await ref.read(drinkRepositoryProvider).fetchAll();
-      return drinks.where((d) => d.id == proposal.drinkId).firstOrNull;
+      return drinks.where((d) => d.id == id).firstOrNull;
     } catch (e) {
       _log.warn('drinks not loaded for a drink card (${e.runtimeType})');
-      return Drink(id: proposal.drinkId, name: proposal.drinkName);
+      return Drink(id: id, name: proposal.drinkName);
     }
   }
 
@@ -921,17 +954,17 @@ class ChatCardActions {
         ingredients: [for (final i in proposal.ingredients) i.name],
       );
 
-  /// The drink [proposal] proposes, as the new entry [id], named
-  /// [drinkName] (the user's drink's name).
+  /// What [proposal] proposes, as the new entry [id] of [drink] (the
+  /// user's drink: the proposed one, or the one just added for a new one).
   static DrinkEntry _drinkEntryOf(
     DrinkProposal proposal, {
     required String id,
-    required String drinkName,
+    required Drink drink,
   }) => DrinkEntry(
     id: id,
     trackedAt: proposal.trackedAt,
-    drinkId: proposal.drinkId,
-    drinkName: drinkName,
+    drinkId: drink.id,
+    drinkName: drink.name,
     amountMl: proposal.amountMl,
   );
 

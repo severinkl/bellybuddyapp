@@ -51,6 +51,19 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('the positive badge is left out of the page head', (
+      tester,
+    ) async {
+      const head = RecipePageHead(
+        image: ColoredBox(color: Colors.black),
+        title: 'Reis mit Honig',
+        badge: FitsBadge(),
+      );
+      await pump(tester, head);
+      expect(find.byType(FitBadgeView), findsNothing);
+      expect(find.text(RecipeCopy.fits), findsNothing);
+    });
+
     testWidgets('an adapted tag sits on the picture, „Für dich angepasst"', (
       tester,
     ) async {

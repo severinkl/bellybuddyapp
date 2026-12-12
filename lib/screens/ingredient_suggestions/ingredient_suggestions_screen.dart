@@ -233,7 +233,7 @@ class _IngredientSuggestionsScreenState
                         AppConstants.spacingSm,
                       ),
                       child: Text(
-                        '${filtered.length} ${filtered.length == 1 ? 'Alternative' : 'Alternativen'}',
+                        '${filtered.length} ${filtered.length == 1 ? 'Zutat' : 'Zutaten'}',
                         style: const TextStyle(
                           fontSize: AppTheme.fontSizeCaptionLG,
                           color: AppTheme.mutedForeground,

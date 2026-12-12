@@ -143,7 +143,7 @@ class RecipeCardShell extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
-                  if (badge != null) ...[
+                  if (badge != null && badge.isException) ...[
                     AppConstants.gap6,
                     FitBadgeView(badge, small: true),
                   ],

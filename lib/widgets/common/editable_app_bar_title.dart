@@ -21,6 +21,9 @@ class EditableAppBarTitle extends StatefulWidget {
   final String placeholder;
   final bool autofocusOnMount;
   final bool placeholderIsTitle;
+
+  /// Lines the shown title wraps to before the ellipsis.
+  final int maxLines;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onTextChanged;
 
@@ -31,6 +34,7 @@ class EditableAppBarTitle extends StatefulWidget {
     this.onChanged,
     this.autofocusOnMount = false,
     this.placeholderIsTitle = false,
+    this.maxLines = 1,
     this.onTextChanged,
   }) : assert(
          onChanged != null || onTextChanged != null,
@@ -154,7 +158,7 @@ class _EditableAppBarTitleState extends State<EditableAppBarTitle> {
                 Flexible(
                   child: Text(
                     isEmpty ? widget.placeholder : text,
-                    maxLines: 1,
+                    maxLines: widget.maxLines,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: AppTheme.fontSizeTitle,

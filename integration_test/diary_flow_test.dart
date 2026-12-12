@@ -103,12 +103,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openDiary(tester);
-    expect(find.text(formatDateWeekday(today())), findsWidgets);
+    expect(find.text(formatDiaryDayLabel(today(), today())), findsWidgets);
 
     await _goToPreviousDay(tester);
 
     expect(find.byType(DiaryScreen), findsOneWidget);
-    expect(find.text(formatDateWeekday(yesterday())), findsWidgets);
+    expect(find.text(formatDiaryDayLabel(yesterday(), today())), findsWidgets);
   });
 
   testWidgets(
@@ -121,7 +121,7 @@ void main() {
       await _openDiary(tester);
       await _goToPreviousDay(tester);
       final day = yesterday();
-      expect(find.text(formatDateWeekday(day)), findsWidgets);
+      expect(find.text(formatDiaryDayLabel(day, today())), findsWidgets);
       expect(
         find.text('Hier ist es so leer, ich hör mein eigenes Echo.'),
         findsOneWidget,
@@ -145,7 +145,7 @@ void main() {
 
       // Back on yesterday's page, which now shows the entry at 12:00.
       expect(find.byType(DiaryScreen), findsOneWidget);
-      expect(find.text(formatDateWeekday(day)), findsWidgets);
+      expect(find.text(formatDiaryDayLabel(day, today())), findsWidgets);
       final card = find.byType(DiaryEntryCard);
       expect(card, findsOneWidget);
       expect(

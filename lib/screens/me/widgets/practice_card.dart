@@ -26,7 +26,8 @@ class PracticeCardSlot extends ConsumerWidget {
     final practice = ref.watch(practiceProvider).value;
     if (practice == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppConstants.spacing12),
+      // The gap to the first group below; nothing without a practice.
+      padding: const EdgeInsets.only(bottom: AppConstants.spacingLg),
       child: PracticeCard(practice: practice, openUrl: openUrl),
     );
   }

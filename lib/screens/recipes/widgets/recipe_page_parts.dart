@@ -78,7 +78,7 @@ class RecipePageHead extends StatelessWidget {
           ),
         ),
         if (meta.isNotEmpty) ...[AppConstants.gap8, RecipeMetaLine(meta)],
-        if (badge != null) ...[
+        if (badge != null && badge.isException) ...[
           AppConstants.gap8,
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -90,7 +90,7 @@ class RecipePageHead extends StatelessWidget {
   }
 }
 
-/// A white card of a recipe page („Zutaten", „Zubereitung") with a heading
+/// A card of a recipe page („Zutaten", „Zubereitung") in [color], with a heading
 /// and, at its right, „für [servings]" or a [trailing] (in
 /// [AppTheme.captionMutedStyle]).
 class RecipeSectionCard extends StatelessWidget {
@@ -99,6 +99,7 @@ class RecipeSectionCard extends StatelessWidget {
     required this.title,
     this.servings,
     this.trailing,
+    this.color = Colors.white,
     required this.children,
   });
 
@@ -107,6 +108,9 @@ class RecipeSectionCard extends StatelessWidget {
   /// E.g. „2 Portionen", said as „für 2 Portionen"; instead of [trailing].
   final String? servings;
   final Widget? trailing;
+
+  /// White on the pink capture pages; [AppTheme.card] on white reading pages.
+  final Color color;
   final List<Widget> children;
 
   @override
@@ -119,7 +123,7 @@ class RecipeSectionCard extends StatelessWidget {
       null => this.trailing,
     };
     return BbCard(
-      color: Colors.white,
+      color: color,
       showBorder: false,
       radius: AppConstants.radiusRound,
       child: Column(

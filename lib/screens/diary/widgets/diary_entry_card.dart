@@ -1,20 +1,14 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../providers/diary_provider.dart';
+import '../../../services/buddy/daily_care.dart';
 import '../../../utils/date_format_utils.dart';
 import '../../../utils/gut_feeling_rating.dart';
 import '../../../widgets/common/bb_card.dart';
-import '../../../widgets/common/mascot_image.dart';
+import '../../../widgets/buddy/need_icon.dart';
+import '../../../widgets/buddy/need_meter.dart';
 import 'meal_thumbnail.dart';
-
-String mascotForRating(GutFeelingRatingLevel level) => switch (level) {
-  GutFeelingRatingLevel.spiGut => AppConstants.mascotCool,
-  GutFeelingRatingLevel.gut => AppConstants.mascotEnergetic,
-  GutFeelingRatingLevel.mittel => AppConstants.mascotHappy,
-  GutFeelingRatingLevel.schlecht => AppConstants.mascotSad,
-};
 
 class DiaryEntryCard extends StatelessWidget {
   final DiaryEntry entry;
@@ -31,25 +25,15 @@ class DiaryEntryCard extends StatelessWidget {
     this.pending = false,
   });
 
-  static const severityKey = Key('diary_card_severity');
   static const pendingLabel = 'noch nicht gesendet';
 
-  /// A Bauchgefühl's worst symptom in words; null for the other kinds and
-  /// when the subtitle already says it („Alles gut").
-  String? get _severityLine {
-    if (entry.data case GutFeelingDiaryData(:final gutFeeling)) {
-      final line = gutFeelingCardLine(gutFeeling);
-      return line == entry.subtitle ? null : line;
-    }
-    return null;
-  }
-
-  Color get _color => switch (entry.type) {
-    DiaryEntryType.meal => AppTheme.primary,
-    DiaryEntryType.toilet => AppTheme.info,
-    DiaryEntryType.gutFeeling => AppTheme.warning,
-    DiaryEntryType.drink => AppTheme.success,
-    DiaryEntryType.note => AppTheme.noteEntry,
+  /// The Home care need an entry kind belongs to; null for a note.
+  CareNeed? get _need => switch (entry.type) {
+    DiaryEntryType.meal => CareNeed.food,
+    DiaryEntryType.toilet => CareNeed.toilet,
+    DiaryEntryType.gutFeeling => CareNeed.gutFeeling,
+    DiaryEntryType.drink => CareNeed.drink,
+    DiaryEntryType.note => null,
   };
 
   Widget get _leadingWidget {
@@ -58,47 +42,31 @@ class DiaryEntryCard extends StatelessWidget {
         return MealThumbnail(imageUrl: meal.imageUrl!);
       }
     }
-    if (entry.data case GutFeelingDiaryData(:final gutFeeling)) {
-      final rating = calculateGutFeelingRating(gutFeeling);
-      return MascotImage(
-        assetPath: mascotForRating(rating.level),
-        width: AppConstants.iconBadgeSm,
-        height: AppConstants.iconBadgeSm,
-      );
-    }
-    if (entry.type == DiaryEntryType.toilet) {
-      return Container(
-        width: AppConstants.iconBadgeSm,
-        height: AppConstants.iconBadgeSm,
-        decoration: BoxDecoration(
-          color: _color.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(AppConstants.radiusIcon),
-        ),
-        child: Center(
-          child: SvgPicture.asset(
-            AppConstants.toiletPaperSvg,
-            width: 22,
-            height: 22,
-            excludeFromSemantics: true,
-          ),
-        ),
-      );
-    }
-    final icon = switch (entry.type) {
-      DiaryEntryType.meal => Icons.restaurant,
-      DiaryEntryType.toilet => Icons.wc,
-      DiaryEntryType.gutFeeling => Icons.favorite,
-      DiaryEntryType.drink => Icons.water_drop_outlined,
-      DiaryEntryType.note => AppConstants.noteEntryIcon,
-    };
+    final need = _need;
     return Container(
       width: AppConstants.iconBadgeSm,
       height: AppConstants.iconBadgeSm,
       decoration: BoxDecoration(
-        color: _color.withValues(alpha: 0.15),
+        color: need == null ? AppTheme.noteEntrySoft : careColorsOf(need).soft,
         borderRadius: BorderRadius.circular(AppConstants.radiusIcon),
       ),
-      child: Icon(icon, color: _color, size: 20),
+      child: Center(
+        child: need == null
+            ? const Icon(
+                AppConstants.noteEntryIcon,
+                color: AppTheme.noteEntry,
+                size: AppConstants.iconSizeClose,
+              )
+            : NeedIcon(
+                need,
+                size: AppConstants.iconSizeMd,
+                gutFeeling: switch (entry.data) {
+                  GutFeelingDiaryData(:final gutFeeling) =>
+                    calculateGutFeelingRating(gutFeeling).level,
+                  _ => null,
+                },
+              ),
+      ),
     );
   }
 
@@ -124,18 +92,6 @@ class DiaryEntryCard extends StatelessWidget {
                       color: AppTheme.foreground,
                     ),
                   ),
-                  if (_severityLine case final line?)
-                    Text(
-                      line,
-                      key: severityKey,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: AppTheme.fontSizeCaptionLG,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.foreground,
-                      ),
-                    ),
                   Text(
                     entry.subtitle,
                     maxLines: 2,

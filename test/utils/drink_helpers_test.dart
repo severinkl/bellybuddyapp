@@ -340,22 +340,6 @@ void main() {
       expect(DrinkHelpers.summaryLine(t, null), 'Pfefferminztee');
     });
 
-    test('timeLabel', () {
-      final now = DateTime(2026, 11, 27, 15);
-      expect(
-        DrinkHelpers.timeLabel(DateTime(2026, 11, 27, 14, 30), now),
-        'Heute, 14:30',
-      );
-      expect(
-        DrinkHelpers.timeLabel(DateTime(2026, 11, 26, 14, 30), now),
-        'Gestern, 14:30',
-      );
-      expect(
-        DrinkHelpers.timeLabel(DateTime(2026, 11, 19, 9, 5), now),
-        '19. Nov., 09:05',
-      );
-    });
-
     test('buildQuickDrinks fills a user without history with starters', () {
       final all = [
         makeDrink('a', 'Apfelsaftschorle'),

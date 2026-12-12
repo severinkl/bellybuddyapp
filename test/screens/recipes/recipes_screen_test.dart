@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/providers/core_providers.dart';
 import 'package:belly_buddy/providers/recipe_search_provider.dart';
 import 'package:belly_buddy/providers/user_recipes_provider.dart';
@@ -48,6 +49,14 @@ void main() {
       find.text('Dein Kochbuch ist noch leer'),
       findsOneWidget,
     ); // empty-state body
+  });
+
+  testWidgets('is a white reading page', (tester) async {
+    await pumpScreen(tester);
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,
+      AppTheme.background,
+    );
   });
 
   testWidgets('is „Meine Rezepte" with a back arrow, like on Entdecken', (

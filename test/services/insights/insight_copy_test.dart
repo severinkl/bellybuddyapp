@@ -326,13 +326,12 @@ void main() {
     });
   });
 
-  test('nothing yet and kein Befund', () {
+  test('nothing yet', () {
     expect(
       InsightCopy.nothingYet,
       'Noch fällt mir nichts Eindeutiges auf – trag weiter ein, dann sehe ich '
       'mehr.',
     );
-    expect(InsightCopy.noFinding, 'kein Befund');
   });
 
   test('card headers and link', () {

@@ -101,7 +101,7 @@ void main() {
 
   const typeRows = [
     'Mahlzeiten',
-    'Am Abend',
+    'Abend-Check',
     'Verträglichkeits-Test',
     'Neue Tipps',
     'Wochenrückblick',
@@ -122,7 +122,16 @@ void main() {
     expect(find.text('+ Zeit'), findsOneWidget);
     expect(find.text('20:00'), findsOneWidget);
     expect(find.text('09:00 an Test-Tagen'), findsOneWidget);
-    expect(find.text('Montag 09:00'), findsOneWidget);
+    expect(
+      find.text(
+        'Erinnert dich zu den Essenszeiten, wenn du noch nichts eingetragen '
+        'hast',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Fragt nach deinem Bauchgefühl'), findsOneWidget);
+    expect(find.text('Wenn deine Wochen-Tipps da sind'), findsOneWidget);
+    expect(find.text('Montag 09:00 · deine Woche in Zahlen'), findsOneWidget);
     expect(switchTile('Ruhezeiten'), findsOneWidget);
     expect(find.text('22:00 – 07:00'), findsOneWidget);
     expect(
@@ -201,7 +210,7 @@ void main() {
     await pump(tester);
     final fields = <String, bool Function(UserProfile)>{
       'Mahlzeiten': (p) => p.remindersEnabled,
-      'Am Abend': (p) => p.dailySummaryEnabled,
+      'Abend-Check': (p) => p.dailySummaryEnabled,
       'Verträglichkeits-Test': (p) => p.testReminders,
       'Neue Tipps': (p) => p.pushEnabled,
       'Wochenrückblick': (p) => p.weeklyRecapReminder,
@@ -320,7 +329,7 @@ void main() {
       profile: _profile().copyWith(notificationsEnabled: false),
     );
 
-    expect(tile(tester, 'Am Abend').onChanged, isNull);
+    expect(tile(tester, 'Abend-Check').onChanged, isNull);
     await tapScrolled(
       tester,
       find.byKey(SettingsNotificationsScreen.eveningTimeKey),

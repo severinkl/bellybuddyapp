@@ -74,6 +74,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // „Bearbeiten" is the top-right link, level with the title.
+    expect(
+      tester.getCenter(find.text('Bearbeiten')).dy,
+      closeTo(tester.getCenter(find.text('Pasta')).dy, 20),
+    );
+    expect(find.text('Bearbeiten'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Bearbeiten')).dy,
+      lessThan(tester.getTopLeft(find.text('Nochmal eintragen')).dy),
+    );
+
     await tester.tap(find.text('Bearbeiten'));
     await tester.pumpAndSettle();
 

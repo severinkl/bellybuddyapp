@@ -16,6 +16,7 @@ import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/recipe_collection_provider.dart';
 import 'package:belly_buddy/repositories/recipe_repository.dart';
 import 'package:belly_buddy/router/route_names.dart';
+import 'package:belly_buddy/screens/recipes/widgets/recipe_page_parts.dart';
 import 'package:belly_buddy/screens/recipes/collection_recipe_screen.dart';
 import 'package:belly_buddy/screens/recipes/widgets/fit_badge_view.dart';
 import 'package:belly_buddy/screens/recipes/widgets/ingredient_line_view.dart';
@@ -141,6 +142,22 @@ void main() {
     expect(find.byKey(RecipePlaceholder.placeholderKey), findsOneWidget);
   });
 
+  testWidgets('is a white reading page with card-coloured sections', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+      AppTheme.background,
+    );
+    expect(
+      tester
+          .widget<RecipeSectionCard>(find.byType(RecipeSectionCard).first)
+          .color,
+      AppTheme.card,
+    );
+  });
+
   testWidgets('marks each ingredient', (tester) async {
     await pump(tester);
 
@@ -222,7 +239,7 @@ void main() {
     ];
     await pump(tester);
 
-    expect(find.text('Passt zu dir'), findsOneWidget);
+    expect(find.text('Passt zu dir'), findsNothing);
     expect(inLine('Reis', find.byIcon(Icons.check)), findsOneWidget);
     expect(find.byKey(CollectionRecipeScreen.adaptKey), findsNothing);
     expect(find.text('Für mich anpassen'), findsNothing);

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -467,6 +468,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       onDiscard: _discardOwnDraft,
       child: TrackerScreenScaffold(
         titleWidget: _MealTitle(locked: _formLocked(state)),
+        toolbarHeight: _toolbarHeight(context, state.title),
         showSuccess: state.showSuccess,
         logSuccess: logSuccess(
           EntryKind.meal,
@@ -876,6 +878,54 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   }
 }
 
+/// The toolbar's height for the meal [title]: tall enough for two lines at
+/// the text scale the AppBar clamps it to when the shown title wraps in the
+/// width the AppBar leaves it; else the default toolbar height.
+double _toolbarHeight(BuildContext context, String title) {
+  final scaler = MediaQuery.textScalerOf(
+    context,
+  ).clamp(maxScaleFactor: AppConstants.appBarTitleMaxTextScale);
+  final style =
+      (Theme.of(context).appBarTheme.titleTextStyle ?? const TextStyle()).merge(
+        const TextStyle(
+          fontSize: AppTheme.fontSizeTitle,
+          fontWeight: FontWeight.w600,
+        ),
+      );
+  // As [_MealTitle] shows it: the question (no pencil) while unnamed.
+  final named = title != kDefaultMealTitle && title.trim().isNotEmpty;
+  final shown = named ? title.trim() : MealTrackerScreen.appBarTitle;
+  // The AppBar's title slot: the width without the back button's slot and
+  // the title spacing on both sides; the pencil beside a named title.
+  final width =
+      MediaQuery.sizeOf(context).width -
+      MediaQuery.paddingOf(context).horizontal -
+      kToolbarHeight -
+      2 * NavigationToolbar.kMiddleSpacing -
+      (named ? AppConstants.spacingXs + AppConstants.iconSizeXs : 0);
+  final painter = TextPainter(
+    text: TextSpan(text: shown, style: style),
+    textScaler: scaler,
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout(maxWidth: math.max(width, 0));
+  final wraps = painter.didExceedMaxLines;
+  painter.dispose();
+  if (!wraps) return kToolbarHeight;
+
+  final lines = TextPainter(
+    text: TextSpan(text: 'Ag\nAg', style: style),
+    textScaler: scaler,
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final twoLines = lines.height;
+  lines.dispose();
+  return math.max(
+    kToolbarHeight,
+    twoLines + 2 * AppConstants.appBarTitlePaddingV,
+  );
+}
+
 /// The meal's name as the page title, editable there; unnamed it is the
 /// question, without the pencil (tapping it still names the meal). Rests
 /// while the form is [locked]. Rebuilds with the title, not with every
@@ -896,6 +946,7 @@ class _MealTitle extends ConsumerWidget {
         initialTitle: title == kDefaultMealTitle ? '' : title,
         placeholder: MealTrackerScreen.appBarTitle,
         placeholderIsTitle: true,
+        maxLines: 2,
         onChanged: (v) => notifier.setTitle(v.isEmpty ? kDefaultMealTitle : v),
       ),
     );
