@@ -317,6 +317,21 @@ void _titleTests() {
       expect(inAppBar(find.text('Pasta')), findsOneWidget);
     });
 
+    testWidgets('a long name wraps to two lines; tapping its text edits it', (
+      tester,
+    ) async {
+      final container = await pump(tester);
+      const long =
+          'Ein sehr langer Mahlzeitname mit Reis und Gemüse und noch viel mehr';
+      container.read(mealTrackerProvider.notifier).setTitle(long);
+      await tester.pumpAndSettle();
+      final text = inAppBar(find.text(long));
+      expect(tester.widget<Text>(text).maxLines, 2);
+      await tester.tap(text);
+      await tester.pumpAndSettle();
+      expect(inAppBar(find.byType(TextField)), findsOneWidget);
+    });
+
     testWidgets('clearing the name goes back to the question', (tester) async {
       final container = await pump(tester);
       container.read(mealTrackerProvider.notifier).setTitle('Pasta');

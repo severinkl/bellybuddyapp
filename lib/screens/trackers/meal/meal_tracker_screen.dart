@@ -896,6 +896,7 @@ class _MealTitle extends ConsumerWidget {
         initialTitle: title == kDefaultMealTitle ? '' : title,
         placeholder: MealTrackerScreen.appBarTitle,
         placeholderIsTitle: true,
+        maxLines: 2,
         onChanged: (v) => notifier.setTitle(v.isEmpty ? kDefaultMealTitle : v),
       ),
     );
