@@ -468,7 +468,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       onDiscard: _discardOwnDraft,
       child: TrackerScreenScaffold(
         titleWidget: _MealTitle(locked: _formLocked(state)),
-        toolbarHeight: _toolbarHeight(context),
+        toolbarHeight: _toolbarHeight(context, state.title),
         showSuccess: state.showSuccess,
         logSuccess: logSuccess(
           EntryKind.meal,
@@ -878,25 +878,48 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
   }
 }
 
-/// A toolbar tall enough for two lines of the title at the text scale the
-/// AppBar clamps it to (never below the default toolbar height).
-double _toolbarHeight(BuildContext context) {
+/// The toolbar's height for the meal [title]: tall enough for two lines at
+/// the text scale the AppBar clamps it to when the shown title wraps in the
+/// width the AppBar leaves it; else the default toolbar height.
+double _toolbarHeight(BuildContext context, String title) {
   final scaler = MediaQuery.textScalerOf(
     context,
   ).clamp(maxScaleFactor: AppConstants.appBarTitleMaxTextScale);
-  final line = TextPainter(
-    text: const TextSpan(
-      text: 'Ag\nAg',
-      style: TextStyle(
-        fontSize: AppTheme.fontSizeTitle,
-        fontWeight: FontWeight.w600,
-      ),
-    ),
+  final style =
+      (Theme.of(context).appBarTheme.titleTextStyle ?? const TextStyle()).merge(
+        const TextStyle(
+          fontSize: AppTheme.fontSizeTitle,
+          fontWeight: FontWeight.w600,
+        ),
+      );
+  // As [_MealTitle] shows it: the question (no pencil) while unnamed.
+  final named = title != kDefaultMealTitle && title.trim().isNotEmpty;
+  final shown = named ? title.trim() : MealTrackerScreen.appBarTitle;
+  // The AppBar's title slot: the width without the back button's slot and
+  // the title spacing on both sides; the pencil beside a named title.
+  final width =
+      MediaQuery.sizeOf(context).width -
+      MediaQuery.paddingOf(context).horizontal -
+      kToolbarHeight -
+      2 * NavigationToolbar.kMiddleSpacing -
+      (named ? AppConstants.spacingXs + AppConstants.iconSizeXs : 0);
+  final painter = TextPainter(
+    text: TextSpan(text: shown, style: style),
     textScaler: scaler,
     textDirection: TextDirection.ltr,
-  );
-  final twoLines = (line..layout()).height;
-  line.dispose();
+    maxLines: 1,
+  )..layout(maxWidth: math.max(width, 0));
+  final wraps = painter.didExceedMaxLines;
+  painter.dispose();
+  if (!wraps) return kToolbarHeight;
+
+  final lines = TextPainter(
+    text: TextSpan(text: 'Ag\nAg', style: style),
+    textScaler: scaler,
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final twoLines = lines.height;
+  lines.dispose();
   return math.max(
     kToolbarHeight,
     twoLines + 2 * AppConstants.appBarTitlePaddingV,

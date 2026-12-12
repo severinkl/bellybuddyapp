@@ -379,6 +379,22 @@ void _titleTests() {
       });
     }
 
+    for (final scale in [1.0, 1.34]) {
+      testWidgets('a short title keeps the default toolbar height at text '
+          'scale $scale', (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final container = await pump(tester);
+        container.read(mealTrackerProvider.notifier).setTitle('Pasta');
+        await tester.pumpAndSettle();
+
+        expect(tester.getSize(find.byType(AppBar)).height, kToolbarHeight);
+      });
+    }
+
     testWidgets('clearing the name goes back to the question', (tester) async {
       final container = await pump(tester);
       container.read(mealTrackerProvider.notifier).setTitle('Pasta');
