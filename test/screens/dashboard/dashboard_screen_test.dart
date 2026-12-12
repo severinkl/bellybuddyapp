@@ -2311,7 +2311,6 @@ class _NoChoices implements AlternativeChoiceService {
   Future<void> delete(String id) => throw UnimplementedError();
 }
 
-/// Choices that store every verdict at once.
 /// Counts [fetchSuggestions]; holds no groups.
 class _CountingSuggestions extends IngredientSuggestionNotifier {
   int fetches = 0;
@@ -2335,6 +2334,7 @@ class _CountingChoices extends AlternativeChoicesNotifier {
   void retryIfFailed() => retries++;
 }
 
+/// Choices that store every verdict at once.
 class _SavingChoices extends AlternativeChoicesNotifier {
   @override
   Future<List<AlternativeChoice>> build() async => const [];
