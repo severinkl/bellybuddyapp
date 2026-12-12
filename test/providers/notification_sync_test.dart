@@ -161,6 +161,10 @@ void main() {
   late _Revision revision;
   late AuthorizationStatus permission;
 
+  /// Whether today's review has something to do
+  /// ([reviewActionableOnProvider]); switchable per test.
+  late NotifierProvider<Switchable<bool>, bool> actionable;
+
   ProviderContainer make({
     UserProfile? initial,
     EntriesState? today,
@@ -170,7 +174,11 @@ void main() {
     SwitchableUserId? user,
     bool plusLocked = false,
     FakeEntryRepository? server,
+    bool reviewActionable = true,
   }) {
+    actionable = NotifierProvider<Switchable<bool>, bool>(
+      () => Switchable(reviewActionable),
+    );
     scheduler = FakeNotificationScheduler();
     profiles = FakeProfileRepository();
     profile = _Profile(initial ?? _profile);
@@ -197,6 +205,9 @@ void main() {
           pendingOutboxProvider.overrideWith(FakePendingOutbox.new),
         ],
         dailyReviewClosedProvider.overrideWith(() => _Closed(closedDay)),
+        reviewActionableOnProvider.overrideWith(
+          (ref, _) => ref.watch(actionable),
+        ),
         patternStatsProvider.overrideWith(() => stats),
         patternsLockedProvider.overrideWithValue(plusLocked),
         todayProvider.overrideWith(_Today.new),
@@ -289,6 +300,31 @@ void main() {
       entries.set(_entries(gut: [_gut(DateTime(2026, 11, 29, 9))]));
       settle(async);
       expect(_ids(scheduler.plans.last), isNot(contains(2100)));
+    });
+  });
+
+  test('a Bauchgefühl in and a review with nothing to do (Home hides it): '
+      'no review push today; something to do again: the push is back', () {
+    fakeAsync((async) {
+      final c = make(
+        today: _entries(
+          meals: [_meal(DateTime(2026, 11, 29, 8))],
+          gut: [_gut(DateTime(2026, 11, 29, 9))],
+        ),
+        reviewActionable: false,
+      );
+      settle(async);
+      final plan = scheduler.plans.last;
+      expect(_ids(plan), isNot(contains(2100)));
+      // Tomorrow's evening stays.
+      expect(_byId(plan, 2101)!.body, ReminderCopy.eveningAhead);
+
+      c.read(actionable.notifier).set(true);
+      settle(async);
+      expect(
+        _byId(scheduler.plans.last, 2100)!.body,
+        ReminderCopy.eveningReview,
+      );
     });
   });
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:belly_buddy/models/ranked_replacement.dart';
 import 'package:belly_buddy/models/alternative_choice.dart';
 import 'package:belly_buddy/models/ingredient_suggestion_group.dart';
+import 'package:belly_buddy/models/gut_feeling_entry.dart';
 import 'package:belly_buddy/models/meal_entry.dart';
 import 'package:belly_buddy/models/replacement_ingredient.dart';
 import 'package:belly_buddy/models/user_profile.dart';
@@ -151,6 +152,7 @@ void main() {
   ProviderContainer container({
     required DateTime now,
     List<MealEntry> todayMeals = const [],
+    List<GutFeelingEntry> todayGut = const [],
     DateTime? entriesDay,
     List<MealEntry> diaryMeals = const [],
     UserProfile? profile,
@@ -172,7 +174,11 @@ void main() {
         ),
         entriesProvider.overrideWith(
           () => _Entries(
-            EntriesState(meals: todayMeals, day: entriesDay ?? _today),
+            EntriesState(
+              meals: todayMeals,
+              gutFeelings: todayGut,
+              day: entriesDay ?? _today,
+            ),
           ),
         ),
         diaryEntriesProvider.overrideWith2(
@@ -370,6 +376,58 @@ void main() {
     expect(arrived.alternative?.replacement.id, 'chive');
     expect(arrived.alternativeLocked, isFalse);
     expect(arrived.alternativePending, isFalse);
+  });
+
+  test('reviewActionableOnProvider: today\'s review as it would be, also '
+      'before it opens (the evening push is planned ahead)', () async {
+    final gut = testGutFeelingEntry(trackedAt: _wall(_today, 13));
+    bool actionable(ProviderContainer c) =>
+        c.read(reviewActionableOnProvider(_today));
+
+    // Noon: not open yet; a gut feeling in, a pick → something to do.
+    final pick = container(
+      now: _at(_today, 12),
+      todayMeals: [_meal('m1', _today)],
+      todayGut: [gut],
+      groups: AsyncData([_group('m1', _today)]),
+    );
+    pick.listen(reviewActionableOnProvider(_today), (_, _) {});
+    await settle(pick);
+    expect(pick.read(dailyReviewProvider), isNull);
+    expect(actionable(pick), isTrue);
+
+    // A gut feeling in, no pick → nothing to do.
+    final none = container(
+      now: _at(_today, 12),
+      todayMeals: [_meal('m1', _today)],
+      todayGut: [gut],
+    );
+    none.listen(reviewActionableOnProvider(_today), (_, _) {});
+    await settle(none);
+    expect(actionable(none), isFalse);
+
+    // No gut feeling yet → the ask.
+    final ask = container(
+      now: _at(_today, 12),
+      todayMeals: [_meal('m1', _today)],
+    );
+    ask.listen(reviewActionableOnProvider(_today), (_, _) {});
+    await settle(ask);
+    expect(actionable(ask), isTrue);
+
+    // The entries hold another day, or no meal → false.
+    final other = container(
+      now: _at(_today, 12),
+      todayMeals: [_meal('m1', _yesterday)],
+      entriesDay: _yesterday,
+    );
+    other.listen(reviewActionableOnProvider(_today), (_, _) {});
+    await settle(other);
+    expect(actionable(other), isFalse);
+    final empty = container(now: _at(_today, 12));
+    empty.listen(reviewActionableOnProvider(_today), (_, _) {});
+    await settle(empty);
+    expect(actionable(empty), isFalse);
   });
 
   test('groups loaded empty or failed → not pending, no pick (the neutral '
