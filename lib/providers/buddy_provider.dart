@@ -45,6 +45,8 @@ final buddyClockProvider = Provider<DateTime Function()>(
 ///   first patterns;
 /// - `firstTipOffer` once ever, on the journey: day 3's offer of a first
 ///   tip;
+/// - `day3Recipe` once ever: day 3's recipe owed after „Nein, danke" on
+///   Home, in a sheet on a later visit;
 /// - `journeyReward` once per journey day (1–6, suffix `day<n>`): the
 ///   newest earned day's reward;
 /// - `patternsUnlocked` once ever: the journey's day 7, „Muster frei!";
@@ -68,6 +70,7 @@ enum BuddyAnnouncement {
   tipsArrived,
   weeklyTipsOffer,
   firstTipOffer,
+  day3Recipe,
   journeyReward,
   patternsUnlocked,
   firstTipFailed,

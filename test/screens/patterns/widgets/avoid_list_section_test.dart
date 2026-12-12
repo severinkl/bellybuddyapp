@@ -13,6 +13,7 @@ import 'package:belly_buddy/screens/patterns/widgets/avoid_picker_sheet.dart';
 import 'package:belly_buddy/screens/settings/widgets/avoid_list_settings_card.dart';
 import 'package:belly_buddy/services/insights/test_copy.dart';
 import 'package:belly_buddy/utils/error_copy.dart';
+import 'package:belly_buddy/widgets/common/fodmap_info_sheet.dart';
 
 import '../../../helpers/app_host.dart';
 
@@ -276,6 +277,25 @@ void main() {
     expect(avoided.added.single.s, _lactose);
     expect(avoided.added.single.source, AvoidSource.manual);
     expect(find.text('Laktose · seit 29. Nov'), findsOneWidget);
+  });
+
+  testWidgets('„Was heißt das?" under the groups opens the FODMAP info', (
+    tester,
+  ) async {
+    final (avoided, _) = await _pump(tester);
+    await tester.tap(find.byKey(AvoidListSection.addKey));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(FodmapInfoLink.linkKey));
+    await tester.tap(find.byKey(FodmapInfoLink.linkKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(FodmapInfoSheet), findsOneWidget);
+    expect(avoided.added, isEmpty);
+    // Back closes the info, then the picker (it empties the search).
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text(TestCopy.avoidPickerTitle), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('„Etwas hinzufügen": an ingredient from the search', (

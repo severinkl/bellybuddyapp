@@ -120,10 +120,11 @@ class BuddyCopy {
       'Herzchen im Bauch, überall Herzchen!',
       'Ich schmelz gleich. Hör auf, so nett zu sein.',
     ],
+    // Also after a „mittel" Bauchgefühl: calm, never „alles gut".
     BuddyMood.zen: [
       'Ganz entspannt … ommm.',
-      'Ein ruhiger Bauch ist ein glücklicher Bauch.',
-      'Atme ein, atme aus. Alles gut.',
+      'Wir lassen es heute ruhig angehen.',
+      'Atme ein, atme aus. Ich bin da.',
     ],
     BuddyMood.energetic: [
       'Wir sind heute ein Top-Team! Vor allem ich.',
@@ -225,6 +226,7 @@ class BuddyCopy {
     BuddyAnnouncement.streakBroken ||
     BuddyAnnouncement.weeklyTipsOffer ||
     BuddyAnnouncement.firstTipOffer ||
+    BuddyAnnouncement.day3Recipe ||
     BuddyAnnouncement.journeyReward ||
     BuddyAnnouncement.patternsUnlocked ||
     // The test's cues name their subject: the hero says them.

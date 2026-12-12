@@ -22,7 +22,12 @@ class CareNow {
     log,
     at,
     meters: CareMeters.at(log, at),
-    mood: deriveBuddyMood(log, at, hardDay: log.hardDayOn(at)),
+    mood: deriveBuddyMood(
+      log,
+      at,
+      hardDay: log.hardDayOn(at),
+      calm: log.calmOn(at),
+    ),
     action: nextCareAction(log, at),
     spoken: [
       for (final need in CareNeed.values) CareCopy.spoken(need, log, at),
@@ -43,6 +48,10 @@ class CareNow {
 
   /// Klo's line ([CareCopy.looLine]).
   String get looLine => CareCopy.looLine(log, at);
+
+  /// Calm after a „mittel" Bauchgefühl with nothing to ask for: his calm
+  /// mood line, never the cheering [CareAction.feed] one.
+  bool get calmFed => mood == BuddyMood.zen && action == CareAction.feed;
 
   /// How today's latest Bauchgefühl was; its bubble shows the face.
   GutFeelingRatingLevel? get gutFeelingLevel => log.lastGutFeelingLevel;

@@ -735,6 +735,60 @@ void main() {
         const DayColumn(days: 5, often: [IngredientCount('Zwiebel', 4, of: 5)]),
       );
     });
+
+    test('a staple (oft dabei in both columns) is listed in neither, and '
+        'frees its slot before the cut to 5', () {
+      final insights = fromDays(
+        hard: spread(3, {
+          'Tomate': 3,
+          'Ugli': 3,
+          'Vanille': 3,
+          'Wels': 3,
+          'Xylit': 3,
+          'Yams': 2,
+        }),
+        good: spread(3, {'Tomate': 3, 'Reis': 3}),
+      );
+      expect(insights.goodDays.often, const [
+        IngredientCount('Reis', 3, of: 3),
+      ]);
+      expect(insights.hardDays.often.map((i) => i.name), [
+        'Ugli',
+        'Vanille',
+        'Wels',
+        'Xylit',
+        'Yams',
+      ]);
+    });
+
+    test('a food oft dabei in one column only stays there', () {
+      // Two good days: the good column is not shown, so nothing is a
+      // staple; once below the share on good days, neither.
+      final hidden = fromDays(
+        hard: spread(3, {'Tomate': 3}),
+        good: spread(2, {'Tomate': 2}),
+      );
+      expect(hidden.hardDays.often, const [
+        IngredientCount('Tomate', 3, of: 3),
+      ]);
+      expect(hidden.hardDays.staplesLeftOut, isFalse);
+      final rare = fromDays(
+        hard: spread(3, {'Tomate': 3}),
+        good: spread(5, {'Tomate': 2}),
+      );
+      expect(rare.hardDays.often, const [IngredientCount('Tomate', 3, of: 3)]);
+    });
+
+    test('a good column of staples only gives the nothing-yet pick', () {
+      final insights = fromDays(
+        hard: spread(3, {'Butter': 3}),
+        good: spread(3, {'Butter': 3}),
+      );
+      expect(insights.goodDays, const DayColumn(days: 3, staplesLeftOut: true));
+      expect(insights.hardDays, const DayColumn(days: 3, staplesLeftOut: true));
+      expect(insights.noticed, isEmpty);
+      expect(insights.pick, const NothingYetPick());
+    });
   });
 
   group('pick', () {

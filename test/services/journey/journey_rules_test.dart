@@ -641,6 +641,17 @@ void main() {
       );
     });
 
+    test('declined on Home owes day 3\'s recipe; accepted never does', () {
+      expect(
+        answerOffer(offered, accepted: false, owesRecipe: true),
+        offered.copyWith(tipOffer: TipOffer.declined, recipeOwed: true),
+      );
+      expect(
+        answerOffer(offered, accepted: true, owesRecipe: true).recipeOwed,
+        isFalse,
+      );
+    });
+
     test('undecided or answered: itself', () {
       for (final offer in [
         null,

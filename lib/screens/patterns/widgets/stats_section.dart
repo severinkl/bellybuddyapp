@@ -5,6 +5,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/pattern_stats.dart';
 import '../../../providers/pattern_stats_provider.dart';
+import '../../../services/insights/muster_blocks.dart';
 import '../../../services/insights/stats_copy.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../../widgets/common/bb_tap_area.dart';
@@ -20,17 +21,28 @@ typedef StatsRowTrailing = Widget? Function(StatItem item);
 /// the loose ingredients, then „Bei dir unauffällig"; under them the
 /// collapsed limits and the closing line. Not ready: how many rated days
 /// there are. Failed: a line and „Nochmal versuchen". Locked by the server
-/// (402) or signed out: nothing. Only built where the 30-day Muster show,
-/// so Plus gating is the page's ([PatternsUnlocked]). Fetched again when it
-/// opens with the Muster page (spec §4.7).
+/// (402) or signed out: nothing. One block per food ([blocks]): an
+/// ingredient a 30-day block lists shows its short 90-day line, and „Bei
+/// dir unauffällig" leaves out a „Fällt mir auf" food. Only built where
+/// the 30-day Muster show, so Plus gating is the page's
+/// ([PatternsUnlocked]). Fetched again when it opens with the Muster page
+/// (spec §4.7).
 class StatsSection extends ConsumerStatefulWidget {
-  const StatsSection({super.key, this.trailing, this.closingAction});
+  const StatsSection({
+    super.key,
+    this.trailing,
+    this.closingAction,
+    this.blocks = MusterBlocks.none,
+  });
 
   /// Per shown row (groups and ingredients, not calm ones).
   final StatsRowTrailing? trailing;
 
   /// After the closing line („Testen", IA4); none when null.
   final Widget? closingAction;
+
+  /// What the 30-day blocks above already list.
+  final MusterBlocks blocks;
 
   /// The row of the item of [kind] (`group` / `ingredient`) and [key].
   static Key rowKey(String kind, String key) =>
@@ -67,6 +79,7 @@ class _StatsSectionState extends ConsumerState<StatsSection> {
               stats: stats,
               trailing: widget.trailing,
               closingAction: widget.closingAction,
+              blocks: widget.blocks,
             )
           : _Line(StatsCopy.notReady(stats.ratedDays));
     } else if (state.hasError) {
@@ -135,30 +148,38 @@ class _Ready extends StatelessWidget {
     required this.stats,
     required this.trailing,
     required this.closingAction,
+    required this.blocks,
   });
 
   final PatternStats stats;
+  final MusterBlocks blocks;
   final StatsRowTrailing? trailing;
   final Widget? closingAction;
 
   @override
   Widget build(BuildContext context) {
     final loose = stats.loose;
+    final calm = stats.calm.where(blocks.calmShown).toList();
+    _Row row(StatItem i, {bool nested = false}) => _Row(
+      i,
+      trailing: trailing,
+      nested: nested,
+      line: blocks.statsShort(i)
+          ? StatsCopy.shortRowLine(i)
+          : StatsCopy.rowLine(i),
+    );
     final shown = [
       if (stats.groups.isNotEmpty)
         _Group(StatsCopy.groupsHeading, [
           for (final g in stats.groups) ...[
-            _Row(g, trailing: trailing),
-            for (final m in stats.membersOf(g))
-              _Row(m, trailing: trailing, nested: true),
+            row(g),
+            for (final m in stats.membersOf(g)) row(m, nested: true),
           ],
         ]),
       if (loose.isNotEmpty)
-        _Group(StatsCopy.looseHeading, [
-          for (final i in loose) _Row(i, trailing: trailing),
-        ]),
-      if (stats.calm.isNotEmpty)
-        _Group(StatsCopy.calmHeading, [for (final c in stats.calm) _Calm(c)]),
+        _Group(StatsCopy.looseHeading, [for (final i in loose) row(i)]),
+      if (calm.isNotEmpty)
+        _Group(StatsCopy.calmHeading, [for (final c in calm) _Calm(c)]),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -211,13 +232,21 @@ class _Group extends StatelessWidget {
 }
 
 /// Name and badge, then the counts line; read as one. A [nested] row (an
-/// ingredient under its group) is indented.
+/// ingredient under its group) is indented. [line] is its counts line
+/// ([StatsCopy.rowLine], or [StatsCopy.shortRowLine] for one a 30-day
+/// block lists).
 class _Row extends StatelessWidget {
-  const _Row(this.item, {required this.trailing, this.nested = false});
+  const _Row(
+    this.item, {
+    required this.trailing,
+    this.nested = false,
+    required this.line,
+  });
 
   final StatItem item;
   final StatsRowTrailing? trailing;
   final bool nested;
+  final String line;
 
   @override
   Widget build(BuildContext context) {
@@ -246,7 +275,7 @@ class _Row extends StatelessWidget {
                       _Badge(item.level),
                     ],
                   ),
-                  Text(StatsCopy.rowLine(item), style: AppTheme.bodyMutedStyle),
+                  Text(line, style: AppTheme.bodyMutedStyle),
                 ],
               ),
             ),

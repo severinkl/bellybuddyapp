@@ -7,6 +7,7 @@ import 'package:belly_buddy/providers/entries_provider.dart';
 import 'package:belly_buddy/services/buddy/care_meters.dart';
 import 'package:belly_buddy/services/buddy/care_now.dart';
 import 'package:belly_buddy/services/buddy/daily_care.dart';
+import 'package:belly_buddy/utils/gut_feeling_rating.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_actions.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_pose.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -165,6 +166,108 @@ void main() {
         ).hardAt,
         isNull,
       );
+    });
+  });
+
+  group('the Buddy after a „mittel" Bauchgefühl (calm)', () {
+    final full = CareLog(
+      lastMealAt: at(13, 30),
+      lastDrinkAt: at(13, 30),
+      lastGutFeelingAt: at(8),
+    );
+
+    test('content or full of energy -> calm (zen), never cheering', () {
+      expect(
+        deriveBuddyMood(full, at(14), hardDay: false, calm: true),
+        BuddyMood.zen,
+      );
+      final content = CareLog(
+        lastMealAt: at(13),
+        lastDrinkAt: at(12),
+        lastGutFeelingAt: at(8),
+      );
+      expect(
+        deriveBuddyMood(content, at(14), hardDay: false, calm: true),
+        BuddyMood.zen,
+      );
+    });
+
+    test('a low meter still asks (hungry by day, sleepy late); a hard day '
+        'stays empathetic', () {
+      final thirsty = CareLog(
+        lastMealAt: at(13),
+        lastDrinkAt: at(10),
+        lastGutFeelingAt: at(8),
+      );
+      expect(
+        deriveBuddyMood(thirsty, at(14), hardDay: false, calm: true),
+        BuddyMood.hungry,
+      );
+      expect(
+        deriveBuddyMood(thirsty, at(22, 30), hardDay: false, calm: true),
+        BuddyMood.sleepy,
+      );
+      expect(
+        deriveBuddyMood(full, at(14), hardDay: true, calm: true),
+        BuddyMood.empathetic,
+      );
+    });
+
+    test('CareNow: while today\'s latest Bauchgefühl is „mittel"', () {
+      CareLog withLevel(GutFeelingRatingLevel level) => CareLog(
+        lastMealAt: at(13, 30),
+        lastDrinkAt: at(13, 30),
+        lastGutFeelingAt: at(13),
+        lastGutFeelingLevel: level,
+      );
+      expect(
+        CareNow.at(withLevel(GutFeelingRatingLevel.mittel), at(14)).mood,
+        BuddyMood.zen,
+      );
+      expect(
+        CareNow.at(withLevel(GutFeelingRatingLevel.gut), at(14)).mood,
+        BuddyMood.energetic,
+      );
+      // A medium symptom (3 of 5) makes the entry „mittel".
+      expect(
+        CareLog.fromEntries(
+          EntriesState(
+            gutFeelings: [testGutFeelingEntry(bloating: 3, trackedAt: at(13))],
+          ),
+          at(0),
+          now: at(14),
+        ).lastGutFeelingLevel,
+        GutFeelingRatingLevel.mittel,
+      );
+    });
+
+    test('a „mittel" Bauchgefühl of yesterday, before the new day loads, '
+        'calms nothing after midnight', () {
+      CareLog log({required DateTime fedAt}) => CareLog(
+        lastMealAt: fedAt,
+        lastDrinkAt: fedAt,
+        lastGutFeelingAt: DateTime(2026, 11, 21, 23, 45),
+        lastGutFeelingLevel: GutFeelingRatingLevel.mittel,
+      );
+      final evening = DateTime(2026, 11, 21, 23, 50);
+      expect(CareNow.at(log(fedAt: evening), evening).mood, BuddyMood.zen);
+      expect(
+        CareNow.at(log(fedAt: at(0, 20)), at(0, 30)).mood,
+        BuddyMood.energetic,
+      );
+    });
+
+    test('his calm lines never say all is well', () {
+      for (final line in BuddyCopy.mood[BuddyMood.zen]!) {
+        expect(
+          line,
+          isNot(
+            matches(
+              RegExp('alles gut|glücklich|richtig gut', caseSensitive: false),
+            ),
+          ),
+        );
+      }
     });
   });
 

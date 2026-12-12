@@ -79,6 +79,7 @@ enum _Cue {
   tipsArrived(BuddyAnnouncement.tipsArrived),
   weeklyTipsOffer(BuddyAnnouncement.weeklyTipsOffer, endsInSheet: true),
   firstTipOffer(BuddyAnnouncement.firstTipOffer, endsInSheet: true),
+  day3Recipe(BuddyAnnouncement.day3Recipe, endsInSheet: true),
   journeyReward(BuddyAnnouncement.journeyReward, endsInSheet: true),
   patternsUnlocked(BuddyAnnouncement.patternsUnlocked, endsInSheet: true),
   firstTipFailed(BuddyAnnouncement.firstTipFailed),
@@ -97,8 +98,9 @@ enum _Cue {
   final BuddyAnnouncement? announcement;
 
   /// Whether the cue ends in a sheet or page (the streak-lost page, the new
-  /// goal, the weekly-tips or first-tip offer, a day's reward, „Muster
-  /// frei!", the ask for reminders, the test offer).
+  /// goal, the weekly-tips or first-tip offer, day 3's recipe after its
+  /// „Nein", a day's reward, „Muster frei!", the ask for reminders, the test
+  /// offer).
   final bool endsInSheet;
 }
 
@@ -110,6 +112,7 @@ _Cue _cueFor(BuddyAnnouncement a) => switch (a) {
   BuddyAnnouncement.tipsArrived => _Cue.tipsArrived,
   BuddyAnnouncement.weeklyTipsOffer => _Cue.weeklyTipsOffer,
   BuddyAnnouncement.firstTipOffer => _Cue.firstTipOffer,
+  BuddyAnnouncement.day3Recipe => _Cue.day3Recipe,
   BuddyAnnouncement.journeyReward => _Cue.journeyReward,
   BuddyAnnouncement.patternsUnlocked => _Cue.patternsUnlocked,
   BuddyAnnouncement.firstTipFailed => _Cue.firstTipFailed,
@@ -134,10 +137,11 @@ _Cue _cueFor(BuddyAnnouncement a) => switch (a) {
 /// The need meters, his mood and the next action follow [careNowProvider]
 /// (when each need was last logged, seen from the current minute); a new
 /// mood or next action gets his resting line, which names what he needs
-/// next ([BuddyCopy.care]), except while empathetic, in love, asleep or at
-/// night. Every write reloads [entriesProvider]; the hero moves it on to
-/// the new day when the day changes ([todayProvider]), and the meters
-/// carry over (the new day's load brings the latest entries before it).
+/// next ([BuddyCopy.care]), except while empathetic, in love, asleep, calm
+/// and fed (after a „mittel" Bauchgefühl) or at night. Every write reloads
+/// [entriesProvider]; the hero moves it on to the new day when the day
+/// changes ([todayProvider]), and the meters carry over (the new day's load
+/// brings the latest entries before it).
 /// Everything it says waits until it is visible (`TickerMode` on, i.e. the
 /// dashboard is not under the splash or covered by another route or tab):
 /// the first line, the follow-up to a fresh [BuddyLogEvent] and the
@@ -464,8 +468,8 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     final now = _now();
     final byDay = DayParts.isDay(now);
     const moodOnly = {BuddyMood.empathetic, BuddyMood.inLove, BuddyMood.asleep};
-    if (byDay && !moodOnly.contains(mood)) {
-      final action = _care.action;
+    final action = _care.action;
+    if (byDay && !moodOnly.contains(mood) && !_care.calmFed) {
       final moreOfTheSame =
           (justLogged != null && justLogged == action.need) ||
           (action == CareAction.drink && _justDrank(now));
@@ -853,24 +857,9 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     // Withdrawn meanwhile (the set opened, the weekly tips switched on): it
     // ends unplayed.
     if (!_stillApplies(cue)) return _endWithdrawn();
-    // Never a second sheet after another's this run or visit (one sheet
-    // per Home visit, spec §6): it comes on a later visit.
-    if (cue == _Cue.remindersAsk && (_sheetCuePlayed || _visitSheetCuePlayed)) {
-      return _endRemindersAsk();
-    }
-    // The cues counted only once shown (the test offer, the firmer
-    // finding's note, the „Probiere ich" follow-up) likewise, also after a
-    // sheet earlier this visit; held back until the next visit
-    // ([_heldBack]).
-    if (_countsWhenShown(cue) && (_sheetCuePlayed || _visitSheetCuePlayed)) {
-      _heldBack.add(cue.announcement!);
-      return _endUnshown();
-    }
+    if (_waitsForNextVisit(cue)) return _holdBack(cue);
     // Counts as played only once said ([_playDailyReview]).
     if (cue == _Cue.dailyReview) return unawaited(_playDailyReview());
-    // The test offer counts as a sheet only once its sheet opens
-    // ([_offerTest]): ended unshown, the cues after it still come.
-    if (cue.endsInSheet && !_countsWhenShown(cue)) _noteSheetCue(cue);
     // The test cues count as played only once said or shown
     // ([_sayTestLine], [_offerTest]): ended unshown, his line still comes.
     if (!_isTestCue(cue) && !_countsWhenShown(cue)) _cuePlayed = true;
@@ -901,6 +890,8 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         _playThen(BuddyAction.wave, _offerWeeklyTips);
       case _Cue.firstTipOffer:
         _playThen(BuddyAction.wave, _offerFirstTip);
+      case _Cue.day3Recipe:
+        unawaited(_showDay3Recipe());
       case _Cue.journeyReward:
         _playThen(BuddyAction.celebrate, _showJourneyReward);
       case _Cue.patternsUnlocked:
@@ -925,6 +916,32 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     }
   }
 
+  /// One sheet per Home visit (spec §6): after a cue's sheet or page opened
+  /// this visit ([_noteSheetCue]), whatever its answer („Nein", a
+  /// dismissal), no other sheet cue plays. His ask for reminders and the
+  /// cues counted only once shown wait also after one earlier this run
+  /// („Muster frei!" included). „Muster frei!" itself, the journey's main
+  /// moment, always comes.
+  bool _waitsForNextVisit(_Cue cue) =>
+      cue.endsInSheet &&
+      cue != _Cue.patternsUnlocked &&
+      (_visitSheetCuePlayed ||
+          (_sheetCuePlayed &&
+              (cue == _Cue.remindersAsk || _countsWhenShown(cue))));
+
+  /// [cue] ends unshown and comes on the next visit: an announcement stays
+  /// pending, not taken up again this visit ([_heldBack]); his ask for
+  /// reminders is queued again as the next visit starts.
+  void _holdBack(_Cue cue) {
+    switch (cue.announcement) {
+      case final announcement?:
+        _heldBack.add(announcement);
+        _endUnshown();
+      case null:
+        _endRemindersAsk();
+    }
+  }
+
   /// The sheet cues that count as a sheet and as played only once their
   /// sheet opens: the test offer, the firmer finding's note and the
   /// „Probiere ich" follow-up.
@@ -936,8 +953,10 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   static bool _isTestCue(_Cue cue) =>
       cue == _Cue.testOffer || cue == _Cue.testReintro || cue == _Cue.testDone;
 
-  /// [cue] ends in a sheet or page this run ([_sheetCuePlayed]) and visit
-  /// ([_visitSheetCuePlayed]; „Muster frei!" aside).
+  /// [cue]'s sheet or page opens now: one this run ([_sheetCuePlayed]) and
+  /// visit ([_visitSheetCuePlayed]; „Muster frei!" aside). Called as it
+  /// opens, also when it waited (a new visit then counts it), never for a
+  /// cue that shows nothing.
   void _noteSheetCue(_Cue cue) {
     _sheetCuePlayed = true;
     if (cue != _Cue.patternsUnlocked) _visitSheetCuePlayed = true;
@@ -1050,6 +1069,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     final streak = ref.read(buddyProvider).value?.streak ?? 0;
     int? goal;
     if (streakGoalChoices(streak).isNotEmpty) {
+      _noteSheetCue(_Cue.goalReached);
       goal = await showStreakGoalSheet(
         context,
         currentStreak: streak,
@@ -1079,6 +1099,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   Future<void> _offerWeeklyTips() async {
     if (_deferSheet(_offerWeeklyTips)) return;
     if (ref.read(journeyProvider) == false) {
+      _noteSheetCue(_Cue.weeklyTipsOffer);
       final open = await showWeeklyTipsOfferSheet(context);
       if (!mounted) return;
       if (open) unawaited(context.push(RoutePaths.settingsNotifications));
@@ -1091,14 +1112,16 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// started → he says it is on its way, holding the stage; the opt-in
   /// failed → a SnackBar; not ready yet (the profile loading) → not
   /// answered, the offer stays pending and comes again ([_endUnshown]);
-  /// „Nein, danke" was answered there. A dismissal here counts as „Nein"
+  /// „Nein, danke" was answered there, and its recipe is owed to the next
+  /// visit ([BuddyAnnouncement.day3Recipe]). A dismissal here counts as „Nein"
   /// (the offer doesn't come again), but only while the hero is still
   /// here: gone, nothing is stored and the offer comes again. Off the
   /// journey or undecided by now (another user): none.
   Future<void> _offerFirstTip() async {
     if (_deferSheet(_offerFirstTip)) return;
     if (ref.read(journeyProvider) != true) return _nextCue();
-    final outcome = await offerFirstTip(context, ref);
+    _noteSheetCue(_Cue.firstTipOffer);
+    final outcome = await offerFirstTip(context, ref, owesRecipe: true);
     if (!mounted) return;
     switch (outcome) {
       case FirstTipOutcome.started:
@@ -1115,10 +1138,27 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
         unawaited(
           ref
               .read(journeyRewardsProvider.notifier)
-              .answerTipOffer(accepted: false),
+              .answerTipOffer(accepted: false, owesRecipe: true),
         );
         _nextCue();
     }
+  }
+
+  /// Day 3's recipe after „Nein, danke" on an earlier visit
+  /// ([showJourneyDaySheet]; its primary button opens it), then continues;
+  /// waits like every cue's sheet ([_deferSheet]). Once its sheet was up,
+  /// it is no longer owed.
+  Future<void> _showDay3Recipe() async {
+    if (_deferSheet(_showDay3Recipe)) return;
+    _noteSheetCue(_Cue.day3Recipe);
+    final open = await showJourneyDaySheet(context, day: 3, afterNo: true);
+    if (!mounted) return;
+    unawaited(ref.read(journeyRewardsProvider.notifier).settleOwedRecipe());
+    if (open) {
+      await openJourneyReward(context, ref, 3, openUrl: widget.openUrl);
+    }
+    if (!mounted) return;
+    _nextCue();
   }
 
   /// After the celebration: the newest earned day's reward in its sheet
@@ -1129,6 +1169,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (_deferSheet(_showJourneyReward)) return;
     final day = ref.read(journeyRewardAnnouncementProvider);
     if (day == null) return _nextCue();
+    _noteSheetCue(_Cue.journeyReward);
     final open = await showJourneyDaySheet(context, day: day);
     if (!mounted) return;
     if (open) {
@@ -1146,6 +1187,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
   /// it comes again ([_endUnshown]).
   Future<void> _openPatternsUnlocked() async {
     if (_deferSheet(_openPatternsUnlocked)) return;
+    _noteSheetCue(_Cue.patternsUnlocked);
     // Covers Home as it is pushed ([_onRoute]).
     unawaited(context.push(RoutePaths.patternsUnlocked));
     _afterFrame(
@@ -1189,6 +1231,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
       run: run,
       record: math.max(run, progress?.longestStreak ?? 0),
     );
+    _noteSheetCue(_Cue.streakBroken);
     // Covers Home as it is pushed ([_onRoute]).
     unawaited(context.push(RoutePaths.streakLost, extra: loss));
     _afterFrame(
@@ -1283,6 +1326,7 @@ class _BuddyHeroState extends ConsumerState<BuddyHero> {
     if (ref.read(reminderAskDueProvider).value != true) {
       return _endRemindersAsk();
     }
+    _noteSheetCue(_Cue.remindersAsk);
     final on = await askForNotifications(context, ref);
     if (!mounted) return;
     if (on) {

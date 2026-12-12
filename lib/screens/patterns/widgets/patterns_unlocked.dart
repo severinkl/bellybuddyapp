@@ -4,6 +4,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../models/insights.dart';
 import '../../../services/insights/insight_copy.dart';
+import '../../../services/insights/muster_blocks.dart';
 import '../../../widgets/common/bb_card.dart';
 import '../../registration/widgets/step_field_label.dart';
 import '../../../widgets/common/dietitian_test_offer_card.dart';
@@ -23,7 +24,8 @@ import 'your_tests_section.dart';
 /// „Fällt mir auf" ([Insights.showNoticed]), the good and the hard days with
 /// what was often there, then the 90-day comparison
 /// „Genauer hingeschaut" ([StatsSection], with the test actions) under the
-/// Verträglichkeits-Test card ([ToleranceTestCard]).
+/// Verträglichkeits-Test card ([ToleranceTestCard]). One block per food
+/// ([MusterBlocks]).
 class PatternsUnlocked extends StatelessWidget {
   const PatternsUnlocked({super.key, required this.insights});
 
@@ -32,6 +34,7 @@ class PatternsUnlocked extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final daysAgo = insights.daysSinceLastEntry;
+    final blocks = MusterBlocks.of(insights);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -82,11 +85,15 @@ class PatternsUnlocked extends StatelessWidget {
         AppConstants.gap24,
         const StepFieldLabel(InsightCopy.columnsTitle),
         AppConstants.gap8,
-        DayColumns(good: insights.goodDays, hard: insights.hardDays),
+        DayColumns(
+          good: insights.goodDays,
+          hard: insights.hardDays,
+          blocks: blocks,
+        ),
         AppConstants.gap24,
         const DietitianTestOfferCard(),
         const ToleranceTestCard(),
-        const StatsSectionWithTests(),
+        StatsSectionWithTests(blocks: blocks),
         const YourTestsSection(),
         const AvoidListSection(),
       ],

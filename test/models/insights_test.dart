@@ -18,14 +18,14 @@ GutFeelingEntry _gut(int day, int v) => GutFeelingEntry(
   fullness: v,
 );
 
-/// Four hard days after Zwiebel and Reis, four good ones after Reis: every
-/// part of the insights is filled. Built anew on every call.
+/// Four hard days after Zwiebel, four good ones after Reis (no staple):
+/// every part of the insights is filled. Built anew on every call.
 InsightSource _source() => InsightSource(
   meals: [
     for (var d = 1; d <= 4; d++)
       InsightMeal(
         trackedAt: DateTime(2026, 11, d, 8),
-        ingredients: ['Zwiebel', 'Reis'],
+        ingredients: ['Zwiebel'],
       ),
     for (var d = 10; d <= 13; d++)
       InsightMeal(trackedAt: DateTime(2026, 11, d, 8), ingredients: ['Reis']),

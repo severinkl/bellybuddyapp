@@ -25,6 +25,12 @@ import 'day_class.dart';
 ///   entry of that class (`[anchor − 24 h, anchor)`) say which ingredients
 ///   were there. Names match trimmed and case-insensitively, and each
 ///   ingredient counts once per day.
+/// - A staple, „oft dabei" in both columns (both shown), is dropped from
+///   both before the cut to [InsightRules.maxOften]; „Fällt mir auf" is
+///   unchanged, and Home's good-days pick reads the reduced column, as
+///   does the recipe ranking's good-days boost (`rankRecipes`): a staple
+///   says nothing about either kind of day. Both columns then say they
+///   left staples out ([DayColumn.staplesLeftOut]; app only).
 /// - The calm-day ingredients are those of every meal on a window day
 ///   without an entry that is „Schlecht" on its own (days without entries
 ///   count).
@@ -98,8 +104,25 @@ Insights computeInsights(
         ...m.spellings.keys,
   };
 
-  final hardDays = _column(hardCounts, hardAnchors.length, names);
-  final goodDays = _column(goodCounts, goodAnchors.length, names);
+  // A staple, oft dabei in both columns, says nothing about either kind of
+  // day: listed in neither. „Fällt mir auf" still reads the raw counts.
+  final hardOften = _often(hardCounts, hardAnchors.length);
+  final goodOften = _often(goodCounts, goodAnchors.length);
+  final staples = hardOften.intersection(goodOften);
+  final hardDays = _column(
+    hardCounts,
+    hardAnchors.length,
+    names,
+    hardOften.difference(staples),
+    staplesLeftOut: staples.isNotEmpty,
+  );
+  final goodDays = _column(
+    goodCounts,
+    goodAnchors.length,
+    names,
+    goodOften.difference(staples),
+    staplesLeftOut: staples.isNotEmpty,
+  );
   final noticed = _noticed(
     hardCounts,
     goodCounts,
@@ -211,27 +234,37 @@ Map<String, int> _daysThere(List<_Meal> meals, List<DateTime> anchors) {
   return counts;
 }
 
-/// The column of [days] days: ingredients there on at least
-/// [InsightRules.minOftenCount] and [InsightRules.minOftenShare] of them,
-/// by count, then by name.
+/// The keys „oft dabei" in a column of [days] days: there on at least
+/// [InsightRules.minOftenCount] and [InsightRules.minOftenShare] of them.
+/// Empty while the column is not shown ([InsightRules.minColumnDays]).
+Set<String> _often(Map<String, int> counts, int days) {
+  if (days < InsightRules.minColumnDays) return const {};
+  return {
+    for (final MapEntry(:key, :value) in counts.entries)
+      if (value >= InsightRules.minOftenCount &&
+          _reaches(value, days, InsightRules.minOftenShare))
+        key,
+  };
+}
+
+/// The column of [days] days listing the [often] keys, by count, then by
+/// name; at most [InsightRules.maxOften].
 DayColumn _column(
   Map<String, int> counts,
   int days,
   Map<String, String> names,
-) {
-  if (days < InsightRules.minColumnDays) return DayColumn(days: days);
-  final often = [
-    for (final e in counts.entries)
-      if (e.value >= InsightRules.minOftenCount &&
-          _reaches(e.value, days, InsightRules.minOftenShare))
-        e,
-  ]..sort((a, b) => _higherFirstThenName(a.value, b.value, a.key, b.key));
+  Set<String> often, {
+  required bool staplesLeftOut,
+}) {
+  final ranked = [for (final key in often) MapEntry(key, counts[key]!)]
+    ..sort((a, b) => _higherFirstThenName(a.value, b.value, a.key, b.key));
   return DayColumn(
     days: days,
     often: List.unmodifiable([
-      for (final e in often.take(InsightRules.maxOften))
+      for (final e in ranked.take(InsightRules.maxOften))
         IngredientCount(names[e.key]!, e.value, of: days),
     ]),
+    staplesLeftOut: staplesLeftOut,
   );
 }
 
