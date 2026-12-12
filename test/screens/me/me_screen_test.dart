@@ -185,9 +185,8 @@ void main() {
     );
   });
 
-  testWidgets('the rows sit in four groups under small headers', (
-    tester,
-  ) async {
+  testWidgets('the rows sit in their groups under small headers; the empty '
+      '„Dein Belly Buddy" group shows none', (tester) async {
     await pump(tester, size: const Size(393, 3000));
 
     double top(Finder f) => tester.getTopLeft(f).dy;

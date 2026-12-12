@@ -23,7 +23,7 @@ import 'journey_dots.dart';
 ///   [journey] is still undecided (null).
 /// - Unlocked, the insights' [Insights.pick]: the top „Fällt mir auf" item,
 ///   else what was often there on good days, else nothing yet; each with
-///   „kein Befund". While the Muster are locked this pick is the free taste,
+///   its counts. While the Muster are locked this pick is the free taste,
 ///   with [more] under it.
 ///
 /// Shows only [AsyncData]: while loading, after a failure, and while the

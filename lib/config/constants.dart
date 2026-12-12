@@ -973,7 +973,6 @@ class AppConstants {
   static const String fuerDichCard = '$imagesBasePath/fuer-dich-card.png';
   static const String logoSvg = '$imagesBasePath/logo.svg';
   static const String toiletPaperIcon = '$iconsBasePath/toilet-paper-icon.png';
-  static const String toiletPaperSvg = '$iconsBasePath/toilet-paper-3.svg';
 
   // Stool type descriptions
   static const Map<int, String> stoolTypeDescriptions = {

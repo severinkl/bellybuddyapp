@@ -79,8 +79,8 @@ class MoodSliderRow extends StatelessWidget {
                   onChanged: onChanged,
                   rightLabel: rightLabel,
                   leftLabel: leftLabel,
-                  // The scale runs towards the symptom (or mood) on the right,
-                  // as the Tagebuch names it.
+                  // Named for the symptom ([semanticLabel]); a mood row by
+                  // the pole on the right the scale runs towards.
                   semanticLabel: semanticLabel ?? rightLabel,
                 ),
               ),

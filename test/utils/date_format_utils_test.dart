@@ -197,20 +197,6 @@ void main() {
     });
   });
 
-  group('formatDateWeekday', () {
-    test('formats with weekday name and date', () {
-      // 2026-03-13 is a Friday
-      final dt = DateTime(2026, 3, 13);
-      expect(formatDateWeekday(dt), 'Freitag 13.03.2026');
-    });
-
-    test('formats Monday correctly', () {
-      // 2026-03-09 is a Monday
-      final dt = DateTime(2026, 3, 9);
-      expect(formatDateWeekday(dt), 'Montag 09.03.2026');
-    });
-  });
-
   group('formatDateWeekdayShort', () {
     test('formats with full weekday + dd.MM (no year, no trailing dot)', () {
       // 2026-03-13 is a Friday

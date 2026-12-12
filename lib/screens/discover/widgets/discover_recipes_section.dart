@@ -94,9 +94,8 @@ class DiscoverRecipesSection extends StatelessWidget {
               Consumer(
                 builder: (_, ref, _) => RecipeCollectionCard(
                   recipe: fit.recipe,
-                  // Every recipe here fits unless topped up: „Passt zu dir"
-                  // would say nothing, a warning still does.
-                  badge: fit.badge is FitsBadge ? null : fit.badge,
+                  // The card shows warnings only ([FitBadge.isException]).
+                  badge: fit.badge,
                   why: ref.watch(recipeWhyProvider)(fit),
                   onTap: () => onOpenRecipe(fit.recipe.id),
                 ),

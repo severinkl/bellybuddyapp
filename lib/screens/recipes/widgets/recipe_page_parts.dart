@@ -90,7 +90,7 @@ class RecipePageHead extends StatelessWidget {
   }
 }
 
-/// A white card of a recipe page („Zutaten", „Zubereitung") with a heading
+/// A card of a recipe page („Zutaten", „Zubereitung") in [color], with a heading
 /// and, at its right, „für [servings]" or a [trailing] (in
 /// [AppTheme.captionMutedStyle]).
 class RecipeSectionCard extends StatelessWidget {

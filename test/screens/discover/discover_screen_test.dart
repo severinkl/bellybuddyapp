@@ -771,7 +771,7 @@ void main() {
     );
   });
 
-  testWidgets('„Stattdessen:" leaves out the ones that do not fit', (
+  testWidgets('an alternative line leaves out the ones that do not fit', (
     tester,
   ) async {
     await pump(
