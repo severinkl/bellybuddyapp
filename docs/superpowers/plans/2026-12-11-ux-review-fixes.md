@@ -173,8 +173,8 @@ A review that would only restate the meal count and the last gut feeling is hidd
 **Files:** `lib/services/plus/plus_copy.dart` and its test.
 
 **Copy:**
-- Benefit line: „Unbegrenzt mit dem Belly Buddy schreiben"
-- Free line: „Immer gratis: Mahlzeiten, Getränke, Bauchgefühl und Klo eintragen, dein Tagebuch, Streaks und ein paar Nachrichten am Tag an den Belly Buddy."
+- Benefit line: „Jeden Tag mit dem Belly Buddy schreiben" (Plus also has a daily limit)
+- Free line: „Immer gratis: Mahlzeiten, Getränke, Bauchgefühl und Klo eintragen, dein Tagebuch, Streaks und ein paar Nachrichten zum Ausprobieren an den Belly Buddy."
 - Do not use „die Reise" in this line.
 
 First check that the free chat limit is real: `ChatQuota` with `plus:false` has `dayLeft`. If it is not, keep „Mit dem Belly Buddy schreiben" and only drop „Belly Buddy" and „die Reise" from the free line. Update the tests that pin the copy, then commit `fix(plus): paywall copy no longer contradicts itself`.
