@@ -20,6 +20,7 @@ import 'package:belly_buddy/providers/buddy_chat_enabled_provider.dart';
 import 'package:belly_buddy/providers/buddy_provider.dart';
 import 'package:belly_buddy/providers/plus_provider.dart';
 import 'package:belly_buddy/providers/practice_provider.dart';
+import 'package:belly_buddy/screens/me/widgets/practice_card.dart';
 import 'package:belly_buddy/providers/profile_provider.dart';
 import 'package:belly_buddy/providers/rating_provider.dart';
 import 'package:belly_buddy/providers/share_launcher_provider.dart';
@@ -211,6 +212,20 @@ void main() {
     );
     expect(top(find.byKey(MeScreen.shareKey)), greaterThan(tops[1]));
     expect(top(find.byKey(MeScreen.feedbackKey)), greaterThan(tops[2]));
+  });
+
+  testWidgets('without a practice: a single 24 between the Buddy and the '
+      'first group', (tester) async {
+    await pump(tester, size: const Size(393, 3000));
+
+    final slot = tester.getRect(find.byType(PracticeCardSlot));
+    expect(slot.height, 0);
+    expect(
+      tester
+          .getTopLeft(find.text(StepFieldLabel.capitals('Dein Fortschritt')))
+          .dy,
+      slot.bottom,
+    );
   });
 
   testWidgets('with the chat on, „Dein Belly Buddy" shows between the others', (

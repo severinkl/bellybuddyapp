@@ -32,7 +32,7 @@ class DiaryEntryCard extends StatelessWidget {
     DiaryEntryType.toilet => AppTheme.careLooSoft,
     DiaryEntryType.gutFeeling => AppTheme.careGutSoft,
     DiaryEntryType.drink => AppTheme.careWaterSoft,
-    DiaryEntryType.note => AppTheme.noteEntry.withValues(alpha: 0.15),
+    DiaryEntryType.note => AppTheme.noteEntrySoft,
   };
 
   /// The Home care need an entry kind belongs to; null for a note.

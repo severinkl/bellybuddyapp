@@ -231,8 +231,8 @@ class _SettingsNotificationsScreenState
                           profile.remindersEnabled,
                           (p, v) => p.copyWith(remindersEnabled: v),
                           subtitle:
-                              'Erinnert dich ans Eintragen, wenn du kurz '
-                              'davor noch nichts eingetragen hast',
+                              'Erinnert dich zu den Essenszeiten, wenn du '
+                              'noch nichts eingetragen hast',
                         ),
                         ReminderTimePicker(
                           selectedTimes: profile.mealReminderTimes,

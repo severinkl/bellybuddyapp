@@ -371,9 +371,11 @@ class _MeScreenState extends ConsumerState<MeScreen> {
                   name: status?.state.name ?? 'Buddy',
                 ),
                 AppConstants.gap24,
+                // Brings its own gap below, so without a practice there is
+                // a single 24 under the header.
                 const PracticeCardSlot(),
-                for (final (title, rows) in groups) ...[
-                  AppConstants.gap24,
+                for (final (g, (title, rows)) in groups.indexed) ...[
+                  if (g > 0) AppConstants.gap24,
                   StepFieldLabel(title),
                   AppConstants.gap8,
                   for (final (i, row) in rows.indexed) ...[

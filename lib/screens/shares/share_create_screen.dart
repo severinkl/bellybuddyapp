@@ -183,9 +183,7 @@ class _ShareCreateScreenState extends ConsumerState<ShareCreateScreen> {
                     BbButton(
                       label: 'Link erstellen',
                       isLoading: _submitting,
-                      semanticHint: _terms.trimmedName.isEmpty
-                          ? ShareCreateScreen.nameHint
-                          : null,
+                      // The hint above is read out already.
                       onPressed: _canSubmit ? () => unawaited(_submit()) : null,
                     ),
                   ],

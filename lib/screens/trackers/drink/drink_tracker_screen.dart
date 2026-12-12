@@ -172,7 +172,7 @@ class _DrinkTrackerScreenState extends ConsumerState<DrinkTrackerScreen>
                     value: trackedAt,
                     onChanged: notifier.setTrackedAt,
                   ),
-                  AppConstants.gap12,
+                  AppConstants.gap16,
                   const DrinkTodayCard(),
                   AppConstants.gap12,
                   if (hasLast && drink == null) ...[

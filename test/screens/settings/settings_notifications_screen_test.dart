@@ -124,8 +124,8 @@ void main() {
     expect(find.text('09:00 an Test-Tagen'), findsOneWidget);
     expect(
       find.text(
-        'Erinnert dich ans Eintragen, wenn du kurz davor noch nichts '
-        'eingetragen hast',
+        'Erinnert dich zu den Essenszeiten, wenn du noch nichts eingetragen '
+        'hast',
       ),
       findsOneWidget,
     );

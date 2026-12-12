@@ -103,7 +103,7 @@ class _ToiletTrackerScreenState extends ConsumerState<ToiletTrackerScreen>
               value: _trackedAt,
               onChanged: (dt) => setState(() => _trackedAt = dt),
             ),
-            AppConstants.gap32,
+            AppConstants.gap16,
 
             // Konsistenz label
             const Text(

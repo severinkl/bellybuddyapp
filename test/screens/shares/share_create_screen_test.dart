@@ -22,6 +22,7 @@ import 'package:belly_buddy/providers/shares_provider.dart';
 import 'package:belly_buddy/router/route_names.dart';
 import 'package:belly_buddy/screens/shares/share_create_screen.dart';
 import 'package:belly_buddy/screens/shares/shares_screen.dart';
+import 'package:belly_buddy/widgets/common/bb_button.dart';
 import 'package:belly_buddy/services/share_secrets_store.dart';
 import 'package:belly_buddy/services/entry_query_service.dart';
 import 'package:belly_buddy/services/share_service.dart';
@@ -147,6 +148,13 @@ void main() {
     await pump(tester);
     expect(find.byKey(ShareCreateScreen.nameHintKey), findsOneWidget);
     expect(find.text('Gib zuerst deinen Namen ein.'), findsOneWidget);
+    // Read out once, as the text: the button does not repeat it.
+    expect(
+      tester
+          .widget<BbButton>(find.widgetWithText(BbButton, 'Link erstellen'))
+          .semanticHint,
+      isNull,
+    );
 
     await typeName(tester, 'Anna');
     expect(find.byKey(ShareCreateScreen.nameHintKey), findsNothing);
