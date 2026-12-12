@@ -1,4 +1,6 @@
 // ignore_for_file: invalid_use_of_internal_member
+import 'package:belly_buddy/config/constants.dart';
+import 'package:belly_buddy/config/app_theme.dart';
 import 'package:belly_buddy/services/buddy/buddy_copy.dart';
 import 'package:belly_buddy/widgets/buddy/animated_buddy.dart';
 import 'package:belly_buddy/widgets/buddy/buddy_controller.dart';
@@ -38,6 +40,7 @@ import 'package:belly_buddy/widgets/common/date_time_chips.dart';
 import 'package:belly_buddy/widgets/common/quick_time_chips.dart';
 import 'package:belly_buddy/models/user_recipe.dart';
 import '../../../helpers/layout_checks.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -331,6 +334,50 @@ void _titleTests() {
       await tester.pumpAndSettle();
       expect(inAppBar(find.byType(TextField)), findsOneWidget);
     });
+
+    for (final scale in [1.0, 1.34, 2.0]) {
+      testWidgets('a two-line title stays inside the AppBar at text scale '
+          '$scale', (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final container = await pump(tester);
+        const long =
+            'Ein sehr langer Mahlzeitname mit Reis und Gemüse und noch viel '
+            'mehr Beilagen dazu';
+        container.read(mealTrackerProvider.notifier).setTitle(long);
+        await tester.pumpAndSettle();
+        final bar = tester.getRect(find.byType(AppBar));
+        // The painted lines, not the (clamped) layout box of the Text.
+        final finder = inAppBar(find.text(long));
+        final origin = tester.getTopLeft(finder);
+        final boxes = tester
+            .renderObject<RenderParagraph>(
+              find
+                  .descendant(of: finder, matching: find.byType(RichText))
+                  .first,
+            )
+            .getBoxesForSelection(
+              const TextSelection(baseOffset: 0, extentOffset: long.length),
+            );
+        final painted = boxes
+            .map((b) => b.toRect().shift(origin))
+            .reduce((a, b) => a.expandToInclude(b));
+        expect(painted.height, greaterThan(AppTheme.fontSizeTitle * 1.5));
+        expect(painted.top, greaterThanOrEqualTo(bar.top));
+        expect(painted.bottom, lessThanOrEqualTo(bar.bottom));
+        // Room to breathe: the toolbar grows with the two lines.
+        expect(
+          bar.height,
+          greaterThanOrEqualTo(
+            // (sub-pixel slack: the measured text scale rounds)
+            painted.height + 2 * AppConstants.appBarTitlePaddingV - 0.5,
+          ),
+        );
+      });
+    }
 
     testWidgets('clearing the name goes back to the question', (tester) async {
       final container = await pump(tester);

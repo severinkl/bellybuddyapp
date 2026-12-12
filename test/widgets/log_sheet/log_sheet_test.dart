@@ -136,7 +136,12 @@ void main() {
     expect(tester.takeException(), isNull);
     double h(CareNeed n) =>
         tester.getSize(find.byKey(LogSheet.optionKey(n))).height;
+    // „Bauchgefühl" wraps here and its tile holds the chip: without the
+    // shared intrinsic height the first row would be shorter.
+    expect(h(CareNeed.gutFeeling), greaterThan(96));
     expect(h(CareNeed.food), h(CareNeed.gutFeeling));
+    expect(h(CareNeed.drink), h(CareNeed.gutFeeling));
+    expect(h(CareNeed.toilet), h(CareNeed.gutFeeling));
   });
 
   testWidgets('shows four options headed by the day', (tester) async {

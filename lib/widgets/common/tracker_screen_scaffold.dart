@@ -16,6 +16,9 @@ class TrackerScreenScaffold extends StatelessWidget {
   final Key? trackerKey;
   final String title;
   final Widget? titleWidget;
+
+  /// The app bar's height; null: the default toolbar height.
+  final double? toolbarHeight;
   final bool showSuccess;
 
   /// A new entry's success page ([LogSuccess]: headline, sub-line,
@@ -46,6 +49,7 @@ class TrackerScreenScaffold extends StatelessWidget {
     this.trackerKey,
     this.title = '',
     this.titleWidget,
+    this.toolbarHeight,
     this.showSuccess = false,
     this.logSuccess,
     this.body,
@@ -81,6 +85,7 @@ class TrackerScreenScaffold extends StatelessWidget {
       backgroundColor: AppTheme.screenBackground,
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
+        toolbarHeight: toolbarHeight,
         backgroundColor: AppTheme.screenBackground,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),

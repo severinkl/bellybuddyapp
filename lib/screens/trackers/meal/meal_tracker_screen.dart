@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -467,6 +468,7 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
       onDiscard: _discardOwnDraft,
       child: TrackerScreenScaffold(
         titleWidget: _MealTitle(locked: _formLocked(state)),
+        toolbarHeight: _toolbarHeight(context),
         showSuccess: state.showSuccess,
         logSuccess: logSuccess(
           EntryKind.meal,
@@ -874,6 +876,31 @@ class _MealTrackerScreenState extends ConsumerState<MealTrackerScreen>
           notifier.prefillFromRecipe(MealPrefill.ofUserRecipe(recipe)),
     );
   }
+}
+
+/// A toolbar tall enough for two lines of the title at the text scale the
+/// AppBar clamps it to (never below the default toolbar height).
+double _toolbarHeight(BuildContext context) {
+  final scaler = MediaQuery.textScalerOf(
+    context,
+  ).clamp(maxScaleFactor: AppConstants.appBarTitleMaxTextScale);
+  final line = TextPainter(
+    text: const TextSpan(
+      text: 'Ag\nAg',
+      style: TextStyle(
+        fontSize: AppTheme.fontSizeTitle,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    textScaler: scaler,
+    textDirection: TextDirection.ltr,
+  );
+  final twoLines = (line..layout()).height;
+  line.dispose();
+  return math.max(
+    kToolbarHeight,
+    twoLines + 2 * AppConstants.appBarTitlePaddingV,
+  );
 }
 
 /// The meal's name as the page title, editable there; unnamed it is the

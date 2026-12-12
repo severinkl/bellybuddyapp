@@ -55,6 +55,12 @@ class AppConstants {
 
   /// The smallest tap target (Android's 48 dp; covers Apple's 44 pt).
   static const double minTapTarget = 48.0;
+
+  /// The text scale an AppBar title is clamped to by the AppBar itself.
+  static const double appBarTitleMaxTextScale = 1.34;
+
+  /// Vertical padding around a multi-line AppBar title.
+  static const double appBarTitlePaddingV = 8.0;
   static const Size minTapSize = Size(minTapTarget, minTapTarget);
 
   /// The product scanner's preview: width to height, and the frame's inset
